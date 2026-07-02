@@ -135,7 +135,7 @@ DEFAULT_SETTINGS = {
     "wild_emigration_chance": 0.05,
     "wild_emigration_check_seconds": 3600,
     # Park / crafting
-    "digs_per_day": 500,                # how many times you can dig in the park per real day
+    "digs_per_day": 0,                  # how many times you can dig per real day; 0 = unlimited
     "slot_expansion_common_cost": 5,    # common items to add one slot to a room
     # Auto-breeding (Tools menu toggle) checks every this many real seconds.
     # When auto-breeding is on, every interval tries one breed in each room
@@ -1368,6 +1368,16 @@ def load_state():
             cat["description"] = random_description(
                 cat.get("species", "cat"),
             )
+    # Retire the old daily-dig ceiling. Parks created before digs_per_day
+    # gained "0 = unlimited" semantics stored the old hardcoded default of
+    # 500. Bump exactly that value to the new unlimited default, so an
+    # existing park (which has no in-game way to reach the settings editor
+    # if it's an AI's park) isn't stuck at a limit that no longer fits the
+    # game's scale. A deliberately-chosen custom number is left untouched;
+    # this persists on the next save.
+    _pk_settings = state.get("settings")
+    if isinstance(_pk_settings, dict) and _pk_settings.get("digs_per_day") == 500:
+        _pk_settings["digs_per_day"] = 0
     sync_settings_from_state(state)
     # One-shot migration: pre-redesign saves stored creature ages in
     # game-days (`age_days`). The redesign uses `age_seconds` directly.
@@ -3781,6 +3791,10 @@ def get_dig_outcome_table():
 
 def digs_remaining(state):
     reset_digs_if_new_day(state)
+    # 0 (or any non-positive value) means no daily limit. Return None as the
+    # "unlimited" sentinel so callers render it as such rather than a number.
+    if SETTINGS.get("digs_per_day", 0) <= 0:
+        return None
     return max(0, SETTINGS["digs_per_day"] - state.get("digs_used_today", 0))
 
 
@@ -3793,7 +3807,9 @@ def do_dig(state):
     {kind: 'object'|'treasure', name: str, description: str}
     """
     reset_digs_if_new_day(state)
-    if state.get("digs_used_today", 0) >= SETTINGS["digs_per_day"]:
+    per_day = SETTINGS.get("digs_per_day", 0)
+    # per_day <= 0 means unlimited: never run out.
+    if per_day > 0 and state.get("digs_used_today", 0) >= per_day:
         return {"kind": "no_digs_left"}
     state["digs_used_today"] = state.get("digs_used_today", 0) + 1
     inventory = state.setdefault("inventory", {})
