@@ -132,8 +132,13 @@ def _describe_creature(cat):
     name = cat.get("name", "(unnamed)")
     age = format_age_for_list(cat_age_seconds(cat))
     age_phrase = age if age == "newborn" else f"{age} old"
+    # Show affection as a number, not just the mood word: it makes progress
+    # legible (so a carer knows to keep going) and gives the lonely ones a
+    # visible signal that pulls attention back to whoever's lowest.
+    pct = round(cat.get("affection", 0.5) * 100)
     return (f"{name} - a {_mood_word(cat)} {_stage_word(cat)} "
-            f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase})")
+            f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase}), "
+            f"affection {pct}%")
 
 
 def _personality(cat):
