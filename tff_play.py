@@ -475,8 +475,9 @@ def adopt(save_path, species):
 def dig(save_path, times=1):
     """Dig in the park to gather materials for building rooms. Pass `times`
     to dig many times in one go (1-100) — one big dig gathers a real haul so
-    you can afford a room without spamming the command. The daily digs budget
-    (digs_per_day) still applies; you just spend it in fewer, larger scoops."""
+    you can afford a room without spamming the command. Any daily digs budget
+    (the digs_per_day setting) still applies, but the default is unlimited
+    (digs_per_day = 0), so normally you can dig as much as you like."""
     state = _load(save_path)
     try:
         times = int(times)

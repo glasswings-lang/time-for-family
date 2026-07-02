@@ -1687,10 +1687,15 @@ class ParkPanel(wx.Panel):
         state = self.frame.state
         reset_digs_if_new_day(state)
         remaining = digs_remaining(state)
-        self.digs_status.ChangeValue(
-            f"Digs remaining today: {remaining} of {SETTINGS['digs_per_day']}."
-        )
-        self.dig_btn.Enable(remaining > 0)
+        if remaining is None:
+            # 0 = unlimited: no daily ceiling, dig button always live.
+            self.digs_status.ChangeValue("Digs remaining today: unlimited.")
+            self.dig_btn.Enable(True)
+        else:
+            self.digs_status.ChangeValue(
+                f"Digs remaining today: {remaining} of {SETTINGS['digs_per_day']}."
+            )
+            self.dig_btn.Enable(remaining > 0)
 
         inv = state.get("inventory", {})
         self.common_text.ChangeValue(self._format_counts("Common items", inv.get("common", {})))

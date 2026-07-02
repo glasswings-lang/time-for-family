@@ -1104,7 +1104,7 @@ class SettingsDialog(wx.Dialog):
         # don't set their own (and for old saves' migration).
         ("min_babies", "Smallest litter size (default — species can override)"),
         ("max_babies", "Biggest litter size (default — species can override)"),
-        ("digs_per_day", "How many times you can dig in the park each calendar day"),
+        ("digs_per_day", "How many times you can dig in the park each calendar day (0 = unlimited)"),
         ("slot_expansion_common_cost", "Common items needed to add one slot to a room"),
         ("auto_breed_interval_seconds", "Auto-breeding interval (when on)"),
         ("elder_production_seconds", "How often each elder produces one item from their room's build recipe (seconds)"),
