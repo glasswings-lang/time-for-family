@@ -1703,13 +1703,17 @@ def refill_meter(state, room_id, meter):
     room.setdefault("meter_last_refilled", {})[meter] = time.time()
 
 
-def pet_cat(state, room_id, cat_id):
+def pet_cat(state, room_id, cat_id, amount=0.05):
+    """Raise one creature's affection by `amount` (default 0.05 — a single
+    pet's worth, as the GUI's per-creature / "pet everyone" buttons use). The
+    play-layer's bundled `care` passes a larger amount so caring for a whole
+    room is a real refresh, not a single incidental pet."""
     room = find_room(state, room_id)
     if room is None:
         return None
     for cat in room["creatures"]:
         if cat["id"] == cat_id:
-            cat["affection"] = min(1.0, cat.get("affection", 0.5) + 0.05)
+            cat["affection"] = min(1.0, cat.get("affection", 0.5) + amount)
             return cat
     return None
 
