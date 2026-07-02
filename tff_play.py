@@ -40,6 +40,14 @@ from tff_engine import (
 
 _content_loaded = False
 
+# How much affection a `care` action restores per creature. Deliberately far
+# bigger than a single pet's +0.05: caring for a room (or a named creature) is
+# the "give everyone real attention" verb — it fully refills the room's meters
+# AND should visibly refresh affection, so ~3 attentive cares carry an empty
+# bond back to full. The GUI's lighter per-creature "pet" gesture keeps the
+# small default in pet_cat.
+_CARE_AFFECTION_BOOST = 0.34
+
 
 # ----- loading / saving ------------------------------------------------- #
 
@@ -601,7 +609,7 @@ def care(save_path, room):
                 return (f"{cat['name']} is in the village - move them into a "
                         "room first to care for them there.")
             was_lonely = cat.get("affection", 0.5) < 0.3
-            pet_cat(state, where["id"], cat["id"])
+            pet_cat(state, where["id"], cat["id"], amount=_CARE_AFFECTION_BOOST)
             _save(state)
             reaction = _pet_reaction(cat)
             beat = " They'd clearly been craving the company." if was_lonely else ""
@@ -612,7 +620,7 @@ def care(save_path, room):
         refill_meter(state, target["id"], m)
     creatures = list(target.get("creatures", []))
     for c in creatures:
-        pet_cat(state, target["id"], c["id"])
+        pet_cat(state, target["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
     _save(state)
     if not creatures and not meters:
         return f"{target['name']} has nothing to care for yet."
