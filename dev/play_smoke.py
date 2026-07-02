@@ -120,7 +120,10 @@ def main():
           "'rename <creature> to Pebble' -> renamed", r[:80])
 
     r = do("care for Pebble")
-    check("pebble" in r.lower() and "affection" in r.lower(),
+    # The single-creature care reaction names the creature and comes from the
+    # editable pet-response pool (429a075) — it won't contain a literal
+    # "affection", so assert the creature was found and pet, not a keyword.
+    check("pebble" in r.lower() and "no room or creature" not in r.lower(),
           "'care for Pebble' -> pets one creature", r[:80])
 
     r = do("expand Cozy Room")
