@@ -33,6 +33,9 @@ import wx.adv
 import tff_engine
 import tff_sound
 import tff_dialogs
+from tff_species_author import (
+    NEW_SPECIES_DEFAULTS, slugify_species_id, write_species_files,
+)
 globals().update({_k: _v for _k, _v in vars(tff_engine).items()
                   if not _k.startswith("__")})
 globals().update({_k: _v for _k, _v in vars(tff_sound).items()
@@ -42,9 +45,12 @@ globals().update({_k: _v for _k, _v in vars(tff_dialogs).items()
 
 
 def _slugify_id(text):
-    """Lowercase, alphanumerics + underscore only. Empty if no valid chars."""
-    cleaned = re.sub(r"[^a-z0-9_]+", "_", (text or "").strip().lower())
-    return re.sub(r"_+", "_", cleaned).strip("_")
+    """Lowercase, alphanumerics + underscore only. Empty if no valid chars.
+
+    Thin delegate to tff_species_author.slugify_species_id — the id rule lives
+    in one place now so the wx dialog and the headless "describe a critter"
+    walkthrough mint identical ids."""
+    return slugify_species_id(text)
 
 
 # NOTE: the previous _meters_to_text / _meters_from_text and
@@ -388,39 +394,21 @@ class SpeciesEditorDialog(wx.Dialog):
             # Defaults for a brand-new species. All times are in real
             # seconds — modder edits the friendly text inputs in the form
             # ("5 minutes", "2 hours", etc.) so they don't have to think
-            # in raw seconds.
-            spec = {
-                "starter_age_min_seconds": 1800,    # 30 min
-                "starter_age_max_seconds": 7200,    # 2 hours
-                "starter_pairs": 1,
-                "breeding_age_seconds": 14400,      # 4 hours
-                "elder_age_seconds": 216000,        # 60 hours — a single
-                # 'they're old now' threshold; gates both elder
-                # production and retirement-from-breeding (these were
-                # two separate stages before the merge).
-                "twin_chance": 0.0,
-                # Disability is opt-in per species. Default 0.0 so a
-                # brand-new species spec ships disabled-disabilities;
-                # modder bumps the chance and writes entries in the
-                # Disabilities pool below before the mechanic fires.
-                "disability_chance": 0.0,
-                "litter_label": "litter",
-                "litter_label_plural": "litters",
-                "care_action_label": "Pet",
-                "sex_label_female": "female",
-                "sex_label_male": "male",
-                "sex_short_female": "F",
-                "sex_short_male": "M",
-                # Pre-tick the first available room type so a brand-new
-                # species defaults to *somewhere* its creatures can live.
-                # Empty compatible_room_types is a save-time error (see
-                # on_save validation); this default just makes the most
-                # common case — "indoor species" — work without the user
-                # having to remember to tick a box.
-                "compatible_room_types": (
-                    [next(iter(ROOM_TYPES.keys()))] if ROOM_TYPES else []
-                ),
-            }
+            # in raw seconds. These live in NEW_SPECIES_DEFAULTS (shared with
+            # the headless "describe a critter" walkthrough) so the two
+            # authoring paths start a fresh species from the same numbers.
+            spec = dict(NEW_SPECIES_DEFAULTS)
+            # Pre-tick the first available room type so a brand-new species
+            # defaults to *somewhere* its creatures can live. Empty
+            # compatible_room_types is a save-time error (see on_save
+            # validation); this default just makes the most common case —
+            # "indoor species" — work without the user having to remember to
+            # tick a box. NEW_SPECIES_DEFAULTS omits this key on purpose: each
+            # authoring path picks its own default (the dialog from the room-
+            # type list, the walkthrough from its "where do they live?" answer).
+            spec["compatible_room_types"] = (
+                [next(iter(ROOM_TYPES.keys()))] if ROOM_TYPES else []
+            )
             text_pools = {
                 "name_pool_f": [],
                 "name_pool_m": [],
@@ -1233,46 +1221,25 @@ class SpeciesEditorDialog(wx.Dialog):
             self.controls["starter_age_min_seconds"].SetFocus()
             return
 
-        SPECIES_DIR.mkdir(parents=True, exist_ok=True)
-        json_path = SPECIES_DIR / f"{sid}.json"
-        try:
-            with open(json_path, "w", encoding="utf-8") as f:
-                json.dump(spec, f, indent=2)
-        except OSError as e:
+        # spec["text_directory"] is already `text_dir` (set above); the shared
+        # writer reads it from the spec. Hand the pools over as lists of lines
+        # (names_f / names_m were already parsed to lists above; the free-text
+        # pools split here) and let write_species_files — the one writer both
+        # the dialog and the headless walkthrough go through — lay it all down.
+        text_pools = {
+            "name_pool_f": names_f,
+            "name_pool_m": names_m,
+            "descriptions": self.desc_text.GetValue().splitlines(),
+            "pet_responses": self.pet_text.GetValue().splitlines(),
+            "disabilities": self.disabilities_text.GetValue().splitlines(),
+            "colors": self.colors_text.GetValue().splitlines(),
+        }
+        write_error = write_species_files(spec, text_pools)
+        if write_error:
             wx.MessageBox(
-                f"Couldn't write {json_path}: {e}",
-                "Save species", wx.OK | wx.ICON_ERROR, self,
+                write_error, "Save species", wx.OK | wx.ICON_ERROR, self,
             )
             return
-
-        species_text_dir = TEXT_DIR / "species" / text_dir
-        species_text_dir.mkdir(parents=True, exist_ok=True)
-        text_files = [
-            ("names_female.txt", self.names_f_text.GetValue()),
-            ("names_male.txt", self.names_m_text.GetValue()),
-            ("descriptions.txt", self.desc_text.GetValue()),
-            ("pet_responses.txt", self.pet_text.GetValue()),
-            ("disabilities.txt", self.disabilities_text.GetValue()),
-            ("colors.txt", self.colors_text.GetValue()),
-        ]
-        for fname, content in text_files:
-            path = species_text_dir / fname
-            header = _resolve_text_file_header(fname, spec)
-            try:
-                with open(path, "w", encoding="utf-8") as f:
-                    for header_line in header.splitlines():
-                        f.write(f"# {header_line}\n")
-                    f.write("\n")
-                    for line in content.splitlines():
-                        stripped = line.strip()
-                        if stripped:
-                            f.write(stripped + "\n")
-            except OSError as e:
-                wx.MessageBox(
-                    f"Couldn't write {path}: {e}",
-                    "Save species", wx.OK | wx.ICON_ERROR, self,
-                )
-                return
 
         # Stash for callers (SpeciesDialog.on_create) that need to know
         # which species was just written so they can seed a starter pair
