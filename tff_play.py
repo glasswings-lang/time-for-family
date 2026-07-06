@@ -20,6 +20,8 @@ install; only the SAVE differs per player, so an AI plays the same world
 shape with its own separate park.
 """
 
+import difflib
+import json
 import random
 from pathlib import Path
 
@@ -289,6 +291,16 @@ def _resolve_species(name):
             return sid
         if ((data.get("spec") or {}).get("name", "")).lower() == key:
             return sid
+    # Built-in creature-nicknames ('bunny' -> rabbit, 'kitty' -> cat), then any
+    # the game has been taught before.
+    alias = _BUILTIN_SPECIES_ALIASES.get(key) or _load_aliases()["species"].get(key)
+    if alias:
+        for sid, data in SPECIES_DATA.items():
+            if (sid.lower() == alias
+                    or ((data.get("spec") or {}).get("name", "")).lower() == alias):
+                return sid
+        if alias in SPECIES_DATA:
+            return alias
     return None
 
 
@@ -306,6 +318,361 @@ def _strip_room_qualifier(key):
         if key.startswith(q):
             return key[len(q):].strip()
     return key
+
+
+class _Ambiguous(Exception):
+    """Raised by the name resolvers when a name matches two or more distinct
+    creatures or rooms. Instead of bailing (the old behaviour), the parser
+    asks which one -- MUD-style: 'get blade' -> 'which blade?'. Carries the
+    kind ('creature' or 'room') and the candidate names; command() catches it
+    and turns it into a plain-English question the kin (or human) answers."""
+
+    def __init__(self, kind, options):
+        self.kind = kind
+        self.options = [o for o in options if o]
+        super().__init__("ambiguous %s: %s" % (kind, self.options))
+
+
+# Verbs where '<verb> <one name>' is a complete command on its own, so when we
+# ask the model to pick one we can show it an exact example. (move / rename /
+# convert take a second argument, so they get the question without an example.)
+_SIMPLE_TARGET_VERBS = {
+    "look", "l", "examine", "inspect", "x", "see",
+    "care", "feed", "tend", "clean", "pet",
+    "breed", "expand", "enlarge", "grow",
+}
+
+
+def _join_or(names):
+    """'a', 'a or b', 'a, b, or c' -- for the 'which did you mean?' prompt."""
+    names = [n for n in names if n]
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return "%s or %s" % (names[0], names[1])
+    return "%s, or %s" % (", ".join(names[:-1]), names[-1])
+
+
+def _ambiguity_reply(verb, amb):
+    """Turn an _Ambiguous into the question the kin (or the human) answers."""
+    reply = ("Which %s did you mean - %s? Say it again naming just one."
+             % (amb.kind, _join_or(amb.options)))
+    if verb in _SIMPLE_TARGET_VERBS and amb.options:
+        reply += " For example: %s %s." % (verb, amb.options[0])
+    return reply
+
+
+def _disambiguate(cands):
+    """Given substring matches as (item, name) pairs, decide whether they point
+    at one thing or several. A name that is contained inside a longer matched
+    name is 'shadowed' and dropped -- so 'Indoor 1' doesn't fight 'Indoor 10'
+    and 'Mit' doesn't fight 'Mittens'. Genuinely independent names (Juna and
+    Otiscuit) both survive. Returns the survivors as (item, name), first-seen
+    order, one per distinct name."""
+    lowered = [(item, name, name.lower()) for item, name in cands if name]
+    survivors, seen = [], set()
+    for item, name, low in lowered:
+        if low in seen:
+            continue
+        if any(low != other and low in other for _, _, other in lowered):
+            continue  # shadowed by a longer matched name
+        seen.add(low)
+        survivors.append((item, name))
+    return survivors
+
+
+def _partial_matches(items, key):
+    """The other direction from _disambiguate: the typed word is a PARTIAL of
+    one or more full names. 'indoor' -> Indoor 1 / Indoor 2 / Indoor 10; 'wis'
+    -> Wisker / Wisp. items are (obj, name); returns distinct-by-name matches
+    in list order, one per name. No shadow logic here -- these are siblings
+    under a common partial, so all of them are equally-valid candidates. A
+    1-char key is ignored (too noisy to be a real reference)."""
+    if len(key) < 2:
+        return []
+    out, seen = [], set()
+    for obj, name in items:
+        low = name.lower()
+        if low and key in low and low not in seen:
+            seen.add(low)
+            out.append((obj, name))
+    return out
+
+
+# ----- learned vocabulary (the game picks up new words over time) ------- #
+#
+# The parser starts knowing only its built-in verbs and species. When it meets
+# a word it doesn't know ('stroke', 'bunny'), it asks once -- 'did you mean
+# pet?' / 'which animal is that?' -- and on a CONFIRMED answer it runs the
+# command AND writes the word down, so it never has to ask again. Like a kid
+# working out that several words point at the same thing. The learned map lives
+# in user_data/aliases.json (shared across every park, git-ignored, a plain
+# editable file). Only a confirmed answer is ever learned -- a guess on its own
+# is never recorded, so a wrong turn can't quietly poison the vocabulary.
+
+# Verb groups the dispatcher matches on. Kept as named constants so the
+# dispatcher, the known-word validator, and known_verbs() (park mode) can never
+# drift apart. Affection words a kin naturally emotes (*feeds*, *holds*,
+# *cuddles*, *snuggles*, *nuzzles*) all resolve to `care`, so a relational kin's
+# park emotes land as real moves without it having to leave its own voice.
+_LOOK_VERBS = frozenset(("look", "l", "examine", "inspect", "x", "see"))
+_MOVE_VERBS = frozenset(("move", "put", "send"))
+_CARE_VERBS = frozenset((
+    "care", "cares", "caring", "feed", "feeds", "feeding",
+    "tend", "tends", "tending", "clean", "cleans",
+    "pet", "pets", "petting", "hold", "holds", "holding",
+    "cuddle", "cuddles", "cuddling", "snuggle", "snuggles", "snuggling",
+    "nuzzle", "nuzzles", "nuzzling", "comfort", "comforts", "comforting",
+    "soothe", "soothes", "soothing", "love", "loves", "loving",
+))
+_ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
+_DIG_VERBS = frozenset(("dig", "digs", "digging"))
+_BUILD_VERBS = frozenset(("build", "builds", "building"))
+_BREED_VERBS = frozenset(("breed", "breeds", "breeding"))
+_RENAME_VERBS = frozenset(("rename", "renames"))
+_EXPAND_VERBS = frozenset(("expand", "enlarge", "grow"))
+_CONVERT_VERBS = frozenset(("convert", "change", "retype"))
+_AUTOBREED_VERBS = frozenset(("autobreed", "auto-breed", "autobreeding"))
+_HELP_VERBS = frozenset(("help", "commands", "?", "what"))
+
+# Every verb token command() understands. A learned alias is only accepted if
+# it points at one of these.
+_KNOWN_VERB_TOKENS = (
+    _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
+    | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
+    | _CONVERT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS
+    | frozenset(("reset", "reload", "refresh"))
+)
+
+# Built-in creature-nicknames every kin uses, so *pets the kitties* / *holds the
+# bunnies* resolve out of the box (the learned aliases in aliases.json still
+# extend this for anything else).
+_BUILTIN_SPECIES_ALIASES = {
+    "kitty": "cat", "kitties": "cat", "kitten": "cat", "kittens": "cat",
+    "bunny": "rabbit", "bunnies": "rabbit", "bun": "rabbit", "buns": "rabbit",
+    "puppy": "dog", "puppies": "dog", "pup": "dog", "pups": "dog", "doggo": "dog",
+    "chick": "chicken", "chicks": "chicken", "chickie": "chicken",
+    "birdie": "chicken", "birdies": "chicken",
+}
+
+
+def known_verbs():
+    """Every verb the game currently understands -- built-ins plus learned
+    aliases. Park mode calls this to decide which of a kin's *action-emotes*
+    are real moves (so *feeds luna* routes to the game, *smiles* is left as
+    feeling)."""
+    return set(_KNOWN_VERB_TOKENS) | set(_load_aliases().get("verbs", {}))
+
+
+def known_targets(save_path):
+    """Every name a park emote might act ON right now: this park's creatures and
+    rooms, 'village', and all species names + nicknames. Park mode uses this to
+    route an action-emote whose VERB it doesn't recognize yet (*grooms luna*) --
+    the presence of a real target is what tells it that's a move to teach, not
+    just feeling. Short (<2 char) names are dropped as too noisy to match on."""
+    try:
+        state = _load(save_path)
+    except Exception:
+        return set()
+    names = {"village"}
+    for room in state.get("rooms", []):
+        names.add(room.get("name", "").lower())
+        for c in room.get("creatures", []):
+            names.add(c.get("name", "").lower())
+    for c in state.get("village", []):
+        names.add(c.get("name", "").lower())
+    for sid, data in SPECIES_DATA.items():
+        names.add(sid.lower())
+        names.add(((data.get("spec") or {}).get("name", "")).lower())
+    names.update(_BUILTIN_SPECIES_ALIASES)
+    names.update(_load_aliases().get("species", {}))
+    return {n for n in names if len(n) >= 2}
+
+
+def teach(word, meaning):
+    """Operator teaches the game that `word` means `meaning` -- where `meaning`
+    is a verb or animal the game already knows. Used by park mode's teaching
+    lane ('teach grooms = pet') so a brand-new emote verb slots in during play,
+    without the kin ever seeing the plumbing. Returns a short confirmation."""
+    word = (word or "").strip().lower()
+    meaning = (meaning or "").strip().lower()
+    if not word or not meaning:
+        return "Say: teach <word> = <a verb or animal I know>."
+    if meaning in _KNOWN_VERB_TOKENS or _load_aliases().get("verbs", {}).get(meaning):
+        canon = meaning if meaning in _KNOWN_VERB_TOKENS \
+            else _load_aliases()["verbs"][meaning]
+        _learn_alias("verbs", word, canon)
+        return f"Got it -- '{word}' now counts as '{canon}'."
+    sid = _resolve_species(meaning)
+    if sid:
+        _learn_alias("species", word, sid)
+        return f"Got it -- '{word}' now means the {_species_word(sid)}."
+    return (f"I don't know '{meaning}' myself, so I can't point '{word}' at it. "
+            "Use a verb or animal I already know.")
+
+# The short friendly list we suggest from / fuzzy-match a typo against.
+_VERB_SUGGESTIONS = [
+    "look", "adopt", "dig", "build", "move", "care", "pet",
+    "breed", "rename", "expand", "convert", "autobreed", "help",
+]
+
+# Short 'yes' words that confirm a suggested guess.
+_AFFIRM = {"yes", "yep", "yeah", "yup", "y", "correct", "right", "sure",
+           "ok", "okay", "aye", "exactly"}
+
+
+# Tests / embedders can point the learned-vocabulary file elsewhere (so a test
+# run never touches a real player's vocabulary). None = the default shared file.
+_ALIASES_PATH_OVERRIDE = None
+
+
+def _aliases_path():
+    return _ALIASES_PATH_OVERRIDE or (tff_engine.USER_DATA_DIR / "aliases.json")
+
+
+def _load_aliases():
+    try:
+        with open(_aliases_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("verbs", {})
+    data.setdefault("species", {})
+    return data
+
+
+def _learn_alias(kind, token, canonical):
+    token = (token or "").strip().lower()
+    if not token or not canonical:
+        return
+    data = _load_aliases()
+    data.setdefault(kind, {})[token] = canonical
+    try:
+        tff_engine.ensure_user_data_dir()
+        path = _aliases_path()
+        tmp = path.with_suffix(".json.tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, ensure_ascii=False)
+        tmp.replace(path)
+    except OSError:
+        pass  # learning is best-effort; never break a turn over a write error
+
+
+def _known_species_names():
+    return sorted(_species_word(s) for s in SPECIES_DATA)
+
+
+def _get_pending(save_path):
+    try:
+        return _load(save_path).get("_pending_learn")
+    except Exception:
+        return None
+
+
+def _set_pending(save_path, pending):
+    state = _load(save_path)
+    if pending:
+        state["_pending_learn"] = pending
+    else:
+        state.pop("_pending_learn", None)
+    _save(state)
+
+
+def _ask_learn_verb(save_path, token, rest, orig_text):
+    guess = difflib.get_close_matches(token, _VERB_SUGGESTIONS, n=1, cutoff=0.72)
+    suggest = guess[0] if guess else None
+    _set_pending(save_path, {"kind": "verb", "token": token, "rest": rest,
+                             "orig": orig_text, "suggest": suggest})
+    if suggest:
+        return (f"I don't know the word '{token}' yet -- did you mean "
+                f"'{suggest}'? Say yes (or the right word) and I'll remember it.")
+    return (f"I don't know the word '{token}' yet. I can: "
+            f"{', '.join(_VERB_SUGGESTIONS)}. Tell me which one you mean and "
+            "I'll remember it for next time.")
+
+
+def _ask_learn_species(save_path, token, orig_text):
+    names = _known_species_names()
+    guess = difflib.get_close_matches(token, names, n=1, cutoff=0.72)
+    suggest = guess[0] if guess else None
+    _set_pending(save_path, {"kind": "species", "token": token,
+                             "orig": orig_text, "suggest": suggest})
+    if suggest:
+        return (f"I don't know '{token}' yet -- did you mean '{suggest}'? Say "
+                "yes (or the right animal) and I'll remember it.")
+    return (f"I don't know '{token}' yet. My animals are: {', '.join(names)}. "
+            f"Tell me which one '{token}' is and I'll remember it.")
+
+
+_POLITE = {"i", "meant", "mean", "means", "it's", "its", "the", "a", "an",
+           "did", "you"}
+
+
+def _resolve_pending(save_path, pend, text):
+    """Read `text` as the answer to a pending 'teach me this word' question.
+    An answer is deliberately narrow: a bare 'yes' (confirming our guess) or
+    just the answer word itself ('pet', 'rabbit') -- optionally with polite
+    filler. A full command ('rename X to Pebble', 'look at Indoor 1') means the
+    player moved on, so we DON'T hijack it and we never learn from it. Returns
+    the result of learning + running the original command, or None (the caller
+    then drops the pending and runs `text` as an ordinary command)."""
+    kind = pend.get("kind")
+    token = pend.get("token", "")
+    suggest = pend.get("suggest")
+    words = text.strip().lower().strip(".,!?").split()
+
+    core = list(words)
+    affirmed = False
+    while core and core[0] in _AFFIRM:
+        affirmed = True
+        core.pop(0)
+    while core and core[0] in _POLITE:
+        core.pop(0)
+
+    def _finish(canonical, rerun):
+        _learn_alias("verbs" if kind == "verb" else "species", token, canonical)
+        _set_pending(save_path, None)
+        return _run_command(save_path, rerun)
+
+    verb_rerun = lambda v: f"{v} {pend.get('rest', '')}".strip()
+    orig_rerun = pend.get("orig", "") or "look"
+
+    if not core:                      # bare confirmation of our guess
+        if not (affirmed and suggest):
+            return None
+        if kind == "verb":
+            return _finish(suggest, verb_rerun(suggest))
+        sid = _resolve_species(suggest)
+        return _finish(sid, orig_rerun) if sid else None
+
+    if len(core) != 1:               # looks like a fresh command, not an answer
+        return None
+
+    ans = core[0]
+    if kind == "verb":
+        return _finish(ans, verb_rerun(ans)) if ans in _KNOWN_VERB_TOKENS else None
+    sid = _resolve_species(ans)
+    return _finish(sid, orig_rerun) if sid else None
+
+
+def _care_species_group(state, sid):
+    """Care for every creature of one species that lives in a room ('care for
+    the bunnies' -> every rabbit gets attention). Village creatures are skipped
+    (they need a room first, same as single-creature care)."""
+    targets = [(c, room) for room in state.get("rooms", [])
+               for c in room.get("creatures", []) if c.get("species") == sid]
+    word = _species_word(sid)
+    if not targets:
+        return f"You don't have any {word}s in a room to care for right now."
+    for c, room in targets:
+        pet_cat(state, room["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
+    _save(state)
+    reactions = _join_readable(_pet_reactions_for([c for c, _ in targets]))
+    return f"Gave every {word} some love: {reactions}."
 
 
 def _resolve_room(state, name):
@@ -328,17 +695,24 @@ def _resolve_room(state, name):
         for room in rooms:
             if room.get("name", "").lower() == stripped:
                 return room
-    # 3. a room name appearing somewhere inside what they typed. Prefer the
-    #    longest such name (so 'Indoor 1' doesn't shadow 'Indoor 10'); bail
-    #    if the longest is still tied between two rooms.
-    matches = [r for r in rooms
-               if r.get("name", "").lower() and r.get("name", "").lower() in key]
-    if matches:
-        matches.sort(key=lambda r: len(r.get("name", "")), reverse=True)
-        longest = matches[0].get("name", "").lower()
-        top = [r for r in matches if r.get("name", "").lower() == longest]
-        if len(top) == 1:
-            return top[0]
+    # 3. a room name appearing somewhere inside what they typed
+    #    ('care for Juna and Otiscuit in Indoor 1' -> Indoor 1). If two
+    #    independent room names appear, ask which one.
+    contained = [(r, r.get("name", "")) for r in rooms
+                 if r.get("name", "").lower() and r.get("name", "").lower() in key]
+    if contained:
+        survivors = _disambiguate(contained)
+        if len(survivors) == 1:
+            return survivors[0][0]
+        raise _Ambiguous("room", [n for _, n in survivors])
+    # 4. the typed word is a PARTIAL of one or more room names
+    #    ('indoor' -> Indoor 1 / Indoor 2). One match resolves; two or more
+    #    ask which one (the common 'care for indoor' case).
+    partial = _partial_matches([(r, r.get("name", "")) for r in rooms], key)
+    if len(partial) == 1:
+        return partial[0][0]
+    if len(partial) >= 2:
+        raise _Ambiguous("room", [n for _, n in partial])
     return None
 
 
@@ -372,16 +746,33 @@ def _resolve_creature(state, name):
     cands = []
     for room in state.get("rooms", []):
         for c in room.get("creatures", []):
-            cn = c.get("name", "").lower()
-            if cn and cn in key:
-                cands.append((c, room))
+            cn = c.get("name", "")
+            if cn and cn.lower() in key:
+                cands.append(((c, room), cn))
     for c in state.get("village", []):
-        cn = c.get("name", "").lower()
-        if cn and cn in key:
-            cands.append((c, "village"))
-    distinct = {t[0].get("name", "").lower() for t in cands}
-    if len(distinct) == 1:
-        return cands[0]
+        cn = c.get("name", "")
+        if cn and cn.lower() in key:
+            cands.append(((c, "village"), cn))
+    if cands:
+        survivors = _disambiguate(cands)
+        if len(survivors) == 1:
+            return survivors[0][0]  # (cat, location)
+        # The phrase named two or more creatures ('pet Juna and Otiscuit') --
+        # ask which one instead of acting on just one.
+        raise _Ambiguous("creature", [n for _, n in survivors])
+    # The typed word is a PARTIAL of one or more creature names ('wis' ->
+    # Wisker / Wisp). One resolves; two or more ask which one.
+    everyone = []
+    for room in state.get("rooms", []):
+        for c in room.get("creatures", []):
+            everyone.append(((c, room), c.get("name", "")))
+    for c in state.get("village", []):
+        everyone.append(((c, "village"), c.get("name", "")))
+    partial = _partial_matches(everyone, key)
+    if len(partial) == 1:
+        return partial[0][0]
+    if len(partial) >= 2:
+        raise _Ambiguous("creature", [n for _, n in partial])
     return None, None
 
 
@@ -460,8 +851,7 @@ def adopt(save_path, species):
     state = _load(save_path)
     sid = _resolve_species(species)
     if sid is None:
-        return (f"There's no species called '{species}'. You can adopt: "
-                f"{_loaded_species_list()}.")
+        return _ask_learn_species(save_path, species, f"adopt {species}")
     before = len(state.get("village", []))
     seed_village_pair(state, sid)
     _save(state)
@@ -620,7 +1010,12 @@ def care(save_path, room):
             reaction = _pet_reaction(cat)
             beat = " They'd clearly been craving the company." if was_lonely else ""
             return f"{reaction}{beat}" if reaction else f"{cat['name']} settles under your hand.{beat}"
-        return f"There's no room or creature called '{room}'."
+        # Maybe they named a whole species ('care for the bunnies' -> rabbits).
+        sid = _resolve_species(room)
+        if sid is not None:
+            return _care_species_group(state, sid)
+        # A word we don't know at all -- offer to learn it (usually a species).
+        return _ask_learn_species(save_path, room, f"care for {room}")
     meters = list(target.get("meters", {}).keys())
     for m in meters:
         refill_meter(state, target["id"], m)
@@ -823,37 +1218,69 @@ def command(save_path, text):
     text = (text or "").strip()
     if not text:
         return look(save_path)
+    verb = text.split(None, 1)[0].lower().strip(".,!?")
+    try:
+        return _run_command(save_path, text)
+    except _Ambiguous as amb:
+        return _ambiguity_reply(verb, amb)
+
+
+def _run_command(save_path, text):
+    """Parse and run one command. May raise _Ambiguous when a name matches
+    more than one creature/room -- command() catches that and asks which."""
+    text = (text or "").strip()
+    if not text:
+        return look(save_path)
     parts = text.split(None, 1)
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""
 
-    if verb in ("look", "l", "examine", "inspect", "x", "see"):
+    # If we're waiting to be taught a word, this input is the answer.
+    pend = _get_pending(save_path)
+    if pend:
+        answered = _resolve_pending(save_path, pend, text)
+        if answered is not None:
+            return answered
+        _set_pending(save_path, None)  # not an answer -- treat as a fresh command
+
+    # Unknown verb: use a word we've already learned, or ask to learn it.
+    if verb not in _KNOWN_VERB_TOKENS:
+        learned = _load_aliases()["verbs"].get(verb)
+        if learned in _KNOWN_VERB_TOKENS:
+            verb = learned
+        elif verb in _AFFIRM or len(verb) < 2:
+            return (f"I didn't catch a command in '{text}'. {_actions_hint()} "
+                    "Say 'help' for the full list.")
+        else:
+            return _ask_learn_verb(save_path, verb, rest, text)
+
+    if verb in _LOOK_VERBS:
         return look(save_path, _strip_lead(rest, ("at", "the", "around", "in")))
-    if verb == "adopt":
+    if verb in _ADOPT_VERBS:
         return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")))
-    if verb == "dig":
+    if verb in _DIG_VERBS:
         return dig(save_path, _first_int(rest, default=1))
-    if verb == "build":
+    if verb in _BUILD_VERBS:
         rtype, name = _parse_build(rest)
         return build(save_path, rtype, name)
-    if verb in ("move", "put", "send"):
+    if verb in _MOVE_VERBS:
         creature, dest = _parse_move(rest)
         if dest is None:
             return ("To move a creature, say: move <creature> to <room or "
                     "village>. For example: move Mittens to Cozy Room.")
         return move(save_path, creature, dest)
-    if verb in ("care", "feed", "tend", "clean", "pet"):
+    if verb in _CARE_VERBS:
         return care(save_path, _strip_lead(rest, ("for", "the", "everyone", "in")))
-    if verb == "breed":
+    if verb in _BREED_VERBS:
         return breed(save_path, _strip_lead(rest, ("in", "the")))
-    if verb == "rename":
+    if verb in _RENAME_VERBS:
         i = rest.lower().rfind(" to ")
         if i == -1:
             return "Say: rename <creature> to <new name>."
         return rename(save_path, rest[:i].strip(), rest[i + 4:].strip())
-    if verb in ("expand", "enlarge", "grow"):
+    if verb in _EXPAND_VERBS:
         return expand(save_path, _strip_lead(rest, ("the", "room")))
-    if verb in ("convert", "change", "retype"):
+    if verb in _CONVERT_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")
         sep = 6
@@ -866,7 +1293,7 @@ def command(save_path, text):
         if new_type.lower().endswith(" room"):
             new_type = new_type[:-5].strip()
         return convert(save_path, room_name, new_type)
-    if verb in ("autobreed", "auto-breed", "autobreeding"):
+    if verb in _AUTOBREED_VERBS:
         low = rest.lower()
         return autobreed(save_path,
                          not any(w in low for w in ("off", "stop", "disable", "no")))
@@ -874,7 +1301,7 @@ def command(save_path, text):
         return reset(save_path, "confirm" in rest.lower())
     if verb in ("reload", "refresh"):
         return reload_content()
-    if verb in ("help", "commands", "?", "what"):
+    if verb in _HELP_VERBS:
         return _help_text()
     return (f"I didn't understand '{text}'. {_actions_hint()} "
             "Say 'help' for the full list.")

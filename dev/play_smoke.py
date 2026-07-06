@@ -36,6 +36,12 @@ def main():
         save.unlink()
     save = str(save)
 
+    # Learn into a throwaway vocabulary file, never the real player's one.
+    aliases = pathlib.Path(tempfile.gettempdir()) / "tff_play_smoke_aliases.json"
+    if aliases.exists():
+        aliases.unlink()
+    tff_play._ALIASES_PATH_OVERRIDE = aliases
+
     print("Playing a full loop via the text-adventure command parser:\n")
 
     def do(cmd):
@@ -50,8 +56,8 @@ def main():
           "'adopt cat' -> pair welcomed to village", r[:80])
 
     r = do("adopt a dragon")
-    check("no species" in r.lower(),
-          "'adopt a dragon' -> friendly refusal", r[:80])
+    check("don't know" in r.lower() and "dragon" in r.lower(),
+          "'adopt a dragon' -> offers to learn the word", r[:80])
 
     r = do("dig 5 times")
     check(r.lower().startswith("dug"), "'dig 5 times' -> reports the haul", r[:80])
@@ -111,8 +117,8 @@ def main():
           "'help' -> lists the commands", r[:80])
 
     r = do("flibbertigibbet the whatsit")
-    check("understand" in r.lower(),
-          "nonsense command -> friendly 'didn't understand'", r[:80])
+    check("don't know the word" in r.lower(),
+          "nonsense verb -> offers to learn the word", r[:80])
 
     # --- the added gameplay verbs ---
     r = do(f"rename {villager} to Pebble")
