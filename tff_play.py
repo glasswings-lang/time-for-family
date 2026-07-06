@@ -23,6 +23,7 @@ shape with its own separate park.
 import difflib
 import json
 import random
+import re
 from pathlib import Path
 
 import tff_engine
@@ -273,6 +274,7 @@ def _help_text():
         "  expand <room>                     - add a slot (costs common items)\n"
         "  convert <room> to <room type>     - change a room's type\n"
         "  autobreed on / off                - let pairs breed on their own\n"
+        "  make a new critter                - invent your own animal (I'll ask a few questions)\n"
         "  reload                            - re-read species/room files after editing them\n"
         "  reset                             - wipe the park and start over"
     )
@@ -1204,6 +1206,220 @@ def _parse_move(rest):
     return creature, dest
 
 
+# ----- "describe a critter": make a new species by answering questions --- #
+#
+# A tff species file is a strict config -- a dozen fields, ages in raw seconds.
+# The human play mode has a wizard for this (SpeciesEditorDialog); the AI side
+# never did, so a kin that wanted to invent an owl had to hand-write JSON it
+# can't produce. This is that wizard for the text layer: the kin says "let's
+# make an owl", the game asks a few plain questions one at a time, and when
+# it's done tff_species_author.build_and_write_species lays the species down --
+# identical in shape to a human-made one. The half-finished species lives in
+# the save between turns (each kin turn is one command() call), so the
+# back-and-forth survives across turns exactly like real play.
+
+_SPECIES_SKIP_WORDS = frozenset((
+    "skip", "you pick", "you choose", "your pick", "your choice", "whatever",
+    "dunno", "idk", "any", "anything", "surprise me", "no preference",
+    "don't know", "dont know", "up to you", "pick one", "default",
+))
+_SPECIES_ABORT_WORDS = frozenset((
+    "cancel", "stop", "nevermind", "never mind", "quit", "forget it",
+    "abort", "exit", "back out",
+))
+
+# Phrases that mean "let's make a new animal". Kept explicit so ordinary play
+# ('care for the cats') never trips the wizard.
+_CREATURE_NOUNS = (" critter", " creature", " species", " animal")
+_NEW_SPECIES_LEAD = ("make", "create", "add", "invent", "design",
+                     "let's make", "lets make", "let's create", "lets create")
+
+
+def _is_new_species_intent(text):
+    """True when the player is asking to invent a whole new kind of animal
+    (not adopt or care for an existing one). Deliberately narrow: needs an
+    explicit 'new <creature-word>' / 'make a <creature-word>' shape, or an
+    unambiguous 'invent/design a <thing>'."""
+    low = " " + text.strip().lower() + " "
+    has_noun = any(n in low for n in _CREATURE_NOUNS)
+    if has_noun and (" new " in low
+                     or any(low.lstrip().startswith(v) for v in _NEW_SPECIES_LEAD)):
+        return True
+    if re.match(r"\s*(invent|design)\s+(a|an|the)\s+\w+", low):
+        return True
+    return False
+
+
+def _extract_seed_name(text):
+    """Pull a name out of the trigger line if the player named the animal up
+    front ('invent an owl' -> 'owl'). Empty when they only said 'make a new
+    species' -- then we just ask. Guards against obvious non-names."""
+    low = text.strip().lower()
+    low = re.sub(r"^\s*(please\s+|let's\s+|lets\s+)?"
+                 r"(make|create|add|invent|design)\s+", "", low)
+    low = re.sub(r"\b(a|an|the|some|new|another|kind of|type of)\b", " ", low)
+    for noun in ("critters", "creatures", "species", "animals",
+                 "critter", "creature", "animal"):
+        low = low.replace(noun, " ")
+    name = " ".join(low.split()).strip(" .,!?")
+    return name if 0 < len(name) <= 30 else ""
+
+
+# The questions, in order. Each is (key, prompt). Answers accumulate in the
+# session; on the last one we build the species. Prompts are plain language --
+# the kin answers in prose and never sees a field name or a number in seconds.
+_SPECIES_QUESTIONS = [
+    ("name",
+     "Lovely -- let's make a new animal. What's it called? You can give me the "
+     "plural too, like 'bunny / bunnies'. (Say 'cancel' any time to stop.)"),
+    ("colors",
+     "What colours do they come in? List a few like 'brown, white, grey' -- or "
+     "say 'you pick'."),
+    ("room_type",
+     "Where do they live -- indoors, outdoors, an aviary, the water, or a "
+     "forest glade?"),
+    ("growth_pace",
+     "Roughly how fast do they grow up -- fast, normal, or slow? (Or 'you "
+     "pick'.)"),
+    ("names",
+     "Give me a couple of names they might have, like 'Hoot, Luna' -- or say "
+     "'you pick' and I'll borrow some to start."),
+    ("litter",
+     "Last one: how many babies do they usually have at once? A number, a "
+     "range like '1 to 4', or 'you pick'."),
+]
+_SPECIES_QUESTION_BY_KEY = {key: prompt for key, prompt in _SPECIES_QUESTIONS}
+
+
+def _get_species_session(save_path):
+    try:
+        return _load(save_path).get("_pending_species")
+    except Exception:
+        return None
+
+
+def _set_species_session(save_path, session):
+    state = _load(save_path)
+    if session:
+        state["_pending_species"] = session
+    else:
+        state.pop("_pending_species", None)
+    _save(state)
+
+
+def _is_skip(answer):
+    return answer.strip().lower().strip(" .,!?") in _SPECIES_SKIP_WORDS
+
+
+def _parse_litter(answer):
+    """A number ('3'), a range ('1 to 4', '1-4'), or nothing. Returns
+    (min_babies, max_babies) or None if unreadable."""
+    nums = [int(n) for n in re.findall(r"\d+", answer)]
+    if not nums:
+        return None
+    if len(nums) == 1:
+        return max(1, nums[0]), max(1, nums[0])
+    lo, hi = max(1, min(nums)), max(1, max(nums))
+    return lo, hi
+
+
+def _start_species_session(save_path, trigger_text):
+    """Begin the walkthrough. If the trigger already named the animal ('invent
+    an owl'), record it and jump straight to the colours question."""
+    seed = _extract_seed_name(trigger_text)
+    if seed:
+        sid = _species_author_id(seed)
+        if sid and sid in SPECIES_DATA:
+            return (f"There's already a {seed} in the game. Pick a different "
+                    "name -- what should this new animal be called?")
+        session = {"answers": {"name": seed, "name_plural": ""}, "step": 1}
+        _set_species_session(save_path, session)
+        plural = seed + "s"
+        return (f"A {seed}! Making a new kind of animal. "
+                f"{_SPECIES_QUESTION_BY_KEY['colors'].replace('they come', plural + ' come')}")
+    _set_species_session(save_path, {"answers": {}, "step": 0})
+    return _SPECIES_QUESTIONS[0][1]
+
+
+def _species_author_id(name):
+    from tff_species_author import slugify_species_id
+    return slugify_species_id(name)
+
+
+def _advance_species_session(save_path, session, text):
+    """Handle one answer inside an in-progress 'make a critter' walkthrough:
+    store it, then either ask the next question or build the species. Returns
+    the reply for this turn. 'cancel' anywhere abandons it."""
+    answer = (text or "").strip()
+    if answer.lower().strip(" .,!?") in _SPECIES_ABORT_WORDS:
+        _set_species_session(save_path, None)
+        return "No worries -- I've dropped the new animal. Nothing was saved."
+
+    answers = session.get("answers", {})
+    step = session.get("step", 0)
+    key = _SPECIES_QUESTIONS[step][0]
+
+    if key == "name":
+        if not answer or _is_skip(answer):
+            return ("I do need a name to get started. What should this animal "
+                    "be called? (Or say 'cancel'.)")
+        singular, plural = answer, ""
+        for sep in ("/", " or ", ","):
+            if sep in answer:
+                a, b = answer.split(sep, 1)
+                singular, plural = a.strip(), b.strip()
+                break
+        sid = _species_author_id(singular)
+        if not sid:
+            return ("I couldn't make a name out of that -- try letters, like "
+                    "'owl' or 'sea dragon'.")
+        if sid in SPECIES_DATA:
+            return (f"There's already a {singular} in the game. Pick a "
+                    "different name.")
+        answers["name"] = singular
+        answers["name_plural"] = plural
+    elif key == "colors":
+        if not _is_skip(answer) and answer:
+            answers["colors"] = answer
+    elif key == "room_type":
+        if not _is_skip(answer) and answer:
+            answers["room_type"] = answer
+    elif key == "growth_pace":
+        if not _is_skip(answer) and answer:
+            answers["growth_pace"] = answer
+    elif key == "names":
+        if not _is_skip(answer) and answer:
+            names = [n.strip() for n in re.split(r"[,\n/]| and ", answer)
+                     if n.strip()]
+            if names:
+                # Whimsical park critters: one shared, unisex name pool.
+                answers["names_female"] = names
+                answers["names_male"] = names
+    elif key == "litter":
+        if not _is_skip(answer) and answer:
+            litter = _parse_litter(answer)
+            if litter:
+                answers["min_babies"], answers["max_babies"] = litter
+
+    step += 1
+    if step < len(_SPECIES_QUESTIONS):
+        session["answers"], session["step"] = answers, step
+        _set_species_session(save_path, session)
+        return _SPECIES_QUESTIONS[step][1]
+
+    # All questions answered -- build it.
+    from tff_species_author import build_and_write_species
+    sid, err = build_and_write_species(answers)
+    _set_species_session(save_path, None)
+    if err:
+        return f"Hmm, I couldn't finish making it: {err} You can try again."
+    word = _species_word(sid)
+    plural = (SPECIES_DATA.get(sid, {}).get("spec", {}).get("name_plural")
+              or (word + "s"))
+    return (f"Done -- {plural.lower()} live in your park now! You can 'adopt "
+            f"{word}' to welcome your first pair.")
+
+
 def command(save_path, text):
     """The text-adventure front door: run ONE plain-English command and
     return the narrated result. The AI sends a line like 'adopt cat' or
@@ -1234,6 +1450,18 @@ def _run_command(save_path, text):
     parts = text.split(None, 1)
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""
+
+    # A "make a new critter" walkthrough in progress captures every line as an
+    # answer to its current question, until it finishes or the kin says
+    # 'cancel'. Checked first so mid-wizard answers aren't parsed as commands.
+    species_session = _get_species_session(save_path)
+    if species_session is not None:
+        return _advance_species_session(save_path, species_session, text)
+
+    # Starting a new critter takes priority over the ordinary verb parse, so
+    # 'make'/'invent'/'design' aren't mistaken for an unknown word to learn.
+    if _is_new_species_intent(text):
+        return _start_species_session(save_path, text)
 
     # If we're waiting to be taught a word, this input is the answer.
     pend = _get_pending(save_path)

@@ -1,0 +1,200 @@
+"""Headless test of "describe a critter" — making a new species without wx.
+
+Covers the whole feature the way an AI kin drives it:
+  - build_and_write_species() with minimal answers writes a species whose
+    files load through the game's own loader and are shape-identical to a
+    hand-shipped (human-made) species;
+  - the multi-turn command() walkthrough ('let's make a critter' -> a few
+    questions -> a real, adoptable species);
+  - the one-shot seed ('invent an axolotl' names it up front);
+  - 'cancel' abandons cleanly.
+
+Runs against a throwaway user_data copied from assets/, so it NEVER touches
+the real game data. Run from project root:  python dev/species_author_smoke.py
+Exit 0 = clean.
+"""
+
+import pathlib
+import shutil
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+_failures = []
+
+
+def check(cond, label, sample=""):
+    if cond:
+        print(f"  PASS  {label}")
+    else:
+        print(f"  FAIL  {label}" + (f"  (got: {sample!r})" if sample else ""))
+        _failures.append(label)
+
+
+def _redirect_to_temp(tmp, tff_engine, tff_species_author, tff_play):
+    """Point every data path at a fresh temp user_data seeded from assets/, so
+    the test writes species into the temp tree, not the real game."""
+    user_data = tmp / "user_data"
+    text_dir = user_data / "text"
+    types_dir = user_data / "types"
+    species_dir = types_dir / "species"
+    room_types_dir = types_dir / "room_types"
+
+    # Seed from the factory-reset assets so the loader has real species +
+    # room types + text pools to work with.
+    shutil.copytree(ROOT / "assets" / "types", types_dir)
+    shutil.copytree(ROOT / "assets" / "text", text_dir)
+
+    for mod in (tff_engine,):
+        mod.USER_DATA_DIR = user_data
+        mod.TEXT_DIR = text_dir
+        mod.TYPES_DIR = types_dir
+        mod.SPECIES_DIR = species_dir
+        mod.ROOM_TYPES_DIR = room_types_dir
+        mod.STATE_FILE = user_data / "state.json"
+    # tff_species_author bound SPECIES_DIR / TEXT_DIR by value at import.
+    tff_species_author.SPECIES_DIR = species_dir
+    tff_species_author.TEXT_DIR = text_dir
+    # Keep the game's learned-vocabulary file out of the real one too.
+    tff_play._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
+
+    tff_engine.load_types()
+    tff_engine.load_text_assets()
+    tff_play._content_loaded = True
+    return species_dir, text_dir, user_data / "state.json"
+
+
+def main():
+    sys.path.insert(0, str(ROOT))
+    import tff_engine
+    import tff_species_author
+    import tff_play
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_species_"))
+    try:
+        species_dir, text_dir, state_file = _redirect_to_temp(
+            tmp, tff_engine, tff_species_author, tff_play)
+        _run(tff_engine, tff_species_author, tff_play,
+             species_dir, text_dir, str(state_file))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    print("\n" + "=" * 48)
+    if _failures:
+        print(f"{len(_failures)} CHECK(S) FAILED.")
+        sys.exit(1)
+    print("ALL CHECKS PASSED -- a kin can describe a critter into being.")
+
+
+def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
+    import json
+
+    print("1) Direct writer, minimal answers:\n")
+    sid, err = author.build_and_write_species({"name": "Owl"})
+    check(err is None and sid == "owl",
+          "build_and_write_species({name: Owl}) -> ('owl', None)",
+          f"{sid!r}, {err!r}")
+
+    owl_json = species_dir / "owl.json"
+    check(owl_json.exists(), "owl.json written to the species folder")
+
+    # It loads through the game's own loader and is now in SPECIES_DATA.
+    check("owl" in tff_engine.SPECIES_DATA,
+          "owl is loaded into SPECIES_DATA (adoptable this session)")
+
+    # Shape-identity: a brand-new species has exactly the fields the human
+    # dialog gives a brand-new species — the shared NEW_SPECIES_DEFAULTS plus
+    # the per-species identity fields. (breed_cooldown_seconds is deliberately
+    # absent on a fresh species — absent means "inherit the global default",
+    # exactly what the dialog does; hand-shipped species like cat.json fill it
+    # in, but a new one from either path does not.)
+    with open(owl_json, encoding="utf-8") as f:
+        owl_spec = json.load(f)
+    expected_keys = set(author.NEW_SPECIES_DEFAULTS) | {
+        "id", "name", "name_plural", "text_directory", "compatible_room_types",
+    }
+    check(set(owl_spec) == expected_keys,
+          "owl.json's fields exactly match a fresh human-made species' shape",
+          f"diff: {sorted(set(owl_spec) ^ expected_keys)}")
+
+    # Text pools exist and the required ones are non-empty (empty name/colour
+    # pools break creature generation at runtime).
+    owl_text = text_dir / "species" / "owl"
+    for fname in ("names_female.txt", "names_male.txt", "colors.txt",
+                  "descriptions.txt", "pet_responses.txt"):
+        path = owl_text / fname
+        body = [ln for ln in (path.read_text(encoding="utf-8").splitlines()
+                              if path.exists() else [])
+                if ln.strip() and not ln.strip().startswith("#")]
+        check(bool(body), f"owl {fname} exists and is non-empty")
+
+    print("\n2) The multi-turn walkthrough (as a kin would type it):\n")
+
+    def do(cmd):
+        return tff_play.command(state_file, cmd)
+
+    r = do("let's make a new critter")
+    check("what's it called" in r.lower() or "called" in r.lower(),
+          "'let's make a new critter' -> asks the name", r[:70])
+
+    r = do("Sparrowling / Sparrowlings")
+    check("colour" in r.lower() or "color" in r.lower(),
+          "name answered -> asks colours", r[:70])
+
+    r = do("brown, grey, and white")
+    check("live" in r.lower(),
+          "colours answered -> asks where they live", r[:70])
+
+    r = do("an aviary")
+    check("grow" in r.lower(),
+          "home answered -> asks growth pace", r[:70])
+
+    r = do("fast")
+    check("name" in r.lower(),
+          "pace answered -> asks for a couple of names", r[:70])
+
+    r = do("Chirp, Pip, Sky")
+    check("babies" in r.lower() or "how many" in r.lower(),
+          "names answered -> asks litter size", r[:70])
+
+    r = do("2 to 3")
+    check("live in your park" in r.lower() or "done" in r.lower(),
+          "litter answered -> species is finished", r[:90])
+
+    # The finished species is real and adoptable.
+    check("sparrowling" in tff_engine.SPECIES_DATA,
+          "the walked-through species loaded into SPECIES_DATA")
+    spec = tff_engine.SPECIES_DATA["sparrowling"]["spec"]
+    check(spec.get("compatible_room_types") == ["aviary"],
+          "'an aviary' mapped to the aviary room type",
+          spec.get("compatible_room_types"))
+    check(spec.get("min_babies") == 2 and spec.get("max_babies") == 3,
+          "'2 to 3' set the litter size", (spec.get("min_babies"), spec.get("max_babies")))
+    # 'fast' pace should have shortened maturity vs the normal-pace default.
+    check(spec.get("breeding_age_seconds", 99999) < 14400,
+          "'fast' growth shortened time-to-mature",
+          spec.get("breeding_age_seconds"))
+
+    r = do("adopt sparrowling")
+    check("sparrowling" in r.lower() and "village" in r.lower(),
+          "a pair of the new species can actually be adopted", r[:90])
+
+    print("\n3) One-shot seed + cancel:\n")
+
+    r = do("invent an axolotl")
+    check("axolotl" in r.lower() and ("colour" in r.lower() or "color" in r.lower()),
+          "'invent an axolotl' names it up front and jumps to colours", r[:80])
+    r = do("cancel")
+    check("dropped" in r.lower() or "nothing was saved" in r.lower(),
+          "'cancel' abandons the in-progress species", r[:70])
+    check("axolotl" not in tff_engine.SPECIES_DATA,
+          "the cancelled axolotl was never written")
+
+    # After cancelling, ordinary play still works (session fully cleared).
+    r = do("look")
+    check("park" in r.lower() or "room" in r.lower() or "village" in r.lower(),
+          "ordinary commands resume after a cancel", r[:60])
+
+
+if __name__ == "__main__":
+    main()
