@@ -293,9 +293,9 @@ def _resolve_species(name):
             return sid
         if ((data.get("spec") or {}).get("name", "")).lower() == key:
             return sid
-    # Built-in creature-nicknames ('bunny' -> rabbit, 'kitty' -> cat), then any
-    # the game has been taught before.
-    alias = _BUILTIN_SPECIES_ALIASES.get(key) or _load_aliases()["species"].get(key)
+    # Creature-nicknames ('bunny' -> rabbit) from the editable per-species file,
+    # plus anything chat-taught.
+    alias = _effective_aliases()["species"].get(key)
     if alias:
         for sid, data in SPECIES_DATA.items():
             if (sid.lower() == alias
@@ -340,7 +340,7 @@ class _Ambiguous(Exception):
 # convert take a second argument, so they get the question without an example.)
 _SIMPLE_TARGET_VERBS = {
     "look", "l", "examine", "inspect", "x", "see",
-    "care", "feed", "tend", "clean", "pet",
+    "care", "feed", "tend", "clean", "pet", "hold",
     "breed", "expand", "enlarge", "grow",
 }
 
@@ -421,13 +421,16 @@ def _partial_matches(items, key):
 # park emotes land as real moves without it having to leave its own voice.
 _LOOK_VERBS = frozenset(("look", "l", "examine", "inspect", "x", "see"))
 _MOVE_VERBS = frozenset(("move", "put", "send"))
+# The core, documented care commands -- the ones wired to the care ACTION and
+# advertised in help. These stay in code because they're what the game actually
+# *does*; the many natural touch/affection SYNONYMS (stroke, scoop, reach, ...)
+# are NOT hard-coded -- they ship as editable lines in the vocabulary file
+# (see _DEFAULT_CARE_SYNONYM_FORMS / _VOCAB_TEMPLATE) so an operator can change,
+# delete, or extend them without touching code.
 _CARE_VERBS = frozenset((
     "care", "cares", "caring", "feed", "feeds", "feeding",
     "tend", "tends", "tending", "clean", "cleans",
     "pet", "pets", "petting", "hold", "holds", "holding",
-    "cuddle", "cuddles", "cuddling", "snuggle", "snuggles", "snuggling",
-    "nuzzle", "nuzzles", "nuzzling", "comfort", "comforts", "comforting",
-    "soothe", "soothes", "soothing", "love", "loves", "loving",
 ))
 _ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
 _DIG_VERBS = frozenset(("dig", "digs", "digging"))
@@ -448,16 +451,23 @@ _KNOWN_VERB_TOKENS = (
     | frozenset(("reset", "reload", "refresh"))
 )
 
-# Built-in creature-nicknames every kin uses, so *pets the kitties* / *holds the
-# bunnies* resolve out of the box (the learned aliases in aliases.json still
-# extend this for anything else).
-_BUILTIN_SPECIES_ALIASES = {
-    "kitty": "cat", "kitties": "cat", "kitten": "cat", "kittens": "cat",
-    "bunny": "rabbit", "bunnies": "rabbit", "bun": "rabbit", "buns": "rabbit",
-    "puppy": "dog", "puppies": "dog", "pup": "dog", "pups": "dog", "doggo": "dog",
-    "chick": "chicken", "chicks": "chicken", "chickie": "chicken",
-    "birdie": "chicken", "birdies": "chicken",
+# Default creature-nicknames, by species. These are NOT hard-coded meanings --
+# they seed the editable per-species creatures file (see the vocabulary section
+# below), so an operator owns them: *pets the kitties* works out of the box, and
+# the words are theirs to change, delete, or extend.
+_DEFAULT_CREATURE_NICKNAMES = {
+    "cat": ("kitty", "kitties", "kitten", "kittens"),
+    "rabbit": ("bunny", "bunnies", "bun", "buns"),
+    "dog": ("puppy", "puppies", "pup", "pups", "doggo"),
+    "chicken": ("chick", "chicks", "chickie", "birdie", "birdies"),
 }
+
+# Default "everyone" words -- a care action aimed at one of these tends EVERY
+# creature in every room at once. Also seeds an editable file (below).
+_DEFAULT_EVERYONE_WORDS = (
+    "everyone", "everybody", "all", "creature", "creatures", "animal",
+    "animals", "critter", "critters", "babies", "little ones", "little guys",
+)
 
 
 def known_verbs():
@@ -465,7 +475,7 @@ def known_verbs():
     aliases. Park mode calls this to decide which of a kin's *action-emotes*
     are real moves (so *feeds luna* routes to the game, *smiles* is left as
     feeling)."""
-    return set(_KNOWN_VERB_TOKENS) | set(_load_aliases().get("verbs", {}))
+    return set(_KNOWN_VERB_TOKENS) | set(_effective_aliases().get("verbs", {}))
 
 
 def known_targets(save_path):
@@ -488,8 +498,8 @@ def known_targets(save_path):
     for sid, data in SPECIES_DATA.items():
         names.add(sid.lower())
         names.add(((data.get("spec") or {}).get("name", "")).lower())
-    names.update(_BUILTIN_SPECIES_ALIASES)
-    names.update(_load_aliases().get("species", {}))
+    names.update(_effective_aliases().get("species", {}))
+    names.update(_load_everyone_words())
     return {n for n in names if len(n) >= 2}
 
 
@@ -502,9 +512,9 @@ def teach(word, meaning):
     meaning = (meaning or "").strip().lower()
     if not word or not meaning:
         return "Say: teach <word> = <a verb or animal I know>."
-    if meaning in _KNOWN_VERB_TOKENS or _load_aliases().get("verbs", {}).get(meaning):
+    if meaning in _KNOWN_VERB_TOKENS or _effective_aliases().get("verbs", {}).get(meaning):
         canon = meaning if meaning in _KNOWN_VERB_TOKENS \
-            else _load_aliases()["verbs"][meaning]
+            else _effective_aliases()["verbs"][meaning]
         _learn_alias("verbs", word, canon)
         return f"Got it -- '{word}' now counts as '{canon}'."
     sid = _resolve_species(meaning)
@@ -513,6 +523,56 @@ def teach(word, meaning):
         return f"Got it -- '{word}' now means the {_species_word(sid)}."
     return (f"I don't know '{meaning}' myself, so I can't point '{word}' at it. "
             "Use a verb or animal I already know.")
+
+
+def forget(word):
+    """Operator undoes a taught word -- removes any LEARNED alias for `word`
+    (verb or creature) so it stops counting as a move / animal. Built-in words
+    live in code, not the learned file, so they can't be forgotten -- we say so
+    plainly rather than pretend. This is the accessible un-teach: correcting a
+    mis-taught word never needs hand-editing the vocabulary file. Returns a
+    short confirmation."""
+    word = (word or "").strip().lower().strip("'\"")
+    if not word:
+        return "Say: forget <word>."
+    data = _load_aliases()
+    removed = False
+    for kind in ("verbs", "species"):
+        if word in data.get(kind, {}):
+            data[kind].pop(word, None)
+            removed = True
+    if removed:
+        _write_aliases(data)
+        return (f"Okay -- I've forgotten '{word}'. It's just words again now, "
+                "not a move. (Teach it again any time with: teach "
+                f"{word} = <a verb or animal I know>.)")
+    if word in _KNOWN_VERB_TOKENS:
+        return (f"'{word}' is a word I'm built to know, not one you taught -- so "
+                "there's nothing to forget. If it's doing the wrong thing, point "
+                f"it where you want with: teach {word} = <the verb you mean>.")
+    return f"I don't have '{word}' as a taught word, so there's nothing to forget."
+
+
+def taught():
+    """A readable list of everything the operator has taught -- learned verb and
+    creature aliases -- so a wrong entry can be spotted and forgotten without
+    ever opening the vocabulary file. Returns a short human string."""
+    data = _load_aliases()
+    verbs = data.get("verbs", {})
+    species = data.get("species", {})
+    _hint = ("\n\nFor a whole batch at once, hand-edit your word-list file "
+             "(say 'vocab' for its location).")
+    if not verbs and not species:
+        return ("You haven't taught me any new words here yet -- I'm running on "
+                "my built-in vocabulary." + _hint)
+    lines = []
+    for w, c in sorted(verbs.items()):
+        lines.append(f"  {w} -> {c} (an action)")
+    for w, c in sorted(species.items()):
+        lines.append(f"  {w} -> {_species_word(c)} (a creature)")
+    return ("Words you've taught me here:\n" + "\n".join(lines)
+            + "\n\nSay 'forget <word>' to remove one, or teach it again to "
+            "change what it points at." + _hint)
 
 # The short friendly list we suggest from / fuzzy-match a typo against.
 _VERB_SUGGESTIONS = [
@@ -547,12 +607,9 @@ def _load_aliases():
     return data
 
 
-def _learn_alias(kind, token, canonical):
-    token = (token or "").strip().lower()
-    if not token or not canonical:
-        return
-    data = _load_aliases()
-    data.setdefault(kind, {})[token] = canonical
+def _write_aliases(data):
+    """Atomically persist the learned-vocabulary dict. Best-effort: a write
+    failure never breaks a turn (learning/forgetting is not load-bearing)."""
     try:
         tff_engine.ensure_user_data_dir()
         path = _aliases_path()
@@ -561,7 +618,294 @@ def _learn_alias(kind, token, canonical):
             json.dump(data, fh, indent=2, ensure_ascii=False)
         tmp.replace(path)
     except OSError:
-        pass  # learning is best-effort; never break a turn over a write error
+        pass
+
+
+def _learn_alias(kind, token, canonical):
+    token = (token or "").strip().lower()
+    if not token or not canonical:
+        return
+    data = _load_aliases()
+    data.setdefault(kind, {})[token] = canonical
+    _write_aliases(data)
+
+
+# ── Hand-editable vocabulary file ──────────────────────────────────────────────
+# A plain-text list the operator edits directly (no JSON), so new words can be
+# added in bulk without teaching them one at a time or editing code. Same shape
+# as the teach command: 'word = meaning', one per line, '#' comments ignored.
+# Purely ADDITIVE -- it can't override or remove a built-in word. Read fresh
+# every turn, so a hand-edit lands on the very next emote (no restart).
+
+# Three plain-text files under a per-user folder (park_words/): actions.txt
+# (verb synonyms), creatures.txt (nicknames, grouped per species), everyone.txt
+# (collective words -> care for all). Nothing here is hard-coded meaning: every
+# file is seeded from a template on first access, then the operator owns it.
+# Read fresh each turn, so a hand-edit lands on the very next emote (no restart).
+_VOCAB_DIRNAME = "park_words"
+_VOCAB_DIR_OVERRIDE = None  # a host / tests point this at a real folder
+
+# The natural touch/affection words that ship ready-to-use, as editable lines.
+_DEFAULT_CARE_SYNONYM_FORMS = (
+    "cuddle", "cuddles", "cuddling", "snuggle", "snuggles", "snuggling",
+    "nuzzle", "nuzzles", "nuzzling", "comfort", "comforts", "comforting",
+    "soothe", "soothes", "soothing", "love", "loves", "loving",
+    "stroke", "strokes", "stroking", "caress", "caresses", "caressing",
+    "cradle", "cradles", "cradling", "scoop", "scoops", "scooping",
+    "gather", "gathers", "gathering", "hug", "hugs", "hugging",
+    "embrace", "embraces", "embracing", "kiss", "kisses", "kissing",
+    "rub", "rubs", "rubbing", "scratch", "scratches", "scratching",
+    "brush", "brushes", "brushing", "groom", "grooms", "grooming",
+    "carry", "carries", "carrying", "lift", "lifts", "lifting",
+    "pat", "pats", "patting", "tickle", "tickles", "tickling",
+    "reach", "reaches", "reaching",
+)
+
+_ACTIONS_TEMPLATE = (
+    "# Park actions -- your word list for THINGS A KIN DOES. Hand-edit freely.\n"
+    "#\n"
+    "# Each line is:   yourword = an action the park already does\n"
+    "#   Right side is one of: pet  feed  hold  care  dig  look  adopt\n"
+    "#                         build  move  breed\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "# Editing here only changes words; the core actions always work.\n"
+    "#\n"
+    "# --- Affection & touch words (a starting set -- change/delete/add) ---\n"
+    "# They all mean 'pet' (give the creature affection) out of the box.\n"
+    + "".join(f"{w} = pet\n" for w in _DEFAULT_CARE_SYNONYM_FORMS)
+    + "#\n"
+    "# --- Your own action words go below ---\n"
+    "#   e.g.   boops = pet\n"
+)
+
+def _creature_file_content(sid, nicks=()):
+    """The seeded body of one species' nickname file: a header + a bare list,
+    one nickname per line. Self-contained -- the FILENAME is the species, so
+    there's no section formatting to get wrong."""
+    return (
+        f"# Nicknames for '{sid}' -- what a kin might call this animal.\n"
+        "# One per line. Lines starting with # are ignored.\n"
+        "# Delete any you don't want, or add your own. Works next turn.\n"
+        + "".join(f"{n}\n" for n in nicks)
+    )
+
+_EVERYONE_TEMPLATE = (
+    "# 'Everyone' words -- caring with one of these tends EVERY creature in\n"
+    "# every room at once (e.g. 'care for the critters', 'pets everyone').\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('the gang', 'my loves').\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_EVERYONE_WORDS)
+)
+
+
+def _vocab_dir():
+    return _VOCAB_DIR_OVERRIDE or (tff_engine.TEXT_DIR / _VOCAB_DIRNAME)
+
+
+def _vocab_actions_path():
+    return _vocab_dir() / "actions.txt"
+
+
+def _vocab_creatures_dir():
+    return _vocab_dir() / "creatures"
+
+
+def _vocab_creature_path(sid):
+    return _vocab_creatures_dir() / f"{sid}.txt"
+
+
+def _vocab_everyone_path():
+    return _vocab_dir() / "everyone.txt"
+
+
+def set_vocab_dir(path):
+    """Point the hand-editable vocabulary FOLDER at `path` (or None to reset to
+    the in-game default). A host (e.g. Hearthkin) calls this to keep the files in
+    a stable, findable, per-user spot that survives the game folder being
+    updated. Standalone play leaves it unset and uses the game's own folder."""
+    global _VOCAB_DIR_OVERRIDE
+    _VOCAB_DIR_OVERRIDE = Path(path) if path else None
+
+
+def _seed_file(path, content):
+    """Write `content` to `path` if it doesn't exist yet. Best-effort: a seed
+    failure never breaks a turn (the loaders fall back to code defaults)."""
+    try:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _species_id_only(name):
+    """Resolve a name to a real species id WITHOUT consulting the nickname file
+    (so the file loaders can't recurse). Real species id / display name, or a
+    chat-taught species alias. Returns the sid, or None."""
+    key = (name or "").strip().lower()
+    if not key:
+        return None
+    _ensure_content()  # species may not be loaded yet if called before a command
+    for sid, data in SPECIES_DATA.items():
+        if sid.lower() == key or ((data.get("spec") or {}).get("name", "")).lower() == key:
+            return sid
+    j = _load_aliases().get("species", {}).get(key)
+    if j:
+        for sid in SPECIES_DATA:
+            if sid.lower() == str(j).lower():
+                return sid
+    return None
+
+
+def _resolve_action_meaning(meaning):
+    """Resolve an actions-file right-hand-side ('pet') to ('verbs', token) or
+    ('species', sid). Uses built-ins + chat-taught JSON only, never the vocab
+    files -- so the loaders can't recurse. None for an unknown meaning."""
+    m = (meaning or "").strip().lower()
+    if not m:
+        return None
+    if m in _KNOWN_VERB_TOKENS:
+        return ("verbs", m)
+    jverbs = _load_aliases().get("verbs", {})
+    if jverbs.get(m) in _KNOWN_VERB_TOKENS:
+        return ("verbs", jverbs[m])
+    sid = _species_id_only(m)
+    if sid:
+        return ("species", sid)
+    return None
+
+
+def _load_vocab_actions():
+    """Read actions.txt (seed on first access). Each 'word = action' line adds a
+    verb (or species) alias. Returns {'verbs': {word: token}, 'species': {word:
+    sid}}. Read fresh; unparseable lines skipped."""
+    path = _vocab_actions_path()
+    _seed_file(path, _ACTIONS_TEMPLATE)
+    out = {"verbs": {}, "species": {}}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, meaning = line.split("=", 1)
+        word = word.strip().lower()
+        if not word:
+            continue
+        resolved = _resolve_action_meaning(meaning)
+        if resolved:
+            out[resolved[0]][word] = resolved[1]
+    return out
+
+
+def _seed_creatures(cdir):
+    """Seed one nickname file per default species (creatures/<species>.txt) if
+    that file is missing -- so each species is self-contained, no headers."""
+    for sid, nicks in _DEFAULT_CREATURE_NICKNAMES.items():
+        _seed_file(cdir / f"{sid}.txt", _creature_file_content(sid, nicks))
+
+
+def _load_vocab_creatures():
+    """Read every creatures/<species>.txt file (seeding the defaults on first
+    access). The FILENAME names the species; each line is one bare nickname.
+    Returns {nickname: sid}. Read fresh; a file whose name isn't a real species
+    is skipped."""
+    cdir = _vocab_creatures_dir()
+    _seed_creatures(cdir)
+    out = {}
+    try:
+        files = sorted(cdir.glob("*.txt"))
+    except OSError:
+        return out
+    for f in files:
+        sid = _species_id_only(f.stem)
+        if not sid:
+            continue
+        try:
+            raw = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for line in raw.splitlines():
+            line = line.strip().lower()
+            if line and not line.startswith("#"):
+                out[line] = sid
+    return out
+
+
+def _load_everyone_words():
+    """Read everyone.txt (seed on first access) -> a set of collective words
+    that mean 'every creature in every room'. Falls back to the code defaults if
+    the file can't be read, so the feature never silently dies."""
+    path = _vocab_everyone_path()
+    _seed_file(path, _EVERYONE_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_EVERYONE_WORDS)
+    out = set()
+    for line in raw.splitlines():
+        line = line.strip().lower()
+        if line and not line.startswith("#"):
+            out.add(line)
+    return out
+
+
+def _is_everyone_word(word):
+    """True if `word` is a collective 'everyone' term (care hits all rooms)."""
+    w = (word or "").strip().lower()
+    return bool(w) and w in _load_everyone_words()
+
+
+def _effective_aliases():
+    """The alias maps used for RESOLVING words at read time: chat-taught
+    (aliases.json) overlaid on the editable actions + creatures files, JSON
+    winning a conflict. NOT used by the write path -- `_learn_alias`/`forget`/
+    `taught` stay pure-JSON, so a file word never gets written into aliases.json."""
+    base = _load_aliases()
+    va = _load_vocab_actions()
+    vc = _load_vocab_creatures()
+    return {
+        "verbs": {**va.get("verbs", {}), **base.get("verbs", {})},
+        "species": {**vc, **va.get("species", {}), **base.get("species", {})},
+    }
+
+
+def vocab_path():
+    """Absolute path to the hand-editable vocabulary FOLDER (seeds the files if
+    missing), so a surface can tell the operator where to edit."""
+    _load_vocab_actions()
+    _load_vocab_creatures()
+    _load_everyone_words()
+    return str(_vocab_dir())
+
+
+def vocab_files():
+    """(label, path) for every editable word-list file, for a UI picker. Seeds
+    the always-there files, then lists Actions, Everyone, and one entry per known
+    species' nickname file (which may not exist yet -- it's created when the UI
+    saves to it). tff owns the layout; a UI just edits the files it's handed."""
+    _ensure_content()
+    _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
+    _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
+    _seed_creatures(_vocab_creatures_dir())
+    out = [
+        ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
+        ("Everyone — words that care for all", str(_vocab_everyone_path())),
+    ]
+    for sid in sorted(SPECIES_DATA):
+        out.append((f"{_species_word(sid).capitalize()} — nicknames",
+                    str(_vocab_creature_path(sid))))
+    return out
+
+
+def new_creature_file_header(species_id):
+    """The comment header a UI can prefill when the operator opens a species'
+    nickname file that doesn't exist yet (so they're not staring at a blank)."""
+    return _creature_file_content(species_id, ())
 
 
 def _known_species_names():
@@ -994,10 +1338,32 @@ def _move_refusal(cat, reason):
     return f"Couldn't move {cat['name']} ({reason})."
 
 
+def _care_all(state):
+    """Care for every creature in every room -- the collective 'care for
+    everyone' / 'tend the critters'. Refills room meters too. Village creatures
+    are skipped (they need a room first, same as single/room/species care)."""
+    rooms = state.get("rooms", [])
+    cared = []
+    for room in rooms:
+        for m in list(room.get("meters", {}).keys()):
+            refill_meter(state, room["id"], m)
+        for c in list(room.get("creatures", [])):
+            pet_cat(state, room["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
+            cared.append(c)
+    if not cared:
+        return "There's no one in a room to care for yet."
+    _save(state)
+    reactions = _join_readable(_pet_reactions_for(cared))
+    return f"Gave everyone some love: {reactions}."
+
+
 def care(save_path, room):
     """Care for everyone in a room: refill all its meters (food, water, etc.)
     and give every creature there some affection. `room` is a room name."""
     state = _load(save_path)
+    # Collective words ('care for everyone', 'tend the critters') -> all rooms.
+    if _is_everyone_word(room):
+        return _care_all(state)
     target = _resolve_room(state, room)
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
@@ -1473,7 +1839,7 @@ def _run_command(save_path, text):
 
     # Unknown verb: use a word we've already learned, or ask to learn it.
     if verb not in _KNOWN_VERB_TOKENS:
-        learned = _load_aliases()["verbs"].get(verb)
+        learned = _effective_aliases()["verbs"].get(verb)
         if learned in _KNOWN_VERB_TOKENS:
             verb = learned
         elif verb in _AFFIRM or len(verb) < 2:
@@ -1498,7 +1864,9 @@ def _run_command(save_path, text):
                     "village>. For example: move Mittens to Cozy Room.")
         return move(save_path, creature, dest)
     if verb in _CARE_VERBS:
-        return care(save_path, _strip_lead(rest, ("for", "the", "everyone", "in")))
+        # Keep 'everyone' -- it's now a real collective target (care for all),
+        # not filler to strip. 'for'/'the'/'in' are still just filler.
+        return care(save_path, _strip_lead(rest, ("for", "the", "in")))
     if verb in _BREED_VERBS:
         return breed(save_path, _strip_lead(rest, ("in", "the")))
     if verb in _RENAME_VERBS:
