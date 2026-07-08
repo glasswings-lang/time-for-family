@@ -1728,6 +1728,18 @@ def pet_cat(state, room_id, cat_id, amount=0.05):
     return None
 
 
+def pet_village_cat(state, cat_id, amount=0.05):
+    """Raise a village creature's affection by `amount`. Village creatures live
+    in state['village'], not in any room, so they can't be reached through
+    `pet_cat` -- but a creature waiting for a room still deserves comfort. Same
+    clamp as `pet_cat`; returns the creature, or None if not in the village."""
+    for cat in state.get("village", []):
+        if cat["id"] == cat_id:
+            cat["affection"] = min(1.0, cat.get("affection", 0.5) + amount)
+            return cat
+    return None
+
+
 def move_creature_to_room(state, source_room_id, dest_room_id, cat_id):
     """Move a creature from one room to another.
 
