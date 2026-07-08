@@ -267,8 +267,14 @@ def _help_text():
         "  dig <number>                      - gather building materials\n"
         "  build <room type> [called <name>] - build a room (build indoor)\n"
         "  move <creature> to <room / village> - relocate a creature\n"
+        "  move <group> to <room / village>  - relocate a whole group\n"
+        "      (all in <room>, everyone, all the cats, all the males)\n"
         "  care for <room>                   - refill meters + give affection\n"
         "  care for <creature>               - give one creature affection\n"
+        "  care for <group>                  - tend a whole group at once\n"
+        "      (everyone, all the cats, everyone in <room>)\n"
+        "      filter a group by age (baby/adult/elder), sex (male/female),\n"
+        "      mood (lonely), species, and room: 'all the lonely adult cats'\n"
         "  breed <room>                      - try to breed the pairs there\n"
         "  rename <creature> to <name>       - give a creature a new name\n"
         "  expand <room>                     - add a slot (costs common items)\n"
@@ -479,6 +485,114 @@ _DEFAULT_EVERYONE_WORDS = (
     "everyone", "everybody", "all", "creature", "creatures", "animal",
     "animals", "critter", "critters", "babies", "little ones", "little guys",
 )
+
+# Determiners that turn a category into a group: 'all the cats', 'every rabbit',
+# 'each dog'. Combined with a category (species / room / room-type) they scope a
+# bulk action; combined with nothing they mean the whole park (handled as an
+# 'everyone' word). This is what lets 'care for all cats' and 'move all in
+# Indoor 1 to village' work instead of being read as one creature's name.
+_COLLECTIVE_DETERMINERS = frozenset((
+    "all", "every", "each", "both", "whole", "entire",
+))
+
+# Attribute words a group phrase can filter on, so 'care for all the baby cats'
+# / 'move all the males to Indoor 2' / 'care for the lonely ones' work. These
+# combine with each other, with a species, and with an 'in <room>' clause -- so
+# 'all the young female rabbits in Indoor 1' is one group. Values map to what
+# the creature actually reports (_stage_word / sex / _mood_word).
+_SEX_WORDS = {
+    "male": "M", "males": "M", "boy": "M", "boys": "M", "man": "M", "men": "M",
+    "female": "F", "females": "F", "girl": "F", "girls": "F", "woman": "F",
+    "women": "F", "lady": "F", "ladies": "F",
+}
+_STAGE_WORDS = {
+    "baby": "baby", "babies": "baby", "newborn": "baby", "newborns": "baby",
+    "young": "baby", "youngster": "baby", "youngsters": "baby", "kit": "baby",
+    "kits": "baby", "pup": "baby", "pups": "baby", "infant": "baby",
+    "infants": "baby", "juvenile": "baby", "juveniles": "baby",
+    "adult": "adult", "adults": "adult", "grown": "adult", "grownup": "adult",
+    "grownups": "adult", "mature": "adult",
+    "elder": "elder", "elders": "elder", "old": "elder", "older": "elder",
+    "senior": "elder", "seniors": "elder", "elderly": "elder", "aged": "elder",
+}
+_MOOD_WORDS = {
+    "lonely": "lonely", "sad": "lonely", "neglected": "lonely",
+    "unhappy": "lonely", "lonesome": "lonely",
+    "content": "content",
+    "happy": "happy", "cheerful": "happy",
+    "beloved": "beloved", "adored": "beloved",
+}
+# Words that carry no filter meaning inside a group phrase -- 'the lonely ONES',
+# 'all the male CREATURES', 'the LITTLE bunnies'. Stripped before matching.
+_GROUP_FILLER_WORDS = frozenset((
+    "the", "of", "a", "an", "and", "ones", "one", "guys", "gals", "kids",
+    "little", "creature", "creatures", "critter", "critters", "animal",
+    "animals", "pet", "pets",
+))
+
+
+def _species_sex_words():
+    """Per-species sex labels that differ from the generic male/female --
+    'bucks'/'does' (rabbit), 'roosters'/'hens' (chicken) -- each mapping to
+    (sex, species_id) so 'care for all the does' filters to female rabbits."""
+    out = {}
+    for sid, data in SPECIES_DATA.items():
+        spec = (data or {}).get("spec", {}) or {}
+        for label, sx in ((spec.get("sex_label_female"), "F"),
+                          (spec.get("sex_label_male"), "M")):
+            w = (label or "").strip().lower()
+            if w and w not in ("male", "female"):
+                out[w] = (sx, sid)
+                out[w + "s"] = (sx, sid)
+    return out
+
+
+def _creature_matches(cat, filters):
+    """True when `cat` satisfies every attribute in `filters` (a dict with any
+    of 'sex', 'stage', 'mood', 'species')."""
+    if "sex" in filters:
+        sex_val = "F" if cat.get("sex") == "F" else "M"
+        if sex_val != filters["sex"]:
+            return False
+    if "stage" in filters and _stage_word(cat) != filters["stage"]:
+        return False
+    if "mood" in filters and _mood_word(cat) != filters["mood"]:
+        return False
+    if "species" in filters and cat.get("species") != filters["species"]:
+        return False
+    return True
+
+
+_STAGE_PLURALS = {"baby": "babies", "adult": "adults", "elder": "elders"}
+
+
+def _group_label(filters, location_label):
+    """A readable name for a filtered group: 'all the baby cats', 'all the
+    lonely ones', 'all the adult males in Indoor 1'. The most concrete category
+    present becomes the noun (species > sex > stage); the rest are adjectives so
+    the phrase reads naturally instead of trailing a bare 'ones'."""
+    def _sex_adj(sx):
+        return "male" if sx == "M" else "female"
+
+    adjs = []
+    if "mood" in filters:
+        adjs.append(filters["mood"])
+    if "species" in filters:
+        noun = _species_word(filters["species"]) + "s"
+        if "stage" in filters:
+            adjs.append(filters["stage"])
+        if "sex" in filters:
+            adjs.append(_sex_adj(filters["sex"]))
+    elif "sex" in filters:
+        if "stage" in filters:
+            adjs.append(filters["stage"])
+        noun = "males" if filters["sex"] == "M" else "females"
+    elif "stage" in filters:
+        noun = _STAGE_PLURALS[filters["stage"]]
+    else:
+        noun = "ones" if "mood" in filters else "creatures"
+    label = "all the " + " ".join(adjs + [noun])
+    return f"{label} in {location_label}" if location_label else label
 
 
 def known_verbs():
@@ -1083,6 +1197,173 @@ def _resolve_room_type(name):
     return None
 
 
+def _parse_collective_scope(phrase):
+    """Decide whether `phrase` names a GROUP and, if so, what it's scoped to.
+
+    Returns:
+      * None                 -- not a collective phrase (caller falls back to
+                                single-target handling: 'Mittens', 'Indoor 1').
+      * ''                   -- the whole park ('everyone', 'all', 'critters').
+      * a scope string       -- what follows the collective word:
+                                'all the cats'      -> 'the cats'
+                                'everyone in Indoor 1' -> 'in Indoor 1'
+                                'every rabbit'      -> 'rabbit'
+
+    So the caller (care / move) only has to resolve the returned scope against
+    a species / room / room-type to know which creatures the group covers."""
+    raw = (phrase or "").strip()
+    low = raw.lower()
+    if not low:
+        return None
+    # The whole phrase is itself an 'everyone' word -> the entire park.
+    if _is_everyone_word(low):
+        return ""
+    words = low.split()
+    # 'all …' / 'every …' / 'each …' -- a determiner followed by a category.
+    if words[0] in _COLLECTIVE_DETERMINERS:
+        rest = raw.split(None, 1)
+        tail = rest[1].strip() if len(rest) > 1 else ""
+        # 'all of the cats' -> 'the cats'
+        return _strip_lead(tail, ("of",))
+    # A leading 'everyone'/'critters'/'little ones' word, then a scope
+    # ('everyone in Indoor 1', 'the critters in the barn').
+    everyone_words = _load_everyone_words()
+    for n in (2, 1):  # match a two-word everyone term ('little ones') first
+        if len(words) > n and " ".join(words[:n]) in everyone_words:
+            parts = raw.split(None, n)
+            return parts[n].strip() if len(parts) > n else ""
+    return None
+
+
+def _as_room_type(word):
+    w = word.strip()
+    if w.lower().endswith(" rooms"):
+        w = w[:-6]
+    elif w.lower().endswith(" room"):
+        w = w[:-5]
+    return _resolve_room_type(w)
+
+
+def _resolve_group_location(state, loc):
+    """Resolve the 'in <where>' part of a group phrase to the rooms it spans.
+
+    Returns (rooms, include_village, location_label, error). `loc` == '' means
+    the whole park (every room; village folded in by the caller's own
+    include_village flag). Otherwise it's a room, a room-type, or the village.
+    May raise _Ambiguous for a genuinely ambiguous room name."""
+    all_rooms = state.get("rooms", [])
+    if loc == "":
+        return all_rooms, None, "", None
+    s = _strip_lead(loc, ("the", "of"))
+    if s.lower() in ("village",):
+        return [], "only", "the village", None
+    room = _resolve_room(state, s)
+    if room is not None:
+        return [room], False, room["name"], None
+    rtid = _as_room_type(s)
+    if rtid is not None:
+        return ([r for r in all_rooms if r.get("type") == rtid], False,
+                f"the {rtid} rooms", None)
+    return None, None, None, (
+        f"I couldn't find a room called '{loc}'. Try a room name, a room type "
+        "like 'indoor', or 'village'.")
+
+
+def _resolve_group_filters(tokens):
+    """Turn the descriptive tokens of a group phrase into a filter dict --
+    'young male cats' -> {'stage':'baby','sex':'M','species':'cat'}. Returns
+    (filters, error): error is set when a word isn't a known attribute,
+    species, or filler."""
+    filters = {}
+    sex_labels = _species_sex_words()
+    for t in tokens:
+        if t in _GROUP_FILLER_WORDS:
+            continue
+        if t in _SEX_WORDS:
+            filters["sex"] = _SEX_WORDS[t]
+        elif t in _STAGE_WORDS:
+            filters["stage"] = _STAGE_WORDS[t]
+        elif t in _MOOD_WORDS:
+            filters["mood"] = _MOOD_WORDS[t]
+        elif t in sex_labels:
+            sx, sid = sex_labels[t]
+            filters["sex"] = sx
+            filters["species"] = sid
+        else:
+            sid = _resolve_species(t)
+            if sid is not None:
+                filters["species"] = sid
+            else:
+                return None, (
+                    f"I couldn't tell what '{t}' means in that group. You can "
+                    "filter by age (baby / adult / elder), sex (male / female), "
+                    "mood (lonely), or species (cats / rabbits).")
+    return filters, None
+
+
+def _resolve_collective(state, phrase, *, include_village=False):
+    """Resolve a group phrase to the creatures it covers, for the bulk care /
+    bulk move verbs. Groups can filter by species, age-stage, sex, and mood,
+    and scope to a room / room-type / village -- e.g. 'all the lonely cats',
+    'all the young males in Indoor 1', 'everyone in the outdoor rooms'.
+
+    Returns None when `phrase` isn't a collective phrase at all (so the caller
+    keeps its existing single-target behaviour). Otherwise returns a dict:
+
+        {'label': str,                 # human name for the group
+         'pairs': [(cat, location)],   # location = room dict, or 'village'
+         'rooms': [room, ...],         # rooms the group spans (meter refills)
+         'refill_meters': bool}        # whether care should top up room meters
+
+    or {'error': msg} when the phrase IS a group but a word / room can't be
+    resolved. May raise _Ambiguous (from _resolve_room) when a room name is
+    genuinely ambiguous -- command() catches it and asks which one."""
+    scope = _parse_collective_scope(phrase)
+    if scope is None:
+        return None
+
+    # Split off a trailing 'in <where>' location clause; the rest is filters.
+    tokens = scope.split()
+    if "in" in tokens:
+        cut = tokens.index("in")
+        filter_tokens = [t.lower() for t in tokens[:cut]]
+        loc = " ".join(tokens[cut + 1:]).strip()
+    else:
+        filter_tokens = [t.lower() for t in tokens]
+        loc = ""
+
+    filters, ferr = _resolve_group_filters(filter_tokens)
+    if ferr:
+        return {"error": ferr}
+    src_rooms, village_mode, loc_label, lerr = _resolve_group_location(state, loc)
+    if lerr:
+        return {"error": lerr}
+
+    # Which creatures the group actually covers.
+    pairs = []
+    if village_mode != "only":
+        for room in src_rooms:
+            for c in room.get("creatures", []):
+                if _creature_matches(c, filters):
+                    pairs.append((c, room))
+    # Village creatures join when the scope is the whole park (and the caller
+    # allows it, e.g. move) or when the village was named explicitly.
+    if village_mode == "only" or (loc == "" and include_village):
+        for c in state.get("village", []):
+            if _creature_matches(c, filters):
+                pairs.append((c, "village"))
+
+    if filters:
+        label = _group_label(filters, loc_label)
+    elif loc_label:
+        label = f"everyone in {loc_label}"
+    else:
+        label = "everyone"
+
+    return {"label": label, "pairs": pairs, "rooms": list(src_rooms),
+            "refill_meters": not filters}
+
+
 def _resolve_creature(state, name):
     """Return (cat, location) where location is the room dict or the string
     'village'; (None, None) if not found. Exact name match first, then a
@@ -1291,12 +1572,112 @@ def build(save_path, room_type, name=""):
             "creature in with: move <creature> to " + room["name"] + ".")
 
 
+def _move_group(state, save_path, group, destination):
+    """Move a whole group at once -- 'move all in Indoor 1 to village', 'move
+    everyone to Cozy Room', 'move all the cats to Indoor 2'. Resolves the
+    destination once, then relocates each creature the group covers, collecting
+    which moved and which couldn't (full room, wrong species) so the reply names
+    both. Nursing babies ride along with their mother rather than being counted
+    or refused separately."""
+    dest = (destination or "").strip()
+    if not dest:
+        return ("Move them where? Say: move <group> to <room or village>. "
+                "For example: move everyone in Indoor 1 to village.")
+    pairs = group["pairs"]
+    if not pairs:
+        label = group["label"]
+        return f"{label[:1].upper()}{label[1:]} -- no one to move."
+
+    to_village = dest.lower() in ("village", "the village")
+    dest_room = None
+    if not to_village:
+        # May raise _Ambiguous -- command() catches and asks which room.
+        dest_room = _resolve_room(state, dest)
+        if dest_room is None:
+            return (f"There's no room called '{destination}'. Build one first, "
+                    "or move to 'village'.")
+
+    moved, skipped = [], []
+    for cat, where in pairs:
+        name = cat.get("name", "a creature")
+        # A nursing baby whose mother is in the same source room rides along
+        # when the mother moves -- don't move or refuse it on its own.
+        dep_on = cat.get("dependent_on")
+        if dep_on and where != "village":
+            if any(c.get("id") == dep_on for c in where.get("creatures", [])):
+                continue
+        # Skip anything already relocated this pass (e.g. carried as a
+        # dependent before we reached its own turn in the list).
+        if where == "village":
+            if cat not in state.get("village", []):
+                continue
+        elif cat not in where.get("creatures", []):
+            continue
+
+        if to_village:
+            if where == "village":
+                continue
+            m, reason = move_creature_to_village(state, where["id"], cat["id"])
+        else:
+            if where == dest_room:
+                continue
+            if cat.get("species") not in (dest_room.get("allowed_species") or []):
+                skipped.append((name, "species"))
+                continue
+            if where == "village":
+                if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
+                    skipped.append((name, "dest_full"))
+                    continue
+                state["village"].remove(cat)
+                dest_room["creatures"].append(cat)
+                m, reason = cat, None
+            else:
+                m, reason = move_creature_to_room(
+                    state, where["id"], dest_room["id"], cat["id"])
+        if m is not None:
+            moved.append(name)
+        else:
+            skipped.append((name, reason))
+
+    if moved:
+        _save(state)
+    dest_label = "the village" if to_village else dest_room["name"]
+    return _summarize_group_move(moved, skipped, dest_label)
+
+
+def _summarize_group_move(moved, skipped, dest_label):
+    """Turn the moved / couldn't-move lists into one plain-English sentence."""
+    if not moved and not skipped:
+        return f"No one needed moving -- they're already in {dest_label}."
+    parts = []
+    if moved:
+        parts.append(f"Moved {_join_readable(moved)} to {dest_label}.")
+    full = [n for n, r in skipped if r == "dest_full"]
+    wrong = [n for n, r in skipped if r == "species"]
+    other = [n for n, r in skipped if r not in ("dest_full", "species")]
+    if full:
+        parts.append(f"No room for {_join_readable(full)} -- {dest_label} is full.")
+    if wrong:
+        parts.append(f"{dest_label} doesn't accept {_join_readable(wrong)}.")
+    if other:
+        parts.append(f"Couldn't move {_join_readable(other)}.")
+    return " ".join(parts)
+
+
 def move(save_path, creature, destination):
     """Move a creature to a room (by name) or to the village. e.g. move
     'Mittens' to 'Indoor 1', or move 'Mittens' to 'village'. Paired creatures
     and nursing mothers bring their dependents along; a baby still nursing
-    can't be moved without its mother."""
+    can't be moved without its mother. A group phrase ('all in Indoor 1',
+    'everyone', 'all the cats') moves the whole group at once."""
     state = _load(save_path)
+    # Group source -- 'move all in Indoor 1 to village', 'move everyone to
+    # Cozy Room'. Village creatures are movable sources here (unlike care).
+    group = _resolve_collective(state, creature, include_village=True)
+    if group is not None:
+        if group.get("error"):
+            return group["error"]
+        return _move_group(state, save_path, group, destination)
     cat, where = _resolve_creature(state, creature)
     if cat is None:
         return f"I couldn't find a creature called '{creature}'."
@@ -1349,32 +1730,47 @@ def _move_refusal(cat, reason):
     return f"Couldn't move {cat['name']} ({reason})."
 
 
-def _care_all(state):
-    """Care for every creature in every room -- the collective 'care for
-    everyone' / 'tend the critters'. Refills room meters too. Village creatures
-    are skipped (they need a room first, same as single/room/species care)."""
-    rooms = state.get("rooms", [])
+def _care_group(state, group):
+    """Care for a resolved collective group -- 'all the cats', 'everyone in
+    Indoor 1', 'everyone'. Refills the spanned rooms' meters when the group
+    isn't species-filtered, then gives every in-room creature affection.
+    Village creatures can't be cared-for-in-a-room, so they're skipped (same
+    rule as single / room / species care)."""
+    pairs = group["pairs"]
+    if not pairs:
+        label = group["label"]
+        return f"{label[:1].upper()}{label[1:]} -- no one to care for there right now."
+    if group.get("refill_meters"):
+        for room in group["rooms"]:
+            for m in list(room.get("meters", {}).keys()):
+                refill_meter(state, room["id"], m)
     cared = []
-    for room in rooms:
-        for m in list(room.get("meters", {}).keys()):
-            refill_meter(state, room["id"], m)
-        for c in list(room.get("creatures", [])):
-            pet_cat(state, room["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
-            cared.append(c)
+    for c, loc in pairs:
+        if loc == "village":
+            continue
+        pet_cat(state, loc["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
+        cared.append(c)
     if not cared:
-        return "There's no one in a room to care for yet."
+        return (f"Everyone in {group['label']} is in the village -- move them "
+                "into a room first to care for them there.")
     _save(state)
     reactions = _join_readable(_pet_reactions_for(cared))
-    return f"Gave everyone some love: {reactions}."
+    return f"Cared for {group['label']}: {reactions}."
 
 
 def care(save_path, room):
     """Care for everyone in a room: refill all its meters (food, water, etc.)
     and give every creature there some affection. `room` is a room name."""
     state = _load(save_path)
-    # Collective words ('care for everyone', 'tend the critters') -> all rooms.
-    if _is_everyone_word(room):
-        return _care_all(state)
+    # Collective phrases -- 'care for everyone', 'care for all the cats', 'tend
+    # everyone in Indoor 1'. Bare 'everyone'/'all' scope the whole park; the
+    # 'all <category>' / 'everyone in <where>' forms scope to a species, room,
+    # or room-type. (May raise _Ambiguous on a genuinely ambiguous room name.)
+    group = _resolve_collective(state, room)
+    if group is not None:
+        if group.get("error"):
+            return group["error"]
+        return _care_group(state, group)
     target = _resolve_room(state, room)
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
