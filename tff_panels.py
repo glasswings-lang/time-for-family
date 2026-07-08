@@ -940,6 +940,12 @@ class VillagePanel(wx.Panel):
         cats_sizer.Add(self.cat_detail, 0, wx.ALL | wx.EXPAND, 4)
 
         actions = wx.BoxSizer(wx.HORIZONTAL)
+        self.pet_btn = wx.Button(self, label="Pet selected creature")
+        self.pet_btn.SetToolTip(
+            "Give the selected villager some affection. A creature waiting "
+            "for a room still deserves comfort; raises their affection."
+        )
+        self.pet_btn.Bind(wx.EVT_BUTTON, self.on_pet)
         self.bring_back_btn = wx.Button(self, label="Bring back home")
         self.bring_back_btn.Bind(wx.EVT_BUTTON, self.on_bring_back)
         rename_btn = wx.Button(self, label="Rename selected creature")
@@ -953,6 +959,7 @@ class VillagePanel(wx.Panel):
             "immediately."
         )
         rename_place_btn.Bind(wx.EVT_BUTTON, self.on_rename_place)
+        actions.Add(self.pet_btn, 0, wx.RIGHT, 8)
         actions.Add(self.bring_back_btn, 0, wx.RIGHT, 8)
         actions.Add(rename_btn, 0, wx.RIGHT, 8)
         actions.Add(add_villager_btn, 0, wx.RIGHT, 8)
@@ -1127,6 +1134,30 @@ class VillagePanel(wx.Panel):
         prev_sel_id = self.selected_cat_id()
         self._refill_list(self.frame.state.get("village", []), prev_sel_id)
         self.refresh_cat_detail()
+
+    def on_pet(self, evt):
+        cat = self.selected_cat()
+        if cat is None:
+            self.frame.announce_event("select_creature")
+            return
+        petted = pet_village_cat(self.frame.state, cat["id"])
+        if petted:
+            play_sound("pet")
+            response = random_pet_response(petted.get("species", "cat"),
+                                           petted["name"])
+            affection_pct = int(petted["affection"] * 100)
+            if response:
+                self.frame.announce_event(
+                    "pet_with_response",
+                    response=response, affection_pct=affection_pct,
+                )
+            else:
+                self.frame.announce_event(
+                    "pet_no_response",
+                    care="Pet", name=petted["name"],
+                    affection_pct=affection_pct,
+                )
+            self.frame.save_and_refresh()
 
     def on_bring_back(self, evt):
         cat = self.selected_cat()

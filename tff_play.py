@@ -34,7 +34,7 @@ from tff_engine import (
     cat_age_seconds, is_mature, is_elder, format_age_for_list,
     seed_village_pair, build_new_room, attempt_breed, process_expecting,
     move_creature_to_room, move_creature_to_village,
-    refill_meter, pet_cat, room_type_compatible_species,
+    refill_meter, pet_cat, pet_village_cat, room_type_compatible_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
     get_treasure_cost, do_dig,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
@@ -1130,17 +1130,29 @@ def _resolve_pending(save_path, pend, text):
     return _finish(sid, orig_rerun) if sid else None
 
 
+def _pet_any(state, cat, where, amount=_CARE_AFFECTION_BOOST):
+    """Give one creature affection whether it lives in a room or is still
+    waiting in the village. Room creatures go through the engine's pet_cat (so
+    the lookup / clamp stays in one place); village creatures have no room to be
+    found in, so their affection is bumped directly with the same clamp. A
+    creature waiting for a room shouldn't be un-comfortable-able."""
+    if where == "village":
+        return pet_village_cat(state, cat["id"], amount=amount)
+    return pet_cat(state, where["id"], cat["id"], amount=amount)
+
+
 def _care_species_group(state, sid):
-    """Care for every creature of one species that lives in a room ('care for
-    the bunnies' -> every rabbit gets attention). Village creatures are skipped
-    (they need a room first, same as single-creature care)."""
+    """Care for every creature of one species, wherever it lives ('care for the
+    bunnies' -> every rabbit gets attention, village included)."""
     targets = [(c, room) for room in state.get("rooms", [])
                for c in room.get("creatures", []) if c.get("species") == sid]
+    targets += [(c, "village") for c in state.get("village", [])
+                if c.get("species") == sid]
     word = _species_word(sid)
     if not targets:
-        return f"You don't have any {word}s in a room to care for right now."
-    for c, room in targets:
-        pet_cat(state, room["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
+        return f"You don't have any {word}s to care for right now."
+    for c, where in targets:
+        _pet_any(state, c, where)
     _save(state)
     reactions = _join_readable(_pet_reactions_for([c for c, _ in targets]))
     return f"Gave every {word} some love: {reactions}."
@@ -1733,9 +1745,8 @@ def _move_refusal(cat, reason):
 def _care_group(state, group):
     """Care for a resolved collective group -- 'all the cats', 'everyone in
     Indoor 1', 'everyone'. Refills the spanned rooms' meters when the group
-    isn't species-filtered, then gives every in-room creature affection.
-    Village creatures can't be cared-for-in-a-room, so they're skipped (same
-    rule as single / room / species care)."""
+    isn't species-filtered, then gives every creature affection -- village
+    creatures included (a creature waiting for a room still deserves comfort)."""
     pairs = group["pairs"]
     if not pairs:
         label = group["label"]
@@ -1746,13 +1757,8 @@ def _care_group(state, group):
                 refill_meter(state, room["id"], m)
     cared = []
     for c, loc in pairs:
-        if loc == "village":
-            continue
-        pet_cat(state, loc["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
+        _pet_any(state, c, loc)
         cared.append(c)
-    if not cared:
-        return (f"Everyone in {group['label']} is in the village -- move them "
-                "into a room first to care for them there.")
     _save(state)
     reactions = _join_readable(_pet_reactions_for(cared))
     return f"Cared for {group['label']}: {reactions}."
@@ -1765,8 +1771,9 @@ def care(save_path, room):
     # Collective phrases -- 'care for everyone', 'care for all the cats', 'tend
     # everyone in Indoor 1'. Bare 'everyone'/'all' scope the whole park; the
     # 'all <category>' / 'everyone in <where>' forms scope to a species, room,
-    # or room-type. (May raise _Ambiguous on a genuinely ambiguous room name.)
-    group = _resolve_collective(state, room)
+    # or room-type. Village creatures are cared for too, so include them.
+    # (May raise _Ambiguous on a genuinely ambiguous room name.)
+    group = _resolve_collective(state, room, include_village=True)
     if group is not None:
         if group.get("error"):
             return group["error"]
@@ -1776,15 +1783,16 @@ def care(save_path, room):
         # Maybe they meant a single creature ("pet Mittens").
         cat, where = _resolve_creature(state, room)
         if cat is not None:
-            if where == "village":
-                return (f"{cat['name']} is in the village - move them into a "
-                        "room first to care for them there.")
             was_lonely = cat.get("affection", 0.5) < 0.3
-            pet_cat(state, where["id"], cat["id"], amount=_CARE_AFFECTION_BOOST)
+            _pet_any(state, cat, where)
             _save(state)
             reaction = _pet_reaction(cat)
             beat = " They'd clearly been craving the company." if was_lonely else ""
-            return f"{reaction}{beat}" if reaction else f"{cat['name']} settles under your hand.{beat}"
+            village_beat = (" (still waiting for a room in the village)"
+                            if where == "village" else "")
+            body = f"{reaction}{beat}" if reaction else \
+                f"{cat['name']} settles under your hand.{beat}"
+            return f"{body}{village_beat}"
         # Maybe they named a whole species ('care for the bunnies' -> rabbits).
         sid = _resolve_species(room)
         if sid is not None:

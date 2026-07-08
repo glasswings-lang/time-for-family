@@ -168,6 +168,12 @@ def main():
     check("moved" in r.lower() and "village" in r.lower(),
           "'move everyone in Cozy Room to village' -> bulk move", r[:80])
 
+    # Affection reaches the village now -- a creature waiting for a room can
+    # still be comforted (no 'move them into a room first' refusal).
+    r = do("care for Pebble")
+    check("waiting for a room in the village" in r.lower(),
+          "'care for Pebble' (in village) -> pets the villager", r[:80])
+
     r = do("expand Cozy Room")
     check("slot" in r.lower(), "'expand Cozy Room' -> added a slot", r[:80])
 
