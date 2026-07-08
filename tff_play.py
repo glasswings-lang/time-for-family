@@ -303,6 +303,17 @@ def _resolve_species(name):
                 return sid
         if alias in SPECIES_DATA:
             return alias
+    # Plural of the species' own name ('cats' -> cat, 'chickens' -> chicken,
+    # 'bunnies' -> bunny alias). Small models pluralise the base species word,
+    # and the seeded nicknames only cover a few species, so a light singularise
+    # pass here means 'care for all cats' resolves without a per-species alias.
+    singular = None
+    if key.endswith("ies") and len(key) > 3:
+        singular = key[:-3] + "y"
+    elif key.endswith("s") and len(key) > 1:
+        singular = key[:-1]
+    if singular and singular != key:
+        return _resolve_species(singular)
     return None
 
 
