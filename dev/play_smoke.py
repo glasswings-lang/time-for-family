@@ -132,6 +132,42 @@ def main():
     check("pebble" in r.lower() and "no room or creature" not in r.lower(),
           "'care for Pebble' -> pets one creature", r[:80])
 
+    # --- bulk 'everyone' / 'all <category>' care + move ---
+    # Pebble is a cat living in Cozy Room at this point.
+    r = do("care for everyone")
+    check("cared for everyone" in r.lower(),
+          "'care for everyone' -> tends every in-room creature", r[:80])
+
+    r = do("care for all cats")
+    check("all the cats" in r.lower(),
+          "'care for all cats' -> tends the whole species group", r[:80])
+
+    r = do("care for everyone in Cozy Room")
+    check("cozy room" in r.lower() and "no one" not in r.lower(),
+          "'care for everyone in Cozy Room' -> room-scoped group care", r[:80])
+
+    # Age / sex / mood filters parse (whether or not anyone matches right now).
+    r = do("care for all the male cats")
+    check("couldn't tell" not in r.lower() and "don't know" not in r.lower(),
+          "'care for all the male cats' -> sex filter understood", r[:80])
+
+    r = do("care for all the adult cats")
+    check("couldn't tell" not in r.lower() and "don't know" not in r.lower(),
+          "'care for all the adult cats' -> age filter understood", r[:80])
+
+    r = do("care for all the lonely ones")
+    check("couldn't tell" not in r.lower() and "don't know" not in r.lower(),
+          "'care for all the lonely ones' -> mood filter understood", r[:80])
+
+    r = do("care for all the sparkly cats")
+    check("couldn't tell what 'sparkly'" in r.lower(),
+          "'care for all the sparkly cats' -> friendly unknown-word message",
+          r[:80])
+
+    r = do("move everyone in Cozy Room to village")
+    check("moved" in r.lower() and "village" in r.lower(),
+          "'move everyone in Cozy Room to village' -> bulk move", r[:80])
+
     r = do("expand Cozy Room")
     check("slot" in r.lower(), "'expand Cozy Room' -> added a slot", r[:80])
 
