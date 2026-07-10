@@ -87,12 +87,29 @@ DEFAULT_ANNOUNCEMENTS = {
         "Some expecting pairs have no room for their babies — "
         "{summary}. Build or expand before the babies arrive."
     ),
-    "auto_breed_village_birth": "A new {species_word} was born in {village_name}: {name}.",
+    "auto_breed_village_birth": (
+        "A {species_word} litter arrived — {name} is being raised at {den_name}."
+    ),
     "auto_breed_village_birth_offline_one": (
-        "While you were away, a new {species_word} was born in {village_name}: {name}."
+        "While you were away, a {species_word} litter arrived at {den_name}: {name}."
     ),
     "auto_breed_village_birth_offline_many": (
-        "While you were away, new arrivals in {village_name}: {names}."
+        "While you were away, new litters are being raised at {den_name}: {names}."
+    ),
+    # Den homecoming — a litter grew up and the family dispersed.
+    "den_young_to_wild_one": (
+        "{name} the {species_word} grew up at {den_name} and set off into the "
+        "wild to live their own life."
+    ),
+    "den_young_to_wild_many": (
+        "Grown young left {den_name} for the wild: {names}."
+    ),
+    "den_young_to_village_one": (
+        "{name} the {species_word} grew up at {den_name} and has settled in "
+        "{village_name}."
+    ),
+    "den_young_to_village_many": (
+        "Grown young settled in {village_name} from {den_name}: {names}."
     ),
 
     # Meter status changes
@@ -265,6 +282,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "open the 'Go to' picker and switch to {village_name} to bring "
         "them home."
     ),
+    "species_pair_welcomed_to_room": (
+        "A pair of {plural} has settled into {room_name} — they're home."
+    ),
     "species_saved": "Species saved.",
     "species_deleted": "Species deleted.",
     "species_deleted_with_purge": (
@@ -359,9 +379,13 @@ _ANNOUNCEMENT_DOCS = {
     "auto_breed_conceived_offline_many": "{summary}",
     "expecting_no_room_one": "{pair_id}, {room_name}, {species_word}, {baby_word}, {litter_label}, {gestation}",
     "expecting_no_room_many": "{summary}",
-    "auto_breed_village_birth": "{species_word}, {village_name}, {name}",
-    "auto_breed_village_birth_offline_one": "{species_word}, {village_name}, {name}",
-    "auto_breed_village_birth_offline_many": "{village_name}, {names}",
+    "auto_breed_village_birth": "{species_word}, litter, {den_name}, {name}",
+    "auto_breed_village_birth_offline_one": "{species_word}, litter, {den_name}, {name}",
+    "auto_breed_village_birth_offline_many": "{den_name}, litters, {names}",
+    "den_young_to_wild_one": "{name}, {species_word}, grew up, to the wild",
+    "den_young_to_wild_many": "grown young to the wild, {names}",
+    "den_young_to_village_one": "{name}, {species_word}, grew up, {village_name}",
+    "den_young_to_village_many": "grown young to {village_name}, {names}",
     "meter_low_one": "{meter}, {room_name}",
     "meter_low_many": "{summary}",
     "meter_low_returning_one": "{meter}, {room_name}",
@@ -433,6 +457,7 @@ _ANNOUNCEMENT_DOCS = {
     "slot_added_object": "{room_name}, {total}, {object_name}",
     "species_added": "(no placeholders)",
     "species_added_with_seed": "{plural}",
+    "species_pair_welcomed_to_room": "{plural}, {room_name}",
     "species_saved": "(no placeholders)",
     "species_deleted": "(no placeholders)",
     "species_deleted_with_purge": "{name}, {n}",

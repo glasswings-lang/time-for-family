@@ -24,6 +24,7 @@ import difflib
 import json
 import random
 import re
+import time
 from pathlib import Path
 
 import tff_engine
@@ -32,9 +33,12 @@ from tff_engine import (
     new_state, load_state, save_state, apply_elapsed_time,
     state_is_fresh, all_creatures, find_room, find_creature_by_id,
     cat_age_seconds, is_mature, is_elder, format_age_for_list,
-    seed_village_pair, build_new_room, attempt_breed, process_expecting,
+    seed_village_pair, seed_room_pair, find_room_for_pair,
+    has_compatible_room, build_new_room, attempt_breed,
+    process_expecting,
     move_creature_to_room, move_creature_to_village,
-    refill_meter, pet_cat, pet_village_cat, room_type_compatible_species,
+    refill_meter, pet_cat, pet_village_cat, pet_den_cat,
+    room_type_compatible_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
     get_treasure_cost, do_dig,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
@@ -613,12 +617,14 @@ def known_targets(save_path):
         state = _load(save_path)
     except Exception:
         return set()
-    names = {"village"}
+    names = {"village", "den"}
     for room in state.get("rooms", []):
         names.add(room.get("name", "").lower())
         for c in room.get("creatures", []):
             names.add(c.get("name", "").lower())
     for c in state.get("village", []):
+        names.add(c.get("name", "").lower())
+    for c in state.get("den", []):
         names.add(c.get("name", "").lower())
     for sid, data in SPECIES_DATA.items():
         names.add(sid.lower())
@@ -1131,13 +1137,15 @@ def _resolve_pending(save_path, pend, text):
 
 
 def _pet_any(state, cat, where, amount=_CARE_AFFECTION_BOOST):
-    """Give one creature affection whether it lives in a room or is still
-    waiting in the village. Room creatures go through the engine's pet_cat (so
-    the lookup / clamp stays in one place); village creatures have no room to be
-    found in, so their affection is bumped directly with the same clamp. A
-    creature waiting for a room shouldn't be un-comfortable-able."""
+    """Give one creature affection whether it lives in a room, the village
+    (sanctuary), or the den. Room creatures go through the engine's pet_cat
+    (so the lookup / clamp stays in one place); village and den creatures have
+    no room to be found in, so their affection is bumped directly with the
+    same clamp. Everyone, wherever they live, deserves comfort."""
     if where == "village":
         return pet_village_cat(state, cat["id"], amount=amount)
+    if where == "den":
+        return pet_den_cat(state, cat["id"], amount=amount)
     return pet_cat(state, where["id"], cat["id"], amount=amount)
 
 
@@ -1147,6 +1155,8 @@ def _care_species_group(state, sid):
     targets = [(c, room) for room in state.get("rooms", [])
                for c in room.get("creatures", []) if c.get("species") == sid]
     targets += [(c, "village") for c in state.get("village", [])
+                if c.get("species") == sid]
+    targets += [(c, "den") for c in state.get("den", [])
                 if c.get("species") == sid]
     word = _species_word(sid)
     if not targets:
@@ -1269,6 +1279,8 @@ def _resolve_group_location(state, loc):
     s = _strip_lead(loc, ("the", "of"))
     if s.lower() in ("village",):
         return [], "only", "the village", None
+    if s.lower() in ("den",):
+        return [], "den", "the den", None
     room = _resolve_room(state, s)
     if room is not None:
         return [room], False, room["name"], None
@@ -1353,7 +1365,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
 
     # Which creatures the group actually covers.
     pairs = []
-    if village_mode != "only":
+    if village_mode not in ("only", "den"):
         for room in src_rooms:
             for c in room.get("creatures", []):
                 if _creature_matches(c, filters):
@@ -1364,6 +1376,12 @@ def _resolve_collective(state, phrase, *, include_village=False):
         for c in state.get("village", []):
             if _creature_matches(c, filters):
                 pairs.append((c, "village"))
+    # Den families join the same way — named explicitly ('care for everyone
+    # in the den') or folded into a whole-park scope.
+    if village_mode == "den" or (loc == "" and include_village):
+        for c in state.get("den", []):
+            if _creature_matches(c, filters):
+                pairs.append((c, "den"))
 
     if filters:
         label = _group_label(filters, loc_label)
@@ -1392,6 +1410,9 @@ def _resolve_creature(state, name):
     for c in state.get("village", []):
         if c.get("name", "").lower() == key:
             return c, "village"
+    for c in state.get("den", []):
+        if c.get("name", "").lower() == key:
+            return c, "den"
     # Substring fallback: a creature name buried in a longer phrase.
     cands = []
     for room in state.get("rooms", []):
@@ -1403,6 +1424,10 @@ def _resolve_creature(state, name):
         cn = c.get("name", "")
         if cn and cn.lower() in key:
             cands.append(((c, "village"), cn))
+    for c in state.get("den", []):
+        cn = c.get("name", "")
+        if cn and cn.lower() in key:
+            cands.append(((c, "den"), cn))
     if cands:
         survivors = _disambiguate(cands)
         if len(survivors) == 1:
@@ -1446,28 +1471,46 @@ def look(save_path, focus=""):
         if focus.lower() == "village":
             village = state.get("village", [])
             if not village:
-                return "The village is empty right now."
-            lines = ["The village (creatures waiting for a room):"]
+                return ("The village is quiet right now — no one's settled "
+                        "here yet. It's a home for those who can't return to "
+                        "the wild, or who'd simply rather stay.")
+            lines = ["The village - a safe home for those who live here "
+                     "(no one needs moving; they're settled):"]
             lines += [f"  - {_describe_creature(c)}" for c in village]
+            return "\n".join(lines)
+        if focus.lower() == "den":
+            den = state.get("den", [])
+            if not den:
+                return ("The den is empty just now — it's where a family goes "
+                        "to raise a new litter, then comes home once the "
+                        "young are grown.")
+            lines = ["The den - families raising their litters:"]
+            lines += [f"  - {_describe_creature(c)}" for c in den]
+            nudge = _den_room_nudge(state)
+            if nudge:
+                lines.append("")
+                lines.append(nudge)
             return "\n".join(lines)
         room = _resolve_room(state, focus)
         if room is not None:
             return _describe_room(room)
         cat, where = _resolve_creature(state, focus)
         if cat is not None:
-            place = "the village" if where == "village" else where["name"]
+            place = ("the village" if where == "village"
+                     else "the den" if where == "den" else where["name"])
             persona = _personality(cat)
             persona_line = f" {persona}" if persona else ""
             return f"{_describe_creature(cat)}.{persona_line}\n  Lives in: {place}."
-        return (f"I couldn't find a room, creature, or 'village' called "
+        return (f"I couldn't find a room, creature, 'village', or 'den' called "
                 f"'{focus}'. {_actions_hint()}")
 
     # Whole-park overview.
     if state_is_fresh(state):
-        return ("Your park is empty and waiting. Loaded species you can "
-                f"adopt: {_loaded_species_list()}. Start by adopting one "
-                "(they'll arrive in the village), then build a room for "
-                "them and move them in.")
+        return ("Your park is empty and waiting. Start in the park: 'dig 50' "
+                "to gather materials, then 'build indoor' (or another room "
+                "type) to make a home ready. Once a room's built you can "
+                f"'adopt' a pair into it. Species you can welcome: "
+                f"{_loaded_species_list()}.")
 
     lines = ["YOUR CREATURE PARK", ""]
     rooms = state.get("rooms", [])
@@ -1480,36 +1523,94 @@ def look(save_path, focus=""):
     village = state.get("village", [])
     lines.append("")
     if village:
-        lines.append(f"Village - {len(village)} creature(s) waiting for a room:")
+        lines.append(f"Village ({len(village)}) - a safe home for those who've "
+                     "settled here. They're fine as they are; no need to move "
+                     "them:")
         lines += [f"  - {_describe_creature(c)}" for c in village]
     else:
         lines.append("Village: empty.")
+    den = state.get("den", [])
+    if den:
+        lines.append("")
+        lines.append(f"Den ({len(den)}) - families raising their litters, back "
+                     "home to the village once the young are grown:")
+        lines += [f"  - {_describe_creature(c)}" for c in den]
     expecting = state.get("expecting", [])
     if expecting:
         lines.append("")
         lines.append(f"Expecting: {len(expecting)} pair(s) are going to have "
                      "babies soon.")
+    nudge = _den_room_nudge(state) or _no_room_nudge(state)
+    if nudge:
+        lines.append("")
+        lines.append(nudge)
     lines.append("")
     lines.append(_actions_hint())
     return "\n".join(lines)
 
 
+def _den_room_nudge(state):
+    """A gentle 'build a room' nudge when there are healthy young growing up
+    at the den — build a home and welcome one before they head to the wild.
+    Returns a string, or '' when there's nothing to nudge about."""
+    den = state.get("den", [])
+    healthy_young = [
+        c for c in den
+        if c.get("den_role") == "young" and not c.get("disability")
+    ]
+    if not healthy_young:
+        return ""
+    return ("Young ones are growing up at the den. If you'd like to keep one, "
+            "build a room and welcome them in before they grow up and head off "
+            "into the wild — dig in the park, then build.")
+
+
+def _no_room_nudge(state):
+    """Nudge to build a first room when creatures live offstage but there's
+    nowhere to bring them home to."""
+    if state.get("rooms"):
+        return ""
+    if state.get("village") or state.get("den"):
+        return ("You haven't built any rooms yet. Dig in the park ('dig 50') "
+                "and 'build indoor' to make a home you can welcome creatures "
+                "into.")
+    return ""
+
+
 def adopt(save_path, species):
-    """Bring a starter pair of a species home to the village. `species` is a
-    loaded species name like 'cat' or 'rabbit'. They arrive in the village;
-    build a room and move them in to start caring for them."""
+    """Welcome a pair of a species into a room you've prepared for them.
+    `species` is a loaded species name like 'cat' or 'rabbit'. Adoption is
+    space-first now: you make a home ready, THEN welcome them in. If no
+    room that suits them has two free slots, this politely refuses and
+    points you to the park — dig for materials, build a room, then adopt."""
     state = _load(save_path)
     sid = _resolve_species(species)
     if sid is None:
         return _ask_learn_species(save_path, species, f"adopt {species}")
-    before = len(state.get("village", []))
-    seed_village_pair(state, sid)
-    _save(state)
-    added = state["village"][before:]
-    names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
     word = _species_word(sid)
-    return (f"Welcomed {names} - a pair of {word}s - into the village. "
-            f"Build a {word}-friendly room and move them in when you're ready.")
+    # A pair needs a single suitable room with two free slots — they come
+    # home together. Shared engine helper keeps this identical to the
+    # desktop Species dialog.
+    room = find_room_for_pair(state, sid)
+    if room is None:
+        # Distinguish "you have a suitable room but it's nearly full" from
+        # "you have nowhere for them at all" so the nudge fits.
+        if has_compatible_room(state, sid):
+            return (
+                f"There's no room with space for a pair of {word}s yet. "
+                f"Make room — expand a {word}-friendly room, free up a couple "
+                f"of slots, or dig in the park and build another — then adopt "
+                f"them into the space you've readied.")
+        return (
+            f"You don't have a home ready for {word}s yet. Adopting is about "
+            f"preparing a space and then welcoming someone into it: dig in the "
+            f"park for materials (try 'dig 50'), build a {word}-friendly room, "
+            f"then 'adopt {species}' to welcome a pair into it.")
+    added = seed_room_pair(state, sid, room) or []
+    _save(state)
+    names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
+    return (f"Welcomed {names} - a pair of {word}s - into {room['name']}. "
+            f"They've got a home from the moment they arrived.")
 
 
 def dig(save_path, times=1):
@@ -1614,14 +1715,15 @@ def _move_group(state, save_path, group, destination):
         name = cat.get("name", "a creature")
         # A nursing baby whose mother is in the same source room rides along
         # when the mother moves -- don't move or refuse it on its own.
+        offstage = where in ("village", "den")
         dep_on = cat.get("dependent_on")
-        if dep_on and where != "village":
+        if dep_on and not offstage:
             if any(c.get("id") == dep_on for c in where.get("creatures", [])):
                 continue
         # Skip anything already relocated this pass (e.g. carried as a
         # dependent before we reached its own turn in the list).
-        if where == "village":
-            if cat not in state.get("village", []):
+        if offstage:
+            if cat not in state.get(where, []):
                 continue
         elif cat not in where.get("creatures", []):
             continue
@@ -1629,18 +1731,27 @@ def _move_group(state, save_path, group, destination):
         if to_village:
             if where == "village":
                 continue
-            m, reason = move_creature_to_village(state, where["id"], cat["id"])
+            if where == "den":
+                _leave_den(cat)
+                state.get("den", []).remove(cat)
+                cat["moved_to_village_at"] = time.time()
+                state.setdefault("village", []).append(cat)
+                m, reason = cat, None
+            else:
+                m, reason = move_creature_to_village(state, where["id"], cat["id"])
         else:
             if where == dest_room:
                 continue
             if cat.get("species") not in (dest_room.get("allowed_species") or []):
                 skipped.append((name, "species"))
                 continue
-            if where == "village":
+            if offstage:
                 if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
                     skipped.append((name, "dest_full"))
                     continue
-                state["village"].remove(cat)
+                if where == "den":
+                    _leave_den(cat)
+                state.get(where, []).remove(cat)
                 dest_room["creatures"].append(cat)
                 m, reason = cat, None
             else:
@@ -1698,6 +1809,13 @@ def move(save_path, creature, destination):
     if dest.lower() == "village":
         if where == "village":
             return f"{cat['name']} is already in the village."
+        if where == "den":
+            _leave_den(cat)
+            state.get("den", []).remove(cat)
+            cat["moved_to_village_at"] = time.time()
+            state.setdefault("village", []).append(cat)
+            _save(state)
+            return f"Moved {cat['name']} to the village."
         moved, reason = move_creature_to_village(state, where["id"], cat["id"])
         if moved:
             _save(state)
@@ -1717,20 +1835,33 @@ def move(save_path, creature, destination):
     if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
         return (f"{dest_room['name']} is full ({dest_room['slot_count']} "
                 "slots). Free a slot or build another room.")
-    source_id = None if where == "village" else where["id"]
-    if source_id is None:
-        # Village -> room: there's no source-room move helper, so place the
-        # creature directly (mirrors how the engine seeds villagers into rooms).
-        state["village"].remove(cat)
+    # Offstage sources (village / den) have no source-room, so place the
+    # creature directly (mirrors how the engine seeds creatures into rooms).
+    # Claiming a youngster out of the den is the "keep this one" path — it
+    # sheds the den tags so the homecoming pass leaves it be.
+    if where in ("village", "den"):
+        if where == "den":
+            _leave_den(cat)
+        state.get(where, []).remove(cat)
         dest_room["creatures"].append(cat)
         _save(state)
-        return f"Moved {cat['name']} from the village into {dest_room['name']}."
+        src_label = "the den" if where == "den" else "the village"
+        return f"Welcomed {cat['name']} from {src_label} into {dest_room['name']}."
     moved, reason = move_creature_to_room(
-        state, source_id, dest_room["id"], cat["id"])
+        state, where["id"], dest_room["id"], cat["id"])
     if moved:
         _save(state)
         return f"Moved {cat['name']} to {dest_room['name']}."
     return _move_refusal(cat, reason)
+
+
+def _leave_den(cat):
+    """Strip the den bookkeeping when a creature leaves the den by a
+    player move, so den_homecoming_pass doesn't still count it as part of
+    a raising family."""
+    for k in ("litter_id", "den_role", "in_den_since",
+              "dependent_on", "dependent_until"):
+        cat.pop(k, None)
 
 
 def _move_refusal(cat, reason):
@@ -1745,8 +1876,8 @@ def _move_refusal(cat, reason):
 def _care_group(state, group):
     """Care for a resolved collective group -- 'all the cats', 'everyone in
     Indoor 1', 'everyone'. Refills the spanned rooms' meters when the group
-    isn't species-filtered, then gives every creature affection -- village
-    creatures included (a creature waiting for a room still deserves comfort)."""
+    isn't species-filtered, then gives every creature affection -- village and
+    den creatures included (everyone, wherever they live, deserves comfort)."""
     pairs = group["pairs"]
     if not pairs:
         label = group["label"]
@@ -1788,11 +1919,14 @@ def care(save_path, room):
             _save(state)
             reaction = _pet_reaction(cat)
             beat = " They'd clearly been craving the company." if was_lonely else ""
-            village_beat = (" (still waiting for a room in the village)"
-                            if where == "village" else "")
+            place_beat = ""
+            if where == "village":
+                place_beat = " (settled safe in the village)"
+            elif where == "den":
+                place_beat = " (with their family at the den)"
             body = f"{reaction}{beat}" if reaction else \
                 f"{cat['name']} settles under your hand.{beat}"
-            return f"{body}{village_beat}"
+            return f"{body}{place_beat}"
         # Maybe they named a whole species ('care for the bunnies' -> rabbits).
         sid = _resolve_species(room)
         if sid is not None:

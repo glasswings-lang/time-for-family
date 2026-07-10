@@ -110,6 +110,7 @@ class MainFrame(wx.Frame):
         wx.CallAfter(self._announce_offline_production)
         wx.CallAfter(self._announce_offline_pairs)
         wx.CallAfter(self._announce_offline_breeding)
+        wx.CallAfter(self._announce_offline_den_home)
         wx.CallAfter(self._announce_offline_births)
         wx.CallAfter(self._announce_offline_conceptions)
         wx.CallAfter(self._announce_offline_life_stages)
@@ -755,16 +756,62 @@ class MainFrame(wx.Frame):
                     "auto_breed_conceived_many",
                     summary="; ".join(parts) + ".",
                 )
-        village_name = state.get("village_name", "Village")
+        den_name = state.get("den_name", "the den")
         for baby in auto_breed_village(state):
             spec = SPECIES_DATA.get(baby.get("species", "cat"), {}).get("spec", {})
             self.announce_event(
                 "auto_breed_village_birth",
                 species_word=spec.get("name", "creature").lower(),
-                village_name=village_name,
+                den_name=den_name,
                 name=baby["name"],
             )
+        # A litter that grew up while the game was open comes home now:
+        # parents to the village (quietly), grown young off to the wild or
+        # settled in the sanctuary (announced).
+        self._announce_den_homecoming(
+            tff_engine.den_homecoming_pass(state), offline=False)
         save_state(state)
+
+    def _announce_den_homecoming(self, result, offline=False):
+        """Announce grown young leaving the den. Parents returning to the
+        village are deliberately silent (no event) — the cozy beat is the
+        young growing up, not the parents commuting home."""
+        if not result:
+            return
+        village_name = self.state.get("village_name", "Village")
+        den_name = self.state.get("den_name", "the den")
+        to_wild = result.get("young_to_wild", [])
+        to_village = result.get("young_to_village", [])
+        if to_wild:
+            if len(to_wild) == 1:
+                name, species = to_wild[0]
+                spec = SPECIES_DATA.get(species, {}).get("spec", {})
+                self.announce_event(
+                    "den_young_to_wild_one",
+                    name=name, species_word=spec.get("name", "creature").lower(),
+                    den_name=den_name,
+                )
+            else:
+                self.announce_event(
+                    "den_young_to_wild_many",
+                    den_name=den_name,
+                    names=join_names([n for n, _ in to_wild]),
+                )
+        if to_village:
+            if len(to_village) == 1:
+                name, species = to_village[0]
+                spec = SPECIES_DATA.get(species, {}).get("spec", {})
+                self.announce_event(
+                    "den_young_to_village_one",
+                    name=name, species_word=spec.get("name", "creature").lower(),
+                    den_name=den_name, village_name=village_name,
+                )
+            else:
+                self.announce_event(
+                    "den_young_to_village_many",
+                    village_name=village_name, den_name=den_name,
+                    names=join_names([n for n, _ in to_village]),
+                )
 
     def _announce_life_stages(self, new_elders, new_retirees, new_settled, offline):
         """One aggregated announcement per category: elders, retirees,
@@ -966,6 +1013,13 @@ class MainFrame(wx.Frame):
                 pair_descriptions=", ".join(descs),
             )
 
+    def _announce_offline_den_home(self):
+        """Surface den families that grew up and dispersed while away.
+        apply_elapsed_time stashes the den_homecoming_pass result on
+        state["_offline_den_home"]; reuse the live announcer."""
+        result = self.state.pop("_offline_den_home", None)
+        self._announce_den_homecoming(result, offline=True)
+
     def _announce_offline_breeding(self):
         """Surface auto-breeding outcomes from while the player was away.
         apply_elapsed_time stashes (room_births, village_births) on
@@ -982,21 +1036,21 @@ class MainFrame(wx.Frame):
             return
         self._announce_births(room_births, offline=True)
         if village_births:
-            village_name = self.state.get("village_name", "Village")
+            den_name = self.state.get("den_name", "the den")
             if len(village_births) == 1:
                 baby = village_births[0]
                 spec = SPECIES_DATA.get(baby.get("species", "cat"), {}).get("spec", {})
                 self.announce_event(
                     "auto_breed_village_birth_offline_one",
                     species_word=spec.get("name", "creature").lower(),
-                    village_name=village_name,
+                    den_name=den_name,
                     name=baby["name"],
                 )
             else:
                 names = join_names([b["name"] for b in village_births])
                 self.announce_event(
                     "auto_breed_village_birth_offline_many",
-                    village_name=village_name,
+                    den_name=den_name,
                     names=names,
                 )
 

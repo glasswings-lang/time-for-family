@@ -175,9 +175,24 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "'fast' growth shortened time-to-mature",
           spec.get("breeding_age_seconds"))
 
+    # Adoption is space-first now: prepare a home, then welcome them in.
+    # Grant materials and build the aviary the sparrowling needs, then adopt.
+    st = tff_engine.load_state()
+    inv = st.setdefault(
+        "inventory",
+        {"common": {}, "uncommon": {}, "objects": {}, "treasures": {}})
+    for nm in tff_engine.ITEMS_COMMON:
+        inv["common"][nm] = 999
+    for nm in tff_engine.ITEMS_UNCOMMON:
+        inv["uncommon"][nm] = 999
+    inv["treasures"]["sea glass marble"] = {
+        "count": 5, "description": "for builds that need a treasure"}
+    tff_engine.save_state(st)
+    do("build aviary")
     r = do("adopt sparrowling")
-    check("sparrowling" in r.lower() and "village" in r.lower(),
-          "a pair of the new species can actually be adopted", r[:90])
+    check("sparrowling" in r.lower() and "welcom" in r.lower(),
+          "a pair of the new species can be welcomed into a prepared room",
+          r[:90])
 
     print("\n3) One-shot seed + cancel:\n")
 

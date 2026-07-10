@@ -1219,6 +1219,56 @@ def seed_village_pair(state, species_id):
     return True
 
 
+def seed_room_pair(state, species_id, room):
+    """Welcome a fresh pair of `species_id` straight into `room` — the
+    space-first adoption path (adopt now requires a prepared room instead
+    of dropping arrivals into the village). Same newborn pair as
+    `seed_village_pair`, just placed in a room the player built and cleared
+    for them. Caller must have already checked the room allows the species
+    and has at least two free slots. Returns the two new creatures, or None
+    if `species_id` is unknown."""
+    species_spec = SPECIES_DATA.get(species_id, {}).get("spec")
+    if not species_spec:
+        return None
+    breeding_age = float(species_spec.get("breeding_age_seconds", 0) or 0)
+    pace = lifecycle_pace()
+    now = time.time()
+    added = []
+    for sex in ("F", "M"):
+        cat = new_creature(species_id, sex, age_seconds=0.0)
+        cat["pair_id"] = None
+        if breeding_age > 0:
+            cat["mature_at"] = now + breeding_age * pace
+        room.setdefault("creatures", []).append(cat)
+        added.append(cat)
+    return added
+
+
+def find_room_for_pair(state, species_id):
+    """A room a starter pair of `species_id` can be welcomed into: one that
+    allows the species AND has at least two free slots (a pair comes home
+    together). Returns the room dict, or None if there's nowhere ready.
+
+    Single source of truth for space-first adoption so the text layer
+    (`tff_play.adopt`) and the desktop Species dialog stay consistent."""
+    for room in state.get("rooms", []):
+        if species_id in (room.get("allowed_species") or []):
+            free = room.get("slot_count", 0) - len(room.get("creatures", []))
+            if free >= 2:
+                return room
+    return None
+
+
+def has_compatible_room(state, species_id):
+    """True if any built room allows `species_id` (regardless of free
+    space). Lets callers tell 'your rooms are full' from 'you have no
+    room for this species at all' when adoption can't place a pair."""
+    return any(
+        species_id in (r.get("allowed_species") or [])
+        for r in state.get("rooms", [])
+    )
+
+
 def new_state():
     """Returns an *empty* park: no rooms, no village creatures, no
     expecting pairs, no inventory. The first-launch SpeciesDialog
@@ -1245,11 +1295,20 @@ def new_state():
         # babies immediately.
         "expecting": [],
         "village": [],
-        # The "village" is the player-facing place where un-adopted /
-        # waiting / disability-staying creatures live. Its display name
-        # is renameable from the Village tab — the dict key stays as
-        # "village" because it's an internal identifier.
+        # The "village" is the sanctuary: a permanent HOME for creatures
+        # who can't return to the wild (disability) or old ones who'd
+        # rather stay. It is NOT a waiting room and NOT a breeding pool —
+        # nothing breeds here. Its display name is renameable from the
+        # Village tab — the dict key stays "village" as an internal id.
         "village_name": "Village",
+        # The "den" is the temporary nursery. When a village pair has a
+        # litter, the whole family slips off to the den to raise it, then
+        # comes home once the young are grown (see auto_breed_village /
+        # den_homecoming_pass). Keeps breeding OUT of the sanctuary so
+        # the village never becomes a fertile pool again. Renameable
+        # display name; "den" stays as the internal id.
+        "den": [],
+        "den_name": "the den",
         "pair_progress": {},
         "last_breed_per_pair": {},
         "next_pair_num": 1,
@@ -1289,6 +1348,8 @@ def load_state():
         state = new_state()
     state.setdefault("village", [])
     state.setdefault("village_name", "Village")
+    state.setdefault("den", [])
+    state.setdefault("den_name", "the den")
     # Pairs whose breeding succeeded but whose babies haven't been born
     # yet (gestation phase, added late May 2026). Pre-feature saves
     # initialise this to an empty list; gestation_seconds defaults to 0
@@ -1364,6 +1425,11 @@ def load_state():
                     cat.get("species", "cat"),
                 )
     for cat in state.get("village", []):
+        if not cat.get("description"):
+            cat["description"] = random_description(
+                cat.get("species", "cat"),
+            )
+    for cat in state.get("den", []):
         if not cat.get("description"):
             cat["description"] = random_description(
                 cat.get("species", "cat"),
@@ -1545,6 +1611,11 @@ def apply_elapsed_time(state):
         for cat in state.get("village", []):
             cat["age_seconds"] = cat_age_seconds(cat) + age_delta
             cat.pop("age_days", None)
+        # Den young age too — that's the whole point, they grow up in the
+        # den and disperse once mature (den_homecoming_pass).
+        for cat in state.get("den", []):
+            cat["age_seconds"] = cat_age_seconds(cat) + age_delta
+            cat.pop("age_days", None)
     # Each catch-up pass is wrapped in its own try/except: a crash in
     # one (e.g., a corrupted creature record) shouldn't stop the others
     # from running, AND shouldn't prevent last_tick from being advanced
@@ -1589,6 +1660,11 @@ def apply_elapsed_time(state):
     # live tick): babies become independent quietly, and the player
     # discovers it the next time they try to move one solo.
     _safe("_offline_dep_cleared", clear_expired_dependencies, state)
+    # Send home any den families whose young grew up while away — parents
+    # back to the village, grown healthy young off to the wild, disabled
+    # young to the sanctuary. Runs after breeding (which populates the
+    # den) and aging (which grows the young toward maturity).
+    _safe("_offline_den_home", den_homecoming_pass, state, now=now)
     # Life-stage transitions BEFORE wild emigration so a creature that
     # crossed max-breeding-age while away first gets the "retired"
     # announcement, then becomes eligible for wild emigration in the
@@ -1734,6 +1810,18 @@ def pet_village_cat(state, cat_id, amount=0.05):
     `pet_cat` -- but a creature waiting for a room still deserves comfort. Same
     clamp as `pet_cat`; returns the creature, or None if not in the village."""
     for cat in state.get("village", []):
+        if cat["id"] == cat_id:
+            cat["affection"] = min(1.0, cat.get("affection", 0.5) + amount)
+            return cat
+    return None
+
+
+def pet_den_cat(state, cat_id, amount=0.05):
+    """Raise a den creature's affection by `amount`. Den families (parents
+    raising a litter) live in state['den'], not in any room; a family off
+    raising young still deserves comfort. Same clamp as `pet_cat`; returns
+    the creature, or None if not in the den."""
+    for cat in state.get("den", []):
         if cat["id"] == cat_id:
             cat["affection"] = min(1.0, cat.get("affection", 0.5) + amount)
             return cat
@@ -2138,22 +2226,34 @@ def attempt_breed(state, room_id, now=None):
 
 
 def auto_breed_village(state):
-    """Roll for offscreen births among the village's residents.
+    """Roll for offscreen litters among the sanctuary's residents.
 
-    For each species with at least one mature, non-retired M and F, roll
-    once at a fraction of the breed_success_chance and add a single baby
-    on success. The baby joins the village directly (village breedings
-    are "we heard about it later"). Related parents are
-    allowed to breed; the baby's disability roll is multiplied by
-    SETTINGS["inbreeding_disability_mult"] to model inbreeding depression
-    (see `maybe_disability` for design intent — disability framing is
-    unchanged, only the roll probability shifts).
+    For each species with at least one mature, non-retired M and F in the
+    village, roll once at a fraction of the breed_success_chance. On a
+    success the couple has a litter — and instead of the baby appearing in
+    the sanctuary (which would turn the village back into a fertile pool),
+    the whole family slips off to THE DEN to raise it: the two parents and
+    the newborn are moved out of the village into `state["den"]`, tagged
+    with a shared `litter_id` and a `den_role` ("parent" / "young"). They
+    stay there until the young grows up, then `den_homecoming_pass` sends
+    the family home — parents back to the village, grown young to the wild
+    (or the sanctuary, if disabled). This keeps breeding OUT of the
+    sanctuary while still honouring that disabled pairs breed like anyone.
 
-    Returns a list of newly-added creatures (length 0 or more).
+    Related parents are allowed to breed; the baby's disability roll is
+    multiplied by SETTINGS["inbreeding_disability_mult"] to model
+    inbreeding depression (see `maybe_disability`).
+
+    Returns a list of the newborn young (length 0 or more) so callers can
+    announce the litters.
     """
     village = state.get("village", [])
+    den = state.setdefault("den", [])
     by_species = {}
     for cat in village:
+        # A creature already off at the den can't start a second litter.
+        if cat.get("litter_id"):
+            continue
         if not is_mature(cat) or is_too_old_to_breed(cat):
             continue
         sid = cat.get("species")
@@ -2165,6 +2265,7 @@ def auto_breed_village(state):
     base_chance = SETTINGS.get("breed_success_chance", 0.6)
     village_chance = base_chance * 0.3
     inbreed_mult = float(SETTINGS.get("inbreeding_disability_mult", 1.0))
+    now = time.time()
     for sid, groups in by_species.items():
         if not groups["F"] or not groups["M"]:
             continue
@@ -2180,21 +2281,137 @@ def auto_breed_village(state):
             parents=[f, m],
         )
         baby["pair_id"] = None
-        baby["moved_to_village_at"] = time.time()
+        # Stamp maturity so the newborn is genuinely a BABY that grows up
+        # in the den — without this, `is_mature` treats a creature with no
+        # `mature_at` as already grown, and den_homecoming_pass would send
+        # the family home on the very next tick (the den would hold no one).
+        breeding_age = float(
+            SPECIES_DATA.get(sid, {}).get("spec", {}).get("breeding_age_seconds", 0) or 0)
+        if breeding_age > 0:
+            baby["mature_at"] = now + breeding_age * lifecycle_pace()
         # Stamp a synthetic parent pair id derived from the sorted parent
-        # ids so siblings born from the same village couple share an id
+        # ids so siblings born from the same couple share an id
         # (full-sibling detection works) AND babies of different couples
-        # don't collide just because they were born in the same second
-        # (the previous `village_{int(time.time())}_{sid}` key did both
-        # wrong: same-second/same-species babies of different parents
-        # read as siblings; same-couple babies seconds apart read as
-        # unrelated).
+        # don't collide just because they were born in the same second.
         parent_ids_sorted = tuple(sorted([m["id"], f["id"]]))
         baby["parent_pair_id"] = f"village_{parent_ids_sorted[0]}_{parent_ids_sorted[1]}"
         baby["parent_ids"] = [m["id"], f["id"]]
-        village.append(baby)
+        # Send the whole family off to the den. litter_id groups them so
+        # den_homecoming_pass can resolve the family as a unit.
+        litter_id = f"litter_{f['id']}_{m['id']}_{baby['id']}"
+        dep = float(_species_mother_dependency_seconds(sid))
+        for parent in (f, m):
+            if parent in village:
+                village.remove(parent)
+            parent["litter_id"] = litter_id
+            parent["den_role"] = "parent"
+            parent["in_den_since"] = now
+            den.append(parent)
+        baby["litter_id"] = litter_id
+        baby["den_role"] = "young"
+        baby["in_den_since"] = now
+        if dep > 0:
+            baby["dependent_on"] = f["id"]
+            baby["dependent_until"] = now + dep
+        den.append(baby)
         new_babies.append(baby)
     return new_babies
+
+
+def _species_mother_dependency_seconds(species_id):
+    """How long a newborn nurses (mother + baby can't be split). Reads the
+    species' `mother_dependency_seconds`; 0/absent means no nursing tether
+    (the den still holds the family until the young matures)."""
+    spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
+    try:
+        return max(0.0, float(spec.get("mother_dependency_seconds", 0) or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def den_homecoming_pass(state, now=None):
+    """Send grown-up den families home.
+
+    A litter lives in the den until the young mature (aging runs on den
+    creatures, so `is_mature` becomes true on its own). Once every young
+    of a litter is grown, the family disperses:
+
+      * Parents  -> back to the village (the sanctuary is their home).
+      * Young, disabled -> the village (they can't return to the wild, so
+        the sanctuary is theirs too, exactly like their parents).
+      * Young, healthy  -> released to the WILD, grown and off to live
+        their own life (a positive send-off, recorded in `remembered`
+        with reason "grown"). If the player already welcomed a youngster
+        into a room, it's simply no longer in the den and isn't affected.
+
+    This is what keeps the village from ever holding a healthy fertile
+    creature: the only young that come to the sanctuary are disabled ones.
+
+    Returns a dict summarising what happened (for announcements):
+        {"parents_home": [(name, species)],
+         "young_to_village": [(name, species)],
+         "young_to_wild": [(name, species)]}
+    Empty lists when nothing resolved this pass.
+    """
+    if now is None:
+        now = time.time()
+    den = state.get("den", [])
+    result = {"parents_home": [], "young_to_village": [], "young_to_wild": []}
+    if not den:
+        return result
+    village = state.setdefault("village", [])
+    remembered = state.setdefault("remembered", [])
+
+    # Group den residents by their litter.
+    litters = {}
+    for cat in den:
+        litters.setdefault(cat.get("litter_id"), []).append(cat)
+
+    staying = []  # den residents whose litter isn't ready yet
+    for litter_id, members in litters.items():
+        young = [c for c in members if c.get("den_role") == "young"]
+        parents = [c for c in members if c.get("den_role") != "young"]
+        # Ready to disperse once every remaining young has grown up. A
+        # litter with no young left (all claimed into rooms) is ready too
+        # — the parents can go home.
+        ready = all(is_mature(c) for c in young) if young else True
+        if not ready:
+            staying.extend(members)
+            continue
+
+        def _shed_den_tags(c):
+            for k in ("litter_id", "den_role", "in_den_since",
+                      "dependent_on", "dependent_until"):
+                c.pop(k, None)
+
+        for parent in parents:
+            _shed_den_tags(parent)
+            parent["moved_to_village_at"] = now
+            village.append(parent)
+            result["parents_home"].append(
+                (parent.get("name", "?"), parent.get("species", "cat")))
+        for kid in young:
+            _shed_den_tags(kid)
+            disability = kid.get("disability") or ""
+            if disability and disability_blocks_emigration(
+                    kid.get("species", "cat"), disability):
+                kid["moved_to_village_at"] = now
+                village.append(kid)
+                result["young_to_village"].append(
+                    (kid.get("name", "?"), kid.get("species", "cat")))
+            else:
+                remembered.append({
+                    "name": kid.get("name", "?"),
+                    "species": kid.get("species", "cat"),
+                    "left_at": now,
+                    "age_seconds_at_leaving": cat_age_seconds(kid),
+                    "reason": "grown",
+                })
+                result["young_to_wild"].append(
+                    (kid.get("name", "?"), kid.get("species", "cat")))
+
+    state["den"] = staying
+    return result
 
 
 def auto_breed_offline_catchup(state, elapsed_seconds):
@@ -2339,6 +2556,11 @@ def clear_expired_dependencies(state, now=None):
                 cat.pop("dependent_until", None)
                 cleared += 1
     for cat in state.get("village", []):
+        if "dependent_until" in cat and cat["dependent_until"] <= now:
+            cat.pop("dependent_on", None)
+            cat.pop("dependent_until", None)
+            cleared += 1
+    for cat in state.get("den", []):
         if "dependent_until" in cat and cat["dependent_until"] <= now:
             cat.pop("dependent_on", None)
             cat.pop("dependent_until", None)
@@ -3106,11 +3328,14 @@ def is_beloved(cat, threshold=0.9):
 
 
 def all_creatures(state):
-    """Iterator over every creature, regardless of which room or the village."""
+    """Iterator over every creature, wherever it lives — rooms, the village
+    (sanctuary), or the den (families raising a litter)."""
     for room in state.get("rooms", []):
         for cat in room.get("creatures", []):
             yield cat
     for cat in state.get("village", []):
+        yield cat
+    for cat in state.get("den", []):
         yield cat
 
 

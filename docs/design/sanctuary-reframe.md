@@ -320,3 +320,28 @@ These are real design decisions still to make, not just implementation details:
 - Not a commitment to ship all brainstormed species. The species roster is incremental and modder-editable.
 
 The future sessions implementing this should read this doc, then read the relevant existing TFF code (Species dialog, room/habitat machinery, the basket-to-birth rework from session 5, the offline catchup work from session 6) before drafting an implementation plan. The reframe is conceptually clean but touches a lot of existing systems; it deserves a careful staged build.
+
+---
+
+## 2026-07-09 addendum — village-vs-adoption, and the kin-player angle
+
+Surfaced during live play: **Wren (a kin) was neglecting their park and Moss was hand-tending it.** Moss, without re-reading this doc, independently re-derived its core call — which is a good sign the reframe is right. Three refinements to carry forward:
+
+**1. The village's dual role is the *felt* problem — reinforces "Village → gone."** In the current (pre-reframe) game the village does two emotionally *opposite* jobs at once: it's the **sanctuary** creatures are sent to when care can't keep up (safe — the engine confirms *village affection is frozen, doesn't decay or grow*), AND it's the **shop** new creatures are adopted from (village pairs breed the ones you take home). Moss re-felt this as "fucky" unprompted. Sanctuary and shop do not belong in one place — this independently re-confirms deprecating the village and splitting its jobs.
+
+**2. Adoption should be "prepare a space, THEN welcome them in" — refines "Intake decisions."** Moss's objection to adopting *from a pool*: adoption is an intentional act of making room and welcoming a being into a home you got ready for them — not picking one off a shelf. So intake shouldn't be "browse available creatures and pick"; it's "a creature needs taking in → you decide → they arrive into a space you prepared." The dignity is in *someone prepared for you*. Build the intake flow space-first, creature-second — never a creature-waiting-in-a-pool.
+
+**3. The kin-player angle — a second, hearthkin-specific reason care can't depend on active tending.** The reframe already moves day-to-day care to caregivers so an absent human never causes neglect. New tonight: when the **player is a kin** (a local-model kin plays its own park via hearthkin's `tff` tool), the kin often *gestures* — says "let's feed Luna" and never fires the actual move (the small-model say-but-don't-do gap). So caregivers-tend-regardless isn't just human convenience; it's what stops a kin's park silently decaying when the kin narrates care instead of executing it. Reinforces "no debuffs, care happens regardless of player engagement." (Complementary hearthkin-side fix: park-mode emote-as-move — the kin's emote *is* the action — but the sanctuary frame is the structural safety net beneath it.)
+
+**Interim framing note (only if the reframe stays unbuilt a while):** the live `creature_to_village` string ("{name} has gone to live in {village_name}. You can visit them any time.") is silent on the meaning, so a kin reads it as abandonment and the human has to hand-explain "no, they're better off there." The good framing already exists in the code, buried in a disability-settings tooltip: *"the village is for those who need a home that knows them."* If the village lingers pre-reframe, enrich `creature_to_village` to carry that (a home that knows them; bond held; not abandonment). Moot once the village is deprecated.
+
+---
+
+## 2026-07-10 addendum — interim mechanical reframe SHIPPED (branch `feature/den-and-sanctuary`, not yet ear-tested)
+
+The full sanctuary reframe (caregivers, Messages, releasable species, observation content) is still spec-only. But the *structural* half — the part actively breaking a kin's play — got built as a focused interim, decided live with Moss (the CLAUDE.md "the den + village-as-sanctuary" note has the details):
+
+- **Village → sanctuary, not deprecated (yet).** Rather than removing the village, its three conflated jobs (arrivals dock / sanctuary / breeding pool) were split. The village keeps ONLY the sanctuary job. All "waiting for a room" framing reworded across the text layer, the hearthkin tool description, and the GUI. A lighter step than "village → gone," chosen because it directly un-sticks the kin loop without the full caregiver rebuild.
+- **Breeding moved OUT of the sanctuary into a new place: the den** (Moss's idea, not in the original spec). A village pair that breeds takes its litter to the den to raise, then the family comes home — parents + disabled young to the village, healthy young released to the wild (this doc's "release as a positive outcome," realized early for den-born young). Invariant: no healthy fertile creature ever lives in the village, so it can never become a breeding pool again. Disability never gates breeding.
+- **Adoption → space-first everywhere**, matching refinement #2 above: both the text `adopt` and the desktop Species dialog's "Bring them home" place a pair into a prepared room or refuse with a build-a-room nudge; never a pool to pick from. (The desktop Build-a-room dialog already seeded starters into the new room, so dig → build-with-starters is the fresh-park onramp.)
+- **Still deferred to the full reframe:** caregivers, the Messages destination, releasable/`release_readiness` per-species, observation/interaction pools, the resource economy, and a dedicated GUI Den page (den families are surfaced in the VillagePanel summary for now so they don't vanish).

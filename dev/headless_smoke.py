@@ -138,17 +138,18 @@ def main():
         c["affection"] = 1.0
     tff.SETTINGS["breed_success_chance"] = 1.0
     tff.SETTINGS["breed_min_care"] = 0.0
-    start_count = len(state["village"])
     bred = False
     for _ in range(50):
         tff.auto_breed_village(state)
-        tff.process_expecting(state)  # in case the species gestates
-        if len(state["village"]) > start_count:
+        # A village litter now goes to THE DEN (parents + newborn slip off
+        # to raise it), not into the sanctuary — the village stays a home,
+        # never a breeding pool.
+        if any(c.get("den_role") == "young" for c in state.get("den", [])):
             bred = True
             break
-    check(bred, "a litter was produced")
+    check(bred, "a litter was produced (family sent to the den)")
     if bred:
-        babies = state["village"][start_count:]
+        babies = [c for c in state["den"] if c.get("den_role") == "young"]
         check(all(b.get("species") == "cat" for b in babies),
               "babies are cats (no species leak)")
         check(all(b.get("name") and b["name"] not in PLACEHOLDERS
@@ -183,6 +184,9 @@ def main():
 
     # --- Player action cores (the de-tangled handles Phase 3 needs) ---
     print("\nPlayer action cores:")
+    # The breeding canary above sent the village pair off to the den to
+    # raise their litter, so seed a fresh villager to rename here.
+    tff.add_villager(state, "cat", "F")
     v = state["village"][0]
     old = tff.rename_creature(state, v["id"], "Testname")
     check(old is not None and v["name"] == "Testname",

@@ -52,8 +52,8 @@ def main():
           "'look' (fresh park) invites you to adopt", r[:80])
 
     r = do("adopt cat")
-    check("village" in r.lower() and "welcom" in r.lower(),
-          "'adopt cat' -> pair welcomed to village", r[:80])
+    check("dig" in r.lower() and "build" in r.lower(),
+          "'adopt cat' with no room -> refuses, points to dig+build", r[:80])
 
     r = do("adopt a dragon")
     check("don't know" in r.lower() and "dragon" in r.lower(),
@@ -83,12 +83,22 @@ def main():
     check("no room type" in r.lower(),
           "'build treehouse' -> lists available types", r[:80])
 
-    # Grab a villager name to move in.
+    # Now that a room is ready, adoption welcomes a pair straight into it
+    # (space-first adoption — the sanctuary is never a staging area).
+    r = do("adopt cat")
+    check("welcom" in r.lower() and "cozy room" in r.lower(),
+          "'adopt cat' with a room ready -> pair welcomed into it", r[:80])
+
+    # Put a creature in the village (the sanctuary) so we can test moving one
+    # into a room. Adoption no longer seeds the village, so seed it directly.
     st = tff_engine.load_state()
+    tff_engine.seed_village_pair(st, "cat")
+    tff_engine.save_state(st)
     villager = st["village"][0]["name"]
 
     r = do(f"move {villager} to Cozy Room")
-    check("moved" in r.lower() and "cozy room" in r.lower(),
+    check(("moved" in r.lower() or "welcom" in r.lower())
+          and "cozy room" in r.lower(),
           f"'move {villager} to Cozy Room'", r[:80])
 
     r = do("move Nobody to Cozy Room")
@@ -168,10 +178,11 @@ def main():
     check("moved" in r.lower() and "village" in r.lower(),
           "'move everyone in Cozy Room to village' -> bulk move", r[:80])
 
-    # Affection reaches the village now -- a creature waiting for a room can
-    # still be comforted (no 'move them into a room first' refusal).
+    # Affection reaches the village now -- a creature settled in the
+    # sanctuary can still be comforted (no 'move them into a room first'
+    # refusal).
     r = do("care for Pebble")
-    check("waiting for a room in the village" in r.lower(),
+    check("in the village" in r.lower(),
           "'care for Pebble' (in village) -> pets the villager", r[:80])
 
     r = do("expand Cozy Room")
