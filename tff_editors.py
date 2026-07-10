@@ -2194,7 +2194,15 @@ class SpeciesDialog(wx.Dialog):
         sid = self._selected_id()
         if not sid:
             return
-        if not seed_village_pair(self.frame.state, sid):
+        # Space-first adoption: welcome the pair straight into a room the
+        # player has prepared. If there's none ready, guide them to build
+        # one rather than dropping a pair into the sanctuary — matches the
+        # text-layer `adopt` exactly (shared find_room_for_pair helper).
+        room = find_room_for_pair(self.frame.state, sid)
+        if room is None:
+            self._no_room_message(sid)
+            return
+        if not seed_room_pair(self.frame.state, sid, room):
             wx.MessageBox(
                 "Couldn't add a starter pair — the species spec may be "
                 "missing or invalid. Try Edit selected to check.",
@@ -2202,7 +2210,7 @@ class SpeciesDialog(wx.Dialog):
             )
             return
         save_state(self.frame.state)
-        self._announce_brought_home(sid)
+        self._announce_welcomed(sid, room)
         self.frame.save_and_refresh()
         # Re-render the detail so the "Currently in your park" line
         # reflects the new pair without requiring a re-select.
@@ -2233,9 +2241,16 @@ class SpeciesDialog(wx.Dialog):
             should_seed = dlg.should_seed_starter_pair()
         load_types()
         load_text_assets()
-        if sid and should_seed and seed_village_pair(self.frame.state, sid):
-            save_state(self.frame.state)
-            self._announce_brought_home(sid)
+        if sid and should_seed:
+            room = find_room_for_pair(self.frame.state, sid)
+            if room is not None and seed_room_pair(self.frame.state, sid, room):
+                save_state(self.frame.state)
+                self._announce_welcomed(sid, room)
+            else:
+                # The species was created, but there's no room ready to
+                # welcome a starter pair into. Say so and point to building.
+                self.frame.announce_event("species_added")
+                self._no_room_message(sid)
         elif sid:
             self.frame.announce_event("species_added")
         self._refresh_list(select_id=sid)
@@ -2334,14 +2349,36 @@ class SpeciesDialog(wx.Dialog):
         else:
             self.frame.announce_event("species_deleted")
 
-    def _announce_brought_home(self, sid):
+    def _announce_welcomed(self, sid, room):
         spec = SPECIES_DATA.get(sid, {}).get("spec", {})
         plural = spec.get("name_plural") or spec.get("name", sid)
-        # Reuse the existing "species added" announcement vocabulary
-        # so the message style matches what the rest of the game uses.
         self.frame.announce_event(
-            "species_added_with_seed", plural=plural,
+            "species_pair_welcomed_to_room",
+            plural=plural, room_name=room.get("name", "the room"),
         )
+
+    def _no_room_message(self, sid):
+        """Space-first adoption with nowhere ready: guide the player to
+        build a home rather than dropping a pair into the sanctuary.
+        Mirrors the text layer's `adopt` refusal, pointed at the GUI."""
+        spec = SPECIES_DATA.get(sid, {}).get("spec", {})
+        word = (spec.get("name") or sid).lower()
+        if has_compatible_room(self.frame.state, sid):
+            msg = (
+                f"There's no room with space for a pair of {word}s yet. "
+                f"Free up a couple of slots in a {word}-friendly room, or "
+                f"expand or build one, then bring them home."
+            )
+        else:
+            msg = (
+                f"You don't have a home ready for {word}s yet. Adopting is "
+                f"about preparing a space and then welcoming someone into it: "
+                f"dig in the Park tab for materials and build a {word}-friendly "
+                f"room — the Build a room dialog can add a starter pair "
+                f"straight into it — then they're home."
+            )
+        wx.MessageBox(msg, "Make a home ready first",
+                      wx.OK | wx.ICON_INFORMATION, self)
 
 
 class ManageAnnouncementsDialog(wx.Dialog):

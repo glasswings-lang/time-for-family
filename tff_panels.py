@@ -942,8 +942,8 @@ class VillagePanel(wx.Panel):
         actions = wx.BoxSizer(wx.HORIZONTAL)
         self.pet_btn = wx.Button(self, label="Pet selected creature")
         self.pet_btn.SetToolTip(
-            "Give the selected villager some affection. A creature waiting "
-            "for a room still deserves comfort; raises their affection."
+            "Give the selected villager some affection. Everyone settled here "
+            "still deserves comfort; raises their affection."
         )
         self.pet_btn.Bind(wx.EVT_BUTTON, self.on_pet)
         self.bring_back_btn = wx.Button(self, label="Bring back home")
@@ -1013,9 +1013,18 @@ class VillagePanel(wx.Panel):
         )
         self.bring_back_btn.Enable(bool(village) and any_room_free)
         place_name = self.frame.state.get("village_name", "Village")
-        self.summary_text.ChangeValue(
+        summary = (
             f"{place_name}: {len(village)} resident{'s' if len(village) != 1 else ''}."
         )
+        # Surface any families currently off at the den raising a litter, so
+        # they're never silently missing from view. They come home here once
+        # the young are grown (see den_homecoming_pass).
+        den = self.frame.state.get("den", [])
+        if den:
+            den_name = self.frame.state.get("den_name", "the den")
+            names = join_names([c.get("name", "?") for c in den])
+            summary += f" Away at {den_name} raising litters: {names}."
+        self.summary_text.ChangeValue(summary)
         self.refresh_intro_and_title()
         self.refresh_cat_detail()
 

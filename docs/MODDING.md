@@ -578,7 +578,23 @@ below): healthy creatures past max breeding age may auto-emigrate to
 the wild, but disabled creatures stay in the village. Some folks need
 a home that knows them. That's the entire systemic intent — a
 deliberate "I see you and I think you're capable" stitched into the
-design.
+design. And disability never stops breeding: a disabled village pair
+raises its litter at **the den** like anyone (see below), and its
+disabled young stay in the village where healthy young go free.
+
+### The village and the den
+
+The **village** is a sanctuary — a permanent home for creatures who
+can't return to the wild (disabled) or old ones who'd rather stay. It's
+not a waiting room and nothing breeds there. The **den** is a temporary
+nursery: when a village pair has a litter, the whole family slips off to
+the den to raise it, then comes home once the young are grown — parents
+back to the village, disabled young to the village, healthy young off to
+the wild to live their own lives (or into a room you welcomed them into
+first). Both places are renameable in-game; the internal keys stay
+`village` / `den`. Adoption is space-first: you build a room, THEN
+welcome a pair into it (a fresh, empty park digs and builds before it
+adopts).
 
 How to enable for a species:
 
