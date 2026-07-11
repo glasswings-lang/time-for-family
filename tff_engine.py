@@ -919,6 +919,47 @@ def _migrate_flat_text_files():
             old_path.rename(new_path)
 
 
+def _backfill_recipe_commons():
+    """Un-break room recipes on EXISTING parks.
+
+    Building materials come from user_data/text/items_common.txt, which is
+    only seeded (from DEFAULT_ITEMS_COMMON) when it doesn't yet exist. So a
+    common item added to the defaults AFTER a park was first played never
+    reaches that park's pool -- and any room whose recipe needs it becomes
+    unbuildable. That's exactly what happened to the Glade (moss / dewdrop /
+    mushroom cap / pinecone): the room type, the species, and the recipe all
+    shipped, but the materials weren't diggable on older saves.
+
+    Fix: for an existing pool, append any DEFAULT_ITEMS_COMMON item that (a) a
+    room recipe actually requires and (b) the file lacks. We touch ONLY
+    recipe-required items, so a modder's cosmetic removals are left alone; we
+    only ever append (never remove or reorder), so hand edits survive; and
+    once added the item is present, so this is a no-op on every later launch.
+
+    Relies on ROOM_TYPES already being loaded (load_types runs before
+    load_text_assets in the real app); if it isn't, `needed` is empty and this
+    safely does nothing.
+    """
+    path = TEXT_DIR / "items_common.txt"
+    if not path.exists():
+        return
+    have = {c.lower() for c in _read_lines(path, [])}
+    needed = set()
+    for spec in ROOM_TYPES.values():
+        for item in get_room_recipe(spec):
+            if not item.startswith("_"):        # skip pseudo-keys (_any_common)
+                needed.add(item.lower())
+    missing = [it for it in DEFAULT_ITEMS_COMMON
+               if it.lower() in needed and it.lower() not in have]
+    if not missing:
+        return
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n# Backfilled: these are required by a room recipe and were "
+                "added to the game after this file was first written.\n")
+        for it in missing:
+            f.write(it + "\n")
+
+
 def ensure_text_assets():
     TEXT_DIR.mkdir(parents=True, exist_ok=True)
     _migrate_flat_text_files()
@@ -935,6 +976,8 @@ def ensure_text_assets():
         path = TEXT_DIR / fname
         if not path.exists():
             _write_default_file(path, _resolve_text_file_header(fname), defaults)
+
+    _backfill_recipe_commons()
 
     # Per-species text files. Each species defines its own text_directory.
     # Headers go through _resolve_text_file_header so a freshly-modded
