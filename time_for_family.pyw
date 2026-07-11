@@ -54,6 +54,19 @@ AUTO_BREEDING = True
 AMBIENT_ENABLED = True
 
 
+def _file_sig(path):
+    """A cheap fingerprint of the save file: (mtime_ns, size). Two different
+    contents almost always differ in one or the other, and reading it is a
+    single stat — light enough to poll every tick. Returns None if the file
+    isn't there yet. Used by the shared-park watch to spot a save written by
+    another player (a text-layer or kin process) sharing this same park."""
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 class MainFrame(wx.Frame):
     def __init__(self):
         super().__init__(None, title="Time for Family", size=(820, 640))
@@ -72,6 +85,19 @@ class MainFrame(wx.Frame):
         AUTO_BREEDING = bool(self.state.get("auto_breeding", True))
         apply_elapsed_time(self.state)
         save_state(self.state)
+
+        # Shared-park co-op: this park file can be played at the same time by
+        # a text-layer or kin process (tff_play.command pointed at the same
+        # state.json). Each of those reads-acts-writes the file per command,
+        # so they're always live; the one thing THIS window has to learn is
+        # to notice when someone else has written the file and fold their
+        # turn in. _own_sig tracks the fingerprint of our own most recent
+        # save; the observer keeps it current for every in-process save
+        # (ours, and any dialog/editor that saves). on_tick compares the
+        # file's live fingerprint against it — a mismatch means an outside
+        # writer moved. See _sync_shared_park.
+        self._own_sig = _file_sig(STATE_FILE)
+        set_save_observer(lambda p: setattr(self, "_own_sig", _file_sig(p)))
 
         self._build()
 
@@ -538,7 +564,132 @@ class MainFrame(wx.Frame):
         # any in-progress NVDA announcement).
         self.room_picker.SetFocus()
 
+    def _park_snapshot(self):
+        """A light before/after picture of the park: every creature id ->
+        name (across rooms, village, and the den) and every room id -> name.
+        Diffing two of these tells us what an outside player just did, which
+        is what we speak in _announce_shared_change."""
+        creatures = {}
+        for room in self.state.get("rooms", []):
+            for c in room.get("creatures", []):
+                creatures[c.get("id")] = c.get("name", "a creature")
+        for c in self.state.get("village", []):
+            creatures[c.get("id")] = c.get("name", "a creature")
+        for c in self.state.get("den", []):
+            creatures[c.get("id")] = c.get("name", "a creature")
+        rooms = {r.get("id"): r.get("name", "a room")
+                 for r in self.state.get("rooms", [])}
+        return {"creatures": creatures, "rooms": rooms}
+
+    def _announce_shared_change(self, before, after):
+        """Speak (NVDA + activity log, no focus change) what another player
+        did, by diffing two _park_snapshot pictures. Falls back to a plain
+        'another keeper tended the park' when the change is something we
+        can't name at this granularity (a care top-up, a rename, breeding
+        set-up)."""
+        new_rooms = [n for i, n in after["rooms"].items()
+                     if i not in before["rooms"]]
+        arrived = [n for i, n in after["creatures"].items()
+                   if i not in before["creatures"]]
+        departed = [n for i, n in before["creatures"].items()
+                    if i not in after["creatures"]]
+        parts = []
+        if new_rooms:
+            parts.append("a new home is ready - " + ", ".join(new_rooms))
+        if arrived:
+            parts.append("arrived: " + ", ".join(arrived))
+        if departed:
+            parts.append("moved on: " + ", ".join(departed))
+        if parts:
+            msg = "Another keeper tended the park: " + "; ".join(parts) + "."
+        else:
+            msg = "Another keeper tended the park."
+        play_sound("care")
+        self.announce(msg)
+
+    def _reconcile_room_pages(self):
+        """Make the book's room pages match state['rooms'] after an outside
+        change — add a page for a room another player built, drop a page for
+        a room that's gone. Room pages carry a .room_id; the Village / Park /
+        Stats pages don't, so the first page without one marks where rooms
+        end and the new room page gets inserted. Returns True if the set of
+        pages changed (so the caller can refresh the picker)."""
+        state_ids = [r["id"] for r in self.state.get("rooms", [])]
+        changed = False
+        # Drop pages (high index first, so earlier indices stay valid) for
+        # rooms that no longer exist.
+        for i in range(self.book.GetPageCount() - 1, -1, -1):
+            page = self.book.GetPage(i)
+            rid = getattr(page, "room_id", None)
+            if rid is not None and rid not in state_ids:
+                self.book.RemovePage(i)
+                page.Destroy()
+                changed = True
+        # Insertion point = first non-room page (Village), or end.
+        insert_at = self.book.GetPageCount()
+        for i in range(self.book.GetPageCount()):
+            if getattr(self.book.GetPage(i), "room_id", None) is None:
+                insert_at = i
+                break
+        present = {getattr(self.book.GetPage(i), "room_id", None)
+                   for i in range(self.book.GetPageCount())}
+        for room in self.state.get("rooms", []):
+            if room["id"] not in present:
+                self.book.InsertPage(
+                    insert_at, RoomPanel(self.book, self, room["id"]),
+                    room["name"],
+                )
+                insert_at += 1
+                changed = True
+        return changed
+
+    def _refresh_all_panels(self):
+        """Re-read state into every page that knows how to refresh itself.
+        The panels update their contents in place (no control rebuild), so
+        this never moves keyboard focus — important with a screen reader."""
+        for i in range(self.book.GetPageCount()):
+            page = self.book.GetPage(i)
+            fn = getattr(page, "refresh", None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:
+                    pass
+
+    def _sync_shared_park(self):
+        """If another player has written the shared park file since our last
+        save, reload it (in place, so every panel's state reference stays
+        valid), reconcile the room pages, refresh the display, and speak what
+        changed. A no-op — one os.stat — when nothing outside has moved."""
+        sig = _file_sig(STATE_FILE)
+        if sig is None or sig == self._own_sig:
+            return
+        before = self._park_snapshot()
+        try:
+            fresh = load_state()
+        except Exception:
+            # A partially-written file (mid-replace) is momentary; skip this
+            # tick and catch it on the next one.
+            return
+        # Mutate the SAME dict object rather than rebinding, so panels that
+        # captured self.frame.state keep pointing at live data.
+        self.state.clear()
+        self.state.update(fresh)
+        self._reconcile_room_pages()
+        self._refresh_room_picker()
+        self._refresh_all_panels()
+        self._hide_inactive_book_pages()
+        after = self._park_snapshot()
+        self._announce_shared_change(before, after)
+        self._own_sig = sig
+
     def on_tick(self, evt):
+        # Fold in any move another player made to the shared park BEFORE the
+        # pause check and before our own simulation — so co-op turns arrive
+        # even while this window's clock is paused, and so our simulation
+        # always builds on the freshest state rather than clobbering an
+        # outside write with a stale copy.
+        self._sync_shared_park()
         if PAUSED:
             return
         delta_seconds = TICK_INTERVAL_MS / 1000.0
@@ -1384,6 +1535,15 @@ def main():
         load_types()
         load_text_assets()
         ensure_sounds()
+        # An optional save-path argument opens a SEPARATE park instead of the
+        # default state.json — a throwaway "scratch park", or a shared park
+        # you co-op with a text-layer / kin player (point both at the same
+        # file). Your main save is never touched. Both this module and the
+        # engine read STATE_FILE, so aim them at the same path.
+        if len(sys.argv) > 1:
+            global STATE_FILE
+            STATE_FILE = Path(sys.argv[1]).expanduser()
+            tff_engine.STATE_FILE = STATE_FILE
         app = wx.App(False)
         frame = MainFrame()
         frame.Show()

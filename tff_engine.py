@@ -1554,11 +1554,37 @@ def sync_settings_from_state(state):
         SETTINGS[key] = value
 
 
+# A single post-save callback. The desktop GUI registers one (via
+# set_save_observer) so it can tell its OWN saves apart from a save written
+# by another player sharing the same park file — a text-layer or kin process.
+# Only in-process saves fire this; an out-of-process write to the same file
+# never does. That asymmetry is exactly the signal the GUI's file-watch uses
+# to notice "someone else moved" and fold their turn in. Left None in a
+# plain headless / single-player run, so this is a no-op unless a front end
+# opts in. See time_for_family.pyw's _sync_shared_park.
+_SAVE_OBSERVER = None
+
+
+def set_save_observer(callback):
+    """Register a callable invoked with STATE_FILE after every save_state.
+    Pass None to clear. Kept deliberately single-slot — the one consumer is
+    the GUI's shared-park watch."""
+    global _SAVE_OBSERVER
+    _SAVE_OBSERVER = callback
+
+
 def save_state(state):
     tmp = STATE_FILE.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=2)
     os.replace(tmp, STATE_FILE)
+    if _SAVE_OBSERVER is not None:
+        # A misbehaving observer must never break a save — persistence is
+        # the important part; the notification is a courtesy.
+        try:
+            _SAVE_OBSERVER(STATE_FILE)
+        except Exception:
+            pass
 
 
 def meter_decay_seconds_for(meter_spec):
