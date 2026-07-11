@@ -531,8 +531,45 @@ _MOOD_WORDS = {
 _GROUP_FILLER_WORDS = frozenset((
     "the", "of", "a", "an", "and", "ones", "one", "guys", "gals", "kids",
     "little", "creature", "creatures", "critter", "critters", "animal",
-    "animals", "pet", "pets",
+    "animals", "pet", "pets", "room", "rooms",
 ))
+
+# Relationship filter -- 'the bonded pairs', 'care for the couples', 'the
+# single ones'. 'paired' = has a living partner (pair_id set, which death
+# clears); 'single' = doesn't. Lets a kin act on exactly the creatures it
+# keeps being asked about and deferring on ("look at the bonded pairs...").
+_BOND_WORDS = {
+    "paired": "paired", "bonded": "paired", "partnered": "paired",
+    "mated": "paired", "coupled": "paired", "pair": "paired",
+    "pairs": "paired", "couple": "paired", "couples": "paired",
+    "single": "single", "unpaired": "single", "solo": "single",
+    "unattached": "single",
+}
+
+# Number words the count prefix understands ('two cats', 'a few hens').
+# 'couple' is deliberately absent -- it's a count only in 'a couple OF ...'
+# (handled in _peel_count); bare 'couple(s)' is a bond word above.
+_WORD_NUMBERS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "few": 3, "several": 4,
+}
+
+
+def _peel_count(tokens):
+    """If `tokens` leads with a count -- a digit ('3'), a number word ('two',
+    'a few') or 'a couple of' -- return (limit, remaining_tokens); else
+    (None, tokens). Leading 'a'/'an'/'the' should already be stripped by the
+    caller (they're group fillers)."""
+    if not tokens:
+        return None, tokens
+    first = tokens[0].lower().strip(".,")
+    if first.isdigit():
+        return max(1, int(first)), tokens[1:]
+    if first in _WORD_NUMBERS:
+        return _WORD_NUMBERS[first], tokens[1:]
+    if first == "couple" and len(tokens) > 1 and tokens[1].lower() == "of":
+        return 2, tokens[2:]
+    return None, tokens
 
 
 def _species_sex_words():
@@ -551,6 +588,55 @@ def _species_sex_words():
     return out
 
 
+def _is_group_vocab_token(tok):
+    """True when `tok` is a word the group system understands — a filter
+    (age / sex / mood), a species or a species' own sex label, or filler.
+    A creature's NAME is none of these, which is what lets a bare phrase be
+    told apart from a single creature."""
+    t = tok.lower().strip(".,")
+    return (
+        t in _GROUP_FILLER_WORDS or t in _SEX_WORDS or t in _STAGE_WORDS
+        or t in _MOOD_WORDS or t in _BOND_WORDS or t in _WORD_NUMBERS
+        or t in _species_sex_words()
+        or _as_room_type(t) is not None
+        or _resolve_species(t) is not None
+    )
+
+
+def _bare_group_scope(raw):
+    """Recognize a determiner-LESS group phrase, the way people (and kins)
+    actually type it: 'elder cats', 'male chickens', 'lonely ones',
+    '3 cats from the village'. Returns the scope string to hand to the
+    group resolver, or None if `raw` isn't a bare group.
+
+    Guardrail: EVERY word in the filter portion (after peeling a leading
+    count and any 'in/from <where>' clause) must be known group vocabulary.
+    So 'elder cats' is a group but 'old Bessie' — a creature — is not,
+    because 'bessie' isn't a filter/species word. This keeps a natural
+    reach ('move the elder cats to the village') from failing as "no
+    creature called 'elder cats'" without ever hijacking a real name."""
+    lead = _strip_lead(raw or "", _GROUP_FILLER_WORDS)
+    toks = lead.split()
+    if not toks:
+        return None
+    # Peel a leading count ('3 cats', 'two hens', 'a couple of ...').
+    _, toks = _peel_count(toks)
+    if not toks:
+        return None
+    # Split off a location clause; only the filter portion is validated.
+    lowered = [t.lower() for t in toks]
+    filt = toks
+    for kw in ("in", "from"):
+        if kw in lowered:
+            filt = toks[:lowered.index(kw)]
+            break
+    if not filt:
+        return None
+    if all(_is_group_vocab_token(t) for t in filt):
+        return lead
+    return None
+
+
 def _creature_matches(cat, filters):
     """True when `cat` satisfies every attribute in `filters` (a dict with any
     of 'sex', 'stage', 'mood', 'species')."""
@@ -564,6 +650,12 @@ def _creature_matches(cat, filters):
         return False
     if "species" in filters and cat.get("species") != filters["species"]:
         return False
+    if "bond" in filters:
+        paired = bool(cat.get("pair_id"))
+        if filters["bond"] == "paired" and not paired:
+            return False
+        if filters["bond"] == "single" and paired:
+            return False
     return True
 
 
@@ -581,6 +673,8 @@ def _group_label(filters, location_label):
     adjs = []
     if "mood" in filters:
         adjs.append(filters["mood"])
+    if "bond" in filters:
+        adjs.append("bonded" if filters["bond"] == "paired" else "single")
     if "species" in filters:
         noun = _species_word(filters["species"]) + "s"
         if "stage" in filters:
@@ -594,7 +688,7 @@ def _group_label(filters, location_label):
     elif "stage" in filters:
         noun = _STAGE_PLURALS[filters["stage"]]
     else:
-        noun = "ones" if "mood" in filters else "creatures"
+        noun = "ones" if ("mood" in filters or "bond" in filters) else "creatures"
     label = "all the " + " ".join(adjs + [noun])
     return f"{label} in {location_label}" if location_label else label
 
@@ -1089,6 +1183,66 @@ _POLITE = {"i", "meant", "mean", "means", "it's", "its", "the", "a", "an",
            "did", "you"}
 
 
+def _reconstruct_disambig(orig, options, chosen):
+    """Rebuild the original command with the chosen full name swapped in for
+    the ambiguous word the player typed. Finds the token in `orig` that was a
+    partial of every option ('indoor' in 'look at indoor', options Indoor 1 /
+    Indoor 2) and replaces it with `chosen`. Returns the rebuilt string, or
+    None when no such token is found (the caller falls back to
+    '<verb> <chosen>'). Handles multi-argument commands too -- 'move Misy to
+    indoor' becomes 'move Misy to Indoor 2'."""
+    words = orig.split()
+    for i, w in enumerate(words):
+        wl = w.lower().strip(".,!?")
+        if len(wl) >= 2 and options and all(wl in o.lower() for o in options):
+            words[i:i + 1] = chosen.split()
+            return " ".join(words)
+    return None
+
+
+def _resolve_disambig(save_path, pend, text):
+    """Read `text` as the answer to a 'which one did you mean?' question we
+    asked after an ambiguous name. Naming one option -- 'Indoor 2', or just
+    '2' -- resolves it: we rebuild the ORIGINAL command with the chosen full
+    name and run it, so answering the question just works. A re-typed full
+    command ('look Indoor 2') is left to run on its own; an answer that still
+    fits more than one option re-asks; one that fits none falls through to a
+    fresh command. Returns a reply string, or None to let the caller parse
+    `text` as an ordinary command."""
+    options = pend.get("options", [])
+    verb = pend.get("verb", "")
+    orig = pend.get("orig", "")
+    tokens = text.strip().split()
+    if not tokens:
+        return None
+    # A re-issued full command (starts with a verb we know) runs on its own --
+    # don't hijack it; the caller drops the pending and parses it normally.
+    if tokens[0].lower().strip(".,!?") in _KNOWN_VERB_TOKENS:
+        return None
+    core = list(tokens)
+    while core and core[0].lower().strip(".,!?") in _POLITE:
+        core.pop(0)
+    ans = " ".join(core).lower().strip(".,!?")
+    if not ans:
+        return None
+    picked = []
+    for o in options:
+        ol = o.lower()
+        if ans == ol or ans in ol or ol in ans or ans in ol.split():
+            picked.append(o)
+    picked = list(dict.fromkeys(picked))
+    if len(picked) > 1:                # still ambiguous -- keep pending, re-ask
+        return ("More than one still matches - %s. Which one? Name it a little "
+                "more fully." % _join_or(picked))
+    if len(picked) != 1:               # matches nothing -- treat as fresh command
+        return None
+    chosen = picked[0]
+    rerun = _reconstruct_disambig(orig, options, chosen) or (
+        "%s %s" % (verb, chosen))
+    _set_pending(save_path, None)
+    return _run_command(save_path, rerun)
+
+
 def _resolve_pending(save_path, pend, text):
     """Read `text` as the answer to a pending 'teach me this word' question.
     An answer is deliberately narrow: a bare 'yes' (confirming our guess) or
@@ -1098,6 +1252,8 @@ def _resolve_pending(save_path, pend, text):
     the result of learning + running the original command, or None (the caller
     then drops the pending and runs `text` as an ordinary command)."""
     kind = pend.get("kind")
+    if kind == "disambig":             # 'which one did you mean?' answer
+        return _resolve_disambig(save_path, pend, text)
     token = pend.get("token", "")
     suggest = pend.get("suggest")
     words = text.strip().lower().strip(".,!?").split()
@@ -1237,6 +1393,10 @@ def _parse_collective_scope(phrase):
     low = raw.lower()
     if not low:
         return None
+    # 'the park' / 'the whole park' / 'park' == the whole park (it IS the
+    # whole game), so it reads as 'everyone, everywhere'.
+    if _strip_lead(low, ("the", "whole")).strip() == "park":
+        return ""
     # The whole phrase is itself an 'everyone' word -> the entire park.
     if _is_everyone_word(low):
         return ""
@@ -1254,7 +1414,11 @@ def _parse_collective_scope(phrase):
         if len(words) > n and " ".join(words[:n]) in everyone_words:
             parts = raw.split(None, n)
             return parts[n].strip() if len(parts) > n else ""
-    return None
+    # Determiner-less groups people actually type: 'elder cats',
+    # 'male chickens', '3 cats from the village'. Only fires when the whole
+    # filter portion is known group vocabulary (see _bare_group_scope), so a
+    # creature's name is never mistaken for a group.
+    return _bare_group_scope(raw)
 
 
 def _as_room_type(word):
@@ -1309,6 +1473,8 @@ def _resolve_group_filters(tokens):
             filters["stage"] = _STAGE_WORDS[t]
         elif t in _MOOD_WORDS:
             filters["mood"] = _MOOD_WORDS[t]
+        elif t in _BOND_WORDS:
+            filters["bond"] = _BOND_WORDS[t]
         elif t in sex_labels:
             sx, sid = sex_labels[t]
             filters["sex"] = sx
@@ -1346,14 +1512,33 @@ def _resolve_collective(state, phrase, *, include_village=False):
     if scope is None:
         return None
 
-    # Split off a trailing 'in <where>' location clause; the rest is filters.
     tokens = scope.split()
-    if "in" in tokens:
-        cut = tokens.index("in")
-        filter_tokens = [t.lower() for t in tokens[:cut]]
+    # Optional leading count ('3 cats', 'two hens', 'a couple of cats' -> at
+    # most that many).
+    limit, tokens = _peel_count(tokens)
+    # Split off a location clause. 'from' is accepted as a synonym for 'in'
+    # ('cats from the village' == 'cats in the village') — people reach for
+    # either. The rest is filters.
+    lowered = [t.lower() for t in tokens]
+    loc_kw = next((k for k in ("in", "from") if k in lowered), None)
+    if loc_kw is not None:
+        cut = lowered.index(loc_kw)
+        filter_tokens = lowered[:cut]
         loc = " ".join(tokens[cut + 1:]).strip()
     else:
-        filter_tokens = [t.lower() for t in tokens]
+        filter_tokens = lowered
+        loc = ""
+    # A room-type word in the filter portion ('indoor cats', 'the aquatic
+    # ones') is really a location — pull it out so it scopes to those rooms
+    # rather than failing as an unknown filter word.
+    if not loc:
+        rt = [t for t in filter_tokens if _as_room_type(t)]
+        if rt:
+            loc = rt[0]
+            filter_tokens = [t for t in filter_tokens if t not in rt]
+    # 'the park' is the whole park — treat 'in the park' like the whole-park
+    # scope so the village and den fold in, not just the rooms.
+    if loc and _strip_lead(loc.lower(), ("the", "whole")).strip() == "park":
         loc = ""
 
     filters, ferr = _resolve_group_filters(filter_tokens)
@@ -1383,15 +1568,58 @@ def _resolve_collective(state, phrase, *, include_village=False):
             if _creature_matches(c, filters):
                 pairs.append((c, "den"))
 
+    # A leading count caps how many the group covers ('3 cats from the
+    # village' moves at most three). Meter refills stay off for a counted
+    # group (it's a targeted subset, not a whole room).
+    if limit is not None:
+        pairs = pairs[:limit]
+
     if filters:
         label = _group_label(filters, loc_label)
     elif loc_label:
         label = f"everyone in {loc_label}"
     else:
         label = "everyone"
+    if limit is not None:
+        base = re.sub(r"^(all the |all |everyone(?: in)? )", "", label).strip()
+        label = f"{limit} of the {base}" if base else f"{limit} creatures"
 
     return {"label": label, "pairs": pairs, "rooms": list(src_rooms),
-            "refill_meters": not filters}
+            "refill_meters": not filters and limit is None}
+
+
+def _did_you_mean_creature(state, phrase):
+    """A helpful 'no match' reply instead of a dead end: offer the closest
+    interpretations so a near-miss self-corrects next turn. Suggests a group
+    form when the phrase looks group-shaped, and the nearest creature names.
+    This is the safety net under the parser — most natural phrasings now just
+    work (see _bare_group_scope); this catches the genuine misses."""
+    p = (phrase or "").strip()
+    low = p.lower()
+    parts = []
+    toks = re.findall(r"[a-z0-9']+", low)
+    # Only suggest a group form when a MEANINGFUL group word is present
+    # (a filter / bond / species / room-type) — not a bare count or filler,
+    # so 'two cats' never suggests 'all the two cats'.
+    def _meaningful(t):
+        return (t in _SEX_WORDS or t in _STAGE_WORDS or t in _MOOD_WORDS
+                or t in _BOND_WORDS or t in _species_sex_words()
+                or _as_room_type(t) is not None
+                or _resolve_species(t) is not None)
+    if any(_meaningful(t) for t in toks):
+        parts.append(f"the group \"all the {p}\"")
+    names = [c.get("name", "") for c in all_creatures(state) if c.get("name")]
+    near = [n for n in names if low and (low in n.lower() or n.lower() in low)]
+    if not near:
+        near = difflib.get_close_matches(p, names, n=3, cutoff=0.6)
+    near = list(dict.fromkeys(near))[:4]
+    if near:
+        parts.append("a creature named " + _join_readable(near))
+    if parts:
+        return f"I couldn't find '{p}'. Did you mean {' or '.join(parts)}?"
+    return (f"I couldn't find '{p}'. Try a creature's name, a group like "
+            "'all the cats', 'the elder ones', or '3 hens from the village', "
+            "or a place like 'the village' or 'the den'.")
 
 
 def _resolve_creature(state, name):
@@ -1466,6 +1694,11 @@ def look(save_path, focus=""):
     state = _load(save_path)
     _save(state)  # persist the time that passed on load
     focus = (focus or "").strip()
+
+    # 'look at the park' / 'look at park' means the whole park — the same as
+    # a bare 'look'. Kins (and people) call the whole thing "the park".
+    if focus and _strip_lead(focus.lower(), ("the", "whole")).strip() == "park":
+        focus = ""
 
     if focus:
         if focus.lower() == "village":
@@ -1803,7 +2036,7 @@ def move(save_path, creature, destination):
         return _move_group(state, save_path, group, destination)
     cat, where = _resolve_creature(state, creature)
     if cat is None:
-        return f"I couldn't find a creature called '{creature}'."
+        return _did_you_mean_creature(state, creature)
     dest = (destination or "").strip()
 
     if dest.lower() == "village":
@@ -1999,7 +2232,7 @@ def rename(save_path, creature, new_name):
     state = _load(save_path)
     cat, _where = _resolve_creature(state, creature)
     if cat is None:
-        return f"I couldn't find a creature called '{creature}'."
+        return _did_you_mean_creature(state, creature)
     new_name = (new_name or "").strip()
     if not new_name:
         return "What should the new name be? Say: rename <creature> to <new name>."
@@ -2353,6 +2586,11 @@ def command(save_path, text):
     try:
         return _run_command(save_path, text)
     except _Ambiguous as amb:
+        # Remember that we asked, so the player's next line can be read as the
+        # answer (a bare 'Indoor 2') instead of parsed as a fresh command.
+        # See _resolve_disambig.
+        _set_pending(save_path, {"kind": "disambig", "verb": verb,
+                                 "orig": text, "options": amb.options})
         return _ambiguity_reply(verb, amb)
 
 
