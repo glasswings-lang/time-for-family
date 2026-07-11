@@ -1,0 +1,82 @@
+"""Two interchangeable backends for the console, so the same UI can play a
+LOCAL park file or a REMOTE server without caring which.
+
+Both expose the same three calls:
+    command(text)      -> reply string (and records the move to the feed,
+                          except pure 'look's, which would just be noise)
+    read_new(seen)     -> (new_feed_entries, total_count)
+    feed_count()       -> current feed length (so a fresh reader starts at 'now')
+
+LocalBackend talks to tff_play + tff_feed on disk. ServerBackend talks HTTP to
+tff_server. The console picks one at startup and uses it everywhere.
+"""
+
+import json
+import urllib.request
+from urllib.parse import quote
+
+import tff_play
+import tff_feed
+
+_LOOK = {"look", "l", "examine", "inspect", "x", "see", "status"}
+
+
+def _is_look(text):
+    parts = text.strip().split()
+    return bool(parts) and parts[0].lower().strip(".,!?") in _LOOK
+
+
+class LocalBackend:
+    kind = "local"
+
+    def __init__(self, save_path, name):
+        self.save_path = str(save_path)
+        self.name = name
+
+    def command(self, text):
+        reply = tff_play.command(self.save_path, text)
+        if not _is_look(text):
+            tff_feed.append(self.save_path, self.name, "> %s\n%s" % (text, reply))
+        return reply
+
+    def read_new(self, seen):
+        return tff_feed.read_new(self.save_path, seen)
+
+    def feed_count(self):
+        return tff_feed.count(self.save_path)
+
+
+class ServerBackend:
+    kind = "server"
+
+    def __init__(self, base_url, password, name):
+        self.base = base_url.rstrip("/")
+        self.password = password or ""
+        self.name = name
+
+    def command(self, text):
+        body = json.dumps({"name": self.name, "password": self.password,
+                           "text": text}).encode("utf-8")
+        req = urllib.request.Request(
+            self.base + "/command", data=body,
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)["reply"]
+
+    def _feed(self, since):
+        url = self.base + "/feed?since=%d&password=%s" % (
+            since, quote(self.password, safe=""))
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return json.load(r)
+
+    def read_new(self, seen):
+        d = self._feed(seen)
+        return d["entries"], d["count"]
+
+    def feed_count(self):
+        return self._feed(0)["count"]
+
+    def ping(self):
+        url = self.base + "/ping?password=%s" % quote(self.password, safe="")
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return json.load(r).get("ok", False)
