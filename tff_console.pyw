@@ -26,6 +26,7 @@ import tff_engine
 import tff_play
 import tff_sound
 import tff_feed
+import tff_client
 
 # How often (ms) to check whether another player has written the shared park.
 # 1s matches the desktop game's heartbeat, so co-op latency is about a second.
@@ -85,12 +86,19 @@ def _diff_message(before, after):
 
 
 class ConsoleFrame(wx.Frame):
-    def __init__(self, save_path, name="you"):
+    def __init__(self, save_path, name="you", server=None, password=None):
         super().__init__(None, title="Time for Family - Console", size=(760, 560))
-        self.save_path = str(save_path)
         self.name = name
-        # Point the engine (and the text layer that reads it) at our park.
-        tff_engine.STATE_FILE = Path(self.save_path)
+        # Two ways to play, same UI: a LOCAL park file, or a REMOTE server.
+        # The backend hides which; everything below just calls self.backend.
+        if server:
+            self.save_path = None
+            self.backend = tff_client.ServerBackend(server, password, name)
+            self.SetTitle("Time for Family - Console  (%s)" % server)
+        else:
+            self.save_path = str(save_path)
+            tff_engine.STATE_FILE = Path(self.save_path)
+            self.backend = tff_client.LocalBackend(self.save_path, name)
 
         panel = wx.Panel(self)
         sizer = wx.BoxSizer(wx.VERTICAL)
@@ -132,11 +140,16 @@ class ConsoleFrame(wx.Frame):
         # Opening look: show and speak the current park, then note our
         # baseline (own_sig = the file as it stands after that look's save;
         # snap = who's in the park now) so the watch has something to compare.
-        opening = tff_play.command(self.save_path, "look")
+        try:
+            opening = self.backend.command("look")
+            # Start the feed reader at 'now' -- only moves made AFTER this
+            # window opens get shown; we don't replay the whole history.
+            self._feed_seen = self.backend.feed_count()
+        except Exception as exc:
+            opening = ("Couldn't reach the park: %s\nCheck the address and "
+                       "password, or that the server is running." % exc)
+            self._feed_seen = 0
         self._append("> look", opening)
-        # Start the feed reader at 'now' -- only moves made AFTER this window
-        # opens get shown; we don't replay the whole history on launch.
-        self._feed_seen = tff_feed.count(self.save_path)
         wx.CallAfter(tff_sound.nvda_speak, opening)
 
         self.timer = wx.Timer(self)
@@ -167,16 +180,15 @@ class ConsoleFrame(wx.Frame):
             return
         self._history.append(text)
         self._hist_pos = None
+        # The backend runs the command (local or remote) AND records the move
+        # to the shared feed for us, so other players see it. Our own move is
+        # shown here directly and filtered out of the feed poll by name, so it
+        # never double-shows.
         try:
-            reply = tff_play.command(self.save_path, text)
+            reply = self.backend.command(text)
         except Exception as exc:
-            reply = "Something went wrong running that: %s" % exc
+            reply = "Couldn't reach the park to do that: %s" % exc
         self._append("> " + text, reply)
-        # Post our move to the shared feed so any other player's console sees
-        # what we did, in words. We advance our own feed cursor past it so the
-        # poll doesn't echo it back to us.
-        tff_feed.append(self.save_path, self.name, "%s -> %s" % (text, reply))
-        self._feed_seen = tff_feed.count(self.save_path)
         self.SetStatusText(reply.split("\n", 1)[0][:120])
         tff_sound.nvda_speak(reply)
 
@@ -208,7 +220,10 @@ class ConsoleFrame(wx.Frame):
         feed into the transcript -- their words, and spoken aloud -- so co-op
         reads like a room you're both standing in, not a vague 'someone tended
         the park'. A no-op when the feed hasn't grown."""
-        entries, self._feed_seen = tff_feed.read_new(self.save_path, self._feed_seen)
+        try:
+            entries, self._feed_seen = self.backend.read_new(self._feed_seen)
+        except Exception:
+            return                             # a transient network hiccup -- try again next tick
         for e in entries:
             who = e.get("who", "someone")
             if who == self.name:
@@ -223,13 +238,35 @@ class ConsoleFrame(wx.Frame):
 
 
 def main():
+    # Local:  python tff_console.pyw <park.json> [name]
+    # Server: python tff_console.pyw --server http://host:port --password S [--name N]
+    args = sys.argv[1:]
+    server = password = None
+    name = None
+    positional = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--server" and i + 1 < len(args):
+            server = args[i + 1]; i += 2
+        elif a == "--password" and i + 1 < len(args):
+            password = args[i + 1]; i += 2
+        elif a == "--name" and i + 1 < len(args):
+            name = args[i + 1]; i += 2
+        else:
+            positional.append(a); i += 1
+
     tff_engine.ensure_user_data_dir()
     tff_engine.load_types()
     tff_engine.load_text_assets()
-    save_path = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else tff_engine.STATE_FILE
-    name = sys.argv[2] if len(sys.argv) > 2 else "you"
+
     app = wx.App(False)
-    frame = ConsoleFrame(save_path, name)
+    if server:
+        frame = ConsoleFrame(None, name=name or "you", server=server, password=password)
+    else:
+        save_path = Path(positional[0]).expanduser() if positional else tff_engine.STATE_FILE
+        pname = name or (positional[1] if len(positional) > 1 else "you")
+        frame = ConsoleFrame(save_path, name=pname)
     frame.Show()
     app.MainLoop()
 

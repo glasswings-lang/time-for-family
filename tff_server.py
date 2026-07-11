@@ -32,6 +32,8 @@ class Park:
     mutation goes through run_command under the lock, so concurrent players
     can never half-apply over each other."""
 
+    _LOOK = {"look", "l", "examine", "inspect", "x", "see", "status"}
+
     def __init__(self, save_path):
         self.save_path = str(save_path)
         self.lock = threading.Lock()
@@ -40,7 +42,11 @@ class Park:
     def run_command(self, who, text):
         with self.lock:
             reply = P.command(self.save_path, text)
-            self.feed.append({"who": who, "text": "> %s\n%s" % (text, reply)})
+            parts = text.strip().split()
+            # A pure 'look' is a player reading the room, not a move -- don't
+            # broadcast it, or the feed drowns in everyone's looking.
+            if parts and parts[0].lower().strip(".,!?") not in self._LOOK:
+                self.feed.append({"who": who, "text": "> %s\n%s" % (text, reply)})
             return reply
 
     def feed_since(self, since):
