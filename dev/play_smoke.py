@@ -174,6 +174,52 @@ def main():
           "'care for all the sparkly cats' -> friendly unknown-word message",
           r[:80])
 
+    # Determiner-LESS groups the way people (and kins) actually type them --
+    # no leading 'all'/'every'. These used to fail as "no creature called
+    # 'adult cats'"; now they resolve. (Regression net for the parser gap
+    # that was training kins to give up and retreat to 'care for everyone'.)
+    r = do("care for adult cats")
+    check("couldn't find" not in r.lower() and "couldn't tell" not in r.lower(),
+          "'care for adult cats' (no determiner) -> resolves as a group", r[:80])
+    r = do("care for cats from Cozy Room")
+    check("couldn't find" not in r.lower(),
+          "'from <room>' understood as 'in <room>'", r[:80])
+    r = do("care for 1 cat from Cozy Room")
+    check("couldn't find" not in r.lower() and "couldn't tell" not in r.lower(),
+          "leading count ('1 cat from ...') understood", r[:80])
+    # 'old <Name>' must NOT be mistaken for an elder group -- the name wins,
+    # so it falls through to single-target handling (here, the unknown-target
+    # prompt) instead of silently caring for every elder.
+    r = do("care for old Nobodyname")
+    check("cared for" not in r.lower()
+          and ("don't know" in r.lower() or "couldn't find" in r.lower()
+               or "did you mean" in r.lower()),
+          "'old <unknown-name>' -> not hijacked as a group", r[:80])
+
+    # Word-TYPES taught in the vocab pass: room types as filters/scope,
+    # 'the park' as the whole park, bond words, and word-number counts.
+    def _understood(resp):
+        low = resp.lower()
+        return ("couldn't find" not in low and "couldn't tell" not in low
+                and "don't know" not in low and "no room called" not in low)
+    r = do("care for indoor cats")
+    check(_understood(r), "room type as a filter ('indoor cats')", r[:80])
+    r = do("care for the indoor rooms")
+    check(_understood(r), "room type as a bare group ('the indoor rooms')", r[:80])
+    r = do("look at the park")
+    check("creature park" in r.lower() or "rooms" in r.lower(),
+          "'look at the park' -> whole-park overview", r[:80])
+    r = do("care for the park")
+    check(_understood(r), "'the park' == the whole park", r[:80])
+    r = do("care for the bonded pairs")
+    check(_understood(r), "bond words ('the bonded pairs') parse", r[:80])
+    r = do("care for the single ones")
+    check(_understood(r), "bond words ('the single ones') parse", r[:80])
+    r = do("care for two cats")
+    check(_understood(r), "word-number count ('two cats')", r[:80])
+    r = do("care for a couple of cats")
+    check(_understood(r), "'a couple of cats' understood as a count", r[:80])
+
     r = do("move everyone in Cozy Room to village")
     check("moved" in r.lower() and "village" in r.lower(),
           "'move everyone in Cozy Room to village' -> bulk move", r[:80])
