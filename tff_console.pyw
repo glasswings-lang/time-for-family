@@ -25,6 +25,7 @@ import wx
 import tff_engine
 import tff_play
 import tff_sound
+import tff_feed
 
 # How often (ms) to check whether another player has written the shared park.
 # 1s matches the desktop game's heartbeat, so co-op latency is about a second.
@@ -84,9 +85,10 @@ def _diff_message(before, after):
 
 
 class ConsoleFrame(wx.Frame):
-    def __init__(self, save_path):
+    def __init__(self, save_path, name="you"):
         super().__init__(None, title="Time for Family - Console", size=(760, 560))
         self.save_path = str(save_path)
+        self.name = name
         # Point the engine (and the text layer that reads it) at our park.
         tff_engine.STATE_FILE = Path(self.save_path)
 
@@ -132,8 +134,9 @@ class ConsoleFrame(wx.Frame):
         # snap = who's in the park now) so the watch has something to compare.
         opening = tff_play.command(self.save_path, "look")
         self._append("> look", opening)
-        self._own_sig = _file_sig(self.save_path)
-        self._snap = _snapshot(self.save_path)
+        # Start the feed reader at 'now' -- only moves made AFTER this window
+        # opens get shown; we don't replay the whole history on launch.
+        self._feed_seen = tff_feed.count(self.save_path)
         wx.CallAfter(tff_sound.nvda_speak, opening)
 
         self.timer = wx.Timer(self)
@@ -169,10 +172,11 @@ class ConsoleFrame(wx.Frame):
         except Exception as exc:
             reply = "Something went wrong running that: %s" % exc
         self._append("> " + text, reply)
-        # This command's write is ours -- refresh the baseline so the watch
-        # doesn't mistake it for another player's move.
-        self._own_sig = _file_sig(self.save_path)
-        self._snap = _snapshot(self.save_path)
+        # Post our move to the shared feed so any other player's console sees
+        # what we did, in words. We advance our own feed cursor past it so the
+        # poll doesn't echo it back to us.
+        tff_feed.append(self.save_path, self.name, "%s -> %s" % (text, reply))
+        self._feed_seen = tff_feed.count(self.save_path)
         self.SetStatusText(reply.split("\n", 1)[0][:120])
         tff_sound.nvda_speak(reply)
 
@@ -200,22 +204,22 @@ class ConsoleFrame(wx.Frame):
             evt.Skip()
 
     def on_poll(self, _evt):
-        """Once a second, notice a move another player made to the shared park
-        and fold it into the transcript. A no-op -- one stat -- when nothing
-        outside has changed."""
-        sig = _file_sig(self.save_path)
-        if sig is None or sig == self._own_sig:
-            return
-        after = _snapshot(self.save_path)
-        msg = _diff_message(self._snap, after)
-        self._snap = after
-        self._own_sig = sig
-        self._append("--- (co-op)", msg)
-        try:
-            tff_sound.play_sound("care")
-        except Exception:
-            pass
-        tff_sound.nvda_speak(msg)
+        """Once a second, pull any moves other players have posted to the shared
+        feed into the transcript -- their words, and spoken aloud -- so co-op
+        reads like a room you're both standing in, not a vague 'someone tended
+        the park'. A no-op when the feed hasn't grown."""
+        entries, self._feed_seen = tff_feed.read_new(self.save_path, self._feed_seen)
+        for e in entries:
+            who = e.get("who", "someone")
+            if who == self.name:
+                continue                       # our own move -- already shown
+            text = e.get("text", "")
+            self._append("[%s]" % who, text)
+            try:
+                tff_sound.play_sound("care")
+            except Exception:
+                pass
+            tff_sound.nvda_speak("%s. %s" % (who, text))
 
 
 def main():
@@ -223,8 +227,9 @@ def main():
     tff_engine.load_types()
     tff_engine.load_text_assets()
     save_path = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else tff_engine.STATE_FILE
+    name = sys.argv[2] if len(sys.argv) > 2 else "you"
     app = wx.App(False)
-    frame = ConsoleFrame(save_path)
+    frame = ConsoleFrame(save_path, name)
     frame.Show()
     app.MainLoop()
 
