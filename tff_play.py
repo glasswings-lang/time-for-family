@@ -1354,6 +1354,14 @@ def _resolve_room(state, name):
     for room in rooms:
         if room.get("name", "").lower() == key or room.get("id") == name:
             return room
+    # 1b. a bare number means the room with that number: '4' -> Glade 4,
+    #     'care for 2' -> Indoor 2. Rooms are numbered, so typing the number
+    #     is the obvious shortcut.
+    if key.isdigit():
+        for room in rooms:
+            m = re.search(r"(\d+)\s*$", room.get("name", ""))
+            if m and m.group(1) == key:
+                return room
     # 2. strip a leading room-type qualifier and retry exact.
     stripped = _strip_room_qualifier(key)
     if stripped and stripped != key:
@@ -2262,21 +2270,51 @@ def rename(save_path, creature, new_name):
     return f"Renamed {old} to {new_name}."
 
 
-def expand(save_path, room):
-    """Add one more slot to a room, paid for in common items (dig for them)."""
+def _parse_count_suffix(text):
+    """Split a trailing 'by N' / 'to N' off a room phrase: 'indoor 1 by 8' ->
+    ('indoor 1', 8, None); 'indoor 1 to 16' -> ('indoor 1', 1, 16). No suffix
+    -> (text, 1, None). Only matches a NUMBER after by/to, so it never eats a
+    room name."""
+    m = re.search(r"\s+by\s+(\d+)\s*$", text, re.I)
+    if m:
+        return text[:m.start()].strip(), int(m.group(1)), None
+    m = re.search(r"\s+to\s+(\d+)\s*$", text, re.I)
+    if m:
+        return text[:m.start()].strip(), 1, int(m.group(1))
+    return text.strip(), 1, None
+
+
+def expand(save_path, room, by=1, to=None):
+    """Add slot(s) to a room, paid in common items (dig for them). `by` adds
+    that many at once; `to` grows the room until it holds that many -- so a
+    player can say 'expand indoor 1 by 8' or 'expand indoor 1 to 16' instead of
+    typing 'expand' eight times."""
     state = _load(save_path)
     target = _resolve_room(state, room)
     if target is None:
         return f"There's no room called '{room}'."
+    current = int(target.get("slot_count", len(target.get("creatures", []))))
+    if to is not None:
+        by = to - current
+        if by <= 0:
+            return f"{target['name']} already holds {current} - no need to expand."
+    by = max(1, by)
     cost = int(SETTINGS.get("slot_expansion_common_cost", 5))
-    recipe = {"_any_common": cost}
-    if recipe_shortfall(state, recipe):
+    added, new_count = 0, current
+    for _ in range(by):
+        if recipe_shortfall(state, {"_any_common": cost}):
+            break
+        deduct_recipe(state, {"_any_common": cost})
+        new_count = expand_room_slots(state, target["id"])
+        added += 1
+    if added == 0:
         return (f"Adding a slot to {target['name']} costs {cost} common "
                 "items, and you don't have enough. Dig in the park for more.")
-    deduct_recipe(state, recipe)
-    new_count = expand_room_slots(state, target["id"])
     _save(state)
-    return f"Added a slot to {target['name']} - it now holds {new_count}."
+    plural = "s" if added != 1 else ""
+    short = "" if added >= by else (
+        f" (that used up your common items after {added}; dig for more to keep going)")
+    return f"Added {added} slot{plural} to {target['name']} - it now holds {new_count}.{short}"
 
 
 def convert(save_path, room, new_type):
@@ -2683,7 +2721,8 @@ def _run_command(save_path, text):
             return "Say: rename <creature> to <new name>."
         return rename(save_path, rest[:i].strip(), rest[i + 4:].strip())
     if verb in _EXPAND_VERBS:
-        return expand(save_path, _strip_lead(rest, ("the", "room")))
+        room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
+        return expand(save_path, room_str, by=by, to=to)
     if verb in _CONVERT_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")
