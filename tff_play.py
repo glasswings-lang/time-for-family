@@ -475,6 +475,9 @@ _BUILD_VERBS = frozenset(("build", "builds", "building"))
 _BREED_VERBS = frozenset(("breed", "breeds", "breeding"))
 _RENAME_VERBS = frozenset(("rename", "renames"))
 _EXPAND_VERBS = frozenset(("expand", "enlarge", "grow"))
+# 'list' / 'show me the ...' -- round up a GROUP and describe it, rather than
+# treating the words as one thing to look at (which failed as "I don't see X").
+_LIST_VERBS = frozenset(("list", "lists", "show", "shows", "showing"))
 _CONVERT_VERBS = frozenset(("convert", "change", "retype"))
 _AUTOBREED_VERBS = frozenset(("autobreed", "auto-breed", "autobreeding"))
 _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
@@ -484,7 +487,7 @@ _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
 _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
-    | _CONVERT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS
+    | _CONVERT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS | _LIST_VERBS
     | frozenset(("reset", "reload", "refresh"))
 )
 
@@ -2317,6 +2320,46 @@ def expand(save_path, room, by=1, to=None):
     return f"Added {added} slot{plural} to {target['name']} - it now holds {new_count}.{short}"
 
 
+def list_group(save_path, phrase):
+    """'list cats' / 'show me the elders' / 'list Indoor 1' -- round up a GROUP
+    (or a room, or the whole park) and describe it. Asking to SEE a set of
+    creatures used to get mistaken for looking at one thing by that name and
+    fail with "I don't see X"; this reuses the group engine to answer properly."""
+    state = _load(save_path)
+    p = _strip_lead((phrase or "").strip(), ("me", "us", "my")).strip()
+    low = p.lower()
+    if not low or low in ("everyone", "everything", "creatures", "critters",
+                          "animals", "park", "creature park", "them", "it"):
+        return look(save_path)
+    if low in ("rooms", "room"):
+        return look(save_path)                 # look already lists the rooms
+    room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
+    if room is not None:
+        return _describe_room(room)
+    group = _resolve_collective(state, p, include_village=True)
+    if group is not None and "error" not in group:
+        pairs = group.get("pairs", [])
+        label = group.get("label", "creatures")
+        if not pairs:
+            return f"You don't have any {label} right now."
+        lines = ["%s%s (%d):" % (label[:1].upper(), label[1:], len(pairs))]
+        for cat, loc in pairs:
+            place = ("the village" if loc == "village"
+                     else "the den" if loc == "den"
+                     else loc.get("name", "a room") if isinstance(loc, dict)
+                     else str(loc))
+            lines.append(f"  - {_describe_creature(cat)} - in {place}")
+        return "\n".join(lines)
+    if group is not None and "error" in group:
+        return group["error"]
+    cat, _where = _resolve_creature(state, p)
+    if cat is not None:
+        return look(save_path, p)              # they named one creature
+    return (f"I couldn't find a group or room called '{p}' to list. Try 'list "
+            "cats', 'list elders', 'list the lonely ones', 'list rooms', or a "
+            "room name.")
+
+
 def convert(save_path, room, new_type):
     """Change a room's type. Creatures that don't fit the new type are moved
     to another room or the village."""
@@ -2723,6 +2766,8 @@ def _run_command(save_path, text):
     if verb in _EXPAND_VERBS:
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return expand(save_path, room_str, by=by, to=to)
+    if verb in _LIST_VERBS:
+        return list_group(save_path, rest)
     if verb in _CONVERT_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")
