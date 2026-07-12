@@ -952,6 +952,49 @@ def _vocab_actions_path():
     return _vocab_dir() / "actions.txt"
 
 
+def _vocab_rooms_path():
+    return _vocab_dir() / "rooms.txt"
+
+
+_ROOMS_TEMPLATE = (
+    "# Room nicknames -- YOUR own names for rooms. Hand-edit freely, no JSON.\n"
+    "#\n"
+    "# Each line is:   yourname = a room (its real name, OR just its number)\n"
+    "#   the cottage = Indoor 1\n"
+    "#   the glade   = 4\n"
+    "#   nursery     = Indoor 2\n"
+    "#\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "# Then 'care for the cottage', 'expand the glade', 'list nursery' all work.\n"
+    "# (You can also teach one in-game: remember Indoor 1 as the cottage)\n"
+)
+
+
+def _load_room_aliases():
+    """Read park_words/rooms.txt: 'nickname = room' per line -> {nickname_lower:
+    room_ref}. The right side is a real room name or a bare number, resolved
+    against the live rooms at use time. Read fresh each call; bad lines skipped."""
+    path = _vocab_rooms_path()
+    _seed_file(path, _ROOMS_TEMPLATE)
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        nick, target = line.split("=", 1)
+        # Store article-stripped ('the cottage' -> 'cottage') so it matches
+        # whether or not a command already peeled a leading 'the'.
+        nick = _strip_lead(nick.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip()
+        if nick and target:
+            out[nick] = target
+    return out
+
+
 def _vocab_creatures_dir():
     return _vocab_dir() / "creatures"
 
@@ -1353,6 +1396,21 @@ def _resolve_room(state, name):
         return None
     rooms = state.get("rooms", [])
     key = name.strip().lower()
+    # 0. a hand-taught room nickname (park_words/rooms.txt: 'the cottage =
+    #    Indoor 1'). Resolve the mapped target ONE level -- a real name or a
+    #    number -- so nicknames can't chain into a loop.
+    alias_target = _load_room_aliases().get(
+        _strip_lead(key, ("the", "a", "an")).strip())
+    if alias_target:
+        tkey = alias_target.strip().lower()
+        for room in rooms:
+            if room.get("name", "").lower() == tkey:
+                return room
+        if tkey.isdigit():
+            for room in rooms:
+                m = re.search(r"(\d+)\s*$", room.get("name", ""))
+                if m and m.group(1) == tkey:
+                    return room
     # 1. exact name (case-insensitive) or exact id.
     for room in rooms:
         if room.get("name", "").lower() == key or room.get("id") == name:
