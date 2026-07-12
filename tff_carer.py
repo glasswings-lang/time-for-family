@@ -14,10 +14,36 @@ top_hint(state)      -> the single best opportunity dict, or None
 
 import time
 
+try:
+    import tff_engine as _E
+except Exception:                       # pragma: no cover
+    _E = None
+
 
 def _mature(c, now):
     ma = c.get("mature_at")
     return ma is None or now >= ma
+
+
+def _breed_ready(state, room, now):
+    """Would the engine actually breed a pair in this room right now? Uses the
+    engine's own eligible_pairs (bonded + mature + not-too-old + off-cooldown +
+    care-ok) when the engine and its content are loaded -- authoritative. Falls
+    back to a plain 'a mature M+F of one species' heuristic only when the engine
+    isn't available (e.g. a pure-dict unit test)."""
+    if _E is not None and getattr(_E, "SPECIES_DATA", None) and room.get("id"):
+        try:
+            return bool(_E.eligible_pairs(state, room["id"]))
+        except Exception:
+            pass
+    by_sp = {}
+    for c in room.get("creatures", []):
+        if not _mature(c, now):
+            continue
+        sp = c.get("species")
+        sex = "m" if str(c.get("sex", "")).lower().startswith("m") else "f"
+        by_sp.setdefault(sp, {"m": [], "f": []})[sex].append(c)
+    return any(v["m"] and v["f"] for v in by_sp.values())
 
 
 def _capacity(room):
@@ -32,23 +58,17 @@ def opportunities(state, now=None):
         cs = room.get("creatures", [])
         free = _capacity(room) - len(cs)
 
-        # Breed: a mature male + female of one species, with room to raise young.
-        by_sp = {}
-        for c in cs:
-            if not _mature(c, now):
-                continue
-            sp = c.get("species")
-            # Sex is stored as "M"/"F" in the engine (but be liberal:
-            # "male"/"m"/"M" all count as male).
-            sex = "m" if str(c.get("sex", "")).lower().startswith("m") else "f"
-            by_sp.setdefault(sp, {"m": [], "f": []})[sex].append(c)
-        ready = next((v for v in by_sp.values() if v["m"] and v["f"]), None)
-        if ready and free >= 1:
-            a, b = ready["f"][0], ready["m"][0]
+        # Breed: only when the engine would actually pair them (bonded + ready),
+        # and there's room to raise the young.
+        if free >= 1 and _breed_ready(state, room, now):
+            fem = next((c.get("name") for c in cs
+                        if not str(c.get("sex", "")).lower().startswith("m")), "one")
+            male = next((c.get("name") for c in cs
+                         if str(c.get("sex", "")).lower().startswith("m")), "another")
             out.append({
                 "kind": "breed", "priority": 3, "room": name,
-                "text": "%s and %s are grown, and there's room to raise young in %s"
-                        % (a.get("name", "one"), b.get("name", "another"), name),
+                "text": "%s and %s are grown and bonded, and there's room to raise "
+                        "young in %s" % (fem, male, name),
                 "command": "breed %s" % name})
 
         # Welcome: a room with real spare room -> take someone new in (keeping).
