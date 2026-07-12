@@ -102,6 +102,11 @@ def tick_world(state, now, timescale=1.0):
     stop the clock."""
     last = state.get("last_tick", now)
     delta = max(0.0, now - last) * max(0.0, timescale)
+    # Cap a single beat's advance (48 game-hours) so a stale last_tick -- the
+    # server was off, or timescale multiplies a long real gap -- can't warp the
+    # whole park in one jump. During a live run last_tick stays fresh, so this
+    # only ever bites the first beat after a gap.
+    delta = min(delta, 48 * 3600.0)
     if delta <= 0:
         state["last_tick"] = now
         return
