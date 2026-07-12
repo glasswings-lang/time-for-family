@@ -134,7 +134,22 @@ def _an(word):
     return "an" if word[:1].lower() in "aeiou" else "a"
 
 
-def _describe_creature(cat):
+def _breed_tag(cat):
+    """A compact breeding-status suffix for a creature listing, so a room view
+    tells you at a glance who can start a family and who can't -- yet or any
+    more. The detailed `look at <one>` view carries the fuller status line; this
+    is the one-liner version. Breeding-age adults get no tag (it's implied)."""
+    if not is_mature(cat):
+        # Human-readable ("1 day 2 hours"), not "1560 minutes" -- no mental
+        # division to know what it means.
+        return ", can breed in %s" % format_age_for_list(
+            tff_engine.time_until_mature(cat), under_minute_label="under a minute")
+    if tff_engine.is_too_old_to_breed(cat):
+        return ", too old to breed"
+    return ""
+
+
+def _describe_creature(cat, tag=True):
     sid = cat.get("species", "cat")
     name = cat.get("name", "(unnamed)")
     age = format_age_for_list(cat_age_seconds(cat))
@@ -143,9 +158,10 @@ def _describe_creature(cat):
     # legible (so a carer knows to keep going) and gives the lonely ones a
     # visible signal that pulls attention back to whoever's lowest.
     pct = round(cat.get("affection", 0.5) * 100)
-    return (f"{name} - a {_mood_word(cat)} {_stage_word(cat)} "
+    base = (f"{name} - a {_mood_word(cat)} {_stage_word(cat)} "
             f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase}), "
             f"affection {pct}%")
+    return base + (_breed_tag(cat) if tag else "")
 
 
 def _personality(cat):
@@ -1733,7 +1749,12 @@ def look(save_path, focus=""):
                      else "the den" if where == "den" else where["name"])
             persona = _personality(cat)
             persona_line = f" {persona}" if persona else ""
-            return f"{_describe_creature(cat)}.{persona_line}\n  Lives in: {place}."
+            # The single-creature view gets the FULL status line the desktop
+            # GUI shows (precise age, maturity countdown, elder / retired-from-
+            # breeding, beloved) -- the detail that was lost moving to text.
+            # tag=False here so the compact breed tag doesn't double up with it.
+            return (f"{_describe_creature(cat, tag=False)}.{persona_line}\n"
+                    f"  Lives in: {place}.{tff_engine._status_line_for(cat)}")
         return (f"I couldn't find a room, creature, 'village', or 'den' called "
                 f"'{focus}'. {_actions_hint()}")
 
