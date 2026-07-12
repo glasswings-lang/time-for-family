@@ -38,7 +38,9 @@ def opportunities(state, now=None):
             if not _mature(c, now):
                 continue
             sp = c.get("species")
-            sex = "m" if c.get("sex") in ("male", "m") else "f"
+            # Sex is stored as "M"/"F" in the engine (but be liberal:
+            # "male"/"m"/"M" all count as male).
+            sex = "m" if str(c.get("sex", "")).lower().startswith("m") else "f"
             by_sp.setdefault(sp, {"m": [], "f": []})[sex].append(c)
         ready = next((v for v in by_sp.values() if v["m"] and v["f"]), None)
         if ready and free >= 1:
