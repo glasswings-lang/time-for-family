@@ -35,7 +35,7 @@ class LocalBackend:
         self.name = name
         self._store = tff_aliases._store_path(save_path)
 
-    def command(self, text):
+    def command(self, text, say=None):
         remembered = tff_aliases.handle_remember(
             self.save_path, self._store, self.name, text)
         if remembered is not None:
@@ -43,7 +43,9 @@ class LocalBackend:
         text = tff_aliases.translate(self._store, self.name, text)
         reply = tff_play.command(self.save_path, text)
         if not _is_look(text):
-            tff_feed.append(self.save_path, self.name, "> %s\n%s" % (text, reply))
+            body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (
+                "> %s\n%s" % (text, reply))
+            tff_feed.append(self.save_path, self.name, body)
         return reply
 
     def read_new(self, seen):
@@ -61,9 +63,11 @@ class ServerBackend:
         self.password = password or ""
         self.name = name
 
-    def command(self, text):
-        body = json.dumps({"name": self.name, "password": self.password,
-                           "text": text}).encode("utf-8")
+    def command(self, text, say=None):
+        payload = {"name": self.name, "password": self.password, "text": text}
+        if say:
+            payload["say"] = say
+        body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             self.base + "/command", data=body,
             headers={"Content-Type": "application/json"})
