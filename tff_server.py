@@ -25,6 +25,7 @@ from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, r"C:\git-src\tff")
 import tff_play as P
+import tff_aliases
 
 
 class Park:
@@ -36,11 +37,21 @@ class Park:
 
     def __init__(self, save_path):
         self.save_path = str(save_path)
+        self.store_path = tff_aliases._store_path(save_path)
         self.lock = threading.Lock()
         self.feed = []           # list of {"who": ..., "text": ...}
 
     def run_command(self, who, text):
         with self.lock:
+            # "remember Indoor 1 as the cat cottage" is personal bookkeeping,
+            # not a park move -- store it for this player and don't broadcast.
+            remembered = tff_aliases.handle_remember(
+                self.save_path, self.store_path, who, text)
+            if remembered is not None:
+                return remembered
+            # Rewrite this player's own room nicknames to real names before the
+            # game sees them. Their private names never reach the engine.
+            text = tff_aliases.translate(self.store_path, who, text)
             reply = P.command(self.save_path, text)
             parts = text.strip().split()
             # A pure 'look' is a player reading the room, not a move -- don't

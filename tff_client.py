@@ -17,6 +17,7 @@ from urllib.parse import quote
 
 import tff_play
 import tff_feed
+import tff_aliases
 
 _LOOK = {"look", "l", "examine", "inspect", "x", "see", "status"}
 
@@ -32,8 +33,14 @@ class LocalBackend:
     def __init__(self, save_path, name):
         self.save_path = str(save_path)
         self.name = name
+        self._store = tff_aliases._store_path(save_path)
 
     def command(self, text):
+        remembered = tff_aliases.handle_remember(
+            self.save_path, self._store, self.name, text)
+        if remembered is not None:
+            return remembered
+        text = tff_aliases.translate(self._store, self.name, text)
         reply = tff_play.command(self.save_path, text)
         if not _is_look(text):
             tff_feed.append(self.save_path, self.name, "> %s\n%s" % (text, reply))
