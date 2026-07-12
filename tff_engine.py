@@ -3551,7 +3551,10 @@ def _status_line_for(cat):
         parts.append(f"Age: {format_duration_human(age)}.")
     if not is_mature(cat):
         remaining = time_until_mature(cat)
-        parts.append(f"Still young: can pair or breed in {format_duration(remaining)}.")
+        # Human-readable ("1 day 2 hours"), not "1560 minutes" -- avoids the
+        # mental division that a dyscalculic reader shouldn't have to do.
+        parts.append("Still young: can pair or breed in %s."
+                     % format_age_for_list(remaining, under_minute_label="under a minute"))
     elif is_too_old_to_breed(cat):
         parts.append("Elder. Retired from breeding.")
     elif is_elder(cat):
