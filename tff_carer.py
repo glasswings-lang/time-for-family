@@ -33,7 +33,24 @@ def _breed_ready(state, room, now):
     isn't available (e.g. a pure-dict unit test)."""
     if _E is not None and getattr(_E, "SPECIES_DATA", None) and room.get("id"):
         try:
-            return bool(_E.eligible_pairs(state, room["id"]))
+            elig = _E.eligible_pairs(state, room["id"])
+            if not elig:
+                return False
+            # eligible_pairs approves bonded/mature/not-retired, but a pair that
+            # just had a litter is on a ~1-day cooldown (attempt_breed's
+            # "all_resting"). Only surface breed if at least one eligible pair is
+            # actually off cooldown -- otherwise the carer fixates on a resting
+            # pair and never gets to the real work.
+            table = state.get("last_breed_per_pair", {})
+            creatures = room.get("creatures", [])
+            for pid in elig:
+                sp = next((c.get("species") for c in creatures
+                           if c.get("pair_id") == pid), None)
+                spec = _E.SPECIES_DATA.get(sp, {}).get("spec", {})
+                cd = _E.species_breed_cooldown_seconds(spec)
+                if now - table.get(pid, 0) >= cd:
+                    return True
+            return False
         except Exception:
             pass
     by_sp = {}
