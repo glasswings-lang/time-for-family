@@ -44,7 +44,7 @@ class Park:
         self.lock = threading.Lock()
         self.feed = []           # list of {"who": ..., "text": ...}
 
-    def run_command(self, who, text):
+    def run_command(self, who, text, say=None):
         with self.lock:
             # "remember Indoor 1 as the cat cottage" is personal bookkeeping,
             # not a park move -- store it for this player and don't broadcast.
@@ -60,7 +60,11 @@ class Park:
             # A pure 'look' is a player reading the room, not a move -- don't
             # broadcast it, or the feed drowns in everyone's looking.
             if parts and parts[0].lower().strip(".,!?") not in self._LOOK:
-                self.feed.append({"who": who, "text": "> %s\n%s" % (text, reply)})
+                # A carer can send a `say` (its warm sentence) to ride along, so
+                # the feed shows character, not just the mechanical move.
+                body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (
+                    "> %s\n%s" % (text, reply))
+                self.feed.append({"who": who, "text": body})
             return reply
 
     def feed_since(self, since):
@@ -220,7 +224,7 @@ def make_handler(park, password):
             if urlparse(self.path).path == "/command":
                 who = (data.get("name") or "someone").strip() or "someone"
                 text = data.get("text") or ""
-                reply = park.run_command(who, text)
+                reply = park.run_command(who, text, data.get("say"))
                 return self._send(200, {"reply": reply})
             return self._send(404, {"error": "no such path"})
 
