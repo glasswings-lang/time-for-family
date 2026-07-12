@@ -20,12 +20,15 @@ import hmac
 import json
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, r"C:\git-src\tff")
 import tff_play as P
 import tff_aliases
+import tff_engine as E
 
 
 class Park:
@@ -64,6 +67,113 @@ class Park:
         with self.lock:
             since = max(0, min(since, len(self.feed)))
             return self.feed[since:], len(self.feed)
+
+
+def _safe(fn):
+    try:
+        return fn()
+    except Exception:
+        return None
+
+
+def _snapshot_ids(state):
+    ids = {}
+    for room in state.get("rooms", []):
+        for c in room.get("creatures", []):
+            ids[c.get("id")] = c.get("name", "a little one")
+    for c in state.get("village", []):
+        ids[c.get("id")] = c.get("name", "a little one")
+    for c in state.get("den", []):
+        ids[c.get("id")] = c.get("name", "a little one")
+    return ids
+
+
+def tick_world(state, now, timescale=1.0):
+    """Advance the shared world by the real time elapsed since state['last_tick']
+    (x timescale): age everyone, bond pairs, auto-breed on the game's interval,
+    deliver babies, move life stages, let elders produce. Mirrors the desktop
+    game's on_tick, so a HOSTED park lives whether or not anyone is issuing
+    commands -- the fix for 'no breeding, nobody's kept'. Mutates state in place
+    and advances last_tick. Each engine pass is wrapped so one bad pass can't
+    stop the clock."""
+    last = state.get("last_tick", now)
+    delta = max(0.0, now - last) * max(0.0, timescale)
+    if delta <= 0:
+        state["last_tick"] = now
+        return
+    pace = E.lifecycle_pace() or 1
+    age_delta = delta / pace
+    # Age every creature, wherever it lives.
+    lists = [r.get("creatures", []) for r in state.get("rooms", [])]
+    lists.append(state.get("village", []))
+    lists.append(state.get("den", []))
+    for clist in lists:
+        for c in clist:
+            c["age_seconds"] = E.cat_age_seconds(c) + age_delta
+            c.pop("age_days", None)
+    # Meter decay, so 'care for' keeps meaning.
+    for room in state.get("rooms", []):
+        spec = E.ROOM_TYPES.get(room.get("type", "indoor"), {})
+        ml = {m["key"]: m for m in spec.get("meters", [])}
+        for meter in list(room.get("meters", {}).keys()):
+            dec = delta / E.meter_decay_seconds_for(ml.get(meter, {}))
+            room["meters"][meter] = max(0.0, room["meters"][meter] - dec)
+    _safe(lambda: E.progress_pairing(state, delta))
+    # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
+    # rate is unchanged; the world just no longer needs the app open to advance).
+    if state.get("auto_breeding", True):
+        interval = max(60, int(E.SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
+        acc = state.get("_hb_breed_acc", 0.0) + delta
+        n = min(48, int(acc // interval))
+        state["_hb_breed_acc"] = acc - n * interval
+        for _ in range(n):
+            for room in list(state.get("rooms", [])):
+                _safe(lambda room=room: E.attempt_breed(state, room["id"], now=now))
+            _safe(lambda: E.auto_breed_village(state))
+    _safe(lambda: E.process_expecting(state, now=now))
+    _safe(lambda: E.life_stage_transitions_pass(state))
+    _safe(lambda: E.elder_production_pass(state, now=now))
+    _safe(lambda: E.clear_expired_dependencies(state, now=now))
+    state["last_tick"] = now
+
+
+class Heartbeat(threading.Thread):
+    """The world's pulse. Every `period` seconds it advances the park through
+    tick_world under the park lock (so it never races a player's command) and
+    posts any births/departures to the feed as 'the sanctuary', so players SEE
+    the place living around them."""
+
+    def __init__(self, park, period=5.0, timescale=1.0):
+        super().__init__(daemon=True)
+        self.park = park
+        self.period = period
+        self.timescale = timescale
+        self._stop = threading.Event()
+
+    def stop(self):
+        self._stop.set()
+
+    def run(self):
+        while not self._stop.wait(self.period):
+            _safe(self.beat)
+
+    def beat(self):
+        park = self.park
+        with park.lock:
+            E.STATE_FILE = Path(park.save_path)
+            state = E.load_state()
+            before = _snapshot_ids(state)
+            tick_world(state, time.time(), self.timescale)
+            E.save_state(state)
+            after = _snapshot_ids(state)
+            arrived = [n for i, n in after.items() if i not in before]
+            departed = [n for i, n in before.items() if i not in after]
+            if arrived:
+                park.feed.append({"who": "the sanctuary",
+                                  "text": "New little one(s) arrived: %s." % ", ".join(arrived)})
+            if departed:
+                park.feed.append({"who": "the sanctuary",
+                                  "text": "Grown up and moved on: %s." % ", ".join(departed)})
 
 
 def make_handler(park, password):
@@ -117,12 +227,19 @@ def make_handler(park, password):
     return Handler
 
 
-def build_server(save_path, password, host="127.0.0.1", port=8765):
-    """Construct (but don't start) the server. Returns (httpd, park) so callers
-    -- including tests -- can serve_forever() in a thread and inspect state."""
+def build_server(save_path, password, host="127.0.0.1", port=8765,
+                 heartbeat_seconds=5.0, timescale=1.0):
+    """Construct (but don't start) the server and its heartbeat. Returns
+    (httpd, park, heartbeat) -- the heartbeat is created but NOT started, so
+    callers/tests decide when the world's clock begins. heartbeat is None if
+    heartbeat_seconds <= 0."""
+    E.ensure_user_data_dir(); E.load_types(); E.load_text_assets()
     park = Park(save_path)
     httpd = ThreadingHTTPServer((host, port), make_handler(park, password))
-    return httpd, park
+    hb = None
+    if heartbeat_seconds and heartbeat_seconds > 0:
+        hb = Heartbeat(park, heartbeat_seconds, timescale)
+    return httpd, park, hb
 
 
 def main(argv):
@@ -132,6 +249,7 @@ def main(argv):
         return 2
     save_path = argv[0]
     host, port, password = "127.0.0.1", 8765, None
+    heartbeat_seconds, timescale = 5.0, 1.0
     for i, a in enumerate(argv):
         if a == "--host" and i + 1 < len(argv):
             host = argv[i + 1]
@@ -139,16 +257,27 @@ def main(argv):
             port = int(argv[i + 1])
         elif a == "--password" and i + 1 < len(argv):
             password = argv[i + 1]
+        elif a == "--heartbeat-seconds" and i + 1 < len(argv):
+            heartbeat_seconds = float(argv[i + 1])
+        elif a == "--timescale" and i + 1 < len(argv):
+            timescale = float(argv[i + 1])
     if not password:
         print("refusing to start without --password (the door needs a lock)")
         return 2
-    httpd, _ = build_server(save_path, password, host, port)
+    httpd, park, hb = build_server(save_path, password, host, port,
+                                   heartbeat_seconds, timescale)
+    if hb:
+        hb.start()
     print("Time for Family server on http://%s:%d  (park: %s)" %
           (host, port, save_path))
+    print("  heartbeat: every %gs, timescale x%g%s" %
+          (heartbeat_seconds, timescale, "" if hb else "  (OFF)"))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nserver stopped.")
+        if hb:
+            hb.stop()
     return 0
 
 
