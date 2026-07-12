@@ -492,7 +492,7 @@ _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
     | _CONVERT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS | _LIST_VERBS
-    | frozenset(("reset", "reload", "refresh"))
+    | frozenset(("reset", "reload", "refresh", "rooms", "overview"))
 )
 
 # Default creature-nicknames, by species. These are NOT hard-coded meanings --
@@ -2382,6 +2382,35 @@ def expand(save_path, room, by=1, to=None):
     return f"Added {added} slot{plural} to {target['name']} - it now holds {new_count}.{short}"
 
 
+def _rooms_overview(state):
+    """A COMPACT scan of the park: one line per room -- name, type, how full,
+    and who lives there BY COUNT -- not every creature. For 'rooms' / 'list
+    rooms' / bare 'list', so a screen reader isn't marched through every animal.
+    'list Indoor 1' then zooms into one room's residents."""
+    rooms = state.get("rooms", [])
+    if not rooms:
+        return "No rooms yet. Dig for materials, then 'build indoor'."
+    lines = ["Rooms (%d):" % len(rooms)]
+    for r in rooms:
+        cs = r.get("creatures", [])
+        cap = int(r.get("slot_count", len(cs)))
+        counts = {}
+        for c in cs:
+            w = _species_word(c.get("species", "creature"))
+            counts[w] = counts.get(w, 0) + 1
+        who = ", ".join("%d %s" % (n, w if n == 1 else w + "s")
+                        for w, n in counts.items()) if counts else "empty"
+        lines.append("  - %s (%s) - %d/%d: %s"
+                     % (r.get("name"), r.get("type", "room"), len(cs), cap, who))
+    v, d = len(state.get("village", [])), len(state.get("den", []))
+    if v:
+        lines.append("  - the village - %d resident%s" % (v, "" if v == 1 else "s"))
+    if d:
+        lines.append("  - the den - %d growing up" % d)
+    lines.append("(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)")
+    return "\n".join(lines)
+
+
 def list_group(save_path, phrase):
     """'list cats' / 'show me the elders' / 'list Indoor 1' -- round up a GROUP
     (or a room, or the whole park) and describe it. Asking to SEE a set of
@@ -2390,11 +2419,9 @@ def list_group(save_path, phrase):
     state = _load(save_path)
     p = _strip_lead((phrase or "").strip(), ("me", "us", "my")).strip()
     low = p.lower()
-    if not low or low in ("everyone", "everything", "creatures", "critters",
-                          "animals", "park", "creature park", "them", "it"):
-        return look(save_path)
-    if low in ("rooms", "room"):
-        return look(save_path)                 # look already lists the rooms
+    # Bare 'list' and 'list rooms' -> the COMPACT room scan, not every animal.
+    if not low or low in ("rooms", "room", "overview", "park", "creature park"):
+        return _rooms_overview(state)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
     if room is not None:
         return _describe_room(room)
@@ -2830,6 +2857,8 @@ def _run_command(save_path, text):
         return expand(save_path, room_str, by=by, to=to)
     if verb in _LIST_VERBS:
         return list_group(save_path, rest)
+    if verb in ("rooms", "overview"):
+        return _rooms_overview(_load(save_path))
     if verb in _CONVERT_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")
