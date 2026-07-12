@@ -141,6 +141,11 @@ def tick_world(state, now, timescale=1.0):
             _safe(lambda: E.auto_breed_village(state))
     _safe(lambda: E.process_expecting(state, now=now))
     _safe(lambda: E.life_stage_transitions_pass(state))
+    # Resolve the den: grown young leave the nursery -- disabled young and the
+    # parents home to the village, healthy young off to the wild. Without this
+    # a village litter goes INTO the den and never comes out. (The GUI runs it
+    # too; it's the den's exit door.)
+    _safe(lambda: E.den_homecoming_pass(state, now=now))
     _safe(lambda: E.elder_production_pass(state, now=now))
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
