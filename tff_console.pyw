@@ -190,6 +190,15 @@ class ConsoleFrame(wx.Frame):
             reply = "Couldn't reach the park to do that: %s" % exc
         self._append("> " + text, reply)
         self.SetStatusText(reply.split("\n", 1)[0][:120])
+        # Play the sound for what this move actually did (welcome / care / pet /
+        # breed_success / breed_fail / arrival / ...), the way the desktop GUI
+        # does. Best-effort -- a sound problem never breaks the turn.
+        try:
+            cue = tff_play.sound_cue_for(text, reply)
+            if cue:
+                tff_sound.play_sound(cue)
+        except Exception:
+            pass
         tff_sound.nvda_speak(reply)
 
     def on_key(self, evt):
@@ -230,8 +239,11 @@ class ConsoleFrame(wx.Frame):
                 continue                       # our own move -- already shown
             text = e.get("text", "")
             self._append("[%s]" % who, text)
+            # Play the sound that matches what THEY did (an AI adopting sounds
+            # like a welcome, a breed like a litter) instead of a generic care.
             try:
-                tff_sound.play_sound("care")
+                cue = tff_play.sound_cue_for("", text) or "care"
+                tff_sound.play_sound(cue)
             except Exception:
                 pass
             tff_sound.nvda_speak("%s. %s" % (who, text))
