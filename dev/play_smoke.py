@@ -373,6 +373,20 @@ def main():
     check(tff_play._normalize_input("top up Cozy Room") == "care for Cozy Room",
           "'top up X' -> 'care for X'")
 
+    # --- sound cues: the play layer NAMES the sound for what a move did ---
+    check(tff_play.sound_cue_for("adopt cat", "Welcomed X into Cozy Room") == "welcome",
+          "sound_cue_for: adopt -> welcome")
+    check(tff_play.sound_cue_for("breed X", "A litter arrived from X! 3 new babies.") == "breed_success",
+          "sound_cue_for: a litter -> breed_success")
+    check(tff_play.sound_cue_for("breed X", "The breeding pairs here are resting after a recent litter.") == "breed_fail",
+          "sound_cue_for: resting pairs -> breed_fail")
+    check(tff_play.sound_cue_for("pet everyone", "Cared for everyone: ...") == "pet",
+          "sound_cue_for: pet -> pet")
+    check(tff_play.sound_cue_for("look den", "little ones waiting for a room") is None,
+          "sound_cue_for: a look is silent (no chime)")
+    check(tff_play.sound_cue_for("", "> adopt cat\nWelcomed X into Cozy Room") == "welcome",
+          "sound_cue_for: reads the '> line' from a feed entry")
+
     # --- individual meters: 'refill the water in <room>' tops up just that one ---
     r = do("refill the water in Cozy Room")
     check("topped up" in r.lower() and "full now" in r.lower(),

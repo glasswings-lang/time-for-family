@@ -531,6 +531,62 @@ def _care_mode(verb):
     if verb in _METER_CARE_VERBS:
         return "meters"
     return "both"
+
+
+def sound_cue_for(command, reply):
+    """Name the sound a command's OUTCOME should play (matching a file in
+    assets/sounds/), or None for a quiet action. The play layer is headless --
+    it never plays sound itself; it just NAMES the cue, so a front-end with
+    audio (the console, an audio port) plays the right one. Used both for a
+    player's own move and for another player's / an AI's move arriving in the
+    feed (pass command="" and the feed text as reply -- it reads the '> line').
+
+    Outcome-driven (reads the reply) so a breed that failed sounds different
+    from one that made a litter, with the command verb as a tie-breaker."""
+    reply = reply or ""
+    rl = reply.lower()
+    src = (command or "").strip()
+    if not src:                       # feed text -> pull the '> command' line
+        for line in reply.splitlines():
+            if line.strip().startswith(">"):
+                src = line.strip().lstrip("> ").strip()
+                break
+    verb = src.split(None, 1)[0].lower().strip(".,!?") if src else ""
+
+    # Looking / listing is passive -- no sound (the desktop doesn't chime on a
+    # look either). Feed entries are never pure looks (the server filters them).
+    if verb in _LOOK_VERBS or verb in _LIST_VERBS:
+        return None
+
+    # A new litter / conception is the big happy beat.
+    if any(k in rl for k in ("litter arrived", "a litter of", "new litters in",
+                             "conceived", "babies are on the way",
+                             "new baby", "new babies")):
+        return "breed_success"
+    # A breed that couldn't happen (resting, too young/old, low care, no pair).
+    if verb in _BREED_VERBS or "breed" in rl:
+        if any(k in rl for k in ("didn't conceive", "resting after",
+                                 "still bonding", "still growing", "too young",
+                                 "past breeding age", "too old", "no breeding pair",
+                                 "too low to breed", "needs caring for")):
+            return "breed_fail"
+    # Overflow young waiting at the den — a gentle arrival.
+    if "waiting at" in rl or "waiting for a room" in rl:
+        return "arrival"
+    # Adoption / welcome.
+    if "welcomed" in rl or "home from the moment" in rl:
+        return "welcome"
+    # The expecting view / a pending-litter summary.
+    if "expecting" in rl or "going to have babies" in rl:
+        return "expecting_summary"
+    # Affection vs meters, by the verb the player used.
+    if verb in _AFFECTION_CARE_VERBS or "settles under your hand" in rl:
+        return "pet"
+    if (verb in _CARE_VERBS or "cared for" in rl
+            or "refilled all care meters" in rl or "topped up" in rl
+            or "refilled all the care meters" in rl):
+        return "care"
+    return None
 _ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
 _DIG_VERBS = frozenset(("dig", "digs", "digging"))
 _BUILD_VERBS = frozenset(("build", "builds", "building"))
