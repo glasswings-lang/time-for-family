@@ -46,7 +46,9 @@ class LocalBackend:
             body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (
                 "> %s\n%s" % (text, reply))
             tff_feed.append(self.save_path, self.name, body)
-        return reply
+        # Feed keeps the real room names (shared ground); the reply shown to
+        # this player speaks in their own nicknames.
+        return tff_aliases.untranslate(self._store, self.name, reply)
 
     def read_new(self, seen):
         return tff_feed.read_new(self.save_path, seen)

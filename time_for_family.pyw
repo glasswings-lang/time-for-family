@@ -348,8 +348,9 @@ class MainFrame(wx.Frame):
                 sum(len(v) for v in birth["kept_by_room"].values())
                 + sum(len(v) for v in birth["spill_full_by_room"].values())
                 + sum(len(v) for v in birth["spill_denies_by_room"].values())
-                + len(birth["village_no_space"])
-                + len(birth["village_no_room"])
+                + len(birth.get("to_den", []))
+                + len(birth.get("village_no_space", []))
+                + len(birth.get("village_no_room", []))
             )
             baby_word = "baby" if n_total == 1 else "babies"
             header = (
@@ -383,13 +384,22 @@ class MainFrame(wx.Frame):
                     primary_name=primary_room_name, species_word=species_word,
                 ))
             village_name = self.state.get("village_name", "Village")
-            if birth["village_no_space"]:
+            den_name = self.state.get("den_name", "the den")
+            # No-room babies wait at the den now (not the village).
+            if birth.get("to_den"):
+                parts.append(format_announcement(
+                    "birth_to_den",
+                    names=join_names(birth["to_den"]),
+                    species_word=species_word, den_name=den_name,
+                ))
+            # Legacy village overflow buckets (empty now) — kept for old saves.
+            if birth.get("village_no_space"):
                 parts.append(format_announcement(
                     "birth_to_village_no_space",
                     names=join_names(birth["village_no_space"]),
                     species_word=species_word, village_name=village_name,
                 ))
-            if birth["village_no_room"]:
+            if birth.get("village_no_room"):
                 parts.append(format_announcement(
                     "birth_to_village_no_room",
                     names=join_names(birth["village_no_room"]),
@@ -907,18 +917,9 @@ class MainFrame(wx.Frame):
                     "auto_breed_conceived_many",
                     summary="; ".join(parts) + ".",
                 )
-        den_name = state.get("den_name", "the den")
-        for baby in auto_breed_village(state):
-            spec = SPECIES_DATA.get(baby.get("species", "cat"), {}).get("spec", {})
-            self.announce_event(
-                "auto_breed_village_birth",
-                species_word=spec.get("name", "creature").lower(),
-                den_name=den_name,
-                name=baby["name"],
-            )
-        # A litter that grew up while the game was open comes home now:
-        # parents to the village (quietly), grown young off to the wild or
-        # settled in the sanctuary (announced).
+        # (The village no longer breeds -- see auto_breed_village. Room litters
+        # with no space wait in the den; the pass below surfaces the keep-cue
+        # and sends grown den young off to the wild.)
         self._announce_den_homecoming(
             tff_engine.den_homecoming_pass(state), offline=False)
         save_state(state)
@@ -931,8 +932,24 @@ class MainFrame(wx.Frame):
             return
         village_name = self.state.get("village_name", "Village")
         den_name = self.state.get("den_name", "the den")
+        ready = result.get("young_ready", [])
         to_wild = result.get("young_to_wild", [])
         to_village = result.get("young_to_village", [])
+        if ready:
+            if len(ready) == 1:
+                name, species = ready[0]
+                spec = SPECIES_DATA.get(species, {}).get("spec", {})
+                self.announce_event(
+                    "den_young_ready_one",
+                    name=name, species_word=spec.get("name", "creature").lower(),
+                    den_name=den_name,
+                )
+            else:
+                self.announce_event(
+                    "den_young_ready_many",
+                    den_name=den_name,
+                    names=join_names([n for n, _ in ready]),
+                )
         if to_wild:
             if len(to_wild) == 1:
                 name, species = to_wild[0]
@@ -1182,28 +1199,13 @@ class MainFrame(wx.Frame):
         result = self.state.pop("_offline_breeding", None)
         if not result:
             return
-        room_births, village_births = result
-        if not room_births and not village_births:
+        # village_births is always empty now (the village doesn't breed); the
+        # tuple shape is kept for the offline-catchup contract. Room litters
+        # with no space land in the den and surface via the den passes.
+        room_births, _village_births = result
+        if not room_births:
             return
         self._announce_births(room_births, offline=True)
-        if village_births:
-            den_name = self.state.get("den_name", "the den")
-            if len(village_births) == 1:
-                baby = village_births[0]
-                spec = SPECIES_DATA.get(baby.get("species", "cat"), {}).get("spec", {})
-                self.announce_event(
-                    "auto_breed_village_birth_offline_one",
-                    species_word=spec.get("name", "creature").lower(),
-                    den_name=den_name,
-                    name=baby["name"],
-                )
-            else:
-                names = join_names([b["name"] for b in village_births])
-                self.announce_event(
-                    "auto_breed_village_birth_offline_many",
-                    den_name=den_name,
-                    names=names,
-                )
 
     def _announce_offline_conceptions(self):
         """Surface conceptions that started during the away period and

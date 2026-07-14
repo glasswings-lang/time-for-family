@@ -28,6 +28,7 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, r"C:\git-src\tff")
 import tff_play as P
 import tff_aliases
+import tff_feed
 import tff_engine as E
 
 
@@ -65,7 +66,17 @@ class Park:
                 body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (
                     "> %s\n%s" % (text, reply))
                 self.feed.append({"who": who, "text": body})
-            return reply
+                # Also persist to <save>.feed.jsonl so the record survives a
+                # server restart (the in-memory feed above does not) -- this is
+                # the durable log of everyone's moves AND their misses, for
+                # spotting parser gaps later. Best-effort; never break a command.
+                try:
+                    tff_feed.append(self.save_path, who, body)
+                except Exception:
+                    pass
+            # The shared feed keeps the REAL room names (everyone's common
+            # ground); the reply this player gets speaks in THEIR nicknames.
+            return tff_aliases.untranslate(self.store_path, who, reply)
 
     def feed_since(self, since):
         with self.lock:
@@ -92,6 +103,51 @@ def _snapshot_ids(state):
     return ids
 
 
+def _species_word(species):
+    spec = E.SPECIES_DATA.get(species, {}).get("spec", {})
+    return spec.get("name", "creature").lower()
+
+
+def _join_names(names):
+    names = [n for n in names if n]
+    if len(names) <= 1:
+        return names[0] if names else ""
+    if len(names) == 2:
+        return "%s and %s" % (names[0], names[1])
+    return "%s, and %s" % (", ".join(names[:-1]), names[-1])
+
+
+def _den_feed_lines(state, result):
+    """Turn a den_homecoming_pass result into warm feed lines using the game's
+    own announcement wording, so what NVDA hears on the console matches what the
+    desktop speaks. Parents commuting home stay silent (same as the desktop);
+    the cozy beat is the young growing up, not the parents' commute."""
+    den_name = state.get("den_name", "the den")
+    village_name = state.get("village_name", "Village")
+    lines = []
+
+    def emit(bucket, one_key, many_key):
+        items = result.get(bucket, [])
+        if not items:
+            return
+        if len(items) == 1:
+            name, species = items[0]
+            s = E.format_announcement(
+                one_key, name=name, species_word=_species_word(species),
+                den_name=den_name, village_name=village_name)
+        else:
+            s = E.format_announcement(
+                many_key, den_name=den_name, village_name=village_name,
+                names=_join_names([n for n, _ in items]))
+        if s:
+            lines.append(s)
+
+    emit("young_ready", "den_young_ready_one", "den_young_ready_many")
+    emit("young_to_wild", "den_young_to_wild_one", "den_young_to_wild_many")
+    emit("young_to_village", "den_young_to_village_one", "den_young_to_village_many")
+    return lines
+
+
 def tick_world(state, now, timescale=1.0):
     """Advance the shared world by the real time elapsed since state['last_tick']
     (x timescale): age everyone, bond pairs, auto-breed on the game's interval,
@@ -99,7 +155,10 @@ def tick_world(state, now, timescale=1.0):
     game's on_tick, so a HOSTED park lives whether or not anyone is issuing
     commands -- the fix for 'no breeding, nobody's kept'. Mutates state in place
     and advances last_tick. Each engine pass is wrapped so one bad pass can't
-    stop the clock."""
+    stop the clock. Returns a list of feed lines (den homecoming + the "ready to
+    leave, keep one?" prompt) so world events that happen offscreen aren't SILENT
+    -- the fix for 'everything happens outside the window and NVDA never hears
+    it'."""
     last = state.get("last_tick", now)
     delta = max(0.0, now - last) * max(0.0, timescale)
     # Cap a single beat's advance (48 game-hours) so a stale last_tick -- the
@@ -109,7 +168,7 @@ def tick_world(state, now, timescale=1.0):
     delta = min(delta, 48 * 3600.0)
     if delta <= 0:
         state["last_tick"] = now
-        return
+        return []
     pace = E.lifecycle_pace() or 1
     age_delta = delta / pace
     # Age every creature, wherever it lives.
@@ -127,6 +186,15 @@ def tick_world(state, now, timescale=1.0):
         for meter in list(room.get("meters", {}).keys()):
             dec = delta / E.meter_decay_seconds_for(ml.get(meter, {}))
             room["meters"][meter] = max(0.0, room["meters"][meter] - dec)
+    # Affection decays for ROOM creatures too (mirror apply_elapsed_time) --
+    # without this the hosted world's affection was frozen: the heartbeat ate
+    # the elapsed window every few seconds, so a command's own apply_elapsed_time
+    # only ever saw ~0 seconds and nothing moved. Village/den creatures are left
+    # alone (you can't pet them offscreen; decaying would quietly kill breeding).
+    aff_dec = delta / max(1, int(E.SETTINGS.get("affection_decay_seconds", 3600)))
+    for room in state.get("rooms", []):
+        for c in room.get("creatures", []):
+            c["affection"] = max(0.0, c.get("affection", 0.5) - aff_dec)
     _safe(lambda: E.progress_pairing(state, delta))
     # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
     # rate is unchanged; the world just no longer needs the app open to advance).
@@ -141,14 +209,16 @@ def tick_world(state, now, timescale=1.0):
             _safe(lambda: E.auto_breed_village(state))
     _safe(lambda: E.process_expecting(state, now=now))
     _safe(lambda: E.life_stage_transitions_pass(state))
-    # Resolve the den: grown young leave the nursery -- disabled young and the
-    # parents home to the village, healthy young off to the wild. Without this
-    # a village litter goes INTO the den and never comes out. (The GUI runs it
-    # too; it's the den's exit door.)
-    _safe(lambda: E.den_homecoming_pass(state, now=now))
+    # Resolve the den: overflow young that just grew up leave the nursery for
+    # the wild (or the village if a disability keeps them from the wild); the
+    # ones still growing stay, and a keep-cue fires once when they arrive. (The
+    # GUI runs it too; it's the den's exit door.) The result carries what
+    # happened so the feed can SPEAK it (arrivals alone can't say "keep one").
+    den_res = _safe(lambda: E.den_homecoming_pass(state, now=now))
     _safe(lambda: E.elder_production_pass(state, now=now))
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
+    return _den_feed_lines(state, den_res) if den_res else []
 
 
 class Heartbeat(threading.Thread):
@@ -177,17 +247,20 @@ class Heartbeat(threading.Thread):
             E.STATE_FILE = Path(park.save_path)
             state = E.load_state()
             before = _snapshot_ids(state)
-            tick_world(state, time.time(), self.timescale)
+            events = tick_world(state, time.time(), self.timescale)
             E.save_state(state)
             after = _snapshot_ids(state)
             arrived = [n for i, n in after.items() if i not in before]
-            departed = [n for i, n in before.items() if i not in after]
+            # Births show up as arrivals (a new little one in the den). Grown
+            # young leaving is spoken by the rich den lines below, so we DON'T
+            # also post the terse "moved on" diff -- that would double up.
             if arrived:
                 park.feed.append({"who": "the sanctuary",
                                   "text": "New little one(s) arrived: %s." % ", ".join(arrived)})
-            if departed:
-                park.feed.append({"who": "the sanctuary",
-                                  "text": "Grown up and moved on: %s." % ", ".join(departed)})
+            # The world's own voice: "ready to leave -- keep one?" and the
+            # send-offs, worded exactly as the game speaks them.
+            for line in events:
+                park.feed.append({"who": "the sanctuary", "text": line})
 
 
 def make_handler(park, password):

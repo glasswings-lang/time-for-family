@@ -92,6 +92,9 @@ def handle_remember(save_path, store_path, player, text):
         nickname, canonical)
 
 
+_LEAD_ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
+
+
 def translate(store_path, player, text):
     data = _load(store_path)
     mine = data.get(player, {})
@@ -100,5 +103,38 @@ def translate(store_path, player, text):
     out = text
     # Longest nicknames first, so "the cat cottage" wins over "the cat".
     for nick in sorted(mine, key=len, reverse=True):
-        out = re.sub(re.escape(nick), mine[nick], out, flags=re.I)
+        # Article-agnostic: a nickname stored as "the cat house" also matches
+        # "cat house" (and vice versa). People drop the "the" constantly, and a
+        # nickname that only works with the exact article is a trap.
+        core = _LEAD_ARTICLE.sub("", nick.strip())
+        if not core:
+            continue
+        pat = r"(?:\b(?:the|a|an)\s+)?" + re.escape(core)
+        out = re.sub(pat, mine[nick], out, flags=re.I)
+    return out
+
+
+def untranslate(store_path, player, text):
+    """The mirror of translate(): rewrite the REAL room names in the game's
+    reply back into THIS player's own nicknames, so the park answers in the
+    words they taught it -- 'Cared for everyone in Indoor 1' becomes '... in
+    the cat cottage'. Per-player, so a friend still reads the reply in their
+    own names (or the real ones). This is the missing half of the rename: the
+    input side already hears their nickname; this makes the game say it back.
+
+    Longest real names first (and a word boundary) so 'Indoor 1' is never
+    half-matched inside 'Indoor 10'. If a player taught several nicknames for
+    one room, the most recently taught wins -- their latest intent."""
+    data = _load(store_path)
+    mine = data.get(player, {})
+    if not mine or not text:
+        return text
+    # real room name -> the nickname to show (later entries overwrite earlier,
+    # so the newest nickname for a room is the one that displays).
+    display = {}
+    for nick, canonical in mine.items():
+        display[canonical] = nick
+    out = text
+    for canonical in sorted(display, key=len, reverse=True):
+        out = re.sub(r"\b" + re.escape(canonical) + r"\b", display[canonical], out)
     return out

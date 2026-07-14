@@ -128,33 +128,64 @@ def main():
           or not after_ages,  # (empty only if everyone emigrated, unlikely)
           "creatures aged after elapsed time")
 
-    # --- Breeding integration canary ---
-    print("\nBreed the village pair (auto_breed_village):")
-    # Force a mature, eligible, willing pair: age them between breeding age and
-    # elder age, drop the care/chance gates so a breed is near-certain.
+    # --- Village is a PURE sanctuary now: nothing breeds there ---
+    print("\nVillage no longer breeds (auto_breed_village is a no-op):")
     for c in state["village"]:
         c["age_seconds"] = 30000.0  # ~8.3h: mature, not elder for cats
         c["mature_at"] = time.time() - 1
         c["affection"] = 1.0
     tff.SETTINGS["breed_success_chance"] = 1.0
     tff.SETTINGS["breed_min_care"] = 0.0
-    bred = False
+    den_before = len(state.get("den", []))
+    village_before = len(state["village"])
+    produced = []
     for _ in range(50):
-        tff.auto_breed_village(state)
-        # A village litter now goes to THE DEN (parents + newborn slip off
-        # to raise it), not into the sanctuary — the village stays a home,
-        # never a breeding pool.
-        if any(c.get("den_role") == "young" for c in state.get("den", [])):
-            bred = True
-            break
-    check(bred, "a litter was produced (family sent to the den)")
-    if bred:
-        babies = [c for c in state["den"] if c.get("den_role") == "young"]
-        check(all(b.get("species") == "cat" for b in babies),
-              "babies are cats (no species leak)")
-        check(all(b.get("name") and b["name"] not in PLACEHOLDERS
-                  for b in babies),
-              "babies have real cat names (no name leak)")
+        produced += tff.auto_breed_village(state)
+    check(produced == []
+          and len(state.get("den", [])) == den_before
+          and len(state["village"]) == village_before,
+          "the village produces no litters (a home, never a breeding pool)")
+
+    # --- A room litter with no space overflows to the DEN (process_expecting) ---
+    print("\nRoom-litter overflow goes to the den (not the village):")
+    now = time.time()
+    village_pre = len(state["village"])
+    # No rooms exist yet, so this litter has nowhere to land -> the den.
+    baby = {"id": "ovf1", "name": "Denling", "species": "cat", "sex": "F"}
+    state.setdefault("expecting", []).append({
+        "due_at": now - 1, "room_id": None, "species": "cat",
+        "from_pair": "pX", "babies": [baby],
+    })
+    births = tff.process_expecting(state, now=now)
+    in_den = [c for c in state.get("den", []) if c.get("id") == "ovf1"]
+    check(len(in_den) == 1 and in_den[0].get("den_role") == "young",
+          "an overflow baby lands in the den, tagged as waiting young")
+    check(all(c.get("id") != "ovf1" for c in state["village"])
+          and len(state["village"]) == village_pre,
+          "the overflow baby did NOT go to the village")
+    check(any("Denling" in b.get("to_den", []) for b in births),
+          "the birth record reports the baby went to the den")
+
+    # --- Den: keep-cue while young, off to the wild once grown ---
+    print("\nDen: a keep-cue while young, then off to the wild once grown:")
+    denling = in_den[0]
+    denling["mature_at"] = now + 10 * 3600  # a real childhood ahead
+    res1 = tff.den_homecoming_pass(state, now=now)
+    check(any(n == "Denling" for n, _ in res1.get("young_ready", [])),
+          "keep-cue fires once when a youngster is waiting in the den")
+    check(any(c.get("id") == "ovf1" for c in state.get("den", [])),
+          "the youngster WAITS in the den while it's still growing up")
+    res2 = tff.den_homecoming_pass(state, now=now)
+    check(not res2.get("young_ready"),
+          "the keep-cue fires only once (no nagging)")
+    check(not res1.get("parents_home") and not res2.get("parents_home"),
+          "parents are never in the den now (no family shuffle)")
+    # Grow it up -> it heads off to live its own life.
+    denling["mature_at"] = now - 1
+    res3 = tff.den_homecoming_pass(state, now=now)
+    check((bool(res3.get("young_to_wild")) or bool(res3.get("young_to_village")))
+          and all(c.get("id") != "ovf1" for c in state.get("den", [])),
+          "a grown youngster leaves the den (to the wild, or village if disabled)")
 
     # --- Room build + meter decay ---
     # (Regression guard: apply_elapsed_time decays room meters via

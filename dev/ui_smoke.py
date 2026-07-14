@@ -58,6 +58,30 @@ def main():
     frame.save_and_refresh()
     print("  save_and_refresh() ran across all panels.")
 
+    # The den family is pettable from the Village panel now. Seed a family,
+    # refresh (which enables the batch button), and drive the handler headlessly
+    # so the GUI path -- not just the text layer -- is covered.
+    vpanel = next((frame.book.GetPage(i)
+                   for i in range(frame.book.GetPageCount())
+                   if isinstance(frame.book.GetPage(i), ui.VillagePanel)), None)
+    if vpanel is not None:
+        kid = tff_engine.new_creature("cat", "F")
+        kid["litter_id"] = "smoke_litter"
+        kid["den_role"] = "young"
+        kid["affection"] = 0.2
+        frame.state.setdefault("den", []).append(kid)
+        frame.save_and_refresh()
+        assert vpanel.pet_den_btn.IsEnabled(), \
+            "den pet button should enable when a family is at the den"
+        vpanel.on_pet_den(None)
+        assert frame.state["den"][0]["affection"] > 0.2, \
+            "petting the den family should raise their affection"
+        print("  PASS  Village panel pets the den family (affection rose)")
+        frame.state["den"] = []
+        frame.save_and_refresh()
+        assert not vpanel.pet_den_btn.IsEnabled(), \
+            "den pet button should disable again with no family present"
+
     # Build every dialog headlessly -- especially the modding editors, which
     # are easy to never open in normal play. This runs each dialog's __init__
     # (and its sub-widgets), catching both file-split breakage and
