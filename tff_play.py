@@ -232,6 +232,42 @@ def _pet_reactions_for(creatures):
     return out
 
 
+# The "beloved" tier — matches _mood_word. Affection is clamped at 1.0, and it
+# does NOT decay in the village/den, so a patient carer WILL get a sanctuary
+# creature all the way there. The catch was that petting never SHOWED the
+# climb, so it read as futile. These two helpers put the number back in the
+# reply — recognition of progress, the same accommodation the parser got.
+_BELOVED_AFFECTION = 0.9
+
+
+def _affection_note(cat, before):
+    """A short, warm progress signal for a single pet so a carer SEES the bond
+    climb toward 100% rather than petting into a void. Calls out the moment a
+    creature crosses into 'beloved'."""
+    after = cat.get("affection", 0.5)
+    pct = round(after * 100)
+    name = cat.get("name", "They")
+    if after >= _BELOVED_AFFECTION and before < _BELOVED_AFFECTION:
+        return f" {name} is beloved now — affection {pct}%!"
+    if after >= 1.0:
+        return f" Affection's brimming at {pct}%."
+    return f" Affection {pct}%."
+
+
+def _beloved_callout(cared, before_map):
+    """Name any creatures that just crossed into 'beloved' during a bulk care,
+    so a group care still surfaces a reachable milestone instead of a wall of
+    unchanging mood words. Empty string when none crossed this time."""
+    crossed = [c.get("name", "one") for c in cared
+               if c.get("affection", 0.5) >= _BELOVED_AFFECTION
+               and before_map.get(c.get("id"), 0.5) < _BELOVED_AFFECTION]
+    if not crossed:
+        return ""
+    who = _join_readable(crossed)
+    verb = "is" if len(crossed) == 1 else "are"
+    return f" {who} {verb} beloved now!"
+
+
 def _meter_word(value):
     if value >= 0.95:
         return "full"
@@ -298,6 +334,7 @@ def _help_text():
         "      filter a group by age (baby/adult/elder), sex (male/female),\n"
         "      mood (lonely), species, and room: 'all the lonely adult cats'\n"
         "  breed <room>                      - try to breed the pairs there\n"
+        "      also a group: 'breed the cats', 'breed all' (every room at once)\n"
         "  rename <creature> to <name>       - give a creature a new name\n"
         "  expand <room> [by N / to N]       - add slots at once (expand indoor 1 by 8)\n"
         "  convert <room> to <room type>     - change a room's type\n"
@@ -472,7 +509,28 @@ _CARE_VERBS = frozenset((
     "care", "cares", "caring", "feed", "feeds", "feeding",
     "tend", "tends", "tending", "clean", "cleans",
     "pet", "pets", "petting", "hold", "holds", "holding",
+    "fill", "fills", "filling", "refill", "refills", "refilling",
+    "topup", "water", "waters",
 ))
+# The care VERB decides WHAT you touch. 'pet'/'hold' = creatures only;
+# 'refill'/'fill'/'top up'/'feed'/'clean'/'water' = meters only; everything else
+# ('care'/'tend') = both. So 'refill all' tops up meters and 'pet everyone'
+# gives affection, each doing just its own side.
+_AFFECTION_CARE_VERBS = frozenset((
+    "pet", "pets", "petting", "hold", "holds", "holding",
+))
+_METER_CARE_VERBS = frozenset((
+    "fill", "fills", "filling", "refill", "refills", "refilling", "topup",
+    "water", "waters", "feed", "feeds", "feeding", "clean", "cleans",
+))
+
+
+def _care_mode(verb):
+    if verb in _AFFECTION_CARE_VERBS:
+        return "affection"
+    if verb in _METER_CARE_VERBS:
+        return "meters"
+    return "both"
 _ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
 _DIG_VERBS = frozenset(("dig", "digs", "digging"))
 _BUILD_VERBS = frozenset(("build", "builds", "building"))
@@ -510,8 +568,13 @@ _DEFAULT_CREATURE_NICKNAMES = {
 # creature in every room at once. Also seeds an editable file (below).
 _DEFAULT_EVERYONE_WORDS = (
     "everyone", "everybody", "all", "creature", "creatures", "animal",
-    "animals", "critter", "critters", "babies", "little ones", "little guys",
+    "animals", "critter", "critters",
 )
+
+# 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
+# whole park -- rewritten to the stage word 'babies' so they scope like a group.
+_LITTLE_ONES_RE = re.compile(
+    r"\b(?:little|wee)\s+(?:ones|one|guys|gals|folk|folks|uns)\b", re.I)
 
 # Determiners that turn a category into a group: 'all the cats', 'every rabbit',
 # 'each dog'. Combined with a category (species / room / room-type) they scope a
@@ -529,25 +592,30 @@ _COLLECTIVE_DETERMINERS = frozenset((
 # the creature actually reports (_stage_word / sex / _mood_word).
 _SEX_WORDS = {
     "male": "M", "males": "M", "boy": "M", "boys": "M", "man": "M", "men": "M",
+    "gent": "M", "gents": "M", "gentleman": "M", "gentlemen": "M",
     "female": "F", "females": "F", "girl": "F", "girls": "F", "woman": "F",
-    "women": "F", "lady": "F", "ladies": "F",
+    "women": "F", "lady": "F", "ladies": "F", "dame": "F", "dames": "F",
 }
 _STAGE_WORDS = {
     "baby": "baby", "babies": "baby", "newborn": "baby", "newborns": "baby",
     "young": "baby", "youngster": "baby", "youngsters": "baby", "kit": "baby",
     "kits": "baby", "pup": "baby", "pups": "baby", "infant": "baby",
     "infants": "baby", "juvenile": "baby", "juveniles": "baby",
+    "cub": "baby", "cubs": "baby",
     "adult": "adult", "adults": "adult", "grown": "adult", "grownup": "adult",
-    "grownups": "adult", "mature": "adult",
+    "grownups": "adult", "mature": "adult", "grown-up": "adult",
+    "grown-ups": "adult",
     "elder": "elder", "elders": "elder", "old": "elder", "older": "elder",
     "senior": "elder", "seniors": "elder", "elderly": "elder", "aged": "elder",
+    "oldest": "elder",
 }
 _MOOD_WORDS = {
     "lonely": "lonely", "sad": "lonely", "neglected": "lonely",
-    "unhappy": "lonely", "lonesome": "lonely",
+    "unhappy": "lonely", "lonesome": "lonely", "needy": "lonely",
     "content": "content",
     "happy": "happy", "cheerful": "happy",
-    "beloved": "beloved", "adored": "beloved",
+    "beloved": "beloved", "adored": "beloved", "loved": "beloved",
+    "cherished": "beloved", "favorite": "beloved", "favourite": "beloved",
 }
 # Words that carry no filter meaning inside a group phrase -- 'the lonely ONES',
 # 'all the male CREATURES', 'the LITTLE bunnies'. Stripped before matching.
@@ -999,6 +1067,113 @@ def _load_room_aliases():
     return out
 
 
+def _vocab_groups_path():
+    return _vocab_dir() / "groups.txt"
+
+
+def _synonyms_for(word_dict, canonical, extra=()):
+    """Every word in `word_dict` that maps to `canonical`, plus any `extra`
+    phrase forms, as a readable comma list -- for the reference block."""
+    seen = []
+    for w, v in word_dict.items():
+        if v == canonical and w not in seen:
+            seen.append(w)
+    for w in extra:
+        if w not in seen:
+            seen.append(w)
+    return ", ".join(seen)
+
+
+def _groups_template():
+    """The seed content for groups.txt: instructions, then a REFERENCE of every
+    word the game already knows (generated live from the vocab tables, so it
+    can't drift), then room for the player's own words."""
+    room_types = sorted({(spec.get("name") or tid)
+                         for tid, spec in ROOM_TYPES.items()})
+    everyone = sorted(_load_everyone_words())
+    L = [
+        "# Group words -- YOUR own names for KINDS of creatures. Hand-edit freely.",
+        "#",
+        "# Each line is:   your word = a group the game knows",
+        "#   the oldies = elders",
+        "#   lads       = males",
+        "#",
+        "# =====================================================================",
+        "# WORDS THE GAME ALREADY KNOWS -- these just work; here for reference.",
+        "# (Left = a group you can point YOUR words at. Right = what already works.)",
+        "#",
+        "# AGE:",
+        "#   babies  <- " + _synonyms_for(_STAGE_WORDS, "baby",
+                                          ("little ones", "wee ones")),
+        "#   adults  <- " + _synonyms_for(_STAGE_WORDS, "adult", ("grown ups",)),
+        "#   elders  <- " + _synonyms_for(_STAGE_WORDS, "elder", ("old timers",)),
+        "#",
+        "# BOY / GIRL:",
+        "#   males   <- " + _synonyms_for(_SEX_WORDS, "M"),
+        "#   females <- " + _synonyms_for(_SEX_WORDS, "F"),
+        "#",
+        "# MOOD:",
+        "#   lonely  <- " + _synonyms_for(_MOOD_WORDS, "lonely"),
+        "#   content <- " + _synonyms_for(_MOOD_WORDS, "content"),
+        "#   happy   <- " + _synonyms_for(_MOOD_WORDS, "happy"),
+        "#   beloved <- " + _synonyms_for(_MOOD_WORDS, "beloved"),
+        "#",
+        "# COUPLES:",
+        "#   paired  <- " + _synonyms_for(_BOND_WORDS, "paired"),
+        "#   single  <- " + _synonyms_for(_BOND_WORDS, "single"),
+        "#",
+        "# The game ALSO filters by these (already known -- no need to add):",
+        "#   species : " + ", ".join(_known_species_names()),
+        "#   rooms   : by name or number, or by room type -- " + ", ".join(room_types),
+        "#   everyone: " + ", ".join(everyone) + "   (edit these in everyone.txt)",
+        "#   counts  : a number or a word -- 'two cats', 'a couple of hens', '3 dogs'",
+        "#",
+        "# And you can STACK them: 'the lonely adult male cats',",
+        "# 'baby chickens in Outdoor 3', 'the single elder rabbits'.",
+        "# =====================================================================",
+        "#",
+        "# YOUR OWN WORDS -- add below. Right side must be one of:",
+        "#   babies  adults  elders  males  females  lonely  content  happy",
+        "#   beloved  paired  single",
+        "# (For words that mean EVERYONE, use everyone.txt instead.)",
+        "#",
+        "# wee bairns  = babies",
+        "# the oldies  = elders",
+        "# sweethearts = beloved",
+        "",
+    ]
+    return "\n".join(L) + "\n"
+
+
+def _load_group_words():
+    """Read park_words/groups.txt: 'my word = a known group' per line ->
+    {phrase_lower: target}. The target is a group word the filter parser already
+    understands (babies / adults / elders / males / females / lonely / happy /
+    beloved / paired / single). Applied as a text rewrite in
+    _parse_collective_scope, so a player can name any kind of creature in their
+    own words. Read fresh each call; bad lines skipped."""
+    path = _vocab_groups_path()
+    _seed_file(path, _groups_template())
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        # Store article-stripped ('the oldies' -> 'oldies') so it matches
+        # whether or not a command already peeled a leading 'the' (the care /
+        # look dispatch does), exactly like room nicknames.
+        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip().lower()
+        if word and target:
+            out[word] = target
+    return out
+
+
 def _vocab_creatures_dir():
     return _vocab_dir() / "creatures"
 
@@ -1182,10 +1357,12 @@ def vocab_files():
     _ensure_content()
     _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
+    _seed_file(_vocab_groups_path(), _groups_template())
     _seed_creatures(_vocab_creatures_dir())
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
+        ("Groups — your names for kinds (the oldies…)", str(_vocab_groups_path())),
     ]
     for sid in sorted(SPECIES_DATA):
         out.append((f"{_species_word(sid).capitalize()} — nicknames",
@@ -1383,11 +1560,14 @@ def _care_species_group(state, sid):
     word = _species_word(sid)
     if not targets:
         return f"You don't have any {word}s to care for right now."
+    before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in targets}
     for c, where in targets:
         _pet_any(state, c, where)
     _save(state)
-    reactions = _join_readable(_pet_reactions_for([c for c, _ in targets]))
-    return f"Gave every {word} some love: {reactions}."
+    cared = [c for c, _ in targets]
+    reactions = _join_readable(_pet_reactions_for(cared))
+    return (f"Gave every {word} some love: {reactions}."
+            f"{_beloved_callout(cared, before_map)}")
 
 
 def _resolve_room(state, name):
@@ -1426,6 +1606,16 @@ def _resolve_room(state, name):
         for room in rooms:
             m = re.search(r"(\d+)\s*$", room.get("name", ""))
             if m and m.group(1) == key:
+                return room
+    # 1c. 'room 6' / 'the room 6' / 'room number 6' -> the room numbered 6.
+    #     Bare '6' already works; this adds the natural 'room' word people
+    #     reach for (and 'breed room 6' failed before this).
+    m = re.match(r"^(?:the\s+)?room\s*(?:number\s*|no\.?\s*|#\s*)?(\d+)$", key)
+    if m:
+        num = m.group(1)
+        for room in rooms:
+            mm = re.search(r"(\d+)\s*$", room.get("name", ""))
+            if mm and mm.group(1) == num:
                 return room
     # 2. strip a leading room-type qualifier and retry exact.
     stripped = _strip_room_qualifier(key)
@@ -1479,13 +1669,33 @@ def _parse_collective_scope(phrase):
     So the caller (care / move) only has to resolve the returned scope against
     a species / room / room-type to know which creatures the group covers."""
     raw = (phrase or "").strip()
+    # The player's OWN group words first (park_words/groups.txt: 'the oldies =
+    # elders'), longest phrase first, so they can even override a built-in.
+    _gw = _load_group_words()
+    for _ph in sorted(_gw, key=len, reverse=True):
+        raw = re.sub(r"\b" + re.escape(_ph) + r"\b", _gw[_ph], raw, flags=re.I)
+    # 'little ones' / 'wee ones' -> the baby group (not everyone). 'grown ups'
+    # / 'old timers' -> the adult / elder groups (the two-word forms the
+    # single-word stage table can't catch).
+    raw = _LITTLE_ONES_RE.sub("babies", raw)
+    raw = re.sub(r"\bgrown\s+ups?\b", "adults", raw, flags=re.I)
+    raw = re.sub(r"\bold\s+timers?\b", "elders", raw, flags=re.I)
     low = raw.lower()
     if not low:
         return None
     # 'the park' / 'the whole park' / 'park' == the whole park (it IS the
     # whole game), so it reads as 'everyone, everywhere'.
-    if _strip_lead(low, ("the", "whole")).strip() == "park":
+    _bare = _strip_lead(low, ("the", "whole", "my")).strip()
+    if _bare == "park":
         return ""
+    # 'the village' / 'sanctuary' / 'the den' as a WHOLE place -- reuse the
+    # existing 'in <place>' location machinery so 'care for the village' works
+    # just like 'look village' does (the game names these places, so a player
+    # can act on them by name).
+    if _bare in ("village", "sanctuary"):
+        return "in the village"
+    if _bare == "den":
+        return "in the den"
     # The whole phrase is itself an 'everyone' word -> the entire park.
     if _is_everyone_word(low):
         return ""
@@ -1711,6 +1921,39 @@ def _did_you_mean_creature(state, phrase):
             "or a place like 'the village' or 'the den'.")
 
 
+def _near_rooms(state, phrase):
+    """The room names closest to `phrase` (substring either way first, then a
+    fuzzy match). Empty when nothing is close -- so a caller can tell a room
+    mistype ('outdor 3') from a genuine non-room word ('bunnies')."""
+    p = (phrase or "").strip().lower()
+    names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
+    if not p or not names:
+        return []
+    near = [n for n in names if p in n.lower() or n.lower() in p]
+    if not near:
+        matched = difflib.get_close_matches(
+            p, [n.lower() for n in names], n=3, cutoff=0.5)
+        near = [n for n in names if n.lower() in matched]
+    return list(dict.fromkeys(near))[:3]
+
+
+def _did_you_mean_room(state, phrase):
+    """A helpful 'no such room' reply: offer the closest room names instead of
+    a dead end, so a mistype ('breed outdoor 6', 'glaid 4') self-corrects next
+    turn rather than stalling on 'there's no room called ...'."""
+    p = (phrase or "").strip()
+    names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
+    if not names:
+        return (f"There's no room called '{p}' - there aren't any rooms yet. "
+                "Dig for materials and build one first.")
+    near = _near_rooms(state, phrase)
+    if near:
+        return (f"There's no room called '{p}'. Did you mean "
+                f"{_join_readable(near)}?")
+    return (f"There's no room called '{p}'. Your rooms are: "
+            f"{', '.join(names)}.")
+
+
 def _resolve_creature(state, name):
     """Return (cat, location) where location is the room dict or the string
     'village'; (None, None) if not found. Exact name match first, then a
@@ -1773,6 +2016,41 @@ def _loaded_species_list():
     return ", ".join(names) if names else "(none loaded)"
 
 
+def _memorial_view(state):
+    """The 'in memory' roster -- creatures who grew up and headed off to the
+    wild (the game references them; this lets a player look at them). Newest
+    first, capped so a long-lived park doesn't wall-of-text the reader."""
+    rem = state.get("remembered", [])
+    if not rem:
+        return ("No one's headed off to the wild yet -- everyone who's ever "
+                "lived here is still here.")
+    lines = ["In memory -- grown up and off to live wild, with fondness:"]
+    for r in list(reversed(rem))[:30]:
+        name = r.get("name", "?")
+        sp = _species_word(r.get("species", "cat"))
+        lines.append(f"  - {name} the {sp}")
+    if len(rem) > 30:
+        lines.append(f"  ...and {len(rem) - 30} more before them.")
+    return "\n".join(lines)
+
+
+def _expecting_view(state):
+    """The pairs the game keeps saying are 'expecting' -- who and where."""
+    exp = state.get("expecting", [])
+    if not exp:
+        return "No pairs are expecting right now."
+    lines = ["Expecting babies soon:"]
+    for rec in exp:
+        sp = _species_word(rec.get("species", "cat"))
+        room = next((r for r in state.get("rooms", [])
+                     if r.get("id") == rec.get("room_id")), None)
+        where = f" in {room['name']}" if room else ""
+        n = len(rec.get("babies") or [])
+        count = f" ({n} on the way)" if n else ""
+        lines.append(f"  - a {sp} pair{where}{count}")
+    return "\n".join(lines)
+
+
 # ----- the verbs -------------------------------------------------------- #
 
 def look(save_path, focus=""):
@@ -1789,6 +2067,19 @@ def look(save_path, focus=""):
     if focus and _strip_lead(focus.lower(), ("the", "whole")).strip() == "park":
         focus = ""
 
+    # 'look at rooms' / 'the rooms' / 'overview' -> the compact one-line-per-room
+    # scan (same as the bare 'rooms' command), NOT a wall of every animal.
+    _bare_focus = _strip_lead(focus.lower(), ("the", "all", "my")).strip()
+    _bare_focus = re.sub(r"\s+(?:ones?|guys|pairs?)$", "", _bare_focus).strip()
+    if focus and _bare_focus in ("rooms", "overview"):
+        return _rooms_overview(state)
+    # The game NAMES these; let a player look at them by name.
+    if focus and _bare_focus in ("memorial", "remembered", "memory",
+                                 "departed", "in memory", "gone"):
+        return _memorial_view(state)
+    if focus and _bare_focus in ("expecting", "pregnant", "expectant", "due"):
+        return _expecting_view(state)
+
     if focus:
         if focus.lower() == "village":
             village = state.get("village", [])
@@ -1803,10 +2094,10 @@ def look(save_path, focus=""):
         if focus.lower() == "den":
             den = state.get("den", [])
             if not den:
-                return ("The den is empty just now — it's where a family goes "
-                        "to raise a new litter, then comes home once the "
-                        "young are grown.")
-            lines = ["The den - families raising their litters:"]
+                return ("The den is empty just now — it's the overflow nursery. "
+                        "When a litter is born with no room to spare, the little "
+                        "ones wait here until you make space to keep them.")
+            lines = ["The den - little ones waiting for a room of their own:"]
             lines += [f"  - {_describe_creature(c)}" for c in den]
             nudge = _den_room_nudge(state)
             if nudge:
@@ -1828,6 +2119,20 @@ def look(save_path, focus=""):
             # tag=False here so the compact breed tag doesn't double up with it.
             return (f"{_describe_creature(cat, tag=False)}.{persona_line}\n"
                     f"  Lives in: {place}.{tff_engine._status_line_for(cat)}")
+        # A GROUP phrase ('look baby hedgehogs', 'look at the elder cats') ->
+        # describe the group, same as 'list' does. So 'look' at a bunch works,
+        # not just at one room or creature.
+        try:
+            grp = _resolve_collective(state, focus, include_village=True)
+        except _Ambiguous:
+            grp = None
+        if grp is not None and "error" not in grp:
+            return list_group(save_path, focus)
+        # A room-shaped mistype ('look at glaid 4') -> point at the near room.
+        near = _near_rooms(state, focus)
+        if near:
+            return (f"I couldn't find '{focus}'. Did you mean the room "
+                    f"{_join_readable(near)}?")
         return (f"I couldn't find a room, creature, 'village', or 'den' called "
                 f"'{focus}'. {_actions_hint()}")
 
@@ -1839,40 +2144,19 @@ def look(save_path, focus=""):
                 f"'adopt' a pair into it. Species you can welcome: "
                 f"{_loaded_species_list()}.")
 
-    lines = ["YOUR CREATURE PARK", ""]
-    rooms = state.get("rooms", [])
-    if rooms:
-        lines.append(f"Rooms ({len(rooms)}):")
-        for room in rooms:
-            lines.append(_describe_room(room))
-    else:
-        lines.append("No rooms built yet.")
-    village = state.get("village", [])
-    lines.append("")
-    if village:
-        lines.append(f"Village ({len(village)}) - a safe home for those who've "
-                     "settled here. They're fine as they are; no need to move "
-                     "them:")
-        lines += [f"  - {_describe_creature(c)}" for c in village]
-    else:
-        lines.append("Village: empty.")
-    den = state.get("den", [])
-    if den:
-        lines.append("")
-        lines.append(f"Den ({len(den)}) - families raising their litters, back "
-                     "home to the village once the young are grown:")
-        lines += [f"  - {_describe_creature(c)}" for c in den]
+    # Plain 'look' is the COMPACT scan -- one line per room by count, not every
+    # animal marched past a screen reader. The detail is a 'look at <room>' away.
+    lines = [_rooms_overview(state)]
     expecting = state.get("expecting", [])
     if expecting:
         lines.append("")
-        lines.append(f"Expecting: {len(expecting)} pair(s) are going to have "
-                     "babies soon.")
+        _ne = len(expecting)
+        lines.append(f"Expecting: {_ne} {'pair is' if _ne == 1 else 'pairs are'} "
+                     "going to have babies soon.")
     nudge = _den_room_nudge(state) or _no_room_nudge(state)
     if nudge:
         lines.append("")
         lines.append(nudge)
-    lines.append("")
-    lines.append(_actions_hint())
     return "\n".join(lines)
 
 
@@ -1887,9 +2171,10 @@ def _den_room_nudge(state):
     ]
     if not healthy_young:
         return ""
-    return ("Young ones are growing up at the den. If you'd like to keep one, "
-            "build a room and welcome them in before they grow up and head off "
-            "into the wild — dig in the park, then build.")
+    return ("Little ones are waiting at the den for a room of their own. To "
+            "keep one, build or expand a room and welcome them in before they "
+            "grow up and head off into the wild — dig in the park, then build "
+            "(or 'expand <room>' if you've got space to widen).")
 
 
 def _no_room_nudge(state):
@@ -1969,7 +2254,7 @@ def dig(save_path, times=1):
         haul = "nothing this time"
     else:
         haul = ", ".join(f"{n} {name}" for name, n in sorted(found.items()))
-    return f"Dug {digs_done} time(s) and found: {haul}."
+    return f"Dug {digs_done} time{'s' if digs_done != 1 else ''} and found: {haul}."
 
 
 def build(save_path, room_type, name=""):
@@ -1988,7 +2273,8 @@ def build(save_path, room_type, name=""):
     recipe = get_room_recipe(type_spec)
     missing = recipe_shortfall(state, recipe, type_spec=type_spec)
     if missing:
-        return (f"Can't build a {type_spec.get('name', tid)} yet - you "
+        _tn = type_spec.get('name', tid)
+        return (f"Can't build {_an(_tn)} {_tn} yet - you "
                 f"{format_shortfall(missing)}. (Full recipe: "
                 f"{format_recipe(recipe, type_spec=type_spec)}.) Dig in the "
                 "park to gather materials.")
@@ -2007,7 +2293,8 @@ def build(save_path, room_type, name=""):
                 "something was missing at the last moment.")
     _save(state)
     compat = ", ".join(_species_word(s) for s in room_type_compatible_species(tid))
-    return (f"Built {room['name']} (a {tid} room, {room.get('slot_count', 4)} "
+    return (f"Built {room['name']} ({_an(tid)} {tid} room, "
+            f"{room.get('slot_count', 4)} "
             f"slots). It can house: {compat or 'no species yet'}. Move a "
             "creature in with: move <creature> to " + room["name"] + ".")
 
@@ -2183,11 +2470,10 @@ def move(save_path, creature, destination):
 
 
 def _leave_den(cat):
-    """Strip the den bookkeeping when a creature leaves the den by a
-    player move, so den_homecoming_pass doesn't still count it as part of
-    a raising family."""
-    for k in ("litter_id", "den_role", "in_den_since",
-              "dependent_on", "dependent_until"):
+    """Strip the den bookkeeping when a player moves an overflow youngster into
+    a room, so den_homecoming_pass no longer tracks it (it's been kept)."""
+    for k in ("litter_id", "den_role", "in_den_since", "ready_since",
+              "den_announced", "dependent_on", "dependent_until"):
         cat.pop(k, None)
 
 
@@ -2200,33 +2486,129 @@ def _move_refusal(cat, reason):
     return f"Couldn't move {cat['name']} ({reason})."
 
 
-def _care_group(state, group):
+def _care_group(state, group, mode="both"):
     """Care for a resolved collective group -- 'all the cats', 'everyone in
-    Indoor 1', 'everyone'. Refills the spanned rooms' meters when the group
-    isn't species-filtered, then gives every creature affection -- village and
-    den creatures included (everyone, wherever they live, deserves comfort)."""
+    Indoor 1', 'everyone'. `mode` follows the verb: "both" refills the spanned
+    rooms' meters (when the group isn't species-filtered) AND pets everyone;
+    "meters" refills only; "affection" pets only. Village and den creatures are
+    petted too (everyone, wherever they live, deserves comfort)."""
     pairs = group["pairs"]
+    rooms = group.get("rooms", [])
+    if mode in ("both", "meters") and group.get("refill_meters"):
+        for room in rooms:
+            for m in list(room.get("meters", {}).keys()):
+                refill_meter(state, room["id"], m)
+    # Meters-only: refill the group's rooms, don't pet.
+    if mode == "meters":
+        if not group.get("refill_meters") or not rooms:
+            return ("That's a set of creatures, not rooms — nothing to refill. "
+                    "Use 'pet' to give them affection, or 'care' to do both.")
+        _save(state)
+        names = _join_readable([r.get("name", "?") for r in rooms])
+        return f"Refilled all the care meters in {names}."
     if not pairs:
         label = group["label"]
         return f"{label[:1].upper()}{label[1:]} -- no one to care for there right now."
-    if group.get("refill_meters"):
-        for room in group["rooms"]:
-            for m in list(room.get("meters", {}).keys()):
-                refill_meter(state, room["id"], m)
+    before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in pairs}
     cared = []
     for c, loc in pairs:
         _pet_any(state, c, loc)
         cared.append(c)
     _save(state)
     reactions = _join_readable(_pet_reactions_for(cared))
-    return f"Cared for {group['label']}: {reactions}."
+    return (f"Cared for {group['label']}: {reactions}."
+            f"{_beloved_callout(cared, before_map)}")
 
 
-def care(save_path, room):
-    """Care for everyone in a room: refill all its meters (food, water, etc.)
-    and give every creature there some affection. `room` is a room name."""
+def _room_meter_aliases(room):
+    """{alias_lower: meter_key} for a room's meters -- the key, its label, and
+    the label's first word ('water quality' also answers to 'water'), so a
+    player can name a meter however the game printed it."""
+    rtype = room.get("type", "indoor")
+    out = {}
+    for key in room.get("meters", {}):
+        out[key.lower()] = key
+        label = _meter_label(rtype, key).lower()
+        out[label] = key
+        first = label.split()[0] if label.split() else label
+        out.setdefault(first, key)
+    return out
+
+
+def _resolve_meter_target(state, phrase):
+    """Detect a SINGLE-meter request -- 'refill the water in Glade 4', "top up
+    Glade 4's spring", or a bare 'refill the seed' when only one room has it.
+    Returns (room, meter_key), or None when it isn't a single-meter phrase (so
+    group phrases like 'everyone in Indoor 1' and plain room care fall through
+    untouched). May raise _Ambiguous when a bare meter name lives in two rooms."""
+    p = (phrase or "").strip()
+    if not p:
+        return None
+    forms = []
+    m = re.search(r"^(.*?)\s+in\s+(.+)$", p, re.I)      # 'water in Glade 4'
+    if m:
+        forms.append((m.group(1), m.group(2)))
+    m = re.search(r"^(.+?)'s\s+(.+)$", p)               # "Glade 4's spring"
+    if m:
+        forms.append((m.group(2), m.group(1)))
+    for meter_part, room_part in forms:
+        room = _resolve_room(state, room_part.strip())  # may raise _Ambiguous
+        if room is None:
+            continue
+        mp = _strip_lead(meter_part.strip().lower(),
+                         ("the", "a", "an", "its")).strip()
+        mk = _room_meter_aliases(room).get(mp)
+        if mk:
+            return room, mk
+        return None  # room named, but the word isn't a meter -> not a meter req
+    # Bare meter name, no room: apply to the one room that has it (ask if 2+).
+    mp = _strip_lead(p.lower(), ("the", "a", "an")).strip()
+    hits = [(r, _room_meter_aliases(r).get(mp)) for r in state.get("rooms", [])]
+    hits = [(r, k) for r, k in hits if k]
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) >= 2:
+        raise _Ambiguous("room", [r.get("name", "?") for r, _ in hits])
+    return None
+
+
+def care(save_path, room, mode="both"):
+    """Tend a room. `mode` is chosen by the VERB the player used:
+      * "both"      (care / tend)  -- refill the room's meters AND pet everyone.
+      * "meters"    (refill / fill / top up / feed / clean / water) -- meters only.
+      * "affection" (pet / hold)   -- creatures only, no meter refill.
+    `room` is a room name, a single meter ('refill the water in Glade 4'), a
+    group ('pet the cats'), or a whole-park word ('refill all' -> every meter)."""
     state = _load(save_path)
-    # Collective phrases -- 'care for everyone', 'care for all the cats', 'tend
+    # Meters-only whole-park shortcut: 'refill all' / 'refill everything' / a
+    # bare 'refill' -> top up every meter in every room, no petting. This is the
+    # meter counterpart to 'pet everyone'.
+    if mode == "meters":
+        bare = _strip_lead((room or "").strip().lower(),
+                           ("all", "the", "every", "my")).strip()
+        if bare in ("", "meters", "care meters", "meter", "all meters",
+                    "everything", "everyone", "everybody", "park", "rooms"):
+            rooms = state.get("rooms", [])
+            if not rooms:
+                return "There are no rooms to refill yet — build one first."
+            for r in rooms:
+                for m in list(r.get("meters", {}).keys()):
+                    refill_meter(state, r["id"], m)
+            _save(state)
+            n = len(rooms)
+            return (f"Topped up every care meter in all {n} "
+                    f"room{'s' if n != 1 else ''} — nobody's going hungry.")
+    # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
+    # (Skipped in affection mode: 'pet the water' is nonsensical.)
+    if mode in ("both", "meters"):
+        meter_target = _resolve_meter_target(state, room)
+        if meter_target is not None:
+            mroom, mkey = meter_target
+            refill_meter(state, mroom["id"], mkey)
+            _save(state)
+            label = _meter_label(mroom.get("type", "indoor"), mkey)
+            return f"Topped up {label} in {mroom['name']} — it's full now."
+    # Collective phrases -- 'care for everyone', 'pet all the cats', 'refill
     # everyone in Indoor 1'. Bare 'everyone'/'all' scope the whole park; the
     # 'all <category>' / 'everyone in <where>' forms scope to a species, room,
     # or room-type. Village creatures are cared for too, so include them.
@@ -2235,13 +2617,14 @@ def care(save_path, room):
     if group is not None:
         if group.get("error"):
             return group["error"]
-        return _care_group(state, group)
+        return _care_group(state, group, mode=mode)
     target = _resolve_room(state, room)
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
         cat, where = _resolve_creature(state, room)
         if cat is not None:
-            was_lonely = cat.get("affection", 0.5) < 0.3
+            before_aff = cat.get("affection", 0.5)
+            was_lonely = before_aff < 0.3
             _pet_any(state, cat, where)
             _save(state)
             reaction = _pet_reaction(cat)
@@ -2253,72 +2636,168 @@ def care(save_path, room):
                 place_beat = " (with their family at the den)"
             body = f"{reaction}{beat}" if reaction else \
                 f"{cat['name']} settles under your hand.{beat}"
-            return f"{body}{place_beat}"
+            # Show the affection climb so the carer sees it working (and gets
+            # the payoff when it reaches beloved) -- village/den included.
+            return f"{body}{place_beat}{_affection_note(cat, before_aff)}"
         # Maybe they named a whole species ('care for the bunnies' -> rabbits).
         sid = _resolve_species(room)
         if sid is not None:
             return _care_species_group(state, sid)
+        # A room-shaped mistype ('care for outdor 3') -> suggest the nearest
+        # room rather than treating it as an unknown species.
+        if _near_rooms(state, room):
+            return _did_you_mean_room(state, room)
         # A word we don't know at all -- offer to learn it (usually a species).
         return _ask_learn_species(save_path, room, f"care for {room}")
-    meters = list(target.get("meters", {}).keys())
-    for m in meters:
-        refill_meter(state, target["id"], m)
-    creatures = list(target.get("creatures", []))
-    for c in creatures:
+    all_meters = list(target.get("meters", {}).keys())
+    all_creatures = list(target.get("creatures", []))
+    do_meters = mode in ("both", "meters")
+    do_pet = mode in ("both", "affection")
+    if do_meters:
+        for m in all_meters:
+            refill_meter(state, target["id"], m)
+    petted = all_creatures if do_pet else []
+    before_map = {c.get("id"): c.get("affection", 0.5) for c in petted}
+    for c in petted:
         pet_cat(state, target["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
     _save(state)
-    if not creatures and not meters:
+    # Meters-only reply (refill / fill / feed / clean).
+    if mode == "meters":
+        if not all_meters:
+            return f"{target['name']} has no care meters to refill."
+        return f"In {target['name']}: refilled all care meters."
+    # Affection-only reply (pet / hold).
+    if mode == "affection":
+        if not all_creatures:
+            return f"There's no one in {target['name']} to pet yet."
+        reactions = _join_readable(_pet_reactions_for(petted))
+        return (f"In {target['name']}: {reactions}."
+                f"{_beloved_callout(petted, before_map)}")
+    # Both (care / tend).
+    if not all_creatures and not all_meters:
         return f"{target['name']} has nothing to care for yet."
-    if not creatures:
+    if not all_creatures:
         return f"In {target['name']}: refilled all care meters."
     # A reaction for each creature, scaling readably to a full room, so the
     # bulk command the kins actually use still shows every animal responding.
-    reactions = _join_readable(_pet_reactions_for(creatures))
-    lead = "refilled all care meters; " if meters else ""
-    return f"In {target['name']}: {lead}{reactions}."
+    reactions = _join_readable(_pet_reactions_for(petted))
+    lead = "refilled all care meters; " if all_meters else ""
+    return (f"In {target['name']}: {lead}{reactions}."
+            f"{_beloved_callout(petted, before_map)}")
 
 
-def breed(save_path, room):
-    """Try to breed the pairs in a room. Needs a bonded adult male+female of
-    the same species with their care met. Tells you in words why it can't if
-    the conditions aren't right yet."""
-    state = _load(save_path)
-    target = _resolve_room(state, room)
-    if target is None:
-        return f"There's no room called '{room}'."
-    def _population(s):
-        return (sum(len(r.get("creatures", [])) for r in s.get("rooms", []))
-                + len(s.get("village", [])))
+def _park_population(state):
+    return (sum(len(r.get("creatures", [])) for r in state.get("rooms", []))
+            + len(state.get("village", [])))
 
-    before = _population(state)
-    status, payload = attempt_breed(state, target["id"])
 
+def _breed_status_clause(status):
+    """A short plain clause for one room's outcome, for the group summary
+    ('breed all', 'breed the birds' -> one line covering several rooms)."""
+    return {
+        "fail": "tried but no luck this time",
+        "no_pairs": "no breeding pair yet",
+        "all_young": "still too young",
+        "all_old": "too old to breed now",
+        "still_bonding": "still bonding",
+        "still_growing": "still growing up",
+        "all_resting": "resting after a recent litter",
+        "low_care": "needs caring for first",
+    }.get(status, "couldn't breed (%s)" % status)
+
+
+def _breed_one(state, target):
+    """Try to breed a single room and return the friendly reply. Caller saves."""
+    before = _park_population(state)
+    status, _payload = attempt_breed(state, target["id"])
     if status == "conceived":
         process_expecting(state)  # places babies now if gestation is 0
-        _save(state)
-        born = _population(state) - before
+        born = _park_population(state) - before
         if born > 0:
             word = "baby" if born == 1 else "babies"
             return (f"A litter arrived from {target['name']}! {born} new "
                     f"{word}. Look at the park to meet them.")
         return (f"A pair in {target['name']} conceived - babies are on the "
                 "way and will arrive after their gestation. Check back soon.")
-
     messages = {
         "fail": "The pair tried but didn't conceive this time - try again later.",
         "no_pairs": "There are no breeding pairs here yet. You need an adult "
                     "male and female of the same species in this room.",
         "all_young": "The creatures here are still too young to breed.",
+        "all_old": "The pairs here are past breeding age now - they've earned "
+                   "a peaceful retirement, so there'll be no more litters here.",
         "still_bonding": "A male and female here are still bonding - give "
                          "them a little longer and they'll pair up.",
         "still_growing": "The only possible couple here is still growing up - "
                          "they'll be old enough to bond soon.",
-        "all_resting": "The pair(s) here are resting after a recent litter - "
-                       "they'll be ready to try again after their cooldown.",
+        "all_resting": "The breeding pairs here are resting after a recent "
+                       "litter - they'll be ready to try again after their "
+                       "cooldown.",
         "low_care": "The care meters here are too low to breed - care for "
                     "the room first, then try again.",
     }
     return messages.get(status, f"Couldn't breed here ({status}).")
+
+
+def _breed_group(state, group):
+    """Breed every room a group phrase spans ('breed all', 'breed the birds').
+    Breeding is room-scoped in the engine, so the group fans out to each room
+    it covers and the outcomes are summarised in one line. Caller passed a
+    group with include_village=False, so village/den creatures don't appear."""
+    rooms, seen = [], set()
+    for _cat, loc in group["pairs"]:
+        if isinstance(loc, dict) and loc["id"] not in seen:
+            seen.add(loc["id"])
+            rooms.append(loc)
+    if not rooms:
+        return (f"There's nowhere to breed for {group['label']} - breeding "
+                "happens in rooms, not the village or the den.")
+    # A group that lands on exactly one room ('breed the birds' -> the one
+    # aviary, 'breed glade' -> Glade 4) reads best as the plain single-room
+    # message, not a one-item 'Elsewhere -' summary.
+    if len(rooms) == 1:
+        reply = _breed_one(state, rooms[0])
+        _save(state)
+        return reply
+    litters, clauses = [], []
+    for target in rooms:
+        before = _park_population(state)
+        status, _payload = attempt_breed(state, target["id"])
+        if status == "conceived":
+            process_expecting(state)
+            born = _park_population(state) - before
+            if born > 0:
+                litters.append(f"{target['name']} (+{born})")
+            else:
+                clauses.append(f"{target['name']}: conceived, on the way")
+        else:
+            clauses.append(f"{target['name']}: {_breed_status_clause(status)}")
+    _save(state)
+    head = ("New litters in " + _join_readable(litters) + ". ") if litters else ""
+    if clauses:
+        return (head + "Elsewhere - " + "; ".join(clauses) + ".").strip()
+    return head.strip() or "Nothing bred this time."
+
+
+def breed(save_path, room):
+    """Try to breed. `room` can be a single room ('breed Indoor 1', 'breed 2',
+    'breed room 6'), a species or group ('breed the cats', 'breed the bonded
+    pairs'), or the whole park ('breed all' / 'breed everyone'). A group fans
+    out to every room it covers. Tells you in words why a pair can't yet."""
+    state = _load(save_path)
+    # A group / whole-park phrase first ('breed all', 'breed the birds').
+    # Breeding can't happen in the village or den, so keep the group room-only.
+    group = _resolve_collective(state, room, include_village=False)
+    if group is not None:
+        if group.get("error"):
+            return group["error"]
+        return _breed_group(state, group)
+    target = _resolve_room(state, room)
+    if target is None:
+        return _did_you_mean_room(state, room)
+    reply = _breed_one(state, target)
+    _save(state)
+    return reply
 
 
 def rename(save_path, creature, new_name):
@@ -2355,6 +2834,19 @@ def expand(save_path, room, by=1, to=None):
     player can say 'expand indoor 1 by 8' or 'expand indoor 1 to 16' instead of
     typing 'expand' eight times."""
     state = _load(save_path)
+    # 'expand outdoor 3 3' / 'expand glade 20' -- a trailing bare number is the
+    # AMOUNT ('by N') when what's left still names one room. Guard against eating
+    # a room's OWN number: 'expand indoor 2' must stay Indoor 2, not "indoor by
+    # 2", so only peel when the remainder resolves to exactly one room.
+    if to is None and by == 1:
+        m = re.search(r"^(.*?)\s+(\d+)\s*$", room.strip())
+        if m:
+            head, n = m.group(1).strip(), int(m.group(2))
+            try:
+                if head and _resolve_room(state, head) is not None:
+                    room, by = head, n
+            except _Ambiguous:
+                pass  # ambiguous remainder -> keep the whole thing as the room
     target = _resolve_room(state, room)
     if target is None:
         return f"There's no room called '{room}'."
@@ -2422,6 +2914,11 @@ def list_group(save_path, phrase):
     # Bare 'list' and 'list rooms' -> the COMPACT room scan, not every animal.
     if not low or low in ("rooms", "room", "overview", "park", "creature park"):
         return _rooms_overview(state)
+    _lb = _strip_lead(low, ("the", "all")).strip()
+    if _lb in ("memorial", "remembered", "memory", "departed"):
+        return _memorial_view(state)
+    if _lb in ("expecting", "pregnant", "expectant", "due"):
+        return _expecting_view(state)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
     if room is not None:
         return _describe_room(room)
@@ -2430,7 +2927,8 @@ def list_group(save_path, phrase):
         pairs = group.get("pairs", [])
         label = group.get("label", "creatures")
         if not pairs:
-            return f"You don't have any {label} right now."
+            bare = re.sub(r"^(all the |all |every |the )", "", label).strip()
+            return f"You don't have any {bare or label} right now."
         lines = ["%s%s (%d):" % (label[:1].upper(), label[1:], len(pairs))]
         for cat, loc in pairs:
             place = ("the village" if loc == "village"
@@ -2759,6 +3257,54 @@ def _advance_species_session(save_path, session, text):
             f"{word}' to welcome your first pair.")
 
 
+# Natural-phrasing preambles every text game eventually has to swallow: a
+# player types "please breed the cats", "can you look at the den", "i want to
+# dig 50" and means the bare command. We peel these off before parsing so the
+# verb underneath is found. None of the game's real verbs start with these
+# words, so stripping them is safe.
+_POLITE_LEAD = re.compile(
+    r"^\s*(?:"
+    r"please|pls|plz|kindly|now|"
+    r"can\s+you|could\s+you|would\s+you|will\s+you|can\s+u|"
+    r"i\s+want\s+to|i\s+wanna|i\s+would\s+like\s+to|i'?d\s+like\s+to|"
+    r"i'?d\s+like\s+you\s+to|i\s+need\s+to|i\s+need\s+you\s+to|"
+    r"let'?s|lets|go\s+ahead\s+and|why\s+don'?t\s+you|would\s+you\s+mind|"
+    r"how\s+about\s+you|maybe\s+you\s+can|you\s+should|you\s+could"
+    r")\b[\s,]*", re.I)
+
+# Question / navigation forms rewritten to a real verb. 'where/who is X' and
+# 'go to X' are just "look at X"; 'how many X' is "list X" (list reports counts).
+_QUESTION_LEAD = (
+    (re.compile(r"^\s*(?:where|who)\s+(?:is|are|'?s|'?re)\s+", re.I), "look "),
+    (re.compile(r"^\s*how\s+many\s+", re.I), "list "),
+    (re.compile(r"^\s*(?:go\s+to|goto|go\s+into|enter|head\s+to)\s+(?=\S)",
+                re.I), "look "),
+    (re.compile(r"^\s*top[\s-]?(?:up|off)\s+(?=\S)", re.I), "care for "),
+)
+
+
+def _normalize_input(text):
+    """Peel polite/intent preambles and rewrite natural question/navigation
+    forms to a real verb, so 'please can you breed the cats!' -> 'breed the
+    cats' and 'where are the babies' -> 'look the babies'. Forgiving by design;
+    returns the original if peeling would empty it."""
+    t = (text or "").strip()
+    # Peel stacked preambles ("please can you ...") -- a few passes is plenty.
+    for _ in range(4):
+        stripped = _POLITE_LEAD.sub("", t).strip()
+        if stripped == t or not stripped:
+            break
+        t = stripped
+    # A trailing "please" / "thanks" and trailing sentence punctuation.
+    t = re.sub(r"[\s,]*(?:please|thanks|thank\s+you|ty)?[\s.!?]*$", "", t,
+               flags=re.I).strip()
+    for pat, repl in _QUESTION_LEAD:
+        if pat.match(t):
+            t = pat.sub(repl, t, count=1).strip()
+            break
+    return t or (text or "").strip()
+
+
 def command(save_path, text):
     """The text-adventure front door: run ONE plain-English command and
     return the narrated result. The AI sends a line like 'adopt cat' or
@@ -2773,13 +3319,15 @@ def command(save_path, text):
     text = (text or "").strip()
     if not text:
         return look(save_path)
-    verb = text.split(None, 1)[0].lower().strip(".,!?")
     try:
         return _run_command(save_path, text)
     except _Ambiguous as amb:
         # Remember that we asked, so the player's next line can be read as the
         # answer (a bare 'Indoor 2') instead of parsed as a fresh command.
-        # See _resolve_disambig.
+        # See _resolve_disambig. Use the normalized verb so a "please look ..."
+        # miss still reports the right verb.
+        _norm = _normalize_input(text)
+        verb = (_norm.split(None, 1)[0].lower().strip(".,!?")) if _norm else ""
         _set_pending(save_path, {"kind": "disambig", "verb": verb,
                                  "orig": text, "options": amb.options})
         return _ambiguity_reply(verb, amb)
@@ -2791,16 +3339,21 @@ def _run_command(save_path, text):
     text = (text or "").strip()
     if not text:
         return look(save_path)
-    parts = text.split(None, 1)
-    verb = parts[0].lower().strip(".,!?")
-    rest = parts[1].strip() if len(parts) > 1 else ""
 
-    # A "make a new critter" walkthrough in progress captures every line as an
-    # answer to its current question, until it finishes or the kin says
-    # 'cancel'. Checked first so mid-wizard answers aren't parsed as commands.
+    # A "make a new critter" walkthrough in progress captures every line RAW as
+    # an answer to its current question -- so it must be checked BEFORE we
+    # normalize or verb-parse, or a prose answer would get mangled.
     species_session = _get_species_session(save_path)
     if species_session is not None:
         return _advance_species_session(save_path, species_session, text)
+
+    # Everything else: peel natural-phrasing preambles ("please can you breed
+    # the cats!", "where are the babies", "go to Indoor 1") down to the bare
+    # command before parsing the verb underneath.
+    text = _normalize_input(text)
+    parts = text.split(None, 1)
+    verb = parts[0].lower().strip(".,!?")
+    rest = parts[1].strip() if len(parts) > 1 else ""
 
     # Starting a new critter takes priority over the ordinary verb parse, so
     # 'make'/'invent'/'design' aren't mistaken for an unknown word to learn.
@@ -2843,8 +3396,10 @@ def _run_command(save_path, text):
         return move(save_path, creature, dest)
     if verb in _CARE_VERBS:
         # Keep 'everyone' -- it's now a real collective target (care for all),
-        # not filler to strip. 'for'/'the'/'in' are still just filler.
-        return care(save_path, _strip_lead(rest, ("for", "the", "in")))
+        # not filler to strip. 'for'/'the'/'in' are still just filler. The verb
+        # picks the mode: pet=affection, refill/fill/feed/clean=meters, else both.
+        return care(save_path, _strip_lead(rest, ("for", "the", "in")),
+                    mode=_care_mode(verb))
     if verb in _BREED_VERBS:
         return breed(save_path, _strip_lead(rest, ("in", "the")))
     if verb in _RENAME_VERBS:

@@ -136,11 +136,28 @@ def main():
           "'rename <creature> to Pebble' -> renamed", r[:80])
 
     r = do("care for Pebble")
-    # The single-creature care reaction names the creature and comes from the
-    # editable pet-response pool (429a075) — it won't contain a literal
-    # "affection", so assert the creature was found and pet, not a keyword.
-    check("pebble" in r.lower() and "no room or creature" not in r.lower(),
-          "'care for Pebble' -> pets one creature", r[:80])
+    # The single-creature care reaction names the creature (from the editable
+    # pet-response pool) AND now shows the affection climb, so a carer SEES it
+    # working instead of petting into a void.
+    check("pebble" in r.lower() and "no room or creature" not in r.lower()
+          and "affection" in r.lower(),
+          "'care for Pebble' -> pets one creature + shows affection", r[:80])
+
+    # Petting a VILLAGE creature reaches beloved/100% and SAYS so — the fix for
+    # 'pet and pet and never see it get 100' (village affection doesn't decay,
+    # so patience always pays off; the reply just has to show it).
+    st = tff_engine.load_state()
+    tff_engine.seed_village_pair(st, "cat")
+    tff_engine.save_state(st)
+    vname = st["village"][-1]["name"]
+    seen_beloved = False
+    for _ in range(4):
+        r = do(f"care for {vname}")
+        if "beloved" in r.lower() or "100%" in r.lower():
+            seen_beloved = True
+            break
+    check(seen_beloved,
+          "petting a village creature climbs to beloved/100% in the reply", r[:80])
 
     # --- bulk 'everyone' / 'all <category>' care + move ---
     # Pebble is a cat living in Cozy Room at this point.
@@ -244,6 +261,132 @@ def main():
     r = do("auto-breed off")
     check("is off" in r.lower(), "'auto-breed off' -> OFF", r[:80])
 
+    # --- room mistypes ask what you meant (instead of a dead 'no room') ---
+    r = do("breed Coyz Room")
+    check("did you mean" in r.lower() and "cozy room" in r.lower(),
+          "'breed Coyz Room' (typo) -> did-you-mean Cozy Room", r[:90])
+
+    r = do("care for Coyz Room")
+    check("did you mean" in r.lower() and "cozy room" in r.lower(),
+          "'care for Coyz Room' (typo) -> did-you-mean Cozy Room", r[:90])
+
+    r = do("look at Coyz Room")
+    check("did you mean" in r.lower() and "cozy room" in r.lower(),
+          "'look at Coyz Room' (typo) -> did-you-mean Cozy Room", r[:90])
+
+    # --- breed accepts a group / whole-park phrase, not just one room ---
+    r = do("breed all")
+    check(isinstance(r, str) and len(r) > 0 and "no room called" not in r.lower(),
+          "'breed all' -> fans out over rooms (no 'no room' error)", r[:90])
+
+    r = do("breed the cats")
+    check(isinstance(r, str) and "no room called" not in r.lower(),
+          "'breed the cats' -> species group, not a room error", r[:90])
+
+    # --- per-player rename: the game answers back in YOUR nickname ---
+    import tff_aliases
+    ali_store = str(pathlib.Path(tempfile.gettempdir()) / "tff_smoke_perplayer.json")
+    if pathlib.Path(ali_store).exists():
+        pathlib.Path(ali_store).unlink()
+    tff_aliases.handle_remember(save, ali_store, "Moss",
+                                "remember Cozy Room as the cat cottage")
+    canonical_reply = do("look at Cozy Room")
+    mine = tff_aliases.untranslate(ali_store, "Moss", canonical_reply)
+    theirs = tff_aliases.untranslate(ali_store, "Friend", canonical_reply)
+    check("the cat cottage" in mine.lower() and "cozy room" not in mine.lower(),
+          "untranslate -> the actor sees their own room nickname", mine[:90])
+    check("cozy room" in theirs.lower() and "cat cottage" not in theirs.lower(),
+          "untranslate -> a friend still sees the real room name", theirs[:90])
+
+    # article-agnostic nickname: 'the cat cottage' also matches 'cat cottage'
+    check(tff_aliases.translate(ali_store, "Moss", "care for cat cottage")
+          == "care for Cozy Room",
+          "nickname resolves without the leading 'the'")
+
+    # 'look <group>' works like 'list' (not just look at one room/creature)
+    r = do("look all cats")
+    check("cat" in r.lower() and "couldn't find" not in r.lower(),
+          "'look all cats' -> describes the group", r[:80])
+
+    # 'expand <room> <n>' -- a trailing bare number is the amount
+    r = do("expand Cozy Room 2")
+    check("cozy room" in r.lower() and "no room" not in r.lower(),
+          "'expand Cozy Room 2' -> trailing number is the amount", r[:80])
+
+    # --- natural-phrasing preambles (the universal MUD flails) ---
+    check(tff_play._normalize_input("please can you breed the cats!") == "breed the cats",
+          "'please can you ... !' peels to the bare command")
+    check(tff_play._normalize_input("where is the den") == "look the den",
+          "'where is X' -> 'look X'")
+    check(tff_play._normalize_input("how many cats") == "list cats",
+          "'how many X' -> 'list X'")
+    check(tff_play._normalize_input("go to indoor 1") == "look indoor 1",
+          "'go to X' -> 'look X'")
+    check(tff_play._normalize_input("make a new owl") == "make a new owl",
+          "a 'make a new critter' line is left intact")
+    r = do("please look")
+    check("rooms" in r.lower(), "'please look' -> runs look", r[:60])
+    r = do("i want to dig 1")
+    check(r.lower().startswith("dug"), "'i want to dig 1' -> runs dig", r[:60])
+
+    # --- 'babies' / 'little ones' mean the BABY group, not everyone ---
+    check(tff_play._parse_collective_scope("babies") == "babies",
+          "'babies' scopes to the baby group (not the whole park)")
+    check(tff_play._parse_collective_scope("the little ones") == "babies",
+          "'little ones' -> the baby group")
+    check(tff_play._parse_collective_scope("little guys") == "babies",
+          "'little guys' -> the baby group")
+    check(tff_play._parse_collective_scope("everyone") == "",
+          "'everyone' still means the whole park")
+
+    # --- hand-editable group words (park_words/groups.txt) ---
+    _gv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_gv)
+    try:
+        tff_play._load_group_words()  # seeds the template file
+        gf = _gv / "groups.txt"
+        gf.write_text(gf.read_text(encoding="utf-8")
+                      + "\nthe oldies = elders\nlads = males\n", encoding="utf-8")
+        check(tff_play._parse_collective_scope("the oldies") == "elders",
+              "hand-added 'the oldies = elders' works")
+        check(tff_play._parse_collective_scope("oldies") == "elders",
+              "...and matches without the leading 'the'")
+        check(tff_play._parse_collective_scope("lads") == "males",
+              "hand-added 'lads = males' works")
+    finally:
+        tff_play.set_vocab_dir(None)
+
+    # --- round-trip: the game names these, so you can act on them by name ---
+    r = do("care for the village")
+    check("village" in r.lower() and "don't know" not in r.lower(),
+          "'care for the village' works (like 'look village')", r[:80])
+    r = do("look expecting")
+    check("expecting" in r.lower() and "couldn't find" not in r.lower(),
+          "'look expecting' -> the expecting view", r[:80])
+    r = do("look memorial")
+    check("couldn't find" not in r.lower()
+          and ("memory" in r.lower() or "wild" in r.lower()),
+          "'look memorial' -> the in-memory roster (or its empty state)", r[:80])
+    r = do("refill Cozy Room")
+    check("cozy room" in r.lower() and "don't know" not in r.lower(),
+          "'refill <room>' -> care verb", r[:80])
+    check(tff_play._normalize_input("top up Cozy Room") == "care for Cozy Room",
+          "'top up X' -> 'care for X'")
+
+    # --- individual meters: 'refill the water in <room>' tops up just that one ---
+    r = do("refill the water in Cozy Room")
+    check("topped up" in r.lower() and "full now" in r.lower(),
+          "'refill the water in <room>' -> tops up one meter", r[:80])
+    r = do("top up Cozy Room's food")
+    check("topped up" in r.lower() and "food" in r.lower(),
+          "\"top up <room>'s food\" -> one meter by possessive", r[:80])
+    # a group phrase with 'in <room>' is NOT mistaken for a meter
+    r = do("care for everyone in Cozy Room")
+    check("topped up" not in r.lower()
+          and ("cared for" in r.lower() or "no one" in r.lower()
+               or "everyone" in r.lower()),
+          "'care for everyone in <room>' still a group, not a meter", r[:80])
+
     r = do("reload")
     check("reloaded" in r.lower() and "species" in r.lower(),
           "'reload' -> re-reads definitions from disk", r[:80])
@@ -253,8 +396,8 @@ def main():
           "'reset' (no confirm) -> asks to confirm first", r[:80])
 
     r = do("look")
-    check("park" in r.lower() and "village" in r.lower(),
-          "'look' (whole park) -> full overview", r[:80])
+    check("rooms" in r.lower() and "village" in r.lower(),
+          "'look' (whole park) -> compact one-line-per-room overview", r[:80])
 
     print("\n" + "=" * 48)
     if _failures:

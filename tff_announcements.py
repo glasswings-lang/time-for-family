@@ -111,6 +111,19 @@ DEFAULT_ANNOUNCEMENTS = {
     "den_young_to_village_many": (
         "Grown young settled in {village_name} from {den_name}: {names}."
     ),
+    # Den keep-cue — a newborn had no room and is waiting at the den. Fired once
+    # when they arrive: build/expand a room and welcome them in to keep them,
+    # else they'll head off into the wild once they grow up.
+    "den_young_ready_one": (
+        "{name} the {species_word} was born with no room to spare and is "
+        "waiting at {den_name}. Build or expand a room and welcome them in to "
+        "keep them — otherwise they'll head off into the wild once they grow up."
+    ),
+    "den_young_ready_many": (
+        "New little ones had no room and are waiting at {den_name}: {names}. "
+        "Make space (build or expand a room) and welcome them in to keep them, "
+        "or they'll head off into the wild once they grow up."
+    ),
 
     # Meter status changes
     "meter_low_one": "{meter} is getting low in {room_name}.",
@@ -125,6 +138,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "pet_no_response": "{care} {name}. Affection now {affection_pct}%.",
     "pet_everyone_done": "Petted {n} {plural} in {room_name}.",
     "pet_everyone_empty": "No one to pet in {room_name} yet.",
+    "pet_den_done": "Gave the family at {den_name} some love — {n} little one{s}.",
+    "pet_den_empty": "No family at {den_name} to visit right now.",
 
     # Selection prompts and small UI feedback
     "select_creature": "Select a creature first.",
@@ -261,6 +276,11 @@ DEFAULT_ANNOUNCEMENTS = {
     "birth_kept_in_room": "Welcomed {names} into {room_name}.",
     "birth_spilled_full": "{names} went to {room_name} ({primary_name} was full).",
     "birth_spilled_denies": "{names} went to {room_name} ({primary_name} doesn't allow {species_word}).",
+    # No room had space for the newborn(s) -> they wait at the den until you
+    # make room to keep them (see den_young_ready). Overflow goes here now, not
+    # the village. The old birth_to_village_* keys are kept below as dead
+    # defaults so a modder's customised file still loads.
+    "birth_to_den": "{names} had no room and are waiting at {den_name} — make space to keep them, or they'll head to the wild once grown.",
     "birth_to_village_no_space": "{names} went to {village_name} (no rooms had a free slot for {species_word}).",
     "birth_to_village_no_room": "{names} went to {village_name} (no rooms allow {species_word}).",
 
@@ -386,6 +406,8 @@ _ANNOUNCEMENT_DOCS = {
     "den_young_to_wild_many": "grown young to the wild, {names}",
     "den_young_to_village_one": "{name}, {species_word}, grew up, {village_name}",
     "den_young_to_village_many": "grown young to {village_name}, {names}",
+    "den_young_ready_one": "{name}, {species_word}, grown, ready to leave {den_name}",
+    "den_young_ready_many": "grown young ready to leave {den_name}, {names}",
     "meter_low_one": "{meter}, {room_name}",
     "meter_low_many": "{summary}",
     "meter_low_returning_one": "{meter}, {room_name}",
@@ -396,6 +418,8 @@ _ANNOUNCEMENT_DOCS = {
     "pet_no_response": "{care}, {name}, {affection_pct}",
     "pet_everyone_done": "{n}, {plural}, {room_name}",
     "pet_everyone_empty": "{room_name}",
+    "pet_den_done": "{n}, {den_name}, {s}",
+    "pet_den_empty": "{den_name}",
     "select_creature": "(no placeholders)",
     "select_species": "{species_label}",
     "creature_moved": "{name}, {room_name}",
@@ -450,6 +474,7 @@ _ANNOUNCEMENT_DOCS = {
     "birth_kept_in_room": "{names}, {room_name}",
     "birth_spilled_full": "{names}, {room_name}, {primary_name}",
     "birth_spilled_denies": "{names}, {room_name}, {primary_name}, {species_word}",
+    "birth_to_den": "{names}, {den_name}",
     "birth_to_village_no_space": "{names}, {species_word}",
     "birth_to_village_no_room": "{names}, {species_word}",
     "slot_added_commons": "{room_name}, {total}, {used}",

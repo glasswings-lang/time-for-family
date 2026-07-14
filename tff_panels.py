@@ -946,7 +946,14 @@ class VillagePanel(wx.Panel):
             "still deserves comfort; raises their affection."
         )
         self.pet_btn.Bind(wx.EVT_BUTTON, self.on_pet)
-        self.bring_back_btn = wx.Button(self, label="Bring back home")
+        self.pet_den_btn = wx.Button(self, label="Pet the little ones at the den")
+        self.pet_den_btn.SetToolTip(
+            "Give the little ones waiting at the den (overflow litters with no "
+            "room) some affection, all at once. Enabled only when someone is "
+            "waiting at the den."
+        )
+        self.pet_den_btn.Bind(wx.EVT_BUTTON, self.on_pet_den)
+        self.bring_back_btn = wx.Button(self, label="Welcome one into a room")
         self.bring_back_btn.Bind(wx.EVT_BUTTON, self.on_bring_back)
         rename_btn = wx.Button(self, label="Rename selected creature")
         rename_btn.Bind(wx.EVT_BUTTON, self.on_rename)
@@ -960,6 +967,7 @@ class VillagePanel(wx.Panel):
         )
         rename_place_btn.Bind(wx.EVT_BUTTON, self.on_rename_place)
         actions.Add(self.pet_btn, 0, wx.RIGHT, 8)
+        actions.Add(self.pet_den_btn, 0, wx.RIGHT, 8)
         actions.Add(self.bring_back_btn, 0, wx.RIGHT, 8)
         actions.Add(rename_btn, 0, wx.RIGHT, 8)
         actions.Add(add_villager_btn, 0, wx.RIGHT, 8)
@@ -1016,14 +1024,19 @@ class VillagePanel(wx.Panel):
         summary = (
             f"{place_name}: {len(village)} resident{'s' if len(village) != 1 else ''}."
         )
-        # Surface any families currently off at the den raising a litter, so
-        # they're never silently missing from view. They come home here once
-        # the young are grown (see den_homecoming_pass).
+        # Surface any little ones waiting at the den (overflow litters with no
+        # room), so they're never silently missing from view. Welcome one into
+        # a room to keep them; otherwise they head to the wild once grown (see
+        # den_homecoming_pass).
         den = self.frame.state.get("den", [])
         if den:
             den_name = self.frame.state.get("den_name", "the den")
             names = join_names([c.get("name", "?") for c in den])
-            summary += f" Away at {den_name} raising litters: {names}."
+            summary += (f" Waiting at {den_name} for a room to be kept: {names}."
+                        " Build or expand a room and welcome one in.")
+        # The den family is pettable too — enable the batch button only when
+        # a family is actually off at the den (mirrors bring_back's gating).
+        self.pet_den_btn.Enable(bool(den))
         self.summary_text.ChangeValue(summary)
         self.refresh_intro_and_title()
         self.refresh_cat_detail()
@@ -1167,6 +1180,24 @@ class VillagePanel(wx.Panel):
                     affection_pct=affection_pct,
                 )
             self.frame.save_and_refresh()
+
+    def on_pet_den(self, evt):
+        # Pet the whole den family (parents + growing young) in one gesture:
+        # one sound, one aggregated NVDA line — the same flood-prevention
+        # pattern as the room's "Pet everyone here" batch.
+        den = list(self.frame.state.get("den", []))
+        den_name = self.frame.state.get("den_name", "the den")
+        if not den:
+            self.frame.announce_event("pet_den_empty", den_name=den_name)
+            return
+        for cat in den:
+            pet_den_cat(self.frame.state, cat["id"])
+        play_sound("pet")
+        n = len(den)
+        self.frame.announce_event(
+            "pet_den_done", n=n, den_name=den_name, s="" if n == 1 else "s",
+        )
+        self.frame.save_and_refresh()
 
     def on_bring_back(self, evt):
         cat = self.selected_cat()
