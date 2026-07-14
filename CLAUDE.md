@@ -2,6 +2,14 @@
 
 Single-file Python + wxPython "cozy creature-park sim." Players adopt and care for animals across multiple rooms (indoor / outdoor / aquatic / aviary / modder-defined types), watch them mature, pair, breed, age into elders, and produce items. The plugin suite of associated synthesis tools (rozaya-jsfx, the eventual Audio Park successor) lives in separate repos.
 
+> ## 👉 START HERE next session (open threads as of 2026-07-13)
+> Everything below is COMMITTED (tff `feature/shared-park-coop` @ `f404789`; hearthkin `claude/cron-routing-heartbeat` @ `9f1ccbc`) — neither branch merged/pushed. Full detail in the 2026-07-13 note under "Recent work worth knowing"; the OLD den section is SUPERSEDED. Loose ends:
+> 1. **Rozaya plays via a running SERVER + console.** Code edits need a **`tff_server.py … --port 8765` restart** to take effect; sound edits need a **console relaunch**. `reload` only re-reads content, not Python. (The "my fix didn't work" scares were all stale in-memory code.)
+> 2. **Hearthkin restart** loads the park-keeper bridge (Wren=`keeper`, Tensor/Rain=`chat` in their configs); then **tell Tensor/Rain the `> command` convention** (souls left untouched). The old `tff` tool can then retire.
+> 3. **hearthkin `9f1ccbc` is a checkpoint** — multi-time cron + audio-facts tool, complete-on-inspection but NOT verified live; verify before trusting.
+> 4. `~/tff-STALE-copies-backup/` is safe to delete permanently whenever Rozaya's ready.
+> 5. The **den redesign** is the big new thing — it's an OVERFLOW nursery now, not a family shuffle; village doesn't breed.
+
 ## Layout
 
 The game is now **seven files** (was one ~11.8k-line `.pyw`). The brain runs headless; the screen is split into readable pieces. Import direction is strictly one-way and acyclic: `time_for_family.pyw` → `tff_panels` / `tff_editors` → `tff_dialogs` → `tff_sound` → `tff_engine` → `tff_announcements`. Each UI module pulls the names it needs from the modules below it via `import X` + `globals().update({k:v for k,v in vars(X).items() if not k.startswith("__")})` — this copies even the single-underscore helpers a plain star-import skips, and the **shared shelves come across as references to the SAME objects**, so an in-place reload anywhere is visible everywhere. **Never rebind a shelf with `=`; mutate it** (`.clear()`/`.update()`/`[:]=`).
