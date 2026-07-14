@@ -229,6 +229,33 @@ Pet responses use `{name}` as a placeholder for the creature's name:
 When the game picks one of those, `{name}` gets replaced with the actual
 cat's name.
 
+## Teaching the game your own words (`park_words/`)
+
+If you play by typing (the text/console/server layer), there's a folder of
+plain-text files — `park_words/` — where **you teach the game your own
+words**, no code. Each file seeds itself with a helpful header the first
+time it's used, so you're never staring at a blank. (In a Hearthkin setup
+it lives at `~/.hearthkin/park_words/`; standalone, it's beside the game.)
+
+- **`groups.txt`** — your names for KINDS of creatures. `the oldies =
+  elders`, `lads = males`, `wee bairns = babies`. Left side is anything you
+  like; right side is a group the game knows (babies / adults / elders /
+  males / females / lonely / content / happy / beloved / paired / single).
+  The file opens with a full **cheat-sheet of every built-in group word**
+  (generated from the game, so it can't go stale) — plus your species, room
+  types, and the "everyone" words. Then `care for the oldies`, `list the wee
+  bairns`, `move lads to Indoor 1` all work. Matches with or without "the".
+- **`rooms.txt`** — your nicknames for rooms. `the cottage = Indoor 1`,
+  `nursery = 4` (a real name OR just its number). Or teach one in-game:
+  `remember Indoor 1 as the cottage`.
+- **`everyone.txt`** — words that mean the WHOLE park (`care for the gang`
+  tends everyone everywhere). Add your own; delete ones you don't want.
+- **`actions.txt`** — extra verbs/synonyms for the care action (stroke,
+  scoop, …).
+
+Lines starting with `#` are ignored; one entry per line; changes take
+effect next turn.
+
 ## Renaming creatures and growing your name list
 
 When you rename a creature in-game, there's a checkbox: **"Also add this
@@ -586,15 +613,23 @@ disabled young stay in the village where healthy young go free.
 
 The **village** is a sanctuary — a permanent home for creatures who
 can't return to the wild (disabled) or old ones who'd rather stay. It's
-not a waiting room and nothing breeds there. The **den** is a temporary
-nursery: when a village pair has a litter, the whole family slips off to
-the den to raise it, then comes home once the young are grown — parents
-back to the village, disabled young to the village, healthy young off to
-the wild to live their own lives (or into a room you welcomed them into
-first). Both places are renameable in-game; the internal keys stay
-`village` / `den`. Adoption is space-first: you build a room, THEN
-welcome a pair into it (a fresh, empty park digs and builds before it
-adopts).
+not a waiting room and **nothing breeds there** (all breeding happens in
+rooms, via a bonded pair you set up). The **den** is an **overflow
+nursery**: when a room litter is born with no space for the young, those
+young wait in the den — a one-shot cue tells you they're waiting. Build
+or expand a room and welcome one in to **keep** them; if you don't, each
+youngster heads off to the wild once it **grows up** (disabled young go to
+the village instead, since they can't go wild). **Parents never move** —
+only the overflow young go to the den. Both places are renameable in-game;
+the internal keys stay `village` / `den`. Adoption is space-first: you
+build a room, THEN welcome a pair into it (a fresh, empty park digs and
+builds before it adopts).
+
+> Older builds had the den raise whole *families* (village pairs bred,
+> parents came along, healthy young went to the wild on maturity). That's
+> gone as of 2026-07 — the den is purely the overflow catch described
+> above, and old saves migrate on load (any den family relocates safely to
+> the village, no one lost).
 
 How to enable for a species:
 
