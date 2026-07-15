@@ -104,6 +104,14 @@ def _species_word(species_id):
     return (spec.get("name") or species_id or "creature").lower()
 
 
+def _species_word_plural(species_id):
+    """The species' plural display word ('glimmers'), from its name_plural if
+    set, else the singular + 's'. For 'a home for glimmers'-style phrasing."""
+    spec = (SPECIES_DATA.get(species_id) or {}).get("spec", {})
+    plural = spec.get("name_plural")
+    return (plural or (_species_word(species_id) + "s")).lower()
+
+
 def _stage_word(cat):
     if not is_mature(cat):
         return "baby"
@@ -357,8 +365,11 @@ def _help_text():
         "  convert <room> to <room type>     - change a room's type\n"
         "  autobreed on / off                - let pairs breed on their own\n"
         "  make a new critter                - invent your own animal (I'll ask a few questions)\n"
+        "  make a new room                   - invent a room type for them to live in\n"
+        "  look meters                       - a care readout of every room\n"
         "  (rooms take a number: 'expand 4', 'care for 2'. Teach your own words in\n"
-        "   park_words/actions.txt and room nicknames in park_words/rooms.txt.)\n"
+        "   park_words/actions.txt, room nicknames in park_words/rooms.txt, and\n"
+        "   'make' words in park_words/create.txt.)\n"
         "  reload                            - re-read species/room files after editing them\n"
         "  reset                             - wipe the park and start over"
     )
@@ -3180,26 +3191,117 @@ _SPECIES_ABORT_WORDS = frozenset((
     "abort", "exit", "back out",
 ))
 
-# Phrases that mean "let's make a new animal". Kept explicit so ordinary play
-# ('care for the cats') never trips the wizard.
-_CREATURE_NOUNS = (" critter", " creature", " species", " animal")
-_NEW_SPECIES_LEAD = ("make", "create", "add", "invent", "design",
-                     "let's make", "lets make", "let's create", "lets create")
+# ---- What can be CREATED, and the teachable words that ask for it ---------- #
+#
+# You can invent a new kind of ANIMAL (a species) or a new kind of ROOM (a room
+# type). The trigger NOUNS are a hand-editable mapper -- like groups.txt /
+# rooms.txt -- so 'make a critter', 'create a species', 'invent an animal',
+# 'make a new room', 'design a habitat' all land, and a player can add their own
+# noun in park_words/create.txt ('pond = room'). RULES (a make-verb or a
+# 'new / kind of' marker + a creation noun) stay in code; the WORDS are hers.
+_DEFAULT_CREATION_WORDS = {
+    # word -> what it makes ("animal" | "room")
+    "critter": "animal", "creature": "animal", "species": "animal",
+    "animal": "animal", "beast": "animal", "monster": "animal",
+    "room": "room", "room type": "room", "habitat": "room",
+    "enclosure": "room", "dwelling": "room", "biome": "room",
+}
+# Verbs / markers that mark "bring a NEW one into being" (vs care/adopt). 'build'
+# is deliberately NOT a lead -- it's the plain build-a-room verb; a room type is
+# only INVENTED when a 'new / kind of / type of' marker is present, so
+# 'build aquatic' stays plain building while 'build a new room' opens the wizard.
+_CREATION_LEADS = ("make", "create", "add", "invent", "design",
+                   "let's make", "lets make", "let's create", "lets create",
+                   "let's add", "lets add")
+_KIND_MARKERS = (" new ", " kind of ", " type of ", " sort of ")
 
 
-def _is_new_species_intent(text):
-    """True when the player is asking to invent a whole new kind of animal
-    (not adopt or care for an existing one). Deliberately narrow: needs an
-    explicit 'new <creature-word>' / 'make a <creature-word>' shape, or an
-    unambiguous 'invent/design a <thing>'."""
-    low = " " + text.strip().lower() + " "
-    has_noun = any(n in low for n in _CREATURE_NOUNS)
-    if has_noun and (" new " in low
-                     or any(low.lstrip().startswith(v) for v in _NEW_SPECIES_LEAD)):
-        return True
-    if re.match(r"\s*(invent|design)\s+(a|an|the)\s+\w+", low):
-        return True
-    return False
+def _vocab_create_path():
+    return _vocab_dir() / "create.txt"
+
+
+_CREATE_TEMPLATE = (
+    "# Creation words -- what 'make a ___' MAKES. Hand-edit freely, no JSON.\n"
+    "#\n"
+    "# Each line is:   yourword = animal      (starts the make-a-critter Qs)\n"
+    "#            or:  yourword = room        (starts the make-a-room Qs)\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "#\n"
+    "# --- The words that already work (here for reference; add more below) ---\n"
+    + "".join(f"{w} = {t}\n" for w, t in _DEFAULT_CREATION_WORDS.items())
+    + "#\n"
+    "# --- Your own words go below ---\n"
+    "#   e.g.   pond = room\n"
+    "#          beastie = animal\n"
+)
+
+
+def _load_create_words():
+    """Read park_words/create.txt (seed on first access): 'word = animal|room'
+    per line. Extends/overrides the built-in creation nouns. Read fresh."""
+    path = _vocab_create_path()
+    _seed_file(path, _CREATE_TEMPLATE)
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, tgt = line.split("=", 1)
+        word, tgt = word.strip().lower(), tgt.strip().lower()
+        if word and tgt in ("animal", "room"):
+            out[word] = tgt
+    return out
+
+
+def _creation_words():
+    words = dict(_DEFAULT_CREATION_WORDS)
+    words.update(_load_create_words())
+    return words
+
+
+def _creation_intent(text):
+    """Return ('animal'|'room', seed_name) when the player is asking to invent a
+    new KIND of thing, else None. Needs a creation noun (critter / room / a
+    taught word) plus either a make-verb lead or a 'new / kind of' marker -- so
+    ordinary play ('care for the creatures', 'build aquatic') never trips it."""
+    low = " " + re.sub(r"\s+", " ", text.strip().lower()) + " "
+    words = _creation_words()
+    target = None
+    for noun in sorted(words, key=len, reverse=True):   # 'room type' before 'room'
+        if re.search(r"\b" + re.escape(noun) + r"\b", low):
+            target = words[noun]
+            break
+    has_lead = any(low.lstrip().startswith(v) or (" " + v + " ") in low
+                   for v in _CREATION_LEADS)
+    has_kind = any(k in low for k in _KIND_MARKERS)
+    if not target:
+        # 'invent/design an owl' -- a make-verb + a bare noun that isn't one of
+        # our creation words still means a new ANIMAL (the historical shorthand).
+        if re.match(r"\s*(invent|design)\s+(a|an|the)\s+\w+", low):
+            return "animal", _extract_creation_seed(text)
+        return None
+    if not (has_lead or has_kind):
+        return None
+    return target, _extract_creation_seed(text)
+
+
+def _extract_creation_seed(text):
+    """Pull a bare name out of the trigger ('invent an owl' -> 'owl', 'make a
+    glimmer room' -> 'glimmer'). Strips make-leads, articles, kind-markers, and
+    every creation noun. Empty when the player only said 'make a new room'."""
+    low = text.strip().lower()
+    low = re.sub(r"^\s*(please\s+|let's\s+|lets\s+)?"
+                 r"(make|create|add|invent|design|build)\s+", "", low)
+    low = re.sub(r"\b(a|an|the|some|new|another|me|kind of|type of|sort of)\b",
+                 " ", low)
+    for noun in _creation_words():
+        low = re.sub(r"\b" + re.escape(noun) + r"\b", " ", low)
+    name = " ".join(low.split()).strip(" .,!?")
+    return name if 0 < len(name) <= 30 else ""
 
 
 def _extract_seed_name(text):
@@ -3275,10 +3377,13 @@ def _parse_litter(answer):
     return lo, hi
 
 
-def _start_species_session(save_path, trigger_text):
+def _start_species_session(save_path, trigger_text="", seed=None):
     """Begin the walkthrough. If the trigger already named the animal ('invent
-    an owl'), record it and jump straight to the colours question."""
-    seed = _extract_seed_name(trigger_text)
+    an owl'), record it and jump straight to the colours question. `seed` may be
+    passed directly (the caller already parsed the name off the trigger, knowing
+    the full creation-noun vocabulary); otherwise it's extracted from the text."""
+    if seed is None:
+        seed = _extract_seed_name(trigger_text)
     if seed:
         sid = _species_author_id(seed)
         if sid and sid in SPECIES_DATA:
@@ -3296,6 +3401,143 @@ def _start_species_session(save_path, trigger_text):
 def _species_author_id(name):
     from tff_species_author import slugify_species_id
     return slugify_species_id(name)
+
+
+# ----- "make a room": invent a new ROOM TYPE by answering questions --------- #
+#
+# The room-type counterpart to the species walkthrough above. Same shape: a few
+# plain questions, one at a time, held on the save between turns; on the last
+# answer tff_room_author.build_and_write_room_type lays the room type down --
+# identical to a GUI-made one -- and, for each animal named, adds this room to
+# that species' compatible_room_types so they can actually live there. This is
+# what lets a custom species (a glimmer) get a home of its own instead of
+# sharing the generic aquatic room.
+_ROOM_QUESTIONS = [
+    ("name",
+     "A new kind of room! What's it called? Like 'grotto' or 'glimmer pool'. "
+     "(Say 'cancel' any time to stop.)"),
+    ("species",
+     "Which animals live here? Name one or a few, like 'glimmer' or "
+     "'fish, snail' -- or say 'you pick' to leave it open for now."),
+    ("meters",
+     "Last one: what do you look after in here? A few words like 'food, water' "
+     "or 'spring, forage' -- or say 'you pick' for food and water."),
+]
+_ROOM_QUESTION_BY_KEY = {key: prompt for key, prompt in _ROOM_QUESTIONS}
+
+
+def _room_author_id(name):
+    from tff_room_author import slugify_room_type_id
+    return slugify_room_type_id(name)
+
+
+def _get_room_session(save_path):
+    try:
+        return _load(save_path).get("_pending_room")
+    except Exception:
+        return None
+
+
+def _set_room_session(save_path, session):
+    state = _load(save_path)
+    if session:
+        state["_pending_room"] = session
+    else:
+        state.pop("_pending_room", None)
+    _save(state)
+
+
+def _get_room_offer(save_path):
+    try:
+        return _load(save_path).get("_pending_room_offer")
+    except Exception:
+        return None
+
+
+def _set_room_offer(save_path, offer):
+    state = _load(save_path)
+    if offer:
+        state["_pending_room_offer"] = offer
+    else:
+        state.pop("_pending_room_offer", None)
+    _save(state)
+
+
+def _start_room_session(save_path, trigger_text="", preset_species=None):
+    """Begin the make-a-room walkthrough. If the trigger named a known species
+    ('make a glimmer room') or a caller preset one (the auto-pair offer after a
+    new species), record it so the 'who lives here' question is skipped."""
+    answers = {}
+    house = list(preset_species or [])
+    if not house and trigger_text:
+        sid = _resolve_species(trigger_text)  # a known animal word in the trigger?
+        if sid:
+            house = [sid]
+    if house:
+        answers["species"] = house
+    _set_room_session(save_path, {"answers": answers, "step": 0})
+    lead = ""
+    if house:
+        who = _join_readable([_species_word_plural(s) for s in house])
+        lead = f"A home just for {who}. "
+    return lead + _ROOM_QUESTIONS[0][1]
+
+
+def _advance_room_session(save_path, session, text):
+    """Handle one answer inside an in-progress 'make a room' walkthrough: store
+    it, ask the next question (skipping any preset answer), or build the room
+    type. 'cancel' anywhere abandons it."""
+    answer = (text or "").strip()
+    if answer.lower().strip(" .,!?") in _SPECIES_ABORT_WORDS:
+        _set_room_session(save_path, None)
+        return "No worries -- I've dropped the new room. Nothing was saved."
+
+    answers = session.get("answers", {})
+    step = session.get("step", 0)
+    key = _ROOM_QUESTIONS[step][0]
+
+    if key == "name":
+        if not answer or _is_skip(answer):
+            return ("I do need a name for the room. What should this kind of "
+                    "room be called? (Or say 'cancel'.)")
+        rid = _room_author_id(answer)
+        if not rid:
+            return ("I couldn't make a name out of that -- try letters, like "
+                    "'grotto' or 'sky nest'.")
+        if rid in ROOM_TYPES:
+            return (f"There's already a room called '{answer}'. Pick a "
+                    "different name.")
+        answers["name"] = answer
+    elif key == "species":
+        if not _is_skip(answer) and answer:
+            answers["species"] = answer  # resolved to real ids at build time
+    elif key == "meters":
+        if not _is_skip(answer) and answer:
+            answers["meters"] = answer
+
+    # Advance, skipping any question already answered (e.g. a preset species).
+    step += 1
+    while step < len(_ROOM_QUESTIONS) and _ROOM_QUESTIONS[step][0] in answers:
+        step += 1
+    if step < len(_ROOM_QUESTIONS):
+        session["answers"], session["step"] = answers, step
+        _set_room_session(save_path, session)
+        return _ROOM_QUESTION_BY_KEY[_ROOM_QUESTIONS[step][0]]
+
+    # All questions answered -- build it.
+    from tff_room_author import build_and_write_room_type
+    rid, err = build_and_write_room_type(answers)
+    _set_room_session(save_path, None)
+    if err:
+        return f"Hmm, I couldn't finish making it: {err} You can try again."
+    spec = ROOM_TYPES.get(rid, {})
+    name = spec.get("name", rid)
+    house = room_type_compatible_species(rid)
+    who = (_join_readable([_species_word_plural(s) for s in house]) if house
+           else "any animal you'd like to add later")
+    return (f"Done -- the {name} is a room you can build now, a home for {who}. "
+            f"Say 'build {name.lower()}' to raise one (dig for materials first "
+            "if you're short).")
 
 
 def _advance_species_session(save_path, session, text):
@@ -3368,8 +3610,14 @@ def _advance_species_session(save_path, session, text):
     word = _species_word(sid)
     plural = (SPECIES_DATA.get(sid, {}).get("spec", {}).get("name_plural")
               or (word + "s"))
-    return (f"Done -- {plural.lower()} live in your park now! You can 'adopt "
-            f"{word}' to welcome your first pair.")
+    # Auto-pair: offer to invent a HOME for them in the same breath, so a new
+    # animal doesn't have to share a generic room. A 'yes' next turn opens the
+    # make-a-room wizard pre-set to this species (see _run_command).
+    _set_room_offer(save_path, {"species": sid})
+    return (f"Done -- {plural.lower()} live in your park now! "
+            f"Want to give them a room of their own, so they're not sharing "
+            f"with other animals? (yes / no) — or just 'adopt {word}' if a "
+            "room already suits them.")
 
 
 # Natural-phrasing preambles every text game eventually has to swallow: a
@@ -3455,12 +3703,34 @@ def _run_command(save_path, text):
     if not text:
         return look(save_path)
 
-    # A "make a new critter" walkthrough in progress captures every line RAW as
-    # an answer to its current question -- so it must be checked BEFORE we
-    # normalize or verb-parse, or a prose answer would get mangled.
+    # A "make a new critter" / "make a new room" walkthrough in progress
+    # captures every line RAW as an answer to its current question -- so it must
+    # be checked BEFORE we normalize or verb-parse, or a prose answer would get
+    # mangled. (Species is checked first only because it came first historically;
+    # only one is ever active at a time.)
     species_session = _get_species_session(save_path)
     if species_session is not None:
         return _advance_species_session(save_path, species_session, text)
+    room_session = _get_room_session(save_path)
+    if room_session is not None:
+        return _advance_room_session(save_path, room_session, text)
+
+    # A pending "want them a room of their own?" offer (just after a new species
+    # was made). A yes opens the make-a-room wizard pre-set to that species; a no
+    # bows out; anything else is treated as a fresh command (offer dismissed).
+    offer = _get_room_offer(save_path)
+    if offer is not None:
+        _set_room_offer(save_path, None)
+        low = text.strip().lower().strip(" .,!?")
+        if low in _AFFIRM or low in ("make one", "a room", "new room", "please"):
+            return _start_room_session(save_path,
+                                       preset_species=[offer.get("species")])
+        if low in ("no", "nope", "nah", "not now", "later", "no thanks",
+                   "no thank you"):
+            word = _species_word(offer.get("species"))
+            return (f"No problem. When you're ready, 'adopt {word}' into any "
+                    "room that suits them, or 'make a room' just for them.")
+        # Not a yes/no -- fall through and run it as a normal command.
 
     # Everything else: peel natural-phrasing preambles ("please can you breed
     # the cats!", "where are the babies", "go to Indoor 1") down to the bare
@@ -3470,10 +3740,14 @@ def _run_command(save_path, text):
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""
 
-    # Starting a new critter takes priority over the ordinary verb parse, so
-    # 'make'/'invent'/'design' aren't mistaken for an unknown word to learn.
-    if _is_new_species_intent(text):
-        return _start_species_session(save_path, text)
+    # Starting a new animal OR a new room takes priority over the ordinary verb
+    # parse, so 'make'/'invent'/'design' aren't mistaken for an unknown word.
+    intent = _creation_intent(text)
+    if intent is not None:
+        kind, seed = intent
+        if kind == "room":
+            return _start_room_session(save_path, trigger_text=seed)
+        return _start_species_session(save_path, trigger_text=text, seed=seed)
 
     # If we're waiting to be taught a word, this input is the answer.
     pend = _get_pending(save_path)

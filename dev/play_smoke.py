@@ -417,6 +417,21 @@ def main():
     check("care meters" in r.lower(),
           "'look all meters' -> the same readout", r[:80])
 
+    # --- creation-word mapper: 'make a room' / 'create a species' open the
+    #     right wizard; plain 'build <type>' must NOT ---
+    r = do("build aquatic")
+    check("what's it called" not in r.lower(),
+          "'build aquatic' stays plain building, not the make-a-room wizard",
+          r[:60])
+    r = do("make a new room")
+    check("called" in r.lower(),
+          "'make a new room' -> opens the room wizard", r[:60])
+    do("cancel")
+    r = do("create a species")
+    check("called" in r.lower(),
+          "'create a species' -> opens the critter wizard", r[:60])
+    do("cancel")
+
     r = do("reload")
     check("reloaded" in r.lower() and "species" in r.lower(),
           "'reload' -> re-reads definitions from disk", r[:80])
