@@ -88,6 +88,7 @@ def main():
 
 def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     import json
+    import re
 
     print("1) Direct writer, minimal answers:\n")
     sid, err = author.build_and_write_species({"name": "Owl"})
@@ -234,6 +235,22 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     r = do("look")
     check("park" in r.lower() or "room" in r.lower() or "village" in r.lower(),
           "ordinary commands resume after a cancel", r[:60])
+
+    print("\n4) The walkthrough questions are player-editable text:\n")
+    # Reword the name question in announcements.txt and confirm the walkthrough
+    # picks it up on reload -- the questions live in the editable text layer now,
+    # not hard-coded, so a non-coder owns that wording too.
+    ann = text_dir / "announcements.txt"
+    body = ann.read_text(encoding="utf-8")
+    reworded = re.sub(r"make_species_ask_name: .*",
+                      "make_species_ask_name: What shall we call the wee beastie?",
+                      body)
+    ann.write_text(reworded, encoding="utf-8")
+    do("reload")
+    r = do("make a new critter")
+    check("wee beastie" in r.lower(),
+          "a reworded question in announcements.txt takes effect", r[:70])
+    do("cancel")
 
 
 if __name__ == "__main__":
