@@ -410,6 +410,27 @@ def main():
     finally:
         tff_play.set_vocab_dir(None)
 
+    # --- catalogs: 'what kinds exist' (species / room types / meters) ---
+    r = do("species")
+    check("park" in r.lower() and ("welcome" in r.lower() or "cat" in r.lower()),
+          "'species' -> park census + others you could welcome", r[:70])
+    r = do("what can I adopt")
+    check("welcome" in r.lower() or "park" in r.lower(),
+          "'what can I adopt' -> the species catalog", r[:70])
+    r = do("room types")
+    check("build" in r.lower() and ("indoor" in r.lower() or "aquatic" in r.lower()),
+          "'room types' -> buildable room kinds + costs", r[:70])
+    r = do("what can I build")
+    check("build" in r.lower() and "needs" in r.lower(),
+          "'what can I build' -> room-type catalog", r[:70])
+    r = do("list meters")
+    check("care meters" in r.lower() and "room" in r.lower(),
+          "'list meters' -> meter kinds by room type (not fill status)", r[:70])
+    # look vs list split: 'look meters' is current STATUS, 'list meters' is the
+    # catalog -- they must differ.
+    check(do("look meters") != do("list meters"),
+          "'look meters' (status) differs from 'list meters' (catalog)")
+
     # --- round-trip: the game names these, so you can act on them by name ---
     r = do("care for the village")
     check("village" in r.lower() and "don't know" not in r.lower(),

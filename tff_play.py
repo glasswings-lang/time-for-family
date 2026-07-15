@@ -383,7 +383,9 @@ def _help_text():
         "  autobreed on / off                - let pairs breed on their own\n"
         "  make a new critter                - invent your own animal (I'll ask a few questions)\n"
         "  make a new room                   - invent a room type for them to live in\n"
-        "  look meters                       - a care readout of every room\n"
+        "  species                           - animals in your park + others you could welcome\n"
+        "  room types                        - kinds of room you can build (+ what they cost)\n"
+        "  meters                            - the care meters each kind of room has\n"
         "  (rooms take a number: 'expand 4', 'care for 2'. Teach your own words in\n"
         "   park_words/actions.txt, room nicknames in park_words/rooms.txt, and\n"
         "   'make' words in park_words/create.txt.)\n"
@@ -651,7 +653,8 @@ _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
     | _CONVERT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS | _LIST_VERBS
-    | frozenset(("reset", "reload", "refresh", "rooms", "overview"))
+    | frozenset(("reset", "reload", "refresh", "rooms", "overview",
+                 "species", "meters"))
 )
 
 # Default creature-nicknames, by species. These are NOT hard-coded meanings --
@@ -2280,6 +2283,14 @@ def look(save_path, focus=""):
     # too, so you can SEE a meter you can fill).
     if focus and _bare_focus in ("meters", "meter", "care", "care meters"):
         return _meters_overview(state)
+    # Catalogs -- 'look species' / 'look room types' answer like their `list`
+    # forms (no separate "current state" reading exists for a catalog).
+    if focus and _bare_focus in ("species", "animals", "critters", "kinds",
+                                 "species list"):
+        return _species_catalog(state)
+    if focus and _bare_focus in ("room types", "room type", "roomtypes",
+                                 "kinds of room", "types of room"):
+        return _room_types_catalog(state)
     # The game NAMES these; let a player look at them by name.
     if focus and _bare_focus in ("memorial", "remembered", "memory",
                                  "departed", "in memory", "gone"):
@@ -3211,6 +3222,94 @@ def _meters_overview(state):
     return "\n".join(lines)
 
 
+# ----- catalogs: what KINDS of things exist (reference, not current state) -- #
+# The rule of thumb: `look <x>` tells you the state of things NOW; `list <x>`
+# is the catalog/reference. So `look meters` is the fill-status readout above,
+# and `list meters` (below) is "what meter kinds even exist".
+
+def _species_census(state):
+    """{species_id: (count, [place names])} for every creature in the park --
+    rooms, village, den. The 'what's already here', by kind."""
+    present, locs = {}, {}
+    def add(c, place):
+        sid = c.get("species")
+        if not sid:
+            return
+        present[sid] = present.get(sid, 0) + 1
+        locs.setdefault(sid, [])
+        if place not in locs[sid]:
+            locs[sid].append(place)
+    for room in state.get("rooms", []):
+        for c in room.get("creatures", []):
+            add(c, room.get("name", "a room"))
+    for c in state.get("village", []):
+        add(c, "the village")
+    for c in state.get("den", []):
+        add(c, "the den")
+    return {sid: (present[sid], locs[sid]) for sid in present}
+
+
+def _species_catalog(state):
+    """'list species' / 'what animals are there' -- the animals ALREADY in the
+    park (by kind + where), then a calm one-line invitation of the others you
+    could welcome. Deliberately NOT a checklist: no 'X of Y', no counts of what
+    you're 'missing', no completion nudge -- an invitation, not an obligation."""
+    census = _species_census(state)
+    lines = []
+    if census:
+        lines.append("Animals in your park:")
+        for sid in sorted(census, key=_species_word):
+            n, places = census[sid]
+            word = _species_word_plural(sid) if n != 1 else _species_word(sid)
+            lines.append("  - %s — %d, in %s" % (word, n, _join_readable(places)))
+    else:
+        lines.append("No animals in your park yet.")
+    others = [sid for sid in SPECIES_DATA if sid not in census]
+    if others:
+        names = _join_readable(sorted(_species_word(s) for s in others))
+        lines.append("")
+        lines.append("Others you could welcome, if you'd like: " + names
+                     + ". (Build them a home, then 'adopt <name>'.)")
+    return "\n".join(lines)
+
+
+def _room_types_catalog(state):
+    """'list room types' / 'what can I build' -- every KIND of room, who lives
+    there, and what it costs to build one."""
+    if not ROOM_TYPES:
+        return "No room types are loaded."
+    lines = ["Kinds of room you can build:"]
+    for tid in sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t)):
+        spec = ROOM_TYPES[tid]
+        house = room_type_compatible_species(tid)
+        who = (_join_readable([_species_word(s) for s in house]) if house
+               else "no animals yet")
+        recipe = get_room_recipe(spec)
+        cost = format_recipe(recipe, type_spec=spec)
+        lines.append("  - %s — for %s — needs %s" % (spec.get("name", tid), who, cost))
+    lines.append("")
+    lines.append("Build one with 'build <kind>' (dig for the materials first).")
+    return "\n".join(lines)
+
+
+def _meter_kinds_catalog(state):
+    """'list meters' -- the meter KINDS each room type has (what you'd tend in
+    each). The reference behind 'look meters' (which shows current levels)."""
+    if not ROOM_TYPES:
+        return "No room types are loaded."
+    lines, any_m = ["Care meters, by kind of room:"], False
+    for tid in sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t)):
+        spec = ROOM_TYPES[tid]
+        labels = [m.get("label", m.get("key", "")) for m in spec.get("meters", [])]
+        if labels:
+            any_m = True
+            lines.append("  - %s rooms: %s" % (spec.get("name", tid),
+                                               ", ".join(labels)))
+    if not any_m:
+        return "No care meters are defined on any room type."
+    return "\n".join(lines)
+
+
 def list_group(save_path, phrase):
     """'list cats' / 'show me the elders' / 'list Indoor 1' -- round up a GROUP
     (or a room, or the whole park) and describe it. Asking to SEE a set of
@@ -3227,6 +3326,15 @@ def list_group(save_path, phrase):
         return _memorial_view(state)
     if _lb in ("expecting", "pregnant", "expectant", "due"):
         return _expecting_view(state)
+    # Catalogs -- what KINDS exist (vs `look`, which shows current state).
+    if _lb in ("species", "animals", "creatures", "critters", "kinds",
+               "animal", "species list"):
+        return _species_catalog(state)
+    if _lb in ("room types", "room type", "roomtypes", "kinds of room",
+               "builds", "buildable", "types of room"):
+        return _room_types_catalog(state)
+    if _lb in ("meters", "meter", "care meters"):
+        return _meter_kinds_catalog(state)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
     if room is not None:
         return _describe_room(room)
@@ -3849,6 +3957,23 @@ _QUESTION_LEAD = (
     (re.compile(r"^\s*top[\s-]?(?:up|off)\s+(?=\S)", re.I), "care for "),
 )
 
+# Natural "what's available?" questions -> the catalog commands. Whole-line
+# rewrites (the WHOLE phrase is the question), so they map to a bare catalog
+# verb. Tried before the verb parse.
+_CATALOG_QUESTIONS = (
+    (re.compile(r"^\s*what\s+(?:kinds?\s+of\s+)?rooms?\s+can\s+i\s+build\??\s*$",
+                re.I), "list room types"),
+    (re.compile(r"^\s*what\s+can\s+i\s+build\??\s*$", re.I), "list room types"),
+    (re.compile(r"^\s*(?:room|kinds?\s+of\s+room)\s+types?\??\s*$", re.I),
+     "list room types"),
+    (re.compile(r"^\s*what\s+(?:animals?|species|critters?)\s+"
+                r"(?:can\s+i\s+(?:have|adopt|get|welcome)|are\s+"
+                r"(?:there|available))\??\s*$", re.I), "list species"),
+    (re.compile(r"^\s*what\s+can\s+i\s+adopt\??\s*$", re.I), "list species"),
+    (re.compile(r"^\s*what\s+meters?\s+(?:are\s+there|exist)\??\s*$", re.I),
+     "list meters"),
+)
+
 
 def _normalize_input(text):
     """Peel polite/intent preambles and rewrite natural question/navigation
@@ -3865,6 +3990,10 @@ def _normalize_input(text):
     # A trailing "please" / "thanks" and trailing sentence punctuation.
     t = re.sub(r"[\s,]*(?:please|thanks|thank\s+you|ty)?[\s.!?]*$", "", t,
                flags=re.I).strip()
+    # Whole-line "what can I build / adopt" questions -> a catalog command.
+    for pat, repl in _CATALOG_QUESTIONS:
+        if pat.match(t):
+            return repl
     for pat, repl in _QUESTION_LEAD:
         if pat.match(t):
             t = pat.sub(repl, t, count=1).strip()
@@ -4005,6 +4134,8 @@ def _run_command(save_path, text):
         return expand(save_path, room_str, by=by, to=to)
     if verb in _LIST_VERBS:
         return list_group(save_path, rest)
+    if verb in ("species", "meters"):
+        return list_group(save_path, verb)
     if verb in ("rooms", "overview"):
         return _rooms_overview(_load(save_path))
     if verb in _CONVERT_VERBS:
