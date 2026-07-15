@@ -3326,11 +3326,22 @@ def _species_catalog(state):
         lines.append("No animals in your park yet.")
     others = [sid for sid in SPECIES_DATA if sid not in census]
     if others:
-        names = _join_readable(sorted(_species_word(s) for s in others))
+        ow = sorted(_species_word(s) for s in others)
+        # Cap the invitation so a park with dozens of custom species can't turn
+        # this into a wall (the fumbler found this).
+        names = (_join_readable(ow) if len(ow) <= _CATALOG_MAX
+                 else _join_readable(ow[:_CATALOG_MAX])
+                 + f", and {len(ow) - _CATALOG_MAX} more")
         lines.append("")
         lines.append("Others you could welcome, if you'd like: " + names
                      + ". (Build them a home, then 'adopt <name>'.)")
     return "\n".join(lines)
+
+
+# How many entries a catalog lists before it caps and says "…and N more". Keeps
+# `list room types` / `list species` / `list meters` bounded when a player (or
+# a fumbling fuzz test) has made a great many custom kinds.
+_CATALOG_MAX = 25
 
 
 def _room_types_catalog(state):
@@ -3338,15 +3349,17 @@ def _room_types_catalog(state):
     there, and what it costs to build one."""
     if not ROOM_TYPES:
         return "No room types are loaded."
+    tids = sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t))
     lines = ["Kinds of room you can build:"]
-    for tid in sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t)):
+    for tid in tids[:_CATALOG_MAX]:
         spec = ROOM_TYPES[tid]
         house = room_type_compatible_species(tid)
         who = (_join_readable([_species_word(s) for s in house]) if house
                else "no animals yet")
-        recipe = get_room_recipe(spec)
-        cost = format_recipe(recipe, type_spec=spec)
+        cost = format_recipe(get_room_recipe(spec), type_spec=spec)
         lines.append("  - %s — for %s — needs %s" % (spec.get("name", tid), who, cost))
+    if len(tids) > _CATALOG_MAX:
+        lines.append("  ...and %d more kinds." % (len(tids) - _CATALOG_MAX))
     lines.append("")
     lines.append("Build one with 'build <kind>' (dig for the materials first).")
     return "\n".join(lines)
@@ -3357,16 +3370,21 @@ def _meter_kinds_catalog(state):
     each). The reference behind 'look meters' (which shows current levels)."""
     if not ROOM_TYPES:
         return "No room types are loaded."
-    lines, any_m = ["Care meters, by kind of room:"], False
-    for tid in sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t)):
+    tids = sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t))
+    lines, any_m, shown = ["Care meters, by kind of room:"], False, 0
+    for tid in tids:
         spec = ROOM_TYPES[tid]
         labels = [m.get("label", m.get("key", "")) for m in spec.get("meters", [])]
         if labels:
             any_m = True
-            lines.append("  - %s rooms: %s" % (spec.get("name", tid),
-                                               ", ".join(labels)))
+            shown += 1
+            if shown <= _CATALOG_MAX:
+                lines.append("  - %s rooms: %s" % (spec.get("name", tid),
+                                                   ", ".join(labels)))
     if not any_m:
         return "No care meters are defined on any room type."
+    if shown > _CATALOG_MAX:
+        lines.append("  ...and %d more kinds." % (shown - _CATALOG_MAX))
     return "\n".join(lines)
 
 
