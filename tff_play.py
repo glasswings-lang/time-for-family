@@ -1056,6 +1056,67 @@ _ORDINAL_PICK = {
     "second": 1, "2nd": 1, "the second": 1, "second one": 1, "the second one": 1,
     "third": 2, "3rd": 2, "the third": 2, "third one": 2,
 }
+# Built-in NO words (yes lives in _AFFIRM). Both are extended by the player's own
+# park_words/answers.txt -- yes/no is a vocabulary like any other, so it's hers
+# to teach ('mhm = yes', 'nuh uh = no'), not locked in code.
+_DENY_BUILTIN = {"no", "nope", "nah", "naw", "nay", "wrong", "nevermind",
+                 "never mind", "not that", "not that one", "not it",
+                 "no thanks", "nuh uh", "no way", "nada"}
+
+
+def _vocab_answers_path():
+    return _vocab_dir() / "answers.txt"
+
+
+def _answers_template():
+    """Seed for answers.txt: instructions + a live reference of every yes/no
+    word already built in (so it can't drift), then room for the player's own."""
+    L = [
+        "# Answer words -- YOUR ways of saying YES and NO. Hand-edit freely.",
+        "#",
+        "# When the game asks 'did you mean X?', these are the words it takes.",
+        "# Each line is:   yourword = yes      (or)   yourword = no",
+        "#   mhm    = yes",
+        "#   nuh uh = no",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "#",
+        "# --- Words that already work (here for reference; add your own below) ---",
+    ]
+    L += [f"{w} = yes" for w in sorted(_AFFIRM)]
+    L += [f"{w} = no" for w in sorted(_DENY_BUILTIN)]
+    L += ["#", "# --- Your own yes/no words go below ---",
+          "#   e.g.   totally = yes", "#          no chance = no", ""]
+    return "\n".join(L)
+
+
+def _load_answer_words():
+    """Read park_words/answers.txt (seed on first access): 'word = yes|no' ->
+    {'yes': {words}, 'no': {words}}. Extends the built-in _AFFIRM / _DENY_BUILTIN
+    so a player's own yes/no words work in the 'did you mean?' answer."""
+    path = _vocab_answers_path()
+    _seed_file(path, _answers_template())
+    out = {"yes": set(), "no": set()}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, val = line.split("=", 1)
+        word, val = word.strip().lower(), val.strip().lower()
+        if word and val in ("yes", "no"):
+            out[val].add(word)
+    return out
+
+
+def _affirm_words():
+    return _AFFIRM | _load_answer_words()["yes"]
+
+
+def _deny_words():
+    return _DENY_BUILTIN | _load_answer_words()["no"]
 
 
 # Tests / embedders can point the learned-vocabulary file elsewhere (so a test
@@ -1519,6 +1580,7 @@ def vocab_files():
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
     _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
+    _seed_file(_vocab_answers_path(), _answers_template())
     _seed_creatures(_vocab_creatures_dir())
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
@@ -1528,6 +1590,7 @@ def vocab_files():
         ("Room types — names for KINDS of room (hutch…)", str(_vocab_room_types_path())),
         ("Meters — names for care meters (grub = food)", str(_vocab_meters_path())),
         ("Create — what 'make a ___' makes (pond = room)", str(_vocab_create_path())),
+        ("Answers — your yes / no words (mhm = yes)", str(_vocab_answers_path())),
     ]
     for sid in sorted(SPECIES_DATA):
         out.append((f"{_species_word(sid).capitalize()} — nicknames",
@@ -1619,31 +1682,41 @@ def _resolve_retry(save_path, pend, text):
     orig = pend.get("orig", "")
     miss = pend.get("miss", "")
     raw = text.strip().lower().strip(" .,!?")
-    # A negative, optionally carrying a correction -- the way you'd actually
-    # answer a person: bare 'no' backs out; 'no, I meant Mittens' / 'nah, the
-    # cottage' re-runs the command with the correction spliced in for the miss.
-    neg = re.match(
-        r"^(?:no|nope|nah|naw|nay|wrong|nevermind|never\s+mind|"
-        r"not\s+(?:that\s+one|that|it))\b[\s,]*"
-        r"(?:i\s+(?:meant|mean)|it'?s|its|rather)?[\s,]*(.*)$", raw)
-    if neg is not None:
-        correction = neg.group(1).strip(" .,!?")
-        # Drop trailing pleasantries so 'no thanks' isn't read as 'thanks'.
+    # Tokenize dropping commas/periods (so 'no, I meant X' -> ['no','i',...])
+    # while keeping apostrophes ("it's").
+    words = re.findall(r"[a-z0-9']+", raw)
+    # A negative, optionally carrying a correction -- the way you'd answer a
+    # person: bare 'no' backs out; 'no, I meant Mittens' / 'nah, the cottage'
+    # re-runs the command with the correction spliced in for the miss. The
+    # no-words come from _deny_words() (built-in + the player's answers.txt).
+    deny = _deny_words()
+    lead = 0
+    for n in (3, 2, 1):                    # match a 1-3 word deny phrase
+        if len(words) >= n and " ".join(words[:n]) in deny:
+            lead = n
+            break
+    if lead:
+        rest = words[lead:]
+        # Peel a connective so 'no, I meant X' / "nah it's X" -> X.
+        if len(rest) >= 2 and rest[0] == "i" and rest[1] in ("meant", "mean"):
+            rest = rest[2:]
+        elif rest and rest[0] in ("it's", "its", "rather"):
+            rest = rest[1:]
+        correction = " ".join(rest).strip(" .,!?")
         correction = re.sub(r"\b(thanks|thank\s+you|thank\s+u|ty|please)\b",
                             "", correction, flags=re.I).strip(" .,!?")
         _set_pending(save_path, None)
         if not correction:
             return (f"Okay, never mind '{miss}'. Say it again however you like "
                     "— a name from the list, or just retype it.")
-        # 'no, <correction>' -> run the original command with <correction>.
         if miss and miss.lower() in orig.lower():
             rerun = re.sub(re.escape(miss), correction, orig, count=1, flags=re.I)
         else:
             rerun = correction
         return _run_command(save_path, rerun)
-    words = raw.split()
+    affirm = _affirm_words()
     affirmed = False
-    while words and words[0] in _AFFIRM:
+    while words and words[0] in affirm:
         affirmed = True
         words.pop(0)
     while words and words[0] in _POLITE:
