@@ -439,6 +439,20 @@ def main():
     # catalog -- they must differ.
     check(do("look meters") != do("list meters"),
           "'look meters' (status) differs from 'list meters' (catalog)")
+    # catalogs stay bounded with many custom room types (the fumbler found this)
+    _saved_rt = dict(tff_engine.ROOM_TYPES)
+    try:
+        for _i in range(60):
+            tff_engine.ROOM_TYPES["cust_%d" % _i] = {
+                "id": "cust_%d" % _i, "name": "Custom %d" % _i,
+                "meters": [{"key": "food", "label": "Food"}],
+                "build_recipe": {"stick": 3}, "compatible_species": []}
+        rt = tff_play._room_types_catalog({"rooms": [], "village": [], "den": []})
+        check(len(rt) < 6000 and "more kinds" in rt,
+              "'list room types' stays bounded with 60+ custom kinds", "%d chars" % len(rt))
+    finally:
+        tff_engine.ROOM_TYPES.clear()
+        tff_engine.ROOM_TYPES.update(_saved_rt)
 
     # --- bulk replies summarise at scale (no 9KB wall in the log/feed) ---
     many = [tff_engine.new_creature("cat", "F") for _ in range(12)]
