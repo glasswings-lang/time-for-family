@@ -414,6 +414,7 @@ def _help_text():
         "  autobreed on / off                - let pairs breed on their own\n"
         "  make a new critter                - invent your own animal (I'll ask a few questions)\n"
         "  make a new room                   - invent a room type for them to live in\n"
+        "  edit <critter>                    - change one you made (colours, names, babies word...)\n"
         "  species                           - animals in your park + others you could welcome\n"
         "  room types                        - kinds of room you can build (+ what they cost)\n"
         "  meters                            - the care meters each kind of room has\n"
@@ -706,6 +707,9 @@ _EXPAND_VERBS = frozenset(("expand", "enlarge", "grow"))
 # treating the words as one thing to look at (which failed as "I don't see X").
 _LIST_VERBS = frozenset(("list", "lists", "show", "shows", "showing"))
 _CONVERT_VERBS = frozenset(("convert", "change", "retype"))
+# Change something about a critter you already made ('edit chinchilla'). NOT
+# 'change' -- that's taken by convert (room retype); edit is unambiguous.
+_EDIT_VERBS = frozenset(("edit", "edits", "tweak", "adjust"))
 _AUTOBREED_VERBS = frozenset(("autobreed", "auto-breed", "autobreeding"))
 _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
 
@@ -714,7 +718,7 @@ _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
 _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
-    | _CONVERT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS | _LIST_VERBS
+    | _CONVERT_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS | _LIST_VERBS
     | frozenset(("reset", "reload", "refresh", "rooms", "overview",
                  "species", "meters"))
 )
@@ -1059,7 +1063,7 @@ def taught():
 # The short friendly list we suggest from / fuzzy-match a typo against.
 _VERB_SUGGESTIONS = [
     "look", "adopt", "dig", "build", "move", "care", "pet",
-    "breed", "rename", "expand", "convert", "autobreed", "help",
+    "breed", "rename", "expand", "convert", "edit", "autobreed", "help",
 ]
 
 # Short 'yes' words that confirm a suggested guess.
@@ -4120,6 +4124,214 @@ def _species_author_id(name):
     return slugify_species_id(name)
 
 
+# ----- "edit a critter": change something about an animal you already made --- #
+#
+# The counterpart to make-a-critter, for CHANGING one. Started by 'edit
+# <critter>' and held on the save as _pending_edit {sid, field}. First you pick
+# WHAT to change (a friendly menu), then give the new value; it goes through
+# tff_species_author.update_species -- the SAME one writer the maker uses -- so
+# an edited critter stays byte-identical in shape to a made one. Browser-style:
+# stays open so you can change several things, until you say 'done'.
+_EDIT_FIELD_LABELS = [
+    ("colours", "colors"), ("description", "descriptions"), ("names", "names"),
+    ("reactions", "pet_responses"), ("babies word", "babies_word"),
+    ("care word", "care_action_label"), ("how they grow", "growth_pace"),
+    ("name style", "name_generation"), ("litter size", "litter_size"),
+]
+_EDIT_FIELD_LABEL_BY_KEY = {k: lbl for lbl, k in _EDIT_FIELD_LABELS}
+_EDIT_DONE_WORDS = {"done", "finished", "finish", "stop", "nothing", "no more",
+                    "that's all", "thats all", "nevermind", "never mind", "quit",
+                    "cancel", "exit", "no"}
+
+
+def _pluralize_word(word):
+    try:
+        return tff_engine.pluralize(word, 2)
+    except Exception:
+        return word + "s"
+
+
+def _get_edit_session(save_path):
+    try:
+        return _load(save_path).get("_pending_edit")
+    except Exception:
+        return None
+
+
+def _set_edit_session(save_path, session):
+    state = _load(save_path)
+    if session:
+        state["_pending_edit"] = session
+    else:
+        state.pop("_pending_edit", None)
+    _save(state)
+
+
+def _edit_field_key(phrase):
+    """Map a friendly phrase ('colours', 'their colour', 'babies word') to a
+    field key, or None."""
+    from tff_species_author import EDITABLE_FIELDS
+    p = _strip_lead((phrase or "").strip().lower(),
+                    ("their", "the", "a", "an", "its", "her", "his", "our")).strip()
+    p = p.strip(" .,!?")
+    if p in EDITABLE_FIELDS:
+        return EDITABLE_FIELDS[p]
+    for word, key in EDITABLE_FIELDS.items():
+        if word in p:
+            return key
+    return None
+
+
+def _resolve_species_in_phrase(text):
+    """Find the species named at the START of `text`; return (sid, remainder)."""
+    words = (text or "").split()
+    for i in range(len(words), 0, -1):
+        sid = _resolve_species(" ".join(words[:i]))
+        if sid:
+            return sid, " ".join(words[i:]).strip()
+    return None, (text or "").strip()
+
+
+def _edit_field_current(sid, field_key):
+    """A short 'right now: ...' string for the field being changed."""
+    data = SPECIES_DATA.get(sid, {})
+    spec = data.get("spec", {})
+    if field_key == "colors":
+        return ", ".join(data.get("colors") or []) or "not set yet"
+    if field_key == "descriptions":
+        return (data.get("descriptions") or ["not set yet"])[0]
+    if field_key == "names":
+        return ", ".join((data.get("name_pool_f") or [])[:6]) or "not set yet"
+    if field_key == "pet_responses":
+        return (data.get("pet_responses") or ["not set yet"])[0]
+    if field_key == "babies_word":
+        return spec.get("litter_label", "litter")
+    if field_key == "care_action_label":
+        return spec.get("care_action_label", "Pet")
+    if field_key == "growth_pace":
+        return "however you set it"
+    if field_key == "name_generation":
+        return "whole names" if spec.get("name_generation") == "pool" else "blended names"
+    if field_key == "litter_size":
+        return f"{spec.get('min_babies', 1)} to {spec.get('max_babies', 1)}"
+    return "not set yet"
+
+
+def _edit_menu(sid):
+    opts = ", ".join(lbl for lbl, _ in _EDIT_FIELD_LABELS)
+    return _say("edit_menu", "Editing {critter}. What would you like to change? "
+                "You can change their: {options}. Say one -- like 'colours' -- "
+                "or 'done' when you're finished.",
+                critter=_species_word_plural(sid), options=opts)
+
+
+def _edit_ask_value(sid, field_key):
+    label = _EDIT_FIELD_LABEL_BY_KEY.get(field_key, field_key)
+    return _say("edit_ask", "Okay -- {critter}'s {thing}. What should it be now? "
+                "(right now: {current})", critter=_species_word(sid), thing=label,
+                current=_edit_field_current(sid, field_key))
+
+
+def _start_edit_session(save_path, rest):
+    text = (rest or "").strip()
+    if not text:
+        return _say("edit_which", "Which critter shall we change? Say it like "
+                    "'edit chinchilla'.")
+    sid, remainder = _resolve_species_in_phrase(text)
+    if sid is None:
+        return _say("edit_no_critter", "I couldn't find a critter called "
+                    "'{token}' to change. Your critters are: {options}.",
+                    token=text, options=_loaded_species_list())
+    field = _edit_field_key(remainder) if remainder else None
+    _set_edit_session(save_path, {"sid": sid, "field": field})
+    return _edit_ask_value(sid, field) if field else _edit_menu(sid)
+
+
+def _edit_values_for(field_key, value):
+    """Turn a field + a plain answer into the values dict update_species wants.
+    Returns (values, None) or (None, hint) when the answer can't be read."""
+    v = (value or "").strip()
+    if field_key == "colors":
+        return {"colors": v}, None
+    if field_key == "descriptions":
+        return {"descriptions": v}, None
+    if field_key == "names":
+        return {"names": v}, None
+    if field_key == "pet_responses":
+        return {"pet_responses": v}, None
+    if field_key == "care_action_label":
+        word = v.split()[0].strip(" .,!?") if v.split() else ""
+        if not word:
+            return None, "Try a word like 'feed', 'pet', or 'greet'."
+        return {"care_action_label": word.capitalize()}, None
+    if field_key == "babies_word":
+        parts = [p.strip() for p in re.split(r"[,/]| or ", v) if p.strip()]
+        parts = [_strip_lead(p.lower(), ("a", "an", "the")).strip() for p in parts]
+        if not parts:
+            return None, "Try a word like 'litter', 'clutch', or 'brood'."
+        sing = parts[0]
+        plur = parts[1] if len(parts) > 1 else _pluralize_word(sing)
+        return {"litter_label": sing, "litter_label_plural": plur}, None
+    if field_key == "growth_pace":
+        low = v.lower()
+        pace = ("fast" if any(w in low for w in ("fast", "quick", "speedy", "rapid"))
+                else "slow" if "slow" in low
+                else "normal" if any(w in low for w in ("normal", "medium", "average", "middl"))
+                else None)
+        if pace is None:
+            return None, "Say 'fast', 'normal', or 'slow'."
+        return {"growth_pace": pace}, None
+    if field_key == "name_generation":
+        low = v.lower()
+        if any(w in low for w in ("whole", "real", "pool", "gave", "kept", "keep", "plain")):
+            return {"name_generation": "pool"}, None
+        if any(w in low for w in ("blend", "mash", "mix", "made", "make up", "made-up", "markov", "new", "random")):
+            return {"name_generation": "markov"}, None
+        return None, "Say 'whole names' or 'blended names'."
+    if field_key == "litter_size":
+        got = _parse_litter(v)
+        if not got:
+            return None, "Try a number like '3', or a range like '1 to 4'."
+        lo, hi = got
+        return {"min_babies": lo, "max_babies": hi}, None
+    return None, "I'm not sure how to change that."
+
+
+def _advance_edit_session(save_path, session, text):
+    sid = session.get("sid")
+    raw = (text or "").strip()
+    low = raw.lower().strip(" .,!?")
+    if low in _EDIT_DONE_WORDS:
+        _set_edit_session(save_path, None)
+        return _say("edit_done", "All done editing {critter}. They're all set.",
+                    critter=_species_word_plural(sid))
+    field = session.get("field")
+    if not field:
+        fk = _edit_field_key(raw)
+        if fk is None:
+            opts = ", ".join(lbl for lbl, _ in _EDIT_FIELD_LABELS)
+            return _say("edit_unknown_field", "I can change their: {options}. "
+                        "Which one? (Or say 'done'.)", options=opts)
+        session["field"] = fk
+        _set_edit_session(save_path, session)
+        return _edit_ask_value(sid, fk)
+    values, hint = _edit_values_for(field, raw)
+    label = _EDIT_FIELD_LABEL_BY_KEY.get(field, field)
+    if values is None:
+        return _say("edit_bad_value", "I didn't quite catch that for {thing}. "
+                    "{hint}", thing=label, hint=hint)
+    from tff_species_author import update_species
+    ok, err = update_species(sid, values)
+    if err:
+        return _say("edit_bad_value", "I didn't quite catch that for {thing}. "
+                    "{hint}", thing=label, hint=err)
+    session["field"] = None
+    _set_edit_session(save_path, session)
+    return _say("edit_saved", "Lovely -- changed {critter}'s {thing}. Anything "
+                "else? (Say another, or 'done'.)",
+                critter=_species_word(sid), thing=label)
+
+
 # ----- "make a room": invent a new ROOM TYPE by answering questions --------- #
 #
 # The room-type counterpart to the species walkthrough above. Same shape: a few
@@ -4624,6 +4836,9 @@ def _run_command(save_path, text):
     room_session = _get_room_session(save_path)
     if room_session is not None:
         return _advance_room_session(save_path, room_session, text)
+    edit_session = _get_edit_session(save_path)
+    if edit_session is not None:
+        return _advance_edit_session(save_path, edit_session, text)
 
     # A pending "want them a room of their own?" offer (just after a new species
     # was made). A yes opens the make-a-room wizard pre-set to that species; a no
@@ -4729,6 +4944,8 @@ def _run_command(save_path, text):
         return list_group(save_path, verb)
     if verb in ("rooms", "overview"):
         return _rooms_overview(_load(save_path))
+    if verb in _EDIT_VERBS:
+        return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")))
     if verb in _CONVERT_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")

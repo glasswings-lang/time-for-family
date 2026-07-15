@@ -444,6 +444,31 @@ DEFAULT_ANNOUNCEMENTS = {
         "Say: rename <creature> to <new name>.",
     "say_convert_syntax":
         "Say: convert <room> to <room type>.",
+
+    # ---- "Edit a critter" walkthrough (text layer) ----
+    # Change something about an animal you already made. {critter} is the kind;
+    # {thing} is what you're changing; {current} is what it is now; {options} is
+    # the list of changeable things.
+    "edit_which":
+        "Which critter shall we change? Say it like 'edit chinchilla'.",
+    "edit_no_critter":
+        "I couldn't find a critter called '{token}' to change. Your critters "
+        "are: {options}.",
+    "edit_menu":
+        "Editing {critter}. What would you like to change? You can change their: "
+        "{options}. Say one -- like 'colours' -- or 'done' when you're finished.",
+    "edit_ask":
+        "Okay -- {critter}'s {thing}. What should it be now? (right now: "
+        "{current})",
+    "edit_unknown_field":
+        "I can change their: {options}. Which one? (Or say 'done'.)",
+    "edit_saved":
+        "Lovely -- changed {critter}'s {thing}. Anything else? (Say another, or "
+        "'done'.)",
+    "edit_done":
+        "All done editing {critter}. They're all set.",
+    "edit_bad_value":
+        "I didn't quite catch that for {thing}. {hint}",
 }
 
 # Live mutable copy used at runtime. load_announcements() merges the
@@ -514,6 +539,14 @@ _ANNOUNCEMENT_DOCS = {
     "say_move_syntax": "(no placeholders)",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
+    "edit_which": "(no placeholders)",
+    "edit_no_critter": "{token} = what you typed; {options} = your critters",
+    "edit_menu": "{critter} = the animal; {options} = the changeable things",
+    "edit_ask": "{critter} = the animal; {thing} = what's changing; {current} = now",
+    "edit_unknown_field": "{options} = the changeable things",
+    "edit_saved": "{critter} = the animal; {thing} = what you changed",
+    "edit_done": "{critter} = the animal",
+    "edit_bad_value": "{thing} = what's changing; {hint} = what to try",
     "welcome_home": "(no placeholders)",
     "new_game_started": "(no placeholders)",
     "time_paused": "(no placeholders)",

@@ -398,3 +398,98 @@ def build_and_write_species(values):
     except Exception:
         pass
     return sid, None
+
+
+# What a player can change about a critter they already made, mapped to the
+# value keys update_species understands. Friendly words on the left so the text
+# layer can offer them; each is a thing they CHOSE when they made the critter
+# (plus name style), so "you can change anything you picked" is the whole story.
+EDITABLE_FIELDS = {
+    "colours": "colors", "colors": "colors", "colour": "colors", "color": "colors",
+    "description": "descriptions", "describe": "descriptions", "profile": "descriptions",
+    "names": "names", "name pool": "names",
+    "reactions": "pet_responses", "cuddles": "pet_responses", "reaction": "pet_responses",
+    "babies word": "babies_word", "babies": "babies_word", "baby word": "babies_word",
+    "care word": "care_action_label", "care": "care_action_label", "care action": "care_action_label",
+    "growth": "growth_pace", "how they grow": "growth_pace", "grow": "growth_pace",
+    "name style": "name_generation", "names style": "name_generation",
+    "litter size": "litter_size", "litter": "litter_size", "how many babies": "litter_size",
+    "colour list": "colors",
+}
+
+
+def update_species(sid, values):
+    """Change fields on an EXISTING species and write it back through the one
+    writer. Loads the current spec + text pools, applies only the keys present
+    in `values`, leaves the rest untouched. `values` keys: name, name_plural,
+    colors, descriptions, pet_responses, names (both name pools) / names_female
+    / names_male, care_action_label, litter_label(+_plural), growth_pace,
+    name_generation, min_babies, max_babies. Returns (sid, None) or
+    (None, 'reason'). Never raises."""
+    data = SPECIES_DATA.get(sid)
+    if not data:
+        return None, f"There's no critter called '{sid}' to change."
+    spec = dict(data.get("spec") or {})
+    pools = {
+        "name_pool_f": list(data.get("name_pool_f") or []),
+        "name_pool_m": list(data.get("name_pool_m") or []),
+        "descriptions": list(data.get("descriptions") or []),
+        "pet_responses": list(data.get("pet_responses") or []),
+        "disabilities": list(data.get("disabilities") or []),
+        "colors": list(data.get("colors") or []),
+    }
+
+    # Simple label fields.
+    for key in ("name", "name_plural", "care_action_label", "litter_label",
+                "litter_label_plural", "sex_label_female", "sex_label_male"):
+        if str(values.get(key, "")).strip():
+            spec[key] = str(values[key]).strip()
+
+    ng = str(values.get("name_generation", "")).strip().lower()
+    if ng in ("pool", "markov"):
+        spec["name_generation"] = ng
+
+    # Growth pace re-derives the life-stage timings from the preset (so
+    # "make them grow slower" is predictable, off the same base the maker uses).
+    pace = str(values.get("growth_pace", "")).strip().lower()
+    factor = _PACE_FACTORS.get(pace)
+    if factor:
+        for k in _PACE_SCALED_KEYS:
+            base = NEW_SPECIES_DEFAULTS.get(k, spec.get(k, 0))
+            spec[k] = max(1, int(round(base * factor)))
+
+    for key in ("min_babies", "max_babies"):
+        if values.get(key) not in (None, ""):
+            try:
+                spec[key] = max(1, int(values[key]))
+            except (ValueError, TypeError):
+                return None, f"'{values[key]}' isn't a whole number for {key.replace('_', ' ')}."
+    if int(spec.get("min_babies", 1)) > int(spec.get("max_babies", 1)):
+        return None, "The smallest litter can't be bigger than the biggest litter."
+
+    # Pools — replace only the ones given; an all-blank answer keeps the old pool
+    # (so you can't accidentally wipe a pool to nothing).
+    if values.get("colors") not in (None, ""):
+        pools["colors"] = _as_lines(values["colors"]) or pools["colors"]
+    if values.get("descriptions") not in (None, ""):
+        pools["descriptions"] = _as_lines(values["descriptions"]) or pools["descriptions"]
+    if values.get("pet_responses") not in (None, ""):
+        pools["pet_responses"] = _as_lines(values["pet_responses"]) or pools["pet_responses"]
+    if values.get("names") not in (None, ""):
+        nm = _as_lines(values["names"])
+        if nm:
+            pools["name_pool_f"] = nm
+            pools["name_pool_m"] = nm
+    if values.get("names_female") not in (None, ""):
+        pools["name_pool_f"] = _as_lines(values["names_female"]) or pools["name_pool_f"]
+    if values.get("names_male") not in (None, ""):
+        pools["name_pool_m"] = _as_lines(values["names_male"]) or pools["name_pool_m"]
+
+    err = write_species_files(spec, pools)
+    if err:
+        return None, err
+    try:
+        tff_engine.load_types()
+    except Exception:
+        pass
+    return sid, None

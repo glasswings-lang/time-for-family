@@ -134,6 +134,25 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "a junk name style falls back to the friendly whole-names default",
           finch.get("name_generation"))
 
+    # update_species: change one thing on an existing critter, leave the rest.
+    author.build_and_write_species({
+        "name": "Wren", "colors": "brown, buff",
+        "descriptions": "a tiny loud bird", "min_babies": 2, "max_babies": 4})
+    desc_before = list(tff_engine.SPECIES_DATA["wren"].get("descriptions") or [])
+    ok, err = author.update_species("wren", {"colors": "russet, cocoa, straw"})
+    wren = tff_engine.SPECIES_DATA["wren"]
+    check(ok == "wren" and err is None
+          and list(wren.get("colors") or []) == ["russet", "cocoa", "straw"],
+          "update_species changes the colour pool", f"{ok!r},{err!r}")
+    check(list(wren.get("descriptions") or []) == desc_before,
+          "update_species leaves the fields you didn't touch alone")
+    _, e2 = author.update_species("wren", {"min_babies": 9, "max_babies": 2})
+    check(e2 and "biggest" in e2.lower(),
+          "update_species refuses a backwards litter range", e2)
+    _, e3 = author.update_species("nonesuch", {"colors": "x"})
+    check(e3 and "no critter" in e3.lower(),
+          "update_species on an unknown critter fails kindly", e3)
+
     # Text pools exist and the required ones are non-empty (empty name/colour
     # pools break creature generation at runtime).
     owl_text = text_dir / "species" / "owl"

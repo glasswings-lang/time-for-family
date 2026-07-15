@@ -281,6 +281,43 @@ def main():
     check(any("spelling" in lbl.lower() for lbl, _ in tff_play.vocab_files()),
           "the spellings file shows up in the word-file picker", "")
 
+    # --- 'edit a critter': change what you made, right in the game (no files) ---
+    r = do("edit cat")
+    check("editing cats" in r.lower() and "colours" in r.lower(),
+          "'edit cat' -> opens the change-a-critter menu", r[:80])
+    r = do("colours")
+    check("colour" in r.lower() and "right now" in r.lower(),
+          "picking 'colours' -> asks the new value, shows the current one", r[:80])
+    r = do("midnight, ginger, frost")
+    check("changed" in r.lower() and "cat" in r.lower(),
+          "giving a value -> saves it and offers another change", r[:80])
+    cat_colors = list(tff_engine.SPECIES_DATA["cat"].get("colors") or [])
+    check(cat_colors == ["midnight", "ginger", "frost"],
+          "the edit actually persisted to the cat's colour pool", str(cat_colors))
+    r = do("name style")
+    r = do("whole names please")
+    check("changed" in r.lower(),
+          "name style is editable in the game (no file-diving)", r[:70])
+    r = do("how they grow")
+    r = do("wibble")                          # unreadable growth answer
+    check("fast" in r.lower() and "slow" in r.lower(),
+          "an unreadable edit value -> gentle retry, doesn't crash", r[:80])
+    r = do("done")
+    check("all done editing" in r.lower(),
+          "'done' closes the edit session", r[:70])
+    r = do("edit dragon")
+    check("couldn't find" in r.lower() and "dragon" in r.lower(),
+          "'edit dragon' -> kind 'no such critter', lists yours", r[:80])
+    # the edit prompts live in the words file (editable), like everything else
+    import tff_announcements as _A
+    _saved_em = _A.ANNOUNCEMENTS.get("edit_menu")
+    _A.ANNOUNCEMENTS["edit_menu"] = "TWEAKING {critter}: {options}"
+    r = do("edit cat")
+    check(r.startswith("TWEAKING cats"),
+          "the edit menu wording is editable in the words file", r[:50])
+    _A.ANNOUNCEMENTS["edit_menu"] = _saved_em
+    do("done")
+
     # These nudges live in the WORDS file (announcements.txt), so a player can
     # reword them in plain text -- prove the meter one is actually sourced there.
     import tff_announcements as _A
