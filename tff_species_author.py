@@ -62,7 +62,10 @@ NEW_SPECIES_DEFAULTS = {
     "sex_label_male": "male",
     "sex_short_female": "F",
     "sex_short_male": "M",
-    "name_generation": "markov",
+    # Whole, cosy names by default (the names you gave), not blended mash-ups --
+    # a friendlier default for a hand-made critter. Pass name_generation:
+    # "markov" to opt into blended names instead.
+    "name_generation": "pool",
     "min_babies": 1,
     "max_babies": 4,
 }
@@ -330,6 +333,14 @@ def build_and_write_species(values):
                 "litter_label_plural"):
         if str(values.get(key, "")).strip():
             spec[key] = str(values[key]).strip()
+
+    # Name style: 'pool' uses the whole names you gave; 'markov' blends new
+    # made-up names out of them. The text maker couldn't set this before -- the
+    # only thing the wx editor could do that the text path couldn't. Junk is
+    # ignored so the friendly default (see NEW_SPECIES_DEFAULTS) stands.
+    ng = str(values.get("name_generation", "")).strip().lower()
+    if ng in ("pool", "markov"):
+        spec["name_generation"] = ng
 
     for key in ("starter_pairs", "min_babies", "max_babies"):
         if values.get(key) not in (None, ""):

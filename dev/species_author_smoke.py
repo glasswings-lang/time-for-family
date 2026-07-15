@@ -118,6 +118,22 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "owl.json's fields exactly match a fresh human-made species' shape",
           f"diff: {sorted(set(owl_spec) ^ expected_keys)}")
 
+    # Name style is settable in the text path now -- the one thing only the wx
+    # editor could do before. A plain new critter defaults to whole names.
+    check(owl_spec.get("name_generation") == "pool",
+          "a text-made critter defaults to whole names ('pool'), not mash-ups",
+          owl_spec.get("name_generation"))
+    author.build_and_write_species({"name": "Robin", "name_generation": "markov"})
+    robin = json.load(open(species_dir / "robin.json", encoding="utf-8"))
+    check(robin.get("name_generation") == "markov",
+          "name_generation: 'markov' is honored when you ask for it",
+          robin.get("name_generation"))
+    author.build_and_write_species({"name": "Finch", "name_generation": "wobble"})
+    finch = json.load(open(species_dir / "finch.json", encoding="utf-8"))
+    check(finch.get("name_generation") == "pool",
+          "a junk name style falls back to the friendly whole-names default",
+          finch.get("name_generation"))
+
     # Text pools exist and the required ones are non-empty (empty name/colour
     # pools break creature generation at runtime).
     owl_text = text_dir / "species" / "owl"
