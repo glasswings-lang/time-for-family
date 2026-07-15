@@ -235,6 +235,75 @@ def main():
     check(seen_beloved,
           "petting a village creature climbs to beloved/100% in the reply", r[:80])
 
+    # --- 'did you mean?' for the words that used to fall through to the
+    # confusing 'my animals are ...' list: meter typos, creature-name typos
+    # when petting, and little keystroke slips like 'fro' for 'for'. Pebble is
+    # a cat in Cozy Room; Cozy Room (indoor) has food + water meters. ---
+    r = do("pet Pebbel")                      # a name typo, not an animal name
+    check("did you mean" in r.lower() and "pebble" in r.lower()
+          and "my animals" not in r.lower(),
+          "'pet Pebbel' -> 'did you mean Pebble?' (not the animal list)", r[:80])
+    r = do("Pebble")                          # answer it -> the pet happens
+    check("pebble" in r.lower() and "don't know" not in r.lower(),
+          "typing the guessed name answers a pet typo -> it pets Pebble", r[:80])
+
+    r = do("refill the fod")                  # a close meter typo -> a guess
+    check("did you mean" in r.lower() and "food" in r.lower()
+          and "my animals" not in r.lower(),
+          "'refill the fod' -> 'did you mean food?' (not the animal list)", r[:80])
+
+    r = do("refill the fud")                   # a far meter typo -> name the
+    check("my animals" not in r.lower()        # meters, still never the animals
+          and ("meter" in r.lower() or "food" in r.lower()),
+          "'refill the fud' -> names the meters, never the animal list", r[:80])
+
+    r = do("look meaters")                    # a meter typo on look
+    check("did you mean" in r.lower() and "meters" in r.lower(),
+          "'look meaters' -> points at the meters view", r[:80])
+
+    r = do("care fro Cozy Room")              # 'fro' slip -> 'for' (shipped)
+    check("cozy room" in r.lower() and "don't know" not in r.lower(),
+          "'care fro Cozy Room' -> 'fro' mended to 'for', room cared", r[:80])
+
+    r = do("refill teh water")                # 'teh' slip -> 'the' (shipped)
+    check("topped up" in r.lower() or "full" in r.lower(),
+          "'refill teh water' -> 'teh' mended to 'the', meter topped up", r[:80])
+
+    # A DIFFERENT keyboard slips differently -> a player teaches their own slip
+    # in plain text (park_words/spellings.txt), and it mends on the next line.
+    _sp = pathlib.Path(tff_play._vocab_spellings_path())
+    _sp.parent.mkdir(parents=True, exist_ok=True)
+    with open(_sp, "a", encoding="utf-8") as _f:
+        _f.write("\nkaer = care\n")
+    r = do("kaer for Cozy Room")
+    check("cozy room" in r.lower() and "don't know" not in r.lower(),
+          "a self-taught slip (kaer = care) mends on the next line", r[:80])
+    check(any("spelling" in lbl.lower() for lbl, _ in tff_play.vocab_files()),
+          "the spellings file shows up in the word-file picker", "")
+
+    # These nudges live in the WORDS file (announcements.txt), so a player can
+    # reword them in plain text -- prove the meter one is actually sourced there.
+    import tff_announcements as _A
+    _saved_dym = _A.ANNOUNCEMENTS.get("dym_meter")
+    _A.ANNOUNCEMENTS["dym_meter"] = "REWORDED {token} {options}"
+    r = do("look meaters")
+    check(r.startswith("REWORDED"),
+          "the meter 'did you mean' line is editable in the words file", r[:60])
+    _A.ANNOUNCEMENTS["dym_meter"] = _saved_dym    # restore for later checks
+
+    # A stale words file (from before new lines shipped) gets the new lines
+    # ADDED on load, while any wording the player already changed is kept -- the
+    # mechanism that keeps 'every word lives in a file you can edit' true.
+    _tt = pathlib.Path(tempfile.mkdtemp())
+    (_tt / "announcements.txt").write_text(
+        "# my file\nwelcome_home: Welcome back, dear!\n", encoding="utf-8")
+    tff_engine.load_announcements(_tt)
+    _after = (_tt / "announcements.txt").read_text(encoding="utf-8")
+    check("dym_meter:" in _after and "Welcome back, dear!" in _after,
+          "a stale words file gains new lines on load, keeping the player's edits",
+          "")
+    tff_engine.load_announcements(_td)            # restore the smoke's own words
+
     # --- bulk 'everyone' / 'all <category>' care + move ---
     # Pebble is a cat living in Cozy Room at this point.
     r = do("care for everyone")
