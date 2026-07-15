@@ -304,6 +304,15 @@ def main():
           "")
     tff_engine.load_announcements(_td)            # restore the smoke's own words
 
+    # The "I don't understand you" fight-words are editable in the words file
+    # too -- reword the look dead-end and prove the game says the new version.
+    _saved_ml = _A.ANNOUNCEMENTS.get("miss_look")
+    _A.ANNOUNCEMENTS["miss_look"] = "No idea what '{token}' is, sweetheart."
+    r = do("look zzznothinghere")
+    check(r.startswith("No idea what 'zzznothinghere'"),
+          "a 'couldn't find' fight-message is editable in the words file", r[:60])
+    _A.ANNOUNCEMENTS["miss_look"] = _saved_ml     # restore for later checks
+
     # --- bulk 'everyone' / 'all <category>' care + move ---
     # Pebble is a cat living in Cozy Room at this point.
     r = do("care for everyone")
