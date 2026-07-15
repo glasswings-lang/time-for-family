@@ -542,6 +542,12 @@ def main():
     check("called" in r.lower(),
           "'make a new room' -> opens the room wizard", r[:60])
     do("cancel")
+    # a leftover word that isn't an animal is taken as the room NAME
+    # ('make room shadow' -> a room called Shadow, skips the name question)
+    r = do("make room shadow")
+    check("shadow" in r.lower() and ("live here" in r.lower() or "animals" in r.lower()),
+          "'make room shadow' -> names it Shadow, asks who lives there", r[:70])
+    do("cancel")
     r = do("create a species")
     check("called" in r.lower(),
           "'create a species' -> opens the critter wizard", r[:60])

@@ -3868,23 +3868,38 @@ def _set_room_offer(save_path, offer):
 
 
 def _start_room_session(save_path, trigger_text="", preset_species=None):
-    """Begin the make-a-room walkthrough. If the trigger named a known species
-    ('make a glimmer room') or a caller preset one (the auto-pair offer after a
-    new species), record it so the 'who lives here' question is skipped."""
+    """Begin the make-a-room walkthrough. A leftover word in the trigger is used
+    the natural way: if it NAMES A KNOWN ANIMAL ('make a glimmer room') it presets
+    who lives there; otherwise it's taken as the ROOM'S NAME ('make room shadow'
+    -> a room called Shadow). Either way that question is then skipped, so the
+    word the player already typed isn't asked for again."""
     answers = {}
     house = list(preset_species or [])
-    if not house and trigger_text:
-        sid = _resolve_species(trigger_text)  # a known animal word in the trigger?
+    seed = (trigger_text or "").strip()
+    seed = re.sub(r"^(?:called|named)\s+", "", seed, flags=re.I).strip()
+    lead = ""
+    if not house and seed:
+        sid = _resolve_species(seed)  # a known animal word in the trigger?
         if sid:
             house = [sid]
     if house:
         answers["species"] = house
-    _set_room_session(save_path, {"answers": answers, "step": 0})
-    lead = ""
-    if house:
         who = _join_readable([_species_word_plural(s) for s in house])
         lead = f"A home just for {who}. "
-    return lead + _ask_prompt(_ROOM_QUESTIONS[0][1])
+    elif seed:
+        # Not an animal -> it's the room's name. Only preset it if it makes a
+        # valid, not-already-taken room type; otherwise fall back to asking.
+        rid = _room_author_id(seed)
+        if rid and rid not in ROOM_TYPES:
+            answers["name"] = seed[:1].upper() + seed[1:]
+            lead = f"'{answers['name']}' it is. "
+    # Ask the first question that ISN'T already answered by the trigger.
+    step = 0
+    while step < len(_ROOM_QUESTIONS) and _ROOM_QUESTIONS[step][0] in answers:
+        step += 1
+    step = min(step, len(_ROOM_QUESTIONS) - 1)
+    _set_room_session(save_path, {"answers": answers, "step": step})
+    return lead + _ask_prompt(_ROOM_QUESTIONS[step][1])
 
 
 def _advance_room_session(save_path, session, text):
