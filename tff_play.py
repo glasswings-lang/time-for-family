@@ -41,6 +41,7 @@ from tff_engine import (
     room_type_compatible_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
     get_treasure_cost, do_dig, pluralize,
+    format_announcement, load_announcements, DEFAULT_ANNOUNCEMENTS,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
     plan_room_retype, apply_room_retype,
 )
@@ -64,6 +65,10 @@ def _ensure_content():
         tff_engine.ensure_user_data_dir()
         tff_engine.load_types()
         tff_engine.load_text_assets()
+        # The text layer speaks some of its own lines (the make-a-critter /
+        # make-a-room questions) through the announcements store, so a player
+        # can reword them in announcements.txt like any other game line.
+        load_announcements(tff_engine.TEXT_DIR)
         _content_loaded = True
 
 
@@ -90,6 +95,7 @@ def reload_content():
     tff_engine.ensure_user_data_dir()
     tff_engine.load_types()
     tff_engine.load_text_assets()
+    load_announcements(tff_engine.TEXT_DIR)
     _content_loaded = True
     species = ", ".join(sorted(_species_word(s) for s in SPECIES_DATA))
     types = ", ".join(sorted(ROOM_TYPES.keys()))
@@ -3484,39 +3490,30 @@ def _extract_seed_name(text):
     return name if 0 < len(name) <= 30 else ""
 
 
-# The questions, in order. Each is (key, prompt). Answers accumulate in the
-# session; on the last one we build the species. Prompts are plain language --
-# the kin answers in prose and never sees a field name or a number in seconds.
+# The questions, in order. Each is (field_key, announcement_key). The prompt
+# TEXT lives in the announcements store (tff_announcements DEFAULT_ANNOUNCEMENTS,
+# overridable in announcements.txt) so a player can reword every question in
+# plain text -- same as any other line the game speaks. `_ask_prompt` fetches
+# the current wording; field_key is what the answer maps to internally.
 _SPECIES_QUESTIONS = [
-    ("name",
-     "Lovely -- let's make a new animal. What's it called? You can give me the "
-     "plural too, like 'bunny / bunnies'. (Say 'cancel' any time to stop.)"),
-    ("colors",
-     "What colours do they come in? List a few like 'brown, white, grey' -- or "
-     "say 'you pick'."),
-    ("description",
-     "In a few words, what are they like? Something for their profile, like "
-     "'soft and quick, with big dark eyes' -- or say 'you pick'."),
-    ("room_type",
-     "Where do they live -- indoors, outdoors, an aviary, the water, or a "
-     "forest glade?"),
-    ("care_action",
-     "How do you care for them -- do you pet them, feed them, greet them, tend "
-     "them? One word. (Or 'you pick' for petting.)"),
-    ("growth_pace",
-     "Roughly how fast do they grow up -- fast, normal, or slow? (Or 'you "
-     "pick'.)"),
-    ("names",
-     "Give me a couple of names they might have, like 'Hoot, Luna' -- or say "
-     "'you pick' and I'll borrow some to start."),
-    ("litter",
-     "How many babies do they usually have at once? A number, a range like "
-     "'1 to 4', or 'you pick'."),
-    ("babies_word",
-     "Last one: what do you call their babies all together -- a litter, a "
-     "clutch, a brood? (Or 'you pick' for 'litter'.)"),
+    ("name", "make_species_ask_name"),
+    ("colors", "make_species_ask_colors"),
+    ("description", "make_species_ask_description"),
+    ("room_type", "make_species_ask_room"),
+    ("care_action", "make_species_ask_care"),
+    ("growth_pace", "make_species_ask_growth"),
+    ("names", "make_species_ask_names"),
+    ("litter", "make_species_ask_litter"),
+    ("babies_word", "make_species_ask_babies_word"),
 ]
-_SPECIES_QUESTION_BY_KEY = {key: prompt for key, prompt in _SPECIES_QUESTIONS}
+_SPECIES_QUESTION_BY_KEY = {key: ann for key, ann in _SPECIES_QUESTIONS}
+
+
+def _ask_prompt(ann_key):
+    """The current wording for a walkthrough question, from the announcements
+    store (so it's player-editable in announcements.txt). Falls back to the
+    shipped default if the line was blanked out, so a prompt is never empty."""
+    return format_announcement(ann_key) or DEFAULT_ANNOUNCEMENTS.get(ann_key, "")
 
 
 def _get_species_session(save_path):
@@ -3566,10 +3563,11 @@ def _start_species_session(save_path, trigger_text="", seed=None):
         session = {"answers": {"name": seed, "name_plural": ""}, "step": 1}
         _set_species_session(save_path, session)
         plural = seed + "s"
+        colors_q = _ask_prompt(_SPECIES_QUESTION_BY_KEY["colors"])
         return (f"A {seed}! Making a new kind of animal. "
-                f"{_SPECIES_QUESTION_BY_KEY['colors'].replace('they come', plural + ' come')}")
+                f"{colors_q.replace('they come', plural + ' come')}")
     _set_species_session(save_path, {"answers": {}, "step": 0})
-    return _SPECIES_QUESTIONS[0][1]
+    return _ask_prompt(_SPECIES_QUESTIONS[0][1])
 
 
 def _species_author_id(name):
@@ -3586,18 +3584,14 @@ def _species_author_id(name):
 # that species' compatible_room_types so they can actually live there. This is
 # what lets a custom species (a glimmer) get a home of its own instead of
 # sharing the generic aquatic room.
+# (field_key, announcement_key) -- prompt text lives in the announcements store,
+# player-editable, exactly like the species questions above.
 _ROOM_QUESTIONS = [
-    ("name",
-     "A new kind of room! What's it called? Like 'grotto' or 'glimmer pool'. "
-     "(Say 'cancel' any time to stop.)"),
-    ("species",
-     "Which animals live here? Name one or a few, like 'glimmer' or "
-     "'fish, snail' -- or say 'you pick' to leave it open for now."),
-    ("meters",
-     "Last one: what do you look after in here? A few words like 'food, water' "
-     "or 'spring, forage' -- or say 'you pick' for food and water."),
+    ("name", "make_room_ask_name"),
+    ("species", "make_room_ask_species"),
+    ("meters", "make_room_ask_meters"),
 ]
-_ROOM_QUESTION_BY_KEY = {key: prompt for key, prompt in _ROOM_QUESTIONS}
+_ROOM_QUESTION_BY_KEY = {key: ann for key, ann in _ROOM_QUESTIONS}
 
 
 def _room_author_id(name):
@@ -3654,7 +3648,7 @@ def _start_room_session(save_path, trigger_text="", preset_species=None):
     if house:
         who = _join_readable([_species_word_plural(s) for s in house])
         lead = f"A home just for {who}. "
-    return lead + _ROOM_QUESTIONS[0][1]
+    return lead + _ask_prompt(_ROOM_QUESTIONS[0][1])
 
 
 def _advance_room_session(save_path, session, text):
@@ -3696,7 +3690,7 @@ def _advance_room_session(save_path, session, text):
     if step < len(_ROOM_QUESTIONS):
         session["answers"], session["step"] = answers, step
         _set_room_session(save_path, session)
-        return _ROOM_QUESTION_BY_KEY[_ROOM_QUESTIONS[step][0]]
+        return _ask_prompt(_ROOM_QUESTION_BY_KEY[_ROOM_QUESTIONS[step][0]])
 
     # All questions answered -- build it.
     from tff_room_author import build_and_write_room_type
@@ -3798,7 +3792,7 @@ def _advance_species_session(save_path, session, text):
     if step < len(_SPECIES_QUESTIONS):
         session["answers"], session["step"] = answers, step
         _set_species_session(save_path, session)
-        return _SPECIES_QUESTIONS[step][1]
+        return _ask_prompt(_SPECIES_QUESTIONS[step][1])
 
     # All questions answered -- build it.
     from tff_species_author import build_and_write_species

@@ -331,6 +331,50 @@ DEFAULT_ANNOUNCEMENTS = {
     # Tools menu toggle for ambient.
     "ambient_on": "Ambient observations on.",
     "ambient_off": "Ambient observations off.",
+
+    # ---- "Make a new animal" walkthrough (text layer) ----
+    # The questions the game asks, one at a time, when you invent a species.
+    # No placeholders -- plain prompts you can reword freely. (The colours
+    # question is lightly rewritten to name the animal's plural when you've
+    # already given a name; reword it however you like, that's cosmetic.)
+    "make_species_ask_name":
+        "Lovely -- let's make a new animal. What's it called? You can give me "
+        "the plural too, like 'bunny / bunnies'. (Say 'cancel' any time to stop.)",
+    "make_species_ask_colors":
+        "What colours do they come in? List a few like 'brown, white, grey' -- "
+        "or say 'you pick'.",
+    "make_species_ask_description":
+        "In a few words, what are they like? Something for their profile, like "
+        "'soft and quick, with big dark eyes' -- or say 'you pick'.",
+    "make_species_ask_room":
+        "Where do they live -- indoors, outdoors, an aviary, the water, or a "
+        "forest glade?",
+    "make_species_ask_care":
+        "How do you care for them -- do you pet them, feed them, greet them, "
+        "tend them? One word. (Or 'you pick' for petting.)",
+    "make_species_ask_growth":
+        "Roughly how fast do they grow up -- fast, normal, or slow? (Or 'you "
+        "pick'.)",
+    "make_species_ask_names":
+        "Give me a couple of names they might have, like 'Hoot, Luna' -- or say "
+        "'you pick' and I'll borrow some to start.",
+    "make_species_ask_litter":
+        "How many babies do they usually have at once? A number, a range like "
+        "'1 to 4', or 'you pick'.",
+    "make_species_ask_babies_word":
+        "Last one: what do you call their babies all together -- a litter, a "
+        "clutch, a brood? (Or 'you pick' for 'litter'.)",
+
+    # ---- "Make a new room" walkthrough (text layer) ----
+    "make_room_ask_name":
+        "A new kind of room! What's it called? Like 'grotto' or 'glimmer pool'. "
+        "(Say 'cancel' any time to stop.)",
+    "make_room_ask_species":
+        "Which animals live here? Name one or a few, like 'glimmer' or "
+        "'fish, snail' -- or say 'you pick' to leave it open for now.",
+    "make_room_ask_meters":
+        "Last one: what do you look after in here? A few words like 'food, "
+        "water' or 'spring, forage' -- or say 'you pick' for food and water.",
 }
 
 # Live mutable copy used at runtime. load_announcements() merges the
