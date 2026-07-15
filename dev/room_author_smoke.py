@@ -1,0 +1,197 @@
+"""Headless test of "make a room" — inventing a new ROOM TYPE without wx.
+
+Covers the feature the way a player / kin drives it from the text layer:
+  - build_and_write_room_type() writes a room type whose JSON loads through the
+    game's own loader AND adds itself to each housed species' compatible_room_types
+    (the single source of truth for who lives where);
+  - the multi-turn command() walkthrough ('make a new room' -> a few questions
+    -> a real, buildable room type);
+  - the creation-word mapper: 'make a room' / 'create a habitat' / a taught word
+    all open the room wizard, while plain 'build aquatic' does NOT;
+  - the auto-pair offer: finishing a new SPECIES offers a room, and 'yes' opens
+    the room wizard pre-set to that species (so it gets a home of its own).
+
+Runs against a throwaway user_data copied from assets/, so it NEVER touches the
+real game data. Run from project root:  python dev/room_author_smoke.py
+Exit 0 = clean.
+"""
+
+import pathlib
+import shutil
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+_failures = []
+
+
+def check(cond, label, sample=""):
+    if cond:
+        print(f"  PASS  {label}")
+    else:
+        print(f"  FAIL  {label}" + (f"  (got: {sample!r})" if sample else ""))
+        _failures.append(label)
+
+
+def _redirect_to_temp(tmp, tff_engine, tff_species_author, tff_room_author, tff_play):
+    user_data = tmp / "user_data"
+    text_dir = user_data / "text"
+    types_dir = user_data / "types"
+    species_dir = types_dir / "species"
+    room_types_dir = types_dir / "room_types"
+
+    shutil.copytree(ROOT / "assets" / "types", types_dir)
+    shutil.copytree(ROOT / "assets" / "text", text_dir)
+
+    tff_engine.USER_DATA_DIR = user_data
+    tff_engine.TEXT_DIR = text_dir
+    tff_engine.TYPES_DIR = types_dir
+    tff_engine.SPECIES_DIR = species_dir
+    tff_engine.ROOM_TYPES_DIR = room_types_dir
+    tff_engine.STATE_FILE = user_data / "state.json"
+    # Both authors bound their dirs by value at import.
+    tff_species_author.SPECIES_DIR = species_dir
+    tff_species_author.TEXT_DIR = text_dir
+    tff_room_author.SPECIES_DIR = species_dir
+    tff_room_author.ROOM_TYPES_DIR = room_types_dir
+    # Keep the game's learned vocabulary out of the real files too.
+    tff_play._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
+    tff_play._VOCAB_DIR_OVERRIDE = tmp / "park_words"
+
+    tff_engine.load_types()
+    tff_engine.load_text_assets()
+    tff_play._content_loaded = True
+    return species_dir, room_types_dir, str(user_data / "state.json")
+
+
+def main():
+    sys.path.insert(0, str(ROOT))
+    import tff_engine
+    import tff_species_author
+    import tff_room_author
+    import tff_play
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_room_"))
+    try:
+        species_dir, room_types_dir, state_file = _redirect_to_temp(
+            tmp, tff_engine, tff_species_author, tff_room_author, tff_play)
+        _run(tff_engine, tff_room_author, tff_play,
+             species_dir, room_types_dir, state_file, tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    print("\n" + "=" * 48)
+    if _failures:
+        print(f"{len(_failures)} CHECK(S) FAILED.")
+        sys.exit(1)
+    print("ALL CHECKS PASSED -- a player can build a home for their own animals.")
+
+
+def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, tmp):
+    import json
+
+    print("1) Direct writer, house an existing species:\n")
+    rid, err = author.build_and_write_room_type(
+        {"name": "Sky Nest", "species": "bird", "meters": "food, perch"})
+    check(err is None and rid == "sky_nest",
+          "build_and_write_room_type -> ('sky_nest', None)", f"{rid!r}, {err!r}")
+    check((room_types_dir / "sky_nest.json").exists(),
+          "sky_nest.json written to the room_types folder")
+    check(rid in tff_engine.ROOM_TYPES,
+          "sky_nest is loaded into ROOM_TYPES (buildable this session)")
+    # The source of truth: bird's own compatible_room_types now includes it.
+    bird = json.load(open(species_dir / "bird.json", encoding="utf-8"))
+    check("sky_nest" in (bird.get("compatible_room_types") or []),
+          "the housed species' compatible_room_types gained the new room",
+          bird.get("compatible_room_types"))
+    check(tff_engine.room_type_compatible_species("sky_nest") == ["bird"],
+          "room_type_compatible_species reports the housed species",
+          tff_engine.room_type_compatible_species("sky_nest"))
+    spec = tff_engine.ROOM_TYPES["sky_nest"]
+    check([m["key"] for m in spec.get("meters", [])] == ["food", "perch"],
+          "friendly meter words became real meters", spec.get("meters"))
+
+    # Dupe name is refused.
+    _, err2 = author.build_and_write_room_type({"name": "Sky Nest"})
+    check(err2 is not None and "already" in err2.lower(),
+          "a duplicate room-type name is refused", err2)
+
+    print("\n2) The make-a-room walkthrough:\n")
+
+    def do(cmd):
+        return tff_play.command(state_file, cmd)
+
+    r = do("make a new room")
+    check("called" in r.lower(),
+          "'make a new room' -> asks the room's name", r[:70])
+    r = do("Grotto")
+    check("live here" in r.lower() or "animals" in r.lower(),
+          "name answered -> asks which animals live here", r[:70])
+    r = do("fish, snail")
+    check("look after" in r.lower() or "food" in r.lower(),
+          "species answered -> asks what you look after", r[:70])
+    r = do("food, water")
+    check("build grotto" in r.lower() or "you can build" in r.lower(),
+          "meters answered -> the room type is finished", r[:90])
+    check("grotto" in tff_engine.ROOM_TYPES,
+          "the walked-through room type loaded into ROOM_TYPES")
+    check(set(tff_engine.room_type_compatible_species("grotto")) == {"fish", "snail"},
+          "both named species now live in the grotto",
+          tff_engine.room_type_compatible_species("grotto"))
+
+    print("\n3) The creation-word mapper + guardrail:\n")
+
+    # Plain build must NOT open the wizard.
+    r = do("build aquatic")
+    check("what's it called" not in r.lower(),
+          "'build aquatic' stays plain building, not the wizard", r[:60])
+
+    r = do("create a habitat")
+    check("what's it called" in r.lower() or "called" in r.lower(),
+          "'create a habitat' opens the room wizard", r[:60])
+    do("cancel")
+
+    # A taught creation word ('pond = room') works next turn.
+    create_file = tmp / "park_words" / "create.txt"
+    tff_play._load_create_words()  # seed the file
+    create_file.write_text(create_file.read_text(encoding="utf-8") + "\npond = room\n",
+                           encoding="utf-8")
+    r = do("make a pond")
+    check("what's it called" in r.lower() or "called" in r.lower(),
+          "a taught word ('pond = room') opens the room wizard", r[:60])
+    do("cancel")
+
+    print("\n4) Auto-pair: a new species offers a room of its own:\n")
+
+    do("make a new critter")
+    do("Glimmer / Glimmers")
+    do("silver, gold")
+    do("the water")
+    do("fast")
+    do("you pick")
+    r = do("3 to 20")
+    check("room of their own" in r.lower() or "yes / no" in r.lower(),
+          "finishing a species offers to make it a room", r[:100])
+    r = do("yes")
+    check("glimmer" in r.lower() and "called" in r.lower(),
+          "'yes' opens the room wizard pre-set to the new species", r[:90])
+    do("Glimmer Pool")
+    r = do("you pick")  # species was preset, so meters is the last question
+    check("build glimmer pool" in r.lower(),
+          "the auto-paired room finishes and is buildable", r[:90])
+    check("glimmer_pool" in
+          (tff_engine.SPECIES_DATA["glimmer"]["spec"].get("compatible_room_types") or []),
+          "the new species now lives in its own new room",
+          tff_engine.SPECIES_DATA["glimmer"]["spec"].get("compatible_room_types"))
+
+    # Declining is graceful too.
+    do("make a new critter")
+    for a in ("Nubbin / Nubbins", "brown", "indoors", "normal", "you pick", "1 to 2"):
+        do(a)
+    r = do("no")
+    check("adopt nubbin" in r.lower() or "no problem" in r.lower(),
+          "declining the room offer bows out gracefully", r[:90])
+
+
+if __name__ == "__main__":
+    main()
