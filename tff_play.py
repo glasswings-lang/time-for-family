@@ -273,6 +273,30 @@ def _pet_reactions_for(creatures):
     return out
 
 
+# How many creatures a bulk reply names one-by-one before it summarises. A
+# warm sentence tops out around here; past it, naming everyone turns the reply
+# (and the shared feed / NVDA) into a wall of text -- the "logs get fucked"
+# problem. Small groups keep their personality; big ones get a warm summary.
+_ROLL_CALL_MAX = 6
+# `list` is a deliberate enumeration, so it can show more names than a care
+# reply before it caps and tallies the rest -- but still bounded, not 9 KB.
+_LIST_ROLL_CALL_MAX = 15
+
+
+def _pet_reactions_phrase(cared):
+    """The reaction portion of a bulk-care reply -- named and warm for a small
+    group, summarised for a big one so it never becomes a wall. Returns '' for
+    an empty list (caller supplies its own fallback)."""
+    n = len(cared)
+    if n == 0:
+        return ""
+    if n <= _ROLL_CALL_MAX:
+        return _join_readable(_pet_reactions_for(cared))
+    # Many: two flavour reactions, then a warm blanket over the rest.
+    lead = _join_readable(_pet_reactions_for(cared[:2]))
+    return f"{lead}, and {n - 2} others settle in around you, content"
+
+
 # The "beloved" tier — matches _mood_word. Affection is clamped at 1.0, and it
 # does NOT decay in the village/den, so a patient carer WILL get a sanctuary
 # creature all the way there. The catch was that petting never SHOWED the
@@ -304,6 +328,11 @@ def _beloved_callout(cared, before_map):
                and before_map.get(c.get("id"), 0.5) < _BELOVED_AFFECTION]
     if not crossed:
         return ""
+    # Name a few; past the roll-call cap, summarise so a mass crossing doesn't
+    # rebuild the wall this whole change is meant to prevent.
+    if len(crossed) > _ROLL_CALL_MAX:
+        head = _join_readable(crossed[:2])
+        return f" {head} and {len(crossed) - 2} others are beloved now!"
     who = _join_readable(crossed)
     verb = "is" if len(crossed) == 1 else "are"
     return f" {who} {verb} beloved now!"
@@ -1671,13 +1700,13 @@ def _care_species_group(state, sid):
                 if c.get("species") == sid]
     word = _species_word(sid)
     if not targets:
-        return f"You don't have any {word}s to care for right now."
+        return f"You don't have any {_species_word_plural(sid)} to care for right now."
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in targets}
     for c, where in targets:
         _pet_any(state, c, where)
     _save(state)
     cared = [c for c, _ in targets]
-    reactions = _join_readable(_pet_reactions_for(cared))
+    reactions = _pet_reactions_phrase(cared)
     return (f"Gave every {word} some love: {reactions}."
             f"{_beloved_callout(cared, before_map)}")
 
@@ -2409,15 +2438,44 @@ def _no_room_nudge(state):
 
 def adopt(save_path, species):
     """Welcome a pair of a species into a room you've prepared for them.
-    `species` is a loaded species name like 'cat' or 'rabbit'. Adoption is
-    space-first now: you make a home ready, THEN welcome them in. If no
-    room that suits them has two free slots, this politely refuses and
-    points you to the park — dig for materials, build a room, then adopt."""
+    `species` is a loaded species name like 'cat' or 'rabbit', optionally with a
+    room: 'adopt mossling to Glade 4' / 'adopt fish into the pond' drops the pair
+    into THAT room. Adoption is space-first: you make a home ready, THEN welcome
+    them in. If no room that suits them has two free slots, this politely refuses
+    and points you to the park — dig for materials, build a room, then adopt."""
     state = _load(save_path)
+    # Peel an optional 'to / into <room>' target off the species phrase, so
+    # 'adopt mossling to glade' welcomes them straight into the glade.
+    into = None
+    m = re.search(r"^(.*?)\s+(?:to|into)\s+(.+)$", (species or "").strip(), re.I)
+    if m:
+        species, into = m.group(1).strip(), m.group(2).strip()
     sid = _resolve_species(species)
     if sid is None:
         return _ask_learn_species(save_path, species, f"adopt {species}")
     word = _species_word(sid)
+    word_pl = _species_word_plural(sid)   # 'fish' not 'fishs'
+    # A specific room was named -- honour it (validate species + two free
+    # slots), rather than picking any suitable room.
+    if into:
+        target = _resolve_room(state, into)   # may raise _Ambiguous -> asks which
+        if target is None:
+            return (_did_you_mean_room(state, into) if _near_rooms(state, into)
+                    else f"There's no room called '{into}'. Build one first "
+                         f"(try 'make a new room'), then adopt {word_pl} into it.")
+        if sid not in (target.get("allowed_species") or []):
+            return (f"{target['name']} doesn't accept {word_pl}. Adopt them into "
+                    f"a {word}-friendly room, or make one just for them.")
+        free = target.get("slot_count", 0) - len(target.get("creatures", []))
+        if free < 2:
+            return (f"{target['name']} only has {free} free "
+                    f"slot{'s' if free != 1 else ''} — a pair needs two. Expand "
+                    f"it ('expand {target['name']} by 2') or free a slot.")
+        added = seed_room_pair(state, sid, target) or []
+        _save(state)
+        names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
+        return (f"Welcomed {names} - a pair of {word_pl} - into {target['name']}. "
+                f"They've got a home from the moment they arrived.")
     # A pair needs a single suitable room with two free slots — they come
     # home together. Shared engine helper keeps this identical to the
     # desktop Species dialog.
@@ -2427,19 +2485,19 @@ def adopt(save_path, species):
         # "you have nowhere for them at all" so the nudge fits.
         if has_compatible_room(state, sid):
             return (
-                f"There's no room with space for a pair of {word}s yet. "
+                f"There's no room with space for a pair of {word_pl} yet. "
                 f"Make room — expand a {word}-friendly room, free up a couple "
                 f"of slots, or dig in the park and build another — then adopt "
                 f"them into the space you've readied.")
         return (
-            f"You don't have a home ready for {word}s yet. Adopting is about "
+            f"You don't have a home ready for {word_pl} yet. Adopting is about "
             f"preparing a space and then welcoming someone into it: dig in the "
             f"park for materials (try 'dig 50'), build a {word}-friendly room, "
             f"then 'adopt {species}' to welcome a pair into it.")
     added = seed_room_pair(state, sid, room) or []
     _save(state)
     names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
-    return (f"Welcomed {names} - a pair of {word}s - into {room['name']}. "
+    return (f"Welcomed {names} - a pair of {word_pl} - into {room['name']}. "
             f"They've got a home from the moment they arrived.")
 
 
@@ -2733,7 +2791,7 @@ def _care_group(state, group, mode="both"):
         _pet_any(state, c, loc)
         cared.append(c)
     _save(state)
-    reactions = _join_readable(_pet_reactions_for(cared))
+    reactions = _pet_reactions_phrase(cared)
     return (f"Cared for {group['label']}: {reactions}."
             f"{_beloved_callout(cared, before_map)}")
 
@@ -2960,7 +3018,7 @@ def care(save_path, room, mode="both"):
     if mode == "affection":
         if not all_creatures:
             return f"There's no one in {target['name']} to pet yet."
-        reactions = _join_readable(_pet_reactions_for(petted))
+        reactions = _pet_reactions_phrase(petted)
         return (f"In {target['name']}: {reactions}."
                 f"{_beloved_callout(petted, before_map)}")
     # Both (care / tend).
@@ -2970,7 +3028,7 @@ def care(save_path, room, mode="both"):
         return f"In {target['name']}: refilled all care meters."
     # A reaction for each creature, scaling readably to a full room, so the
     # bulk command the kins actually use still shows every animal responding.
-    reactions = _join_readable(_pet_reactions_for(petted))
+    reactions = _pet_reactions_phrase(petted)
     lead = "refilled all care meters; " if all_meters else ""
     return (f"In {target['name']}: {lead}{reactions}."
             f"{_beloved_callout(petted, before_map)}")
@@ -3346,12 +3404,30 @@ def list_group(save_path, phrase):
             bare = re.sub(r"^(all the |all |every |the )", "", label).strip()
             return f"You don't have any {bare or label} right now."
         lines = ["%s%s (%d):" % (label[:1].upper(), label[1:], len(pairs))]
-        for cat, loc in pairs:
+        # Cap the roll-call so 'list babies' in a big park doesn't dump a
+        # thousand-line wall into the transcript / feed. Show the first batch,
+        # then a per-room tally of the rest and a nudge to narrow the group.
+        shown = pairs[:_LIST_ROLL_CALL_MAX]
+        for cat, loc in shown:
             place = ("the village" if loc == "village"
                      else "the den" if loc == "den"
                      else loc.get("name", "a room") if isinstance(loc, dict)
                      else str(loc))
             lines.append(f"  - {_describe_creature(cat)} - in {place}")
+        rest = pairs[_LIST_ROLL_CALL_MAX:]
+        if rest:
+            tally = {}
+            for _c, loc in rest:
+                where = ("the village" if loc == "village" else "the den"
+                         if loc == "den" else loc.get("name", "a room")
+                         if isinstance(loc, dict) else str(loc))
+                tally[where] = tally.get(where, 0) + 1
+            spread = _join_readable(["%d in %s" % (n, w)
+                                     for w, n in sorted(tally.items())])
+            lines.append("  ...and %d more (%s)." % (len(rest), spread))
+            lines.append("Narrow it down to see them by name — e.g. add a room "
+                         "('%s in Indoor 1') or a filter (male, elder, baby)."
+                         % (label.split()[-1] if label else "them"))
         return "\n".join(lines)
     if group is not None and "error" in group:
         return group["error"]
