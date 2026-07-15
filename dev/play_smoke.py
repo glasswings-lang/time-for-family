@@ -479,6 +479,20 @@ def main():
         check(_room is not None and
               tff_play._room_meter_aliases(_room).get("grub") == "food",
               "hand-added 'grub = food' names the food meter")
+
+        # --- answer words: teach your own yes/no (park_words/answers.txt) ---
+        tff_play._load_answer_words()  # seed
+        af = _rtv / "answers.txt"
+        af.write_text(af.read_text(encoding="utf-8")
+                      + "\nmhm = yes\nbuzz off = no\n", encoding="utf-8")
+        check("mhm" in tff_play._affirm_words()
+              and "buzz off" in tff_play._deny_words(),
+              "hand-added 'mhm = yes' / 'buzz off = no' load")
+        do("rename Pebbel to Zzz")          # -> did you mean Pebble?
+        r = do("mhm")                       # answer with the TAUGHT yes-word
+        check("renamed" in r.lower() and "zzz" in r.lower(),
+              "a taught yes-word ('mhm') answers a did-you-mean", r[:70])
+        do("rename Zzz to Pebble")          # restore
     finally:
         tff_play.set_vocab_dir(None)
 
