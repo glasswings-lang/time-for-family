@@ -1442,11 +1442,19 @@ def vocab_files():
     _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
     _seed_file(_vocab_groups_path(), _groups_template())
+    _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
+    _seed_file(_vocab_room_types_path(), _room_types_template())
+    _seed_file(_vocab_meters_path(), _meters_template())
+    _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
     _seed_creatures(_vocab_creatures_dir())
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
         ("Groups — your names for kinds (the oldies…)", str(_vocab_groups_path())),
+        ("Rooms — nicknames for your rooms (the cottage…)", str(_vocab_rooms_path())),
+        ("Room types — names for KINDS of room (hutch…)", str(_vocab_room_types_path())),
+        ("Meters — names for care meters (grub = food)", str(_vocab_meters_path())),
+        ("Create — what 'make a ___' makes (pond = room)", str(_vocab_create_path())),
     ]
     for sid in sorted(SPECIES_DATA):
         out.append((f"{_species_word(sid).capitalize()} — nicknames",
@@ -1728,14 +1736,105 @@ def _resolve_room(state, name):
     return None
 
 
-def _resolve_room_type(name):
+def _vocab_room_types_path():
+    return _vocab_dir() / "room_types.txt"
+
+
+def _builtin_room_type_synonym(word):
+    """Resolve a friendly KIND-of-room word ('water', 'pond', 'hutch') to a real
+    room-type id via the synonym table the SPECIES author already ships -- one
+    source, so 'make a water animal' and 'build water' agree. None if unknown."""
+    try:
+        from tff_species_author import resolve_room_type
+    except Exception:
+        return None
+    tid = resolve_room_type(word)
+    return tid if tid in ROOM_TYPES else None
+
+
+def _room_types_template():
+    """Seed for room_types.txt: instructions, then a live reference of every
+    room type the game knows and the built-in words that already reach it (so it
+    can't drift from ROOM_TYPES / the synonym table), then room for the player's
+    own words ('hutch = outdoor')."""
+    from tff_species_author import _ROOM_TYPE_SYNONYMS
+    L = [
+        "# Room-type words -- YOUR names for KINDS of room. Hand-edit freely.",
+        "#",
+        "# Each line is:   your word = a room type the game knows",
+        "#   hutch = outdoor",
+        "#   pool  = aquatic",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# Then 'build hutch' / 'convert Indoor 1 to a pool' both work.",
+        "#",
+        "# =====================================================================",
+        "# ROOM TYPES THE GAME ALREADY KNOWS -- these just work; here for reference.",
+        "# (Left = a type. Right = words that already reach it.)",
+        "#",
+    ]
+    for tid in sorted(ROOM_TYPES):
+        name = ROOM_TYPES[tid].get("name", tid)
+        words = sorted(w for w, t in _ROOM_TYPE_SYNONYMS.items() if t == tid)
+        L.append(f"#   {name:<8} <- " + ", ".join(words))
+    L += ["#", "# --- Your own room-type words go below ---", "#   e.g.   burrow = outdoor", ""]
+    return "\n".join(L)
+
+
+def _load_room_type_words():
+    """Read park_words/room_types.txt (seed on first access): 'word = type' per
+    line -> {word_lower: room_type_id}. The right side is resolved to a real
+    room-type id (by id, display name, or a built-in synonym); unresolved lines
+    are skipped. Read fresh each call."""
+    path = _vocab_room_types_path()
+    _seed_file(path, _room_types_template())
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip().lower()
+        if not word or not target:
+            continue
+        tid = None
+        for rid, spec in ROOM_TYPES.items():
+            if rid.lower() == target or (spec.get("name", "")).lower() == target:
+                tid = rid
+                break
+        tid = tid or _builtin_room_type_synonym(target)
+        if tid:
+            out[word] = tid
+    return out
+
+
+def _resolve_room_type(name, synonyms=True):
+    """A KIND of room -- for build / convert. Resolves, in order: the exact id
+    or display name; a hand-taught word (park_words/room_types.txt); then, when
+    `synonyms` is on, the built-in friendly words the species author ships
+    ('water' / 'pond' -> aquatic, 'house' -> indoor). So 'build water' just
+    works, and the player can teach 'build hutch' herself.
+
+    `synonyms=False` (used by group scoping via `_as_room_type`) skips the loose
+    synonym pass so a creature named 'Wild' or a phrase like 'the wild ones'
+    isn't silently reinterpreted as a room-type filter -- explicit names and the
+    player's OWN taught words still resolve there."""
     if not name:
         return None
     key = name.strip().lower()
     for tid, spec in ROOM_TYPES.items():
         if tid.lower() == key or (spec.get("name", "")).lower() == key:
             return tid
-    return None
+    taught = _load_room_type_words()
+    mapped = taught.get(_strip_lead(key, ("the", "a", "an")).strip())
+    if mapped in ROOM_TYPES:
+        return mapped
+    return _builtin_room_type_synonym(name) if synonyms else None
 
 
 def _parse_collective_scope(phrase):
@@ -1810,7 +1909,9 @@ def _as_room_type(word):
         w = w[:-6]
     elif w.lower().endswith(" room"):
         w = w[:-5]
-    return _resolve_room_type(w)
+    # No loose synonyms here (group scoping) -- exact names + taught words only,
+    # so 'the wild ones' / a creature named 'Home' isn't read as a room type.
+    return _resolve_room_type(w, synonyms=False)
 
 
 def _resolve_group_location(state, loc):
@@ -2609,18 +2710,82 @@ def _care_group(state, group, mode="both"):
             f"{_beloved_callout(cared, before_map)}")
 
 
+def _vocab_meters_path():
+    return _vocab_dir() / "meters.txt"
+
+
+def _meters_template():
+    """Seed for meters.txt: instructions, then a live reference of every meter
+    word the game already prints (across all room types, so it can't drift),
+    then room for the player's own words ('grub = food')."""
+    seen, refs = set(), []
+    for tid in sorted(ROOM_TYPES):
+        for m in ROOM_TYPES[tid].get("meters", []):
+            key, label = m.get("key", ""), m.get("label", "")
+            if key and key not in seen:
+                seen.add(key)
+                refs.append(f"#   {label:<14} <- {key}")
+    L = [
+        "# Meter words -- YOUR names for a room's care meters. Hand-edit freely.",
+        "#",
+        "# Each line is:   your word = a meter the game knows (its key or label)",
+        "#   grub  = food",
+        "#   pond  = water quality",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# Then 'refill the grub in Cozy Room' works. (A meter only exists in a",
+        "#  room whose type has it -- teaching a word never invents a meter.)",
+        "#",
+        "# --- Meters the game already knows (label <- key; here for reference) ---",
+    ] + refs + ["#", "# --- Your own meter words go below ---", "#   e.g.   chow = food", ""]
+    return "\n".join(L)
+
+
+def _load_meter_words():
+    """Read park_words/meters.txt (seed on first access): 'word = meter' per
+    line -> {word_lower: target_lower}. The target is matched against a room's
+    real meters (by key / label / label's first word) at use time, so a taught
+    word only resolves in rooms that actually have that meter. Read fresh."""
+    path = _vocab_meters_path()
+    _seed_file(path, _meters_template())
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip().lower()
+        if word and target:
+            out[word] = target
+    return out
+
+
 def _room_meter_aliases(room):
     """{alias_lower: meter_key} for a room's meters -- the key, its label, and
     the label's first word ('water quality' also answers to 'water'), so a
-    player can name a meter however the game printed it."""
+    player can name a meter however the game printed it. Then the player's OWN
+    taught words (park_words/meters.txt) are overlaid, but only where they match
+    a meter this room actually has."""
     rtype = room.get("type", "indoor")
     out = {}
+    meter_targets = {}   # {key: {its matchable words}} for the taught overlay
     for key in room.get("meters", {}):
         out[key.lower()] = key
         label = _meter_label(rtype, key).lower()
         out[label] = key
         first = label.split()[0] if label.split() else label
         out.setdefault(first, key)
+        meter_targets[key] = {key.lower(), label, first}
+    for word, target in _load_meter_words().items():
+        for key, matchable in meter_targets.items():
+            if target in matchable:
+                out[word] = key
+                break
     return out
 
 
