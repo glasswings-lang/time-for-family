@@ -516,6 +516,13 @@ def main():
     check("called" in r.lower(),
           "'create a species' -> opens the critter wizard", r[:60])
     do("cancel")
+    # Bare 'make' (no noun) guides instead of "I don't know 'make'".
+    r = do("make")
+    check("make what" in r.lower() and "room" in r.lower(),
+          "bare 'make' -> 'a new animal or a new room?' guidance", r[:60])
+    r = do("remember")
+    check("as" in r.lower() and "room" in r.lower(),
+          "bare 'remember' -> explains 'remember <room> as <name>'", r[:60])
 
     r = do("reload")
     check("reloaded" in r.lower() and "species" in r.lower(),

@@ -3655,6 +3655,27 @@ def _creation_intent(text):
     return target, _extract_creation_seed(text)
 
 
+def _is_bare_make(text):
+    """True for 'make' / 'create' / 'make a new one' -- a creation lead with NO
+    noun saying WHAT to make. We answer with a guiding question instead of the
+    unknown-word dump. Guarded so 'make everyone happy' (lead + real content)
+    isn't hijacked -- only fires when nothing but filler follows the lead."""
+    low = text.strip().lower()
+    if not any(low.startswith(v) for v in _CREATION_LEADS):
+        return False
+    rest = re.sub(r"^\s*(?:please\s+|let's\s+|lets\s+)?"
+                  r"(?:make|create|add|invent|design)\s*", "", low)
+    rest = re.sub(r"\b(?:a|an|the|some|new|another|one|something|me|kind of|"
+                  r"type of|sort of)\b", " ", rest)
+    return not rest.strip()
+
+
+def _bare_make_help():
+    return ("Make what — a new animal or a new room? Say 'make a new critter' "
+            "to invent an animal, or 'make a new room' to invent a room for "
+            "them to live in. I'll ask a few plain questions from there.")
+
+
 def _extract_creation_seed(text):
     """Pull a bare name out of the trigger ('invent an owl' -> 'owl', 'make a
     glimmer room' -> 'glimmer'). Strips make-leads, articles, kind-markers, and
@@ -4157,6 +4178,17 @@ def _run_command(save_path, text):
         if kind == "room":
             return _start_room_session(save_path, trigger_text=seed)
         return _start_species_session(save_path, trigger_text=text, seed=seed)
+    # 'make' / 'create' with no noun -- guide to the two walkthroughs instead of
+    # "I don't know 'make'" (the exact wall Moss hit trying to make a room).
+    if _is_bare_make(text):
+        return _bare_make_help()
+    # A bare / incomplete 'remember' (the per-player room-nickname command) --
+    # explain the shape rather than dumping help. (The actual 'remember X as Y'
+    # is handled upstream by the server; here we just teach the syntax.)
+    if verb in ("remember", "call", "nickname") and " as " not in text.lower():
+        return ("To give a room your own name, say: remember <room> as <name> "
+                "— e.g. 'remember Indoor 1 as the cottage'. Then 'care for the "
+                "cottage' works. (You can also edit park_words/rooms.txt.)")
 
     # If we're waiting to be taught a word, this input is the answer.
     pend = _get_pending(save_path)
