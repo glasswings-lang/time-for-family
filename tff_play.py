@@ -1049,6 +1049,18 @@ _VERB_SUGGESTIONS = [
 # Short 'yes' words that confirm a suggested guess.
 _AFFIRM = {"yes", "yep", "yeah", "yup", "y", "correct", "right", "sure",
            "ok", "okay", "aye", "exactly"}
+# A clear NO, for backing out of a 'did you mean?' without it being read as a
+# command ('no' -> "I don't know 'no'"). Matched whole, or as a leading word.
+_DENY = {"no", "nope", "nah", "naw", "nay", "neither", "none", "wrong",
+         "cancel", "nevermind", "never mind", "forget it", "skip", "no thanks",
+         "not that", "not that one", "not it", "nothing"}
+# Ordinal ways to pick one of the offered guesses ('the first one', 'that one').
+_ORDINAL_PICK = {
+    "first": 0, "1st": 0, "the first": 0, "first one": 0, "the first one": 0,
+    "that one": 0, "that": 0, "this one": 0, "the one": 0, "top one": 0,
+    "second": 1, "2nd": 1, "the second": 1, "second one": 1, "the second one": 1,
+    "third": 2, "3rd": 2, "the third": 2, "third one": 2,
+}
 
 
 # Tests / embedders can point the learned-vocabulary file elsewhere (so a test
@@ -1611,7 +1623,13 @@ def _resolve_retry(save_path, pend, text):
     options = pend.get("options", [])
     orig = pend.get("orig", "")
     miss = pend.get("miss", "")
-    words = text.strip().lower().strip(".,!?").split()
+    raw = text.strip().lower().strip(" .,!?")
+    # A clear NO -> back out gently, rather than running 'no' as a command.
+    if raw in _DENY or any(raw.startswith(d + " ") for d in _DENY):
+        _set_pending(save_path, None)
+        return (f"Okay, never mind '{miss}'. Say it again however you like "
+                "— a name from the list, or just retype it.")
+    words = raw.split()
     affirmed = False
     while words and words[0] in _AFFIRM:
         affirmed = True
@@ -1620,11 +1638,16 @@ def _resolve_retry(save_path, pend, text):
         words.pop(0)
     core = " ".join(words).strip()
     picked = None
-    for opt in options:
-        ol = opt.lower()
-        if core and (core == ol or core in ol or ol in core):
-            picked = opt
-            break
+    # 'the first one' / 'that one' / 'second' -> pick by position.
+    idx = _ORDINAL_PICK.get(core)
+    if idx is not None and 0 <= idx < len(options):
+        picked = options[idx]
+    if picked is None:
+        for opt in options:
+            ol = opt.lower()
+            if core and (core == ol or core in ol or ol in core):
+                picked = opt
+                break
     if picked is None and affirmed and not core and options:
         picked = options[0]          # bare 'yes' -> take the top guess
     if picked is None:

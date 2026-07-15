@@ -186,6 +186,19 @@ def main():
     check("renamed" in r.lower() and "rocky" in r.lower(),
           "typing the guessed name answers it -> the rename happens", r[:70])
     do("rename Rocky to Pebble")          # restore the name for later checks
+    # 'no' backs out gracefully instead of "I don't know the word 'no'".
+    # (Use a transposition typo, not a substring like 'Pebbl' which would just
+    # resolve straight to Pebble and never trigger a did-you-mean.)
+    r = do("rename Pebbel to Zzz")        # -> did you mean Pebble?
+    check("did you mean" in r.lower(), "typo still offers a guess", r[:60])
+    r = do("no")
+    check("never mind" in r.lower() and "don't know" not in r.lower(),
+          "'no' to a did-you-mean backs out gently (not 'I don't know no')", r[:70])
+    do("rename Pebbel to Zzz")            # -> did you mean Pebble?
+    r = do("the first one")
+    check("renamed" in r.lower() and "zzz" in r.lower(),
+          "'the first one' picks the guess", r[:70])
+    do("rename Zzz to Pebble")            # restore for later checks
 
     r = do("care for Pebble")
     # The single-creature care reaction names the creature (from the editable
