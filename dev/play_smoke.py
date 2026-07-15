@@ -93,8 +93,12 @@ def main():
     # into a room. Adoption no longer seeds the village, so seed it directly.
     st = tff_engine.load_state()
     tff_engine.seed_village_pair(st, "cat")
+    # Give the villager a unique sentinel name so `move <name>` can't collide
+    # with a random-named cat already in Cozy Room (that collision made this
+    # test flaky ~1 run in 3 -- random names aren't seeded here).
+    villager = "Villagerbramble"
+    st["village"][0]["name"] = villager
     tff_engine.save_state(st)
-    villager = st["village"][0]["name"]
 
     r = do(f"move {villager} to Cozy Room")
     check(("moved" in r.lower() or "welcom" in r.lower())
@@ -361,6 +365,48 @@ def main():
               "...and matches without the leading 'the'")
         check(tff_play._parse_collective_scope("lads") == "males",
               "hand-added 'lads = males' works")
+    finally:
+        tff_play.set_vocab_dir(None)
+
+    # --- room-type words: built-in synonyms reach build/convert, plus a
+    #     hand-editable park_words/room_types.txt (the gap that made 'build
+    #     water' fail) ---
+    check(tff_play._resolve_room_type("water") == "aquatic",
+          "'water' resolves to the aquatic room type (built-in synonym)",
+          tff_play._resolve_room_type("water"))
+    check(tff_play._resolve_room_type("house") == "indoor",
+          "'house' resolves to indoor (built-in synonym)")
+    r = do("build water")
+    check("no room type called" not in r.lower(),
+          "'build water' finds a room type, not 'no such type'", r[:70])
+    _rtv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_rtv)
+    try:
+        tff_play._load_room_type_words()  # seed
+        rf = _rtv / "room_types.txt"
+        rf.write_text(rf.read_text(encoding="utf-8") + "\nhutch = outdoor\n",
+                      encoding="utf-8")
+        check(tff_play._resolve_room_type("hutch") == "outdoor",
+              "hand-added 'hutch = outdoor' resolves for build/convert")
+        # Group scoping must NOT pick up loose synonyms (a creature named
+        # 'Wild' shouldn't be read as the glade room type).
+        check(tff_play._as_room_type("wild") is None,
+              "group scoping ignores loose synonyms ('wild' is not a room type)")
+        check(tff_play._as_room_type("hutch") == "outdoor",
+              "...but a TAUGHT room-type word does resolve in group scoping")
+
+        # --- meter words: a hand-editable park_words/meters.txt ('grub = food')
+        #     overlaid onto a room that actually has that meter ---
+        tff_play._load_meter_words()  # seed
+        mf = _rtv / "meters.txt"
+        mf.write_text(mf.read_text(encoding="utf-8") + "\ngrub = food\n",
+                      encoding="utf-8")
+        _st = tff_engine.load_state()
+        _room = next((rm for rm in _st["rooms"] if "food" in rm.get("meters", {})),
+                     None)
+        check(_room is not None and
+              tff_play._room_meter_aliases(_room).get("grub") == "food",
+              "hand-added 'grub = food' names the food meter")
     finally:
         tff_play.set_vocab_dir(None)
 
