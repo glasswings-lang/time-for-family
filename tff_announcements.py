@@ -401,6 +401,49 @@ DEFAULT_ANNOUNCEMENTS = {
         "I couldn't find '{token}'. Did you mean {options}?",
     "dym_room":
         "There's no room called '{token}'. Did you mean {options}?",
+
+    # ---- "I don't understand you" misses (text layer) ----
+    # The words the game says when it can't find what you meant -- the gentlest
+    # words of all, so reword them however feels kind. {token}/{text} is what you
+    # typed; {options} is a short list; {hint} is the 'you can: ...' line.
+    "miss_actions_hint":
+        "You can: adopt <species>, build <room type>, care for <room>, breed "
+        "<room>, move <creature> to <room or village>, dig <number>, or look at "
+        "<room / creature / village>.",
+    "miss_creature_generic":
+        "I couldn't find '{token}'. Try a creature's name, a group like 'all "
+        "the cats', 'the elder ones', or '3 hens from the village', or a place "
+        "like 'the village' or 'the den'.",
+    "miss_room_none_yet":
+        "There's no room called '{token}' - there aren't any rooms yet. Dig for "
+        "materials and build one first.",
+    "miss_room_list":
+        "There's no room called '{token}'. Your rooms are: {options}.",
+    "miss_look_near_room":
+        "I couldn't find '{token}'. Did you mean the room {options}?",
+    "miss_look":
+        "I couldn't find a room, creature, 'village', or 'den' called '{token}'. "
+        "{hint}",
+    "miss_move_no_room":
+        "There's no room called '{token}'. Build one first, or move to 'village'.",
+    "miss_room_simple":
+        "There's no room called '{token}'.",
+    "miss_list":
+        "I couldn't find a group or room called '{token}' to list. Try 'list "
+        "cats', 'list elders', 'list the lonely ones', 'list rooms', or a room "
+        "name.",
+    "no_command":
+        "I didn't catch a command in '{text}'. {hint} Say 'help' for the full "
+        "list.",
+    "not_understood":
+        "I didn't understand '{text}'. {hint} Say 'help' for the full list.",
+    "say_move_syntax":
+        "To move a creature, say: move <creature> to <room or village>. For "
+        "example: move Mittens to Cozy Room.",
+    "say_rename_syntax":
+        "Say: rename <creature> to <new name>.",
+    "say_convert_syntax":
+        "Say: convert <room> to <room type>.",
 }
 
 # Live mutable copy used at runtime. load_announcements() merges the
@@ -457,6 +500,20 @@ _ANNOUNCEMENT_DOCS = {
     "dym_meter_none": "{token} = the word you typed; {hint} = the meters that exist",
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
+    "miss_actions_hint": "(no placeholders)",
+    "miss_creature_generic": "{token} = the word you typed",
+    "miss_room_none_yet": "{token} = the word you typed",
+    "miss_room_list": "{token} = the word you typed; {options} = your room names",
+    "miss_look_near_room": "{token} = the word you typed; {options} = near room(s)",
+    "miss_look": "{token} = the word you typed; {hint} = the 'you can:' line",
+    "miss_move_no_room": "{token} = the room name you typed",
+    "miss_room_simple": "{token} = the room name you typed",
+    "miss_list": "{token} = the word you typed",
+    "no_command": "{text} = what you typed; {hint} = the 'you can:' line",
+    "not_understood": "{text} = what you typed; {hint} = the 'you can:' line",
+    "say_move_syntax": "(no placeholders)",
+    "say_rename_syntax": "(no placeholders)",
+    "say_convert_syntax": "(no placeholders)",
     "welcome_home": "(no placeholders)",
     "new_game_started": "(no placeholders)",
     "time_paused": "(no placeholders)",

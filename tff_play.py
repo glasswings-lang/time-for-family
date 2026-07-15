@@ -377,11 +377,11 @@ def _describe_room(room, heading=True):
 
 
 def _actions_hint():
-    return (
+    return _say(
+        "miss_actions_hint",
         "You can: adopt <species>, build <room type>, care for <room>, "
         "breed <room>, move <creature> to <room or village>, dig <number>, "
-        "or look at <room / creature / village>."
-    )
+        "or look at <room / creature / village>.")
 
 
 def _help_text():
@@ -2345,9 +2345,10 @@ def _did_you_mean_creature(state, phrase):
         if near:
             raise _DidYouMean(msg, miss=p, options=near)
         return msg
-    return (f"I couldn't find '{p}'. Try a creature's name, a group like "
-            "'all the cats', 'the elder ones', or '3 hens from the village', "
-            "or a place like 'the village' or 'the den'.")
+    return _say("miss_creature_generic",
+                "I couldn't find '{token}'. Try a creature's name, a group like "
+                "'all the cats', 'the elder ones', or '3 hens from the village', "
+                "or a place like 'the village' or 'the den'.", token=p)
 
 
 def _near_rooms(state, phrase):
@@ -2373,16 +2374,18 @@ def _did_you_mean_room(state, phrase):
     p = (phrase or "").strip()
     names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
     if not names:
-        return (f"There's no room called '{p}' - there aren't any rooms yet. "
-                "Dig for materials and build one first.")
+        return _say("miss_room_none_yet",
+                    "There's no room called '{token}' - there aren't any rooms "
+                    "yet. Dig for materials and build one first.", token=p)
     near = _near_rooms(state, phrase)
     if near:
         raise _DidYouMean(
             _say("dym_room", "There's no room called '{token}'. Did you mean "
                  "{options}?", token=p, options=_join_readable(near)),
             miss=p, options=near)
-    return (f"There's no room called '{p}'. Your rooms are: "
-            f"{', '.join(names)}.")
+    return _say("miss_room_list",
+                "There's no room called '{token}'. Your rooms are: {options}.",
+                token=p, options=", ".join(names))
 
 
 def _resolve_creature(state, name):
@@ -2575,13 +2578,16 @@ def look(save_path, focus=""):
         # A room-shaped mistype ('look at glaid 4') -> point at the near room.
         near = _near_rooms(state, focus)
         if near:
-            return (f"I couldn't find '{focus}'. Did you mean the room "
-                    f"{_join_readable(near)}?")
+            return _say("miss_look_near_room",
+                        "I couldn't find '{token}'. Did you mean the room "
+                        "{options}?", token=focus, options=_join_readable(near))
         # A meter-word typo ('look meaters') -> point at the meters view so the
         # corrected 'look meters' just works, rather than a dead end.
         _did_you_mean_meter(state, focus)   # raises _DidYouMean when close
-        return (f"I couldn't find a room, creature, 'village', or 'den' called "
-                f"'{focus}'. {_actions_hint()}")
+        return _say("miss_look",
+                    "I couldn't find a room, creature, 'village', or 'den' "
+                    "called '{token}'. {hint}",
+                    token=focus, hint=_actions_hint())
 
     # Whole-park overview.
     if state_is_fresh(state):
@@ -2799,8 +2805,9 @@ def _move_group(state, save_path, group, destination):
         if dest_room is None:
             if _near_rooms(state, dest):
                 return _did_you_mean_room(state, dest)  # raises -> answerable
-            return (f"There's no room called '{destination}'. Build one first, "
-                    "or move to 'village'.")
+            return _say("miss_move_no_room", "There's no room called '{token}'. "
+                        "Build one first, or move to 'village'.",
+                        token=destination)
 
     moved, skipped = [], []
     for cat, where in pairs:
@@ -3498,7 +3505,8 @@ def expand(save_path, room, by=1, to=None):
                 pass  # ambiguous remainder -> keep the whole thing as the room
     target = _resolve_room(state, room)
     if target is None:
-        return f"There's no room called '{room}'."
+        return _say("miss_room_simple",
+                    "There's no room called '{token}'.", token=room)
     current = int(target.get("slot_count", len(target.get("creatures", []))))
     if to is not None:
         by = to - current
@@ -3753,9 +3761,10 @@ def list_group(save_path, phrase):
     cat, _where = _resolve_creature(state, p)
     if cat is not None:
         return look(save_path, p)              # they named one creature
-    return (f"I couldn't find a group or room called '{p}' to list. Try 'list "
-            "cats', 'list elders', 'list the lonely ones', 'list rooms', or a "
-            "room name.")
+    return _say("miss_list",
+                "I couldn't find a group or room called '{token}' to list. Try "
+                "'list cats', 'list elders', 'list the lonely ones', 'list "
+                "rooms', or a room name.", token=p)
 
 
 def convert(save_path, room, new_type):
@@ -3764,7 +3773,8 @@ def convert(save_path, room, new_type):
     state = _load(save_path)
     target = _resolve_room(state, room)
     if target is None:
-        return f"There's no room called '{room}'."
+        return _say("miss_room_simple",
+                    "There's no room called '{token}'.", token=room)
     tid = _resolve_room_type(new_type)
     if tid is None:
         names = ", ".join(sorted(
@@ -4674,8 +4684,9 @@ def _run_command(save_path, text):
         if learned in _KNOWN_VERB_TOKENS:
             verb = learned
         elif verb in _AFFIRM or len(verb) < 2:
-            return (f"I didn't catch a command in '{text}'. {_actions_hint()} "
-                    "Say 'help' for the full list.")
+            return _say("no_command", "I didn't catch a command in '{text}'. "
+                        "{hint} Say 'help' for the full list.",
+                        text=text, hint=_actions_hint())
         else:
             return _ask_learn_verb(save_path, verb, rest, text)
 
@@ -4691,8 +4702,9 @@ def _run_command(save_path, text):
     if verb in _MOVE_VERBS:
         creature, dest = _parse_move(rest)
         if dest is None:
-            return ("To move a creature, say: move <creature> to <room or "
-                    "village>. For example: move Mittens to Cozy Room.")
+            return _say("say_move_syntax",
+                        "To move a creature, say: move <creature> to <room or "
+                        "village>. For example: move Mittens to Cozy Room.")
         return move(save_path, creature, dest)
     if verb in _CARE_VERBS:
         # Keep 'everyone' -- it's now a real collective target (care for all),
@@ -4705,7 +4717,8 @@ def _run_command(save_path, text):
     if verb in _RENAME_VERBS:
         i = rest.lower().rfind(" to ")
         if i == -1:
-            return "Say: rename <creature> to <new name>."
+            return _say("say_rename_syntax",
+                        "Say: rename <creature> to <new name>.")
         return rename(save_path, rest[:i].strip(), rest[i + 4:].strip())
     if verb in _EXPAND_VERBS:
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
@@ -4723,7 +4736,8 @@ def _run_command(save_path, text):
         if i == -1:
             i, sep = low.rfind(" to "), 4
         if i == -1:
-            return "Say: convert <room> to <room type>."
+            return _say("say_convert_syntax",
+                        "Say: convert <room> to <room type>.")
         room_name = rest[:i].strip()
         new_type = _strip_lead(rest[i + sep:].strip(), ("a", "an", "the"))
         if new_type.lower().endswith(" room"):
@@ -4739,8 +4753,8 @@ def _run_command(save_path, text):
         return reload_content()
     if verb in _HELP_VERBS:
         return _help_text()
-    return (f"I didn't understand '{text}'. {_actions_hint()} "
-            "Say 'help' for the full list.")
+    return _say("not_understood", "I didn't understand '{text}'. {hint} Say "
+                "'help' for the full list.", text=text, hint=_actions_hint())
 
 
 # ----- play it yourself in the terminal --------------------------------- #
