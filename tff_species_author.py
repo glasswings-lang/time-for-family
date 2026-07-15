@@ -133,10 +133,10 @@ _FALLBACK_DESCRIPTIONS = [
     "watches everything with quiet interest",
 ]
 _FALLBACK_PET_RESPONSES = [
-    "leans happily into your hand",
-    "makes a soft, contented sound",
-    "settles closer, calm and trusting",
-    "nuzzles you back",
+    "{name} leans happily into your hand",
+    "{name} makes a soft, contented sound",
+    "{name} settles closer, calm and trusting",
+    "{name} nuzzles you back",
 ]
 
 
