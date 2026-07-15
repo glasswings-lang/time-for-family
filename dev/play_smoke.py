@@ -199,6 +199,17 @@ def main():
     check("renamed" in r.lower() and "zzz" in r.lower(),
           "'the first one' picks the guess", r[:70])
     do("rename Zzz to Pebble")            # restore for later checks
+    # conversational correction: 'no, I meant <other>' re-runs with the fix
+    do("adopt cat")                       # ensure a 2nd creature exists to correct TO
+    _second = next((c["name"] for r_ in tff_engine.load_state()["rooms"]
+                    for c in r_["creatures"] if c["name"] != "Pebble"), None)
+    if _second:
+        do("rename Pebbel to Zzz")        # -> did you mean Pebble?
+        r = do(f"no, I meant {_second}")
+        check("renamed" in r.lower() and _second.lower() in r.lower()
+              and "zzz" in r.lower(),
+              "'no, I meant <other>' re-runs with the correction spliced in", r[:75])
+        do(f"rename Zzz to {_second}")    # restore
 
     r = do("care for Pebble")
     # The single-creature care reaction names the creature (from the editable

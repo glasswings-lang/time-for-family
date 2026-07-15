@@ -1049,11 +1049,6 @@ _VERB_SUGGESTIONS = [
 # Short 'yes' words that confirm a suggested guess.
 _AFFIRM = {"yes", "yep", "yeah", "yup", "y", "correct", "right", "sure",
            "ok", "okay", "aye", "exactly"}
-# A clear NO, for backing out of a 'did you mean?' without it being read as a
-# command ('no' -> "I don't know 'no'"). Matched whole, or as a leading word.
-_DENY = {"no", "nope", "nah", "naw", "nay", "neither", "none", "wrong",
-         "cancel", "nevermind", "never mind", "forget it", "skip", "no thanks",
-         "not that", "not that one", "not it", "nothing"}
 # Ordinal ways to pick one of the offered guesses ('the first one', 'that one').
 _ORDINAL_PICK = {
     "first": 0, "1st": 0, "the first": 0, "first one": 0, "the first one": 0,
@@ -1624,11 +1619,28 @@ def _resolve_retry(save_path, pend, text):
     orig = pend.get("orig", "")
     miss = pend.get("miss", "")
     raw = text.strip().lower().strip(" .,!?")
-    # A clear NO -> back out gently, rather than running 'no' as a command.
-    if raw in _DENY or any(raw.startswith(d + " ") for d in _DENY):
+    # A negative, optionally carrying a correction -- the way you'd actually
+    # answer a person: bare 'no' backs out; 'no, I meant Mittens' / 'nah, the
+    # cottage' re-runs the command with the correction spliced in for the miss.
+    neg = re.match(
+        r"^(?:no|nope|nah|naw|nay|wrong|nevermind|never\s+mind|"
+        r"not\s+(?:that\s+one|that|it))\b[\s,]*"
+        r"(?:i\s+(?:meant|mean)|it'?s|its|rather)?[\s,]*(.*)$", raw)
+    if neg is not None:
+        correction = neg.group(1).strip(" .,!?")
+        # Drop trailing pleasantries so 'no thanks' isn't read as 'thanks'.
+        correction = re.sub(r"\b(thanks|thank\s+you|thank\s+u|ty|please)\b",
+                            "", correction, flags=re.I).strip(" .,!?")
         _set_pending(save_path, None)
-        return (f"Okay, never mind '{miss}'. Say it again however you like "
-                "— a name from the list, or just retype it.")
+        if not correction:
+            return (f"Okay, never mind '{miss}'. Say it again however you like "
+                    "— a name from the list, or just retype it.")
+        # 'no, <correction>' -> run the original command with <correction>.
+        if miss and miss.lower() in orig.lower():
+            rerun = re.sub(re.escape(miss), correction, orig, count=1, flags=re.I)
+        else:
+            rerun = correction
+        return _run_command(save_path, rerun)
     words = raw.split()
     affirmed = False
     while words and words[0] in _AFFIRM:
