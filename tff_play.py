@@ -40,7 +40,7 @@ from tff_engine import (
     refill_meter, pet_cat, pet_village_cat, pet_den_cat,
     room_type_compatible_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
-    get_treasure_cost, do_dig,
+    get_treasure_cost, do_dig, pluralize,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
     plan_room_retype, apply_room_retype,
 )
@@ -3329,9 +3329,15 @@ _SPECIES_QUESTIONS = [
     ("colors",
      "What colours do they come in? List a few like 'brown, white, grey' -- or "
      "say 'you pick'."),
+    ("description",
+     "In a few words, what are they like? Something for their profile, like "
+     "'soft and quick, with big dark eyes' -- or say 'you pick'."),
     ("room_type",
      "Where do they live -- indoors, outdoors, an aviary, the water, or a "
      "forest glade?"),
+    ("care_action",
+     "How do you care for them -- do you pet them, feed them, greet them, tend "
+     "them? One word. (Or 'you pick' for petting.)"),
     ("growth_pace",
      "Roughly how fast do they grow up -- fast, normal, or slow? (Or 'you "
      "pick'.)"),
@@ -3339,8 +3345,11 @@ _SPECIES_QUESTIONS = [
      "Give me a couple of names they might have, like 'Hoot, Luna' -- or say "
      "'you pick' and I'll borrow some to start."),
     ("litter",
-     "Last one: how many babies do they usually have at once? A number, a "
-     "range like '1 to 4', or 'you pick'."),
+     "How many babies do they usually have at once? A number, a range like "
+     "'1 to 4', or 'you pick'."),
+    ("babies_word",
+     "Last one: what do you call their babies all together -- a litter, a "
+     "clutch, a brood? (Or 'you pick' for 'litter'.)"),
 ]
 _SPECIES_QUESTION_BY_KEY = {key: prompt for key, prompt in _SPECIES_QUESTIONS}
 
@@ -3575,9 +3584,24 @@ def _advance_species_session(save_path, session, text):
     elif key == "colors":
         if not _is_skip(answer) and answer:
             answers["colors"] = answer
+    elif key == "description":
+        if not _is_skip(answer) and answer:
+            # A profile line -- keep it whole (pass as a one-item LIST so the
+            # author's comma-splitter doesn't chop 'soft, quick' into two).
+            answers["descriptions"] = [answer.strip()]
     elif key == "room_type":
         if not _is_skip(answer) and answer:
             answers["room_type"] = answer
+    elif key == "care_action":
+        if not _is_skip(answer) and answer:
+            # 'feed them' / 'a gentle greeting' -> the one care VERB, Title-cased
+            # ('Feed'). Strip a leading article and a trailing 'them/it/us'.
+            verb = _strip_lead(answer.strip().lower(),
+                               ("a", "an", "the", "to", "you")).strip()
+            verb = re.sub(r"\s+(them|it|us|him|her)\b.*$", "", verb).strip()
+            verb = verb.split()[0] if verb.split() else ""
+            if verb:
+                answers["care_action_label"] = verb[:1].upper() + verb[1:]
     elif key == "growth_pace":
         if not _is_skip(answer) and answer:
             answers["growth_pace"] = answer
@@ -3594,6 +3618,16 @@ def _advance_species_session(save_path, session, text):
             litter = _parse_litter(answer)
             if litter:
                 answers["min_babies"], answers["max_babies"] = litter
+    elif key == "babies_word":
+        if not _is_skip(answer) and answer:
+            # 'a clutch' -> litter_label 'clutch' + plural 'clutches'. Take the
+            # first real word; the engine's pluralize handles clutch/brood/etc.
+            word = _strip_lead(answer.strip().lower(),
+                               ("a", "an", "the")).strip()
+            word = word.split()[0].strip(" .,!?") if word.split() else ""
+            if word:
+                answers["litter_label"] = word
+                answers["litter_label_plural"] = pluralize(word, 2)
 
     step += 1
     if step < len(_SPECIES_QUESTIONS):

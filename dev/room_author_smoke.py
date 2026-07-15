@@ -164,12 +164,15 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     print("\n4) Auto-pair: a new species offers a room of its own:\n")
 
     do("make a new critter")
-    do("Glimmer / Glimmers")
-    do("silver, gold")
-    do("the water")
-    do("fast")
-    do("you pick")
-    r = do("3 to 20")
+    do("Glimmer / Glimmers")   # name
+    do("silver, gold")         # colours
+    do("you pick")             # description
+    do("the water")            # where they live
+    do("you pick")             # care action
+    do("fast")                 # growth pace
+    do("you pick")             # names
+    do("3 to 20")              # litter size
+    r = do("you pick")         # babies word -> species finished
     check("room of their own" in r.lower() or "yes / no" in r.lower(),
           "finishing a species offers to make it a room", r[:100])
     r = do("yes")
@@ -186,7 +189,8 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
 
     # Declining is graceful too.
     do("make a new critter")
-    for a in ("Nubbin / Nubbins", "brown", "indoors", "normal", "you pick", "1 to 2"):
+    for a in ("Nubbin / Nubbins", "brown", "you pick", "indoors", "you pick",
+              "normal", "you pick", "1 to 2", "you pick"):
         do(a)
     r = do("no")
     check("adopt nubbin" in r.lower() or "no problem" in r.lower(),

@@ -142,12 +142,20 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "name answered -> asks colours", r[:70])
 
     r = do("brown, grey, and white")
+    check("like" in r.lower() or "profile" in r.lower(),
+          "colours answered -> asks for a description", r[:70])
+
+    r = do("quick and bright-eyed, always watching")
     check("live" in r.lower(),
-          "colours answered -> asks where they live", r[:70])
+          "description answered -> asks where they live", r[:70])
 
     r = do("an aviary")
+    check("care for them" in r.lower() or "pet them" in r.lower(),
+          "home answered -> asks how you care for them", r[:70])
+
+    r = do("greet")
     check("grow" in r.lower(),
-          "home answered -> asks growth pace", r[:70])
+          "care verb answered -> asks growth pace", r[:70])
 
     r = do("fast")
     check("name" in r.lower(),
@@ -158,8 +166,12 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "names answered -> asks litter size", r[:70])
 
     r = do("2 to 3")
+    check("call their babies" in r.lower() or "clutch" in r.lower(),
+          "litter size answered -> asks what the babies are called", r[:70])
+
+    r = do("a clutch")
     check("live in your park" in r.lower() or "done" in r.lower(),
-          "litter answered -> species is finished", r[:90])
+          "babies-word answered -> species is finished", r[:90])
 
     # The finished species is real and adoptable.
     check("sparrowling" in tff_engine.SPECIES_DATA,
@@ -170,6 +182,19 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           spec.get("compatible_room_types"))
     check(spec.get("min_babies") == 2 and spec.get("max_babies") == 3,
           "'2 to 3' set the litter size", (spec.get("min_babies"), spec.get("max_babies")))
+    check(spec.get("care_action_label") == "Greet",
+          "'greet' set the care action label", spec.get("care_action_label"))
+    check(spec.get("litter_label") == "clutch"
+          and spec.get("litter_label_plural") == "clutches",
+          "'a clutch' set the babies word + plural",
+          (spec.get("litter_label"), spec.get("litter_label_plural")))
+    # The description pool got the profile line.
+    sp_text = text_dir / "species" / "sparrowling" / "descriptions.txt"
+    desc_body = [ln for ln in (sp_text.read_text(encoding="utf-8").splitlines()
+                               if sp_text.exists() else [])
+                 if ln.strip() and not ln.strip().startswith("#")]
+    check(any("bright-eyed" in ln for ln in desc_body),
+          "the description answer landed in the descriptions pool", desc_body)
     # 'fast' pace should have shortened maturity vs the normal-pace default.
     check(spec.get("breeding_age_seconds", 99999) < 14400,
           "'fast' growth shortened time-to-mature",
