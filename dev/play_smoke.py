@@ -89,6 +89,15 @@ def main():
     check("welcom" in r.lower() and "cozy room" in r.lower(),
           "'adopt cat' with a room ready -> pair welcomed into it", r[:80])
 
+    # 'adopt <species> to <room>' targets a named room (from a logged miss).
+    do("expand Cozy Room by 4")   # make room for another pair
+    r = do("adopt cat into Cozy Room")
+    check("welcom" in r.lower() and "cozy room" in r.lower(),
+          "'adopt cat into Cozy Room' -> welcomed into the named room", r[:80])
+    r = do("adopt cat to Nowhere Room")
+    check("no room called" in r.lower() or "did you mean" in r.lower(),
+          "'adopt ... to <bad room>' -> clear miss, not a species error", r[:80])
+
     # Put a creature in the village (the sanctuary) so we can test moving one
     # into a room. Adoption no longer seeds the village, so seed it directly.
     st = tff_engine.load_state()
@@ -430,6 +439,15 @@ def main():
     # catalog -- they must differ.
     check(do("look meters") != do("list meters"),
           "'look meters' (status) differs from 'list meters' (catalog)")
+
+    # --- bulk replies summarise at scale (no 9KB wall in the log/feed) ---
+    many = [tff_engine.new_creature("cat", "F") for _ in range(12)]
+    phrase = tff_play._pet_reactions_phrase(many)
+    check("others settle in" in phrase and len(phrase) < 300,
+          "bulk care summarises past the roll-call cap (no wall)", phrase[:80])
+    small = [tff_engine.new_creature("cat", "F") for _ in range(2)]
+    check("others settle in" not in tff_play._pet_reactions_phrase(small),
+          "a small group still gets named, not summarised")
 
     # --- round-trip: the game names these, so you can act on them by name ---
     r = do("care for the village")
