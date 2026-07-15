@@ -219,6 +219,17 @@ def _fill_pet_response(template, name):
         return template
 
 
+def _ensure_period(text):
+    """End a sentence cleanly -- add a '.' unless it already closes with
+    terminal punctuation. So a hand-written pet response with no full stop
+    ('{name} creaks contentedly against you') doesn't run straight into the
+    next sentence ('...you Rockal is beloved')."""
+    t = (text or "").rstrip()
+    if t and t[-1] not in ".!?…":
+        return t + "."
+    return t
+
+
 def _pet_reaction(cat):
     """A random reaction to a single pet, drawn from the species' editable
     pet_responses pool. Returns a full '{name} ...' sentence, or '' if the
@@ -2895,7 +2906,7 @@ def care(save_path, room, mode="both"):
             was_lonely = before_aff < 0.3
             _pet_any(state, cat, where)
             _save(state)
-            reaction = _pet_reaction(cat)
+            reaction = _ensure_period(_pet_reaction(cat))
             beat = " They'd clearly been craving the company." if was_lonely else ""
             place_beat = ""
             if where == "village":
