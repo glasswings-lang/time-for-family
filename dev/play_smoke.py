@@ -28,8 +28,37 @@ def check(cond, label, sample=""):
 
 def main():
     sys.path.insert(0, str(ROOT))
+    import atexit
+    import shutil
     import tff_play
     import tff_engine
+    import tff_room_author
+    import tff_species_author
+
+    # Sandbox the CONTENT dirs (species / room types / text) onto a throwaway
+    # copy of assets/, so the smoke can never read OR write the real player's
+    # user_data. (Without this it ran against real game data -- a completed
+    # make-a-critter / make-a-room would have written species/room files into
+    # the actual park.) The two authors bind their dirs by value at import.
+    _tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_play_smoke_"))
+    atexit.register(shutil.rmtree, _tmp, ignore_errors=True)
+    _ud = _tmp / "user_data"
+    _td, _ty = _ud / "text", _ud / "types"
+    shutil.copytree(ROOT / "assets" / "types", _ty)
+    shutil.copytree(ROOT / "assets" / "text", _td)
+    tff_engine.USER_DATA_DIR = _ud
+    tff_engine.TEXT_DIR = _td
+    tff_engine.TYPES_DIR = _ty
+    tff_engine.SPECIES_DIR = _ty / "species"
+    tff_engine.ROOM_TYPES_DIR = _ty / "room_types"
+    tff_room_author.ROOM_TYPES_DIR = _ty / "room_types"
+    tff_room_author.SPECIES_DIR = _ty / "species"
+    tff_species_author.SPECIES_DIR = _ty / "species"
+    tff_species_author.TEXT_DIR = _td
+    tff_engine.load_types()
+    tff_engine.load_text_assets()
+    tff_engine.load_announcements(_td)
+    tff_play._content_loaded = True
 
     save = pathlib.Path(tempfile.gettempdir()) / "tff_play_smoke_state.json"
     if save.exists():
