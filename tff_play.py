@@ -537,6 +537,22 @@ def _ambiguity_reply(verb, amb):
     return reply
 
 
+def _say(ann_key, default, **kw):
+    """A player-visible line that lives in the words file (announcements.txt),
+    so it can be reworded in plain text -- the same treatment the walkthrough
+    questions get via `_ask_prompt`. `default` is the code-side backup used if
+    the line was blanked out or the words file hasn't loaded yet, so a message
+    is never empty. Both the file template and the backup take the same
+    {placeholders}."""
+    msg = format_announcement(ann_key, **kw)
+    if msg:
+        return msg
+    try:
+        return default.format(**kw)
+    except (KeyError, IndexError, ValueError):
+        return default
+
+
 def _disambiguate(cands):
     """Given substring matches as (item, name) pairs, decide whether they point
     at one thing or several. A name that is contained inside a longer matched
@@ -1581,6 +1597,7 @@ def vocab_files():
     _seed_file(_vocab_meters_path(), _meters_template())
     _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
     _seed_file(_vocab_answers_path(), _answers_template())
+    _seed_file(_vocab_spellings_path(), _spellings_template())
     _seed_creatures(_vocab_creatures_dir())
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
@@ -1591,6 +1608,7 @@ def vocab_files():
         ("Meters — names for care meters (grub = food)", str(_vocab_meters_path())),
         ("Create — what 'make a ___' makes (pond = room)", str(_vocab_create_path())),
         ("Answers — your yes / no words (mhm = yes)", str(_vocab_answers_path())),
+        ("Spellings — mend little slips (fro = for)", str(_vocab_spellings_path())),
     ]
     for sid in sorted(SPECIES_DATA):
         out.append((f"{_species_word(sid).capitalize()} — nicknames",
@@ -1630,11 +1648,14 @@ def _ask_learn_verb(save_path, token, rest, orig_text):
     _set_pending(save_path, {"kind": "verb", "token": token, "rest": rest,
                              "orig": orig_text, "suggest": suggest})
     if suggest:
-        return (f"I don't know the word '{token}' yet -- did you mean "
-                f"'{suggest}'? Say yes (or the right word) and I'll remember it.")
-    return (f"I don't know the word '{token}' yet. I can: "
-            f"{', '.join(_VERB_SUGGESTIONS)}. Tell me which one you mean and "
-            "I'll remember it for next time.")
+        return _say("dym_verb",
+                    "I don't know the word '{token}' yet -- did you mean "
+                    "'{suggest}'? Say yes (or the right word) and I'll remember "
+                    "it.", token=token, suggest=suggest)
+    return _say("dym_verb_list",
+                "I don't know the word '{token}' yet. I can: {options}. Tell me "
+                "which one you mean and I'll remember it for next time.",
+                token=token, options=", ".join(_VERB_SUGGESTIONS))
 
 
 def _ask_learn_species(save_path, token, orig_text):
@@ -1644,10 +1665,14 @@ def _ask_learn_species(save_path, token, orig_text):
     _set_pending(save_path, {"kind": "species", "token": token,
                              "orig": orig_text, "suggest": suggest})
     if suggest:
-        return (f"I don't know '{token}' yet -- did you mean '{suggest}'? Say "
-                "yes (or the right animal) and I'll remember it.")
-    return (f"I don't know '{token}' yet. My animals are: {', '.join(names)}. "
-            f"Tell me which one '{token}' is and I'll remember it.")
+        return _say("dym_species",
+                    "I don't know '{token}' yet -- did you mean '{suggest}'? Say "
+                    "yes (or the right animal) and I'll remember it.",
+                    token=token, suggest=suggest)
+    return _say("dym_species_list",
+                "I don't know '{token}' yet. My animals are: {options}. Tell me "
+                "which one '{token}' is and I'll remember it.",
+                token=token, options=", ".join(names))
 
 
 _POLITE = {"i", "meant", "mean", "means", "it's", "its", "the", "a", "an",
@@ -2313,7 +2338,8 @@ def _did_you_mean_creature(state, phrase):
     if near:
         parts.append("a creature named " + _join_readable(near))
     if parts:
-        msg = f"I couldn't find '{p}'. Did you mean {' or '.join(parts)}?"
+        msg = _say("dym_creature", "I couldn't find '{token}'. Did you mean "
+                   "{options}?", token=p, options=" or ".join(parts))
         # Concrete near-names -> make it answerable: raise so command() remembers
         # the original line and the player can just type one of the names.
         if near:
@@ -2352,7 +2378,8 @@ def _did_you_mean_room(state, phrase):
     near = _near_rooms(state, phrase)
     if near:
         raise _DidYouMean(
-            f"There's no room called '{p}'. Did you mean {_join_readable(near)}?",
+            _say("dym_room", "There's no room called '{token}'. Did you mean "
+                 "{options}?", token=p, options=_join_readable(near)),
             miss=p, options=near)
     return (f"There's no room called '{p}'. Your rooms are: "
             f"{', '.join(names)}.")
@@ -2550,6 +2577,9 @@ def look(save_path, focus=""):
         if near:
             return (f"I couldn't find '{focus}'. Did you mean the room "
                     f"{_join_readable(near)}?")
+        # A meter-word typo ('look meaters') -> point at the meters view so the
+        # corrected 'look meters' just works, rather than a dead end.
+        _did_you_mean_meter(state, focus)   # raises _DidYouMean when close
         return (f"I couldn't find a room, creature, 'village', or 'den' called "
                 f"'{focus}'. {_actions_hint()}")
 
@@ -3086,6 +3116,87 @@ def _resolve_meter_target(state, phrase):
     return None
 
 
+def _meter_vocabulary(state):
+    """Every word that names a meter right now -- each room's meter keys and
+    labels (via _room_meter_aliases), plus the generic 'meters'/'meter' the
+    overview answers to. Used to spot a meter-word typo."""
+    words = {"meters", "meter"}
+    for r in state.get("rooms", []):
+        words.update(_room_meter_aliases(r).keys())
+    return words
+
+
+def _near_meters(state, phrase):
+    """Meter words closest to `phrase` (substring either way first, then a fuzzy
+    match). Empty when nothing's close, so a caller can tell a meter typo
+    ('meaters') from an unrelated word ('bunnies'). The generic 'meters' is
+    floated to the front -- a bare 'meaters' means 'all the meters'."""
+    p = _strip_lead((phrase or "").strip().lower(),
+                    ("the", "a", "an", "all", "my")).strip()
+    vocab = _meter_vocabulary(state)
+    if not p or not vocab:
+        return []
+    near = [w for w in vocab if len(p) >= 3 and (p in w or w in p)]
+    if not near:
+        near = difflib.get_close_matches(p, list(vocab), n=3, cutoff=0.7)
+    near = list(dict.fromkeys(near))
+    # 'meter' and 'meters' mean the same thing to the player -- show just the
+    # plural rather than the clunky 'meter and meters'.
+    if "meters" in near and "meter" in near:
+        near.remove("meter")
+    near.sort(key=lambda w: (w not in ("meters", "meter"), w))
+    return near[:3]
+
+
+def _did_you_mean_meter(state, phrase):
+    """A helpful reply for a meter-word typo ('refill the meaters') -- suggest
+    the nearest meter and make it ANSWERABLE (raise _DidYouMean), instead of the
+    confusing 'my animals are ...' list. Raises when it finds a near meter;
+    returns None when nothing's close, so the caller falls through to its other
+    guesses."""
+    p = (phrase or "").strip()
+    near = _near_meters(state, p)
+    if not near:
+        return None
+    raise _DidYouMean(
+        _say("dym_meter", "I couldn't find a meter called '{token}'. Did you "
+             "mean {options}? Say it again and I'll top it up.",
+             token=p, options=_join_readable(near)),
+        miss=p, options=near)
+
+
+def _meter_hint(state):
+    """A short 'the meters you can top up are ...' aid, for when a refill misses
+    and there's no close guess -- so a meter miss names real meters instead of
+    the (nonsensical, for refill) list of animals."""
+    names = []
+    for r in state.get("rooms", []):
+        rtype = r.get("type", "indoor")
+        for k in r.get("meters", {}):
+            lbl = _meter_label(rtype, k)
+            if lbl not in names:
+                names.append(lbl)
+    if not names:
+        return "There are no care meters to top up yet."
+    return "The meters you can top up are: " + _join_readable(names) + "."
+
+
+def _near_creatures(state, phrase):
+    """Creature names closest to `phrase` (substring either way first, then a
+    fuzzy match). Empty when nothing's close -- lets a caller tell a name typo
+    ('mitns' -> Mittens) from an unrelated word."""
+    p = (phrase or "").strip().lower()
+    names = [c.get("name", "") for c in all_creatures(state) if c.get("name")]
+    if not p or not names:
+        return []
+    near = [n for n in names if p in n.lower() or n.lower() in p]
+    if not near:
+        matched = difflib.get_close_matches(
+            p, [n.lower() for n in names], n=3, cutoff=0.6)
+        near = [n for n in names if n.lower() in matched]
+    return list(dict.fromkeys(near))[:3]
+
+
 def care(save_path, room, mode="both"):
     """Tend a room. `mode` is chosen by the VERB the player used:
       * "both"      (care / tend)  -- refill the room's meters AND pet everyone.
@@ -3165,6 +3276,22 @@ def care(save_path, room, mode="both"):
         sid = _resolve_species(room)
         if sid is not None:
             return _care_species_group(state, sid)
+        # A meter-word typo ('refill the meaters', 'top up the fud') -> suggest
+        # the nearest meter, not the confusing list of animals. Only when the
+        # verb is about meters (refill / care / tend), never for a bare 'pet'.
+        if mode in ("both", "meters"):
+            _did_you_mean_meter(state, room)   # raises _DidYouMean when close
+        # Refill/fill/feed with an unknown word is a meter miss, full stop --
+        # you can't refill an animal, so never drop to the 'my animals are ...'
+        # list here. Name the meters that DO exist instead.
+        if mode == "meters":
+            return _say("dym_meter_none", "I couldn't find a meter called "
+                        "'{token}'. {hint}", token=room, hint=_meter_hint(state))
+        # A creature-name typo when petting ('pet mitns') -> 'did you mean
+        # Mittens?', again not the animal list. Only when the verb touches
+        # affection (pet / care / tend).
+        if mode in ("both", "affection") and _near_creatures(state, room):
+            return _did_you_mean_creature(state, room)  # raises -> answerable
         # A room-shaped mistype ('care for outdor 3') -> suggest the nearest
         # room rather than treating it as an unknown species.
         if _near_rooms(state, room):
@@ -4279,12 +4406,89 @@ _CATALOG_QUESTIONS = (
 )
 
 
+# The little keystroke slips that never spell a real word, mended before we
+# parse ('care fro cozy room' -> '... for ...'). These are only the SHIPPED
+# defaults -- the real, growable list lives in park_words/spellings.txt, which
+# the player owns and can add to (any keyboard slips differently). Whole-word
+# only, so a genuine word is never touched.
+#
+# NOTE: this is NOT how animal / room / meter / name typos are handled -- those
+# are matched by closeness to the real word (keyboard-independent, see
+# _near_creatures / _near_meters / the did-you-mean helpers). This tiny table is
+# only for the in-between connector words that aren't park vocabulary.
+_DEFAULT_SPELLING_FIXES = {
+    "fro": "for", "foor": "for",
+    "teh": "the", "hte": "the",
+    "adn": "and", "nad": "and",
+    "yuo": "you", "wiht": "with", "taht": "that",
+}
+
+
+def _vocab_spellings_path():
+    return _vocab_dir() / "spellings.txt"
+
+
+def _spellings_template():
+    """Seed for spellings.txt: instructions + the shipped slips as a reference,
+    then room for the player's own. Same shape as the other park_words files."""
+    L = [
+        "# Spelling fixes -- YOUR little typo mends. Hand-edit freely, no code.",
+        "#",
+        "# Each line is:   whatyoutype = whatyoumeant",
+        "#   fro = for",
+        "#   teh = the",
+        "# The left word is swapped for the right one WHENEVER it appears, just",
+        "# before the game reads your line -- so only put real slips here (things",
+        "# you'd never mean on purpose), never a real animal or room name.",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "#",
+        "# You do NOT need this for animal / room / meter names -- the game",
+        "# already guesses those when they're close, on any keyboard. This is",
+        "# just for the little in-between words like 'for' and 'the'.",
+        "#",
+        "# --- Slips that already mend (here for reference; add your own below) ---",
+    ]
+    L += [f"{w} = {r}" for w, r in sorted(_DEFAULT_SPELLING_FIXES.items())]
+    L += ["#", "# --- Your own spelling fixes go below ---",
+          "#   e.g.   fer = for", ""]
+    return "\n".join(L)
+
+
+def _load_spelling_fixes():
+    """Read park_words/spellings.txt (seed on first access): 'wrong = right' per
+    line -> {wrong_lower: right}. Extends the shipped _DEFAULT_SPELLING_FIXES so
+    a player can teach their OWN keyboard's slips in plain text. Read fresh each
+    call, so an edit lands on the very next line."""
+    fixes = dict(_DEFAULT_SPELLING_FIXES)
+    path = _vocab_spellings_path()
+    _seed_file(path, _spellings_template())
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return fixes
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        wrong, right = line.split("=", 1)
+        wrong, right = wrong.strip().lower(), right.strip()
+        if wrong and right:
+            fixes[wrong] = right
+    return fixes
+
+
 def _normalize_input(text):
     """Peel polite/intent preambles and rewrite natural question/navigation
     forms to a real verb, so 'please can you breed the cats!' -> 'breed the
     cats' and 'where are the babies' -> 'look the babies'. Forgiving by design;
     returns the original if peeling would empty it."""
     t = (text or "").strip()
+    # Mend the little slips ('fro'->'for') so the rest of the parser sees a
+    # clean line. The list is the player's own (park_words/spellings.txt), read
+    # fresh so a newly-taught slip works next line. Word-boundary only -- real
+    # words stay untouched.
+    for _wrong, _right in _load_spelling_fixes().items():
+        t = re.sub(rf"\b{re.escape(_wrong)}\b", _right, t, flags=re.I)
     # Peel stacked preambles ("please can you ...") -- a few passes is plenty.
     for _ in range(4):
         stripped = _POLITE_LEAD.sub("", t).strip()

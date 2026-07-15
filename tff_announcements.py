@@ -375,6 +375,32 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_room_ask_meters":
         "Last one: what do you look after in here? A few words like 'food, "
         "water' or 'spring, forage' -- or say 'you pick' for food and water.",
+
+    # ---- "Did you mean?" / "I don't know that word" (text layer) ----
+    # The gentle nudges the game gives when you typo a word. Every one is
+    # yours to reword. {token} is the word you typed; {suggest} is the single
+    # closest known word; {options} is a short list of the closest matches.
+    "dym_verb":
+        "I don't know the word '{token}' yet -- did you mean '{suggest}'? Say "
+        "yes (or the right word) and I'll remember it.",
+    "dym_verb_list":
+        "I don't know the word '{token}' yet. I can: {options}. Tell me which "
+        "one you mean and I'll remember it for next time.",
+    "dym_species":
+        "I don't know '{token}' yet -- did you mean '{suggest}'? Say yes (or "
+        "the right animal) and I'll remember it.",
+    "dym_species_list":
+        "I don't know '{token}' yet. My animals are: {options}. Tell me which "
+        "one '{token}' is and I'll remember it.",
+    "dym_meter":
+        "I couldn't find a meter called '{token}'. Did you mean {options}? Say "
+        "it again and I'll top it up.",
+    "dym_meter_none":
+        "I couldn't find a meter called '{token}'. {hint}",
+    "dym_creature":
+        "I couldn't find '{token}'. Did you mean {options}?",
+    "dym_room":
+        "There's no room called '{token}'. Did you mean {options}?",
 }
 
 # Live mutable copy used at runtime. load_announcements() merges the
@@ -423,6 +449,14 @@ _ANNOUNCEMENTS_FILE_HEADER = (
 # first time so modders see what variables they have available for each
 # template. Keep in sync with the kwargs the call sites actually pass.
 _ANNOUNCEMENT_DOCS = {
+    "dym_verb": "{token} = the word you typed; {suggest} = closest known verb",
+    "dym_verb_list": "{token} = the word you typed; {options} = the verb list",
+    "dym_species": "{token} = the word you typed; {suggest} = closest animal",
+    "dym_species_list": "{token} = the word you typed; {options} = animal list",
+    "dym_meter": "{token} = the word you typed; {options} = closest meter name(s)",
+    "dym_meter_none": "{token} = the word you typed; {hint} = the meters that exist",
+    "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
+    "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
     "welcome_home": "(no placeholders)",
     "new_game_started": "(no placeholders)",
     "time_paused": "(no placeholders)",
@@ -596,6 +630,7 @@ def load_announcements(text_dir):
         except OSError:
             pass
         return
+    file_keys = set()
     try:
         with open(path, "r", encoding="utf-8") as f:
             for raw in f:
@@ -609,6 +644,18 @@ def load_announcements(text_dir):
                 template = template.strip()
                 if key:
                     ANNOUNCEMENTS[key] = template
+                    file_keys.add(key)
     except OSError:
-        pass
+        return
+    # Top-up: if we've shipped new lines since this file was last written, add
+    # them (with their placeholder docs) so they're editable here too -- WITHOUT
+    # disturbing any wording the player has already changed. Only rewrites when
+    # something's genuinely missing, so an untouched file is left alone. This is
+    # what keeps the promise "every word the game says lives in a file you can
+    # edit" true as new lines are added.
+    if any(k not in file_keys for k in DEFAULT_ANNOUNCEMENTS):
+        try:
+            _write_announcements_file(path, dict(ANNOUNCEMENTS))
+        except OSError:
+            pass
 
