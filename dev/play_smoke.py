@@ -165,6 +165,14 @@ def main():
     check("cared for everyone" in r.lower(),
           "'care for everyone' -> tends every in-room creature", r[:80])
 
+    # Bare 'pet' / 'care' with no target -> everyone, not "name a species".
+    r = do("pet")
+    check("cared for everyone" in r.lower(),
+          "bare 'pet' -> cares for everyone (not 'name a species')", r[:80])
+    r = do("care")
+    check("cared for everyone" in r.lower(),
+          "bare 'care' -> cares for everyone", r[:80])
+
     r = do("care for all cats")
     check("all the cats" in r.lower(),
           "'care for all cats' -> tends the whole species group", r[:80])
@@ -400,6 +408,14 @@ def main():
           and ("cared for" in r.lower() or "no one" in r.lower()
                or "everyone" in r.lower()),
           "'care for everyone in <room>' still a group, not a meter", r[:80])
+
+    # --- 'look meters' -> the read-only care readout (twin of 'refill all') ---
+    r = do("look meters")
+    check("care meters" in r.lower() and "cozy room" in r.lower(),
+          "'look meters' -> per-room care readout", r[:80])
+    r = do("look all meters")
+    check("care meters" in r.lower(),
+          "'look all meters' -> the same readout", r[:80])
 
     r = do("reload")
     check("reloaded" in r.lower() and "species" in r.lower(),

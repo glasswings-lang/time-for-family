@@ -212,7 +212,14 @@ def _pet_reaction(cat):
     pool = _pet_pool(cat.get("species", ""))
     if not pool:
         return ""
-    return _fill_pet_response(random.choice(pool), cat.get("name", ""))
+    name = cat.get("name", "")
+    reaction = _fill_pet_response(random.choice(pool), name)
+    # Lead with the name when the species' pool doesn't weave it in, so the
+    # reply has a subject ("Willover settles closer") instead of dangling.
+    if name and name not in reaction:
+        reaction = f"{name} {reaction[:1].lower()}{reaction[1:]}" \
+            if reaction else name
+    return reaction
 
 
 def _pet_reactions_for(creatures):
@@ -228,7 +235,16 @@ def _pet_reactions_for(creatures):
         fresh = [t for t in pool if t not in used] or pool
         template = random.choice(fresh)
         used.add(template)
-        out.append(_fill_pet_response(template, c.get("name", "")).rstrip(". "))
+        name = c.get("name", "")
+        reaction = _fill_pet_response(template, name).rstrip(". ")
+        # A group message has to say WHO did what -- so if this species' pool
+        # doesn't weave the name in (the auto-picked fallback responses don't),
+        # lead with it, so 'pet everyone' reads "Willover nuzzles you back",
+        # never a nameless blur of who-knows-which-creature.
+        if name and name not in reaction:
+            reaction = f"{name} {reaction[:1].lower()}{reaction[1:]}" \
+                if reaction else name
+        out.append(reaction)
     return out
 
 
@@ -319,6 +335,7 @@ def _help_text():
         "Type a command in plain words:\n"
         "  look                              - describe the whole park\n"
         "  look at <room / creature / village> - zoom in on one thing\n"
+        "  look meters                       - a care readout of every room\n"
         "  list <group> / show me the <group> - round up + describe a group\n"
         "      (list cats, show me the elders, list the lonely ones, list rooms)\n"
         "  adopt <species>                   - bring a pair home (adopt cat)\n"
@@ -2129,6 +2146,11 @@ def look(save_path, focus=""):
     _bare_focus = re.sub(r"\s+(?:ones?|guys|pairs?)$", "", _bare_focus).strip()
     if focus and _bare_focus in ("rooms", "overview"):
         return _rooms_overview(state)
+    # 'look meters' / 'look all care' -> a compact per-room care readout, the
+    # read-only twin of 'refill all' (care learned meter targets; look now does
+    # too, so you can SEE a meter you can fill).
+    if focus and _bare_focus in ("meters", "meter", "care", "care meters"):
+        return _meters_overview(state)
     # The game NAMES these; let a player look at them by name.
     if focus and _bare_focus in ("memorial", "remembered", "memory",
                                  "departed", "in memory", "gone"):
@@ -2654,6 +2676,14 @@ def care(save_path, room, mode="both"):
             n = len(rooms)
             return (f"Topped up every care meter in all {n} "
                     f"room{'s' if n != 1 else ''} — nobody's going hungry.")
+    # Bare 'pet' / 'care' / 'tend' with no target -> the whole park (everyone),
+    # the affection/both twin of bare 'refill' -> every meter. Without this a
+    # player (or a kin) who just types 'pet' got asked to name a species.
+    if mode in ("affection", "both"):
+        bare = _strip_lead((room or "").strip().lower(),
+                           ("all", "the", "every", "my", "here")).strip()
+        if bare in ("", "everyone", "everybody", "everyone here", "park"):
+            room = "everyone"
     # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
     # (Skipped in affection mode: 'pet the water' is nonsensical.)
     if mode in ("both", "meters"):
@@ -2956,6 +2986,35 @@ def _rooms_overview(state):
     if d:
         lines.append("  - the den - %d growing up" % d)
     lines.append("(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)")
+    return "\n".join(lines)
+
+
+def _meters_overview(state):
+    """A COMPACT care readout: one line per room listing its meters and how
+    full each is. For 'look meters' / 'look all meters' -- the read-only
+    counterpart to 'refill all'. Rooms with no meters are skipped; rooms that
+    need attention are called out at the end so a low meter isn't buried."""
+    rooms = [r for r in state.get("rooms", []) if r.get("meters")]
+    if not rooms:
+        return ("No care meters to check yet — build a room and its meters "
+                "(food, water, and so on) show up here.")
+    lines = ["Care meters:"]
+    low = []
+    for r in rooms:
+        rtype = r.get("type", "indoor")
+        parts = []
+        for k, v in r["meters"].items():
+            parts.append("%s %s" % (_meter_label(rtype, k), _meter_word(v)))
+            if v < 0.5:
+                low.append("%s in %s" % (_meter_label(rtype, k), r.get("name")))
+        lines.append("  - %s: %s." % (r.get("name"), ", ".join(parts)))
+    if low:
+        lines.append("")
+        lines.append("Could use a top-up: " + "; ".join(low)
+                     + ". (Say 'refill all' to fill every meter.)")
+    else:
+        lines.append("")
+        lines.append("Everything's topped up — nobody's going hungry.")
     return "\n".join(lines)
 
 
