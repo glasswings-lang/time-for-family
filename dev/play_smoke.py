@@ -177,6 +177,16 @@ def main():
     check("renamed" in r.lower() and "pebble" in r.lower(),
           "'rename <creature> to Pebble' -> renamed", r[:80])
 
+    # A typo'd name now offers a guess AND lets you answer by typing it: the
+    # 'did you mean?' is interactive, not a dead end.
+    r = do("rename Pebbel to Rocky")
+    check("did you mean" in r.lower() and "pebble" in r.lower(),
+          "typo'd name -> 'did you mean Pebble?'", r[:70])
+    r = do("Pebble")                      # answer the did-you-mean by typing it
+    check("renamed" in r.lower() and "rocky" in r.lower(),
+          "typing the guessed name answers it -> the rename happens", r[:70])
+    do("rename Rocky to Pebble")          # restore the name for later checks
+
     r = do("care for Pebble")
     # The single-creature care reaction names the creature (from the editable
     # pet-response pool) AND now shows the affection climb, so a carer SEES it

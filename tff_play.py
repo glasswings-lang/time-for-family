@@ -491,6 +491,21 @@ class _Ambiguous(Exception):
         super().__init__("ambiguous %s: %s" % (kind, self.options))
 
 
+class _DidYouMean(Exception):
+    """Raised when a name MISSES but there are close guesses (a typo'd creature
+    or room name). Unlike _Ambiguous (two exact matches), here nothing matched
+    -- so we offer the near ones and, crucially, remember the original command
+    so the player can just TYPE one of the guesses to answer. `message` is the
+    'Did you mean ...?' line; `miss` is the word that missed (spliced out of the
+    original command on the answer); `options` are the pickable near names."""
+
+    def __init__(self, message, miss, options):
+        super().__init__(message)
+        self.message = message
+        self.miss = miss
+        self.options = [o for o in options if o]
+
+
 # Verbs where '<verb> <one name>' is a complete command on its own, so when we
 # ask the model to pick one we can show it an exact example. (move / rename /
 # convert take a second argument, so they get the question without an example.)
@@ -1586,6 +1601,43 @@ def _reconstruct_disambig(orig, options, chosen):
     return None
 
 
+def _resolve_retry(save_path, pend, text):
+    """Read `text` as the answer to a 'did you mean <name>?' question (a typo
+    that missed). If the answer picks one of the near names -- typed straight
+    ('Otis'), or a bare 'yes' to take the first -- splice it into the ORIGINAL
+    command in place of the miss and re-run, so 'rename Otiscuit to Pebble' ->
+    'did you mean Otis?' -> 'Otis' actually does the rename. An answer that
+    matches nothing falls through to run as a fresh command."""
+    options = pend.get("options", [])
+    orig = pend.get("orig", "")
+    miss = pend.get("miss", "")
+    words = text.strip().lower().strip(".,!?").split()
+    affirmed = False
+    while words and words[0] in _AFFIRM:
+        affirmed = True
+        words.pop(0)
+    while words and words[0] in _POLITE:
+        words.pop(0)
+    core = " ".join(words).strip()
+    picked = None
+    for opt in options:
+        ol = opt.lower()
+        if core and (core == ol or core in ol or ol in core):
+            picked = opt
+            break
+    if picked is None and affirmed and not core and options:
+        picked = options[0]          # bare 'yes' -> take the top guess
+    if picked is None:
+        _set_pending(save_path, None)
+        return None                  # not an answer -> run it as a fresh command
+    _set_pending(save_path, None)
+    if miss and miss.lower() in orig.lower():
+        rerun = re.sub(re.escape(miss), picked, orig, count=1, flags=re.I)
+    else:
+        rerun = picked
+    return _run_command(save_path, rerun)
+
+
 def _resolve_disambig(save_path, pend, text):
     """Read `text` as the answer to a 'which one did you mean?' question we
     asked after an ambiguous name. Naming one option -- 'Indoor 2', or just
@@ -1640,6 +1692,8 @@ def _resolve_pending(save_path, pend, text):
     kind = pend.get("kind")
     if kind == "disambig":             # 'which one did you mean?' answer
         return _resolve_disambig(save_path, pend, text)
+    if kind == "retry":                # 'did you mean <name>?' answer
+        return _resolve_retry(save_path, pend, text)
     token = pend.get("token", "")
     suggest = pend.get("suggest")
     words = text.strip().lower().strip(".,!?").split()
@@ -2151,7 +2205,12 @@ def _did_you_mean_creature(state, phrase):
     if near:
         parts.append("a creature named " + _join_readable(near))
     if parts:
-        return f"I couldn't find '{p}'. Did you mean {' or '.join(parts)}?"
+        msg = f"I couldn't find '{p}'. Did you mean {' or '.join(parts)}?"
+        # Concrete near-names -> make it answerable: raise so command() remembers
+        # the original line and the player can just type one of the names.
+        if near:
+            raise _DidYouMean(msg, miss=p, options=near)
+        return msg
     return (f"I couldn't find '{p}'. Try a creature's name, a group like "
             "'all the cats', 'the elder ones', or '3 hens from the village', "
             "or a place like 'the village' or 'the den'.")
@@ -2184,8 +2243,9 @@ def _did_you_mean_room(state, phrase):
                 "Dig for materials and build one first.")
     near = _near_rooms(state, phrase)
     if near:
-        return (f"There's no room called '{p}'. Did you mean "
-                f"{_join_readable(near)}?")
+        raise _DidYouMean(
+            f"There's no room called '{p}'. Did you mean {_join_readable(near)}?",
+            miss=p, options=near)
     return (f"There's no room called '{p}'. Your rooms are: "
             f"{', '.join(names)}.")
 
@@ -2599,6 +2659,8 @@ def _move_group(state, save_path, group, destination):
         # May raise _Ambiguous -- command() catches and asks which room.
         dest_room = _resolve_room(state, dest)
         if dest_room is None:
+            if _near_rooms(state, dest):
+                return _did_you_mean_room(state, dest)  # raises -> answerable
             return (f"There's no room called '{destination}'. Build one first, "
                     "or move to 'village'.")
 
@@ -2716,6 +2778,8 @@ def move(save_path, creature, destination):
 
     dest_room = _resolve_room(state, dest)
     if dest_room is None:
+        if _near_rooms(state, dest):
+            return _did_you_mean_room(state, dest)  # raises -> answerable
         return (f"There's no room called '{destination}'. Build one first, "
                 "or move to 'village'.")
     if where == dest_room:
@@ -4209,6 +4273,13 @@ def command(save_path, text):
         _set_pending(save_path, {"kind": "disambig", "verb": verb,
                                  "orig": text, "options": amb.options})
         reply = _ambiguity_reply(verb, amb)
+    except _DidYouMean as dym:
+        # A typo'd name that missed. Remember the original line so the player
+        # can answer by just typing one of the guesses ('Otis') and we re-run
+        # the command with it spliced in.
+        _set_pending(save_path, {"kind": "retry", "orig": text,
+                                 "miss": dym.miss, "options": dym.options})
+        reply = dym.message
     note = _departure_note(save_path, _before)
     return f"{note}\n\n{reply}" if note else reply
 
