@@ -54,22 +54,46 @@ JUNK = ["", "   ", "?", "???", "!!!", ".", "asdf", "xyzzy", "the the the",
         "a" * 300, "1 2 3 4 5", "care care care", "pet pet pet"]
 
 
-def _fumble(rng):
-    """Assemble one clumsy command. Weighted toward real-ish shapes (a verb
-    plus some targets/filler) with typos and junk mixed in, plus a slice of
-    pure edge inputs, because a real fumbler produces both."""
-    roll = rng.random()
-    if roll < 0.12:
+# Fully-coherent commands a person types on a GOOD day -- so the fuzzer also
+# stresses the careful, valid paths, not only chaos. (Most real bugs live in the
+# "mostly fine but slightly off" zone, which a max-chaos-only run skips.)
+GOOD_COMMANDS = [
+    "look", "rooms", "look meters", "list species", "list room types",
+    "list meters", "care for everyone", "pet the cats", "refill all",
+    "adopt cat", "build indoor", "breed Indoor 1", "look memorial",
+    "look expecting", "care for Indoor 1", "list cats", "help",
+    "move all cats to village", "expand Indoor 1 by 2", "look at the den",
+]
+
+# The fumbler's "days" -- how clumsy it's being. Same soul (it's still you at
+# the park), just dialled from sharp to genuinely rough. Each profile sets how
+# often it types a clean command vs junk vs a typo'd verb, and how much target
+# soup / shouting / stray punctuation it adds. The harness runs a block of each,
+# so the game gets tested across the whole range of real play, not only chaos.
+MOODS = [
+    ("a sharp day",      dict(good=0.75, junk=0.03, typo=0.05, targets=3, case=0.03, ws=0.03)),
+    ("an ordinary day",  dict(good=0.45, junk=0.06, typo=0.20, targets=3, case=0.08, ws=0.06)),
+    ("a scattered day",  dict(good=0.20, junk=0.12, typo=0.45, targets=4, case=0.15, ws=0.10)),
+    ("a really bad day", dict(good=0.05, junk=0.22, typo=0.70, targets=5, case=0.25, ws=0.18)),
+]
+
+
+def _fumble(rng, m):
+    """Assemble one command in mood `m`. On a good day it often types something
+    clean; the rougher the day, the more typos, junk, target-soup, and shouting."""
+    if rng.random() < m["good"]:
+        return rng.choice(GOOD_COMMANDS)
+    if rng.random() < m["junk"]:
         return rng.choice(JUNK)
-    verb = rng.choice(VERBS_REAL if rng.random() < 0.55 else VERBS_TYPO)
+    verb = rng.choice(VERBS_REAL if rng.random() > m["typo"] else VERBS_TYPO)
     parts = [verb]
-    for _ in range(rng.randint(0, 4)):
+    for _ in range(rng.randint(0, m["targets"])):
         bucket = rng.choice((NOUNS, PREPS, NUMBERS, NOUNS))  # nouns twice = heavier
         parts.append(rng.choice(bucket))
     cmd = " ".join(parts)
-    if rng.random() < 0.15:            # random case chaos
+    if rng.random() < m["case"]:       # random case chaos
         cmd = cmd.upper() if rng.random() < 0.5 else cmd.title()
-    if rng.random() < 0.1:             # stray whitespace/punctuation
+    if rng.random() < m["ws"]:         # stray whitespace/punctuation
         cmd = "  " + cmd + rng.choice(["", "!", "?", "...", "  "])
     return cmd
 
@@ -119,27 +143,36 @@ def main():
 
         rng = random.Random(SEED)
         crashes, empties, walls, non_str = [], [], [], []
-        print("Fumbling at the park %d times (seed %d)...\n" % (iterations, SEED))
-        for i in range(iterations):
-            cmd = _fumble(rng)
-            try:
-                r = tff_play.command(save, cmd)
-            except Exception:
-                crashes.append((cmd, traceback.format_exc().strip().splitlines()[-1]))
-                continue
-            if not isinstance(r, str):
-                non_str.append((cmd, type(r).__name__))
-            elif not r.strip():
-                empties.append((cmd, repr(r)[:50]))
-            elif len(r) > MAX_REPLY:
-                walls.append((cmd, len(r)))
+        per_mood = iterations // len(MOODS)
+        print("Fumbling at the park %d times (seed %d), across %d kinds of day:\n"
+              % (per_mood * len(MOODS), SEED, len(MOODS)))
+        for mood_name, mood in MOODS:
+            ok = 0
+            for _ in range(per_mood):
+                cmd = _fumble(rng, mood)
+                try:
+                    r = tff_play.command(save, cmd)
+                except Exception:
+                    crashes.append((cmd, traceback.format_exc().strip().splitlines()[-1]))
+                    continue
+                if not isinstance(r, str):
+                    non_str.append((cmd, type(r).__name__))
+                elif not r.strip():
+                    empties.append((cmd, repr(r)[:50]))
+                elif len(r) > MAX_REPLY:
+                    walls.append((cmd, len(r)))
+                else:
+                    ok += 1
+            print("  %-18s %d/%d fumbles got a clean reply" % (mood_name, ok, per_mood))
+        print()
 
         def report(label, items, fmt):
             print("  %-28s %d" % (label + ":", len(items)))
             for it in items[:6]:
                 print("      " + fmt(it))
 
-        print("Results after %d fumbles:\n" % iterations)
+        total = per_mood * len(MOODS)
+        print("Results after %d fumbles:\n" % total)
         report("crashes (raised)", crashes, lambda x: "%-40r -> %s" % (x[0][:38], x[1]))
         report("empty replies", empties, lambda x: "%r" % (x[0][:50],))
         report("non-string replies", non_str, lambda x: "%r -> %s" % (x[0][:40], x[1]))
@@ -151,7 +184,8 @@ def main():
         if broke:
             print("SOMETHING BROKE -- the fumbler found a hole (see above).")
             sys.exit(1)
-        print("NOTHING BROKE -- %d fumbles, every one got a friendly reply." % iterations)
+        print("NOTHING BROKE -- %d fumbles across every kind of day, "
+              "every one got a friendly reply." % total)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
