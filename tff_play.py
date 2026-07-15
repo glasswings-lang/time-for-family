@@ -390,6 +390,8 @@ def _help_text():
         "  look                              - describe the whole park\n"
         "  look at <room / creature / village> - zoom in on one thing\n"
         "  look meters                       - a care readout of every room\n"
+        "  look memorial                     - everyone who's grown up and left for the wild\n"
+        "  look expecting                    - pairs who are going to have babies\n"
         "  list <group> / show me the <group> - round up + describe a group\n"
         "      (list cats, show me the elders, list the lonely ones, list rooms)\n"
         "  adopt <species>                   - bring a pair home (adopt cat)\n"
@@ -4098,6 +4100,53 @@ def _normalize_input(text):
     return t or (text or "").strip()
 
 
+def _remembered_count(save_path):
+    """How many creatures are in the save's memorial right now (raw read, no
+    time advance). 0 if the save doesn't exist yet or can't be read."""
+    try:
+        with open(save_path, encoding="utf-8") as f:
+            return len(json.load(f).get("remembered", []))
+    except (OSError, ValueError):
+        return 0
+
+
+def _departure_note(save_path, before_count):
+    """A warm one-line send-off for anyone who left for the wild since
+    `before_count` -- the memorial is append-only, so entries past that index
+    are this turn's departures. Aggregated (never a per-creature flood), and it
+    points at 'look memorial' so the player learns they can see who's gone."""
+    try:
+        with open(save_path, encoding="utf-8") as f:
+            rem = json.load(f).get("remembered", [])
+    except (OSError, ValueError):
+        return ""
+    new = rem[before_count:]
+    if not new:
+        return ""
+
+    def names(ds):
+        ns = [d.get("name", "one") for d in ds]
+        if len(ns) > _ROLL_CALL_MAX:
+            return _join_readable(ns[:2]) + f", and {len(ns) - 2} others"
+        return _join_readable(ns)
+
+    grown = [d for d in new if d.get("reason") == "grown"]
+    others = [d for d in new if d.get("reason") != "grown"]
+    parts = []
+    if grown:
+        parts.append(
+            f"{names(grown)} has grown up and set off into the wild to live."
+            if len(grown) == 1 else
+            f"{len(grown)} little ones have grown up and headed into the wild: "
+            f"{names(grown)}.")
+    if others:
+        parts.append(
+            f"{names(others)} has set off for the wild."
+            if len(others) == 1 else
+            f"{len(others)} have set off for the wild: {names(others)}.")
+    return " ".join(parts) + " (You can see everyone who's left with 'look memorial'.)"
+
+
 def command(save_path, text):
     """The text-adventure front door: run ONE plain-English command and
     return the narrated result. The AI sends a line like 'adopt cat' or
@@ -4110,10 +4159,13 @@ def command(save_path, text):
     always read the reply and try again.
     """
     text = (text or "").strip()
-    if not text:
-        return look(save_path)
+    # Note who leaves for the wild WHILE this command runs (time advances on
+    # load, so creatures can grow up and set off between turns). Snapshot the
+    # memorial before, diff after, and lead the reply with a warm send-off --
+    # a raised creature heading off to live is a moment to mark, not swallow.
+    _before = _remembered_count(save_path)
     try:
-        return _run_command(save_path, text)
+        reply = look(save_path) if not text else _run_command(save_path, text)
     except _Ambiguous as amb:
         # Remember that we asked, so the player's next line can be read as the
         # answer (a bare 'Indoor 2') instead of parsed as a fresh command.
@@ -4123,7 +4175,9 @@ def command(save_path, text):
         verb = (_norm.split(None, 1)[0].lower().strip(".,!?")) if _norm else ""
         _set_pending(save_path, {"kind": "disambig", "verb": verb,
                                  "orig": text, "options": amb.options})
-        return _ambiguity_reply(verb, amb)
+        reply = _ambiguity_reply(verb, amb)
+    note = _departure_note(save_path, _before)
+    return f"{note}\n\n{reply}" if note else reply
 
 
 def _run_command(save_path, text):

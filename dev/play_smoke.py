@@ -460,6 +460,22 @@ def main():
     check("couldn't find" not in r.lower()
           and ("memory" in r.lower() or "wild" in r.lower()),
           "'look memorial' -> the in-memory roster (or its empty state)", r[:80])
+
+    # help lists the memorial/expecting views (the discovery gap) + walkthroughs
+    h = do("help")
+    check("look memorial" in h.lower() and "look expecting" in h.lower()
+          and "make a new room" in h.lower() and "species" in h.lower(),
+          "help lists the views + catalogs + make-a-room (no hidden features)")
+
+    # a wild departure gets a warm send-off + a pointer to the memorial
+    st = tff_engine.load_state()
+    st.setdefault("remembered", []).append(
+        {"name": "Wanderer", "species": "cat", "reason": "grown"})
+    tff_engine.save_state(st)
+    note = tff_play._departure_note(save, len(st["remembered"]) - 1)
+    check("wanderer" in note.lower() and "wild" in note.lower()
+          and "look memorial" in note.lower(),
+          "a wild departure -> warm send-off + 'look memorial' pointer", note[:80])
     r = do("refill Cozy Room")
     check("cozy room" in r.lower() and "don't know" not in r.lower(),
           "'refill <room>' -> care verb", r[:80])
