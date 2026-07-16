@@ -298,6 +298,32 @@ def main():
     r = do("whole names please")
     check("changed" in r.lower(),
           "name style is editable in the game (no file-diving)", r[:70])
+    # the pet-me-bigger-heaps dials, reachable by typing (the whole point):
+    r = do("love boost")
+    check("right now" in r.lower(),
+          "'love boost' -> asks for a number, shows the current one", r[:80])
+    r = do("6")
+    r = do("home boost")
+    r = do("4")
+    _spec = tff_engine.SPECIES_DATA["cat"]["spec"]
+    check(_spec.get("affection_litter_bonus") == 6
+          and _spec.get("condition_litter_bonus") == 4,
+          "love + home boost dials are editable in the text game (no files)",
+          f"aff={_spec.get('affection_litter_bonus')} cond={_spec.get('condition_litter_bonus')}")
+    # the freshly-wired critter fields: where they live, twins, disabilities, sex words
+    do("where they live"); do("indoor")
+    do("twins");           do("25")
+    do("disabilities");    do("moves a little slower, three-legged")
+    do("boy/girl words");  do("she, he")
+    _s3 = tff_engine.SPECIES_DATA["cat"]["spec"]
+    _d3 = tff_engine.SPECIES_DATA["cat"]
+    check("indoor" in (_s3.get("compatible_room_types") or [])
+          and abs(_s3.get("twin_chance", 0) - 0.25) < 0.001
+          and len(_d3.get("disabilities") or []) >= 1
+          and _s3.get("sex_label_female") == "she",
+          "where-they-live, twins, disabilities & sex words are text-editable",
+          f"rooms={_s3.get('compatible_room_types')} twin={_s3.get('twin_chance')} "
+          f"dis={len(_d3.get('disabilities') or [])} fem={_s3.get('sex_label_female')}")
     r = do("how they grow")
     r = do("wibble")                          # unreadable growth answer
     check("fast" in r.lower() and "slow" in r.lower(),
@@ -316,6 +342,35 @@ def main():
     check(r.startswith("TWEAKING cats"),
           "the edit menu wording is editable in the words file", r[:50])
     _A.ANNOUNCEMENTS["edit_menu"] = _saved_em
+    do("done")
+
+    # --- 'edit a ROOM': the twin of edit-a-critter, reachable by typing ---
+    r = do("edit aquatic")
+    check("aquatic" in r.lower()
+          and ("look after" in r.lower() or "name" in r.lower()),
+          "'edit aquatic' -> opens the room-editing menu", r[:90])
+    do("name"); do("Fish Tank")
+    check(tff_engine.ROOM_TYPES["aquatic"].get("name") == "Fish Tank",
+          "a room's name is editable by typing", tff_engine.ROOM_TYPES["aquatic"].get("name"))
+    do("what you look after"); do("food, water, plants")
+    _mk = [m["key"] for m in tff_engine.ROOM_TYPES["aquatic"].get("meters", [])]
+    check(_mk == ["food", "water", "plants"],
+          "a room's care meters are editable by typing", str(_mk))
+    r = do("done")
+    check("done" in r.lower() or "set" in r.lower(),
+          "'done' closes the room-edit session", r[:60])
+    r = do("edit nowhere-land")
+    check("couldn't find" in r.lower(),
+          "'edit <nonsense>' -> kind not-found naming critters AND rooms", r[:90])
+    # verb flexibility -- lots of words open the editor; 'change X into Y' still
+    # means convert (routed by ' into ').
+    r = do("change cat")
+    check("editing cat" in r.lower(),
+          "'change cat' (no 'into') opens the editor", r[:70])
+    do("done")
+    r = do("modify cat")
+    check("editing cat" in r.lower(),
+          "'modify cat' opens the editor (a synonym verb)", r[:70])
     do("done")
 
     # These nudges live in the WORDS file (announcements.txt), so a player can

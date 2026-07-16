@@ -251,3 +251,60 @@ def build_and_write_room_type(values):
     except Exception:
         pass
     return rid, None
+
+
+# What a player can change about a room they already made, mapped to the value
+# keys update_room_type understands. Friendly words on the left so the text
+# layer can offer them.
+EDITABLE_ROOM_FIELDS = {
+    "name": "name", "room name": "name", "rename": "name",
+    "description": "description", "describe": "description",
+    "slots": "default_slots", "size": "default_slots", "spaces": "default_slots",
+    "how many": "default_slots",
+    "cost": "treasure_cost", "treasure": "treasure_cost", "treasure cost": "treasure_cost",
+    "care": "meters", "meters": "meters", "look after": "meters", "care for": "meters",
+    "what you look after": "meters",
+}
+
+
+def update_room_type(rid, values):
+    """Change fields on an EXISTING room type and write it back through the one
+    writer. Loads the current spec from disk, applies only the keys present in
+    `values`, leaves the rest untouched. Keys: name, description,
+    default_slots, treasure_cost, meters (friendly words or already-built dicts).
+    Returns (rid, None) on success or (None, 'reason'). Never raises.
+
+    (Changing WHICH species live in a room is deliberately not here yet -- that's
+    a two-sided edit, since a species' compatible_room_types is the source of
+    truth; do it from the critter's 'where they live' instead.)
+    """
+    path = ROOM_TYPES_DIR / f"{rid}.json"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            spec = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None, f"There's no room called '{rid}' to change."
+
+    if str(values.get("name", "")).strip():
+        spec["name"] = str(values["name"]).strip()
+    if values.get("description") not in (None, ""):
+        spec["description"] = str(values["description"]).strip()
+    for key in ("default_slots", "treasure_cost"):
+        if values.get(key) not in (None, ""):
+            try:
+                spec[key] = max(0, int(values[key]))
+            except (ValueError, TypeError):
+                return None, (f"'{values[key]}' isn't a whole number for "
+                              f"{key.replace('_', ' ')}.")
+    spec["default_slots"] = max(1, int(spec.get("default_slots", 4)))
+    if values.get("meters") not in (None, ""):
+        spec["meters"] = _build_meters(values)
+
+    err = write_room_type_file(spec, house_species=())
+    if err:
+        return None, err
+    try:
+        tff_engine.load_types()
+    except Exception:
+        pass
+    return rid, None
