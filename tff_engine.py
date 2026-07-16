@@ -2290,7 +2290,17 @@ def attempt_breed(state, room_id, now=None):
     species_spec = SPECIES_DATA.get(pair_species, {}).get("spec", {})
     # Per-species min_babies / max_babies override the global defaults
     # in SETTINGS; same fallback pattern as meter decay_seconds.
-    min_babies, max_babies = species_litter_size_range(species_spec)
+    # Litter size can be lifted by how LOVED the pair is and how GOOD their
+    # conditions are, if this species opts in (affection_litter_bonus /
+    # condition_litter_bonus). avg_affection was computed above; conditions is
+    # the room's average care-meter fullness (poor care -> fewer young, even
+    # when they do breed). Species without the flags are unaffected.
+    avg_condition = (
+        sum(room["meters"].values()) / len(room["meters"])
+        if room.get("meters") else 1.0
+    )
+    min_babies, max_babies = adjusted_litter_range(
+        species_spec, avg_affection, avg_condition)
     n_babies = random.randint(min_babies, max_babies)
     babies = []
     for _ in range(n_babies):
@@ -3211,6 +3221,40 @@ def species_litter_size_range(spec):
         hi = int(SETTINGS.get("max_babies", 4) or 4)
     lo = max(1, lo)
     hi = max(lo, hi)
+    return lo, hi
+
+
+def adjusted_litter_range(spec, avg_affection, avg_condition=1.0):
+    """(min, max) litter size, lifted by how LOVED and how well-CARED-FOR a pair is.
+
+    Two independent, opt-in dials on the species spec:
+
+      affection_litter_bonus  -- extra babies a fully-loved pair adds, scaling
+                                 with `avg_affection` (0..1).
+      condition_litter_bonus  -- extra babies a pair in great conditions adds,
+                                 scaling with `avg_condition` (the room's average
+                                 care-meter fullness, 0..1). Poor conditions mean
+                                 fewer young even when they do breed.
+
+    Each bonus scales linearly with its input; the floor rises at half rate so a
+    thriving/beloved pair reliably has bigger heaps, and the two stack. Species
+    with neither flag are completely unaffected -- both are opt-in, so no
+    existing creature changes unless its species asks. `avg_condition` defaults
+    to 1.0 (perfect) so a caller that doesn't measure conditions gets the
+    affection-only behaviour.
+    """
+    lo, hi = species_litter_size_range(spec)
+    spec = spec or {}
+    for bonus_key, factor in (("affection_litter_bonus", avg_affection),
+                              ("condition_litter_bonus", avg_condition)):
+        try:
+            bonus = int(spec.get(bonus_key, 0) or 0)
+        except (TypeError, ValueError):
+            bonus = 0
+        if bonus > 0:
+            extra = int(round(bonus * max(0.0, min(1.0, float(factor)))))
+            hi = hi + extra
+            lo = min(hi, lo + extra // 2)
     return lo, hi
 
 

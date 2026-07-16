@@ -706,10 +706,18 @@ _EXPAND_VERBS = frozenset(("expand", "enlarge", "grow"))
 # 'list' / 'show me the ...' -- round up a GROUP and describe it, rather than
 # treating the words as one thing to look at (which failed as "I don't see X").
 _LIST_VERBS = frozenset(("list", "lists", "show", "shows", "showing"))
-_CONVERT_VERBS = frozenset(("convert", "change", "retype"))
-# Change something about a critter you already made ('edit chinchilla'). NOT
-# 'change' -- that's taken by convert (room retype); edit is unambiguous.
-_EDIT_VERBS = frozenset(("edit", "edits", "tweak", "adjust"))
+_CONVERT_VERBS = frozenset(("convert", "converts", "retype", "retypes"))
+# Editing a critter or room you already made. Lots of words mean this, and
+# people don't all reach for the same one -- so accept a generous set.
+_EDIT_VERBS = frozenset(("edit", "edits", "tweak", "tweaks", "adjust", "adjusts",
+                         "modify", "modifies", "alter", "alters", "update",
+                         "updates", "fix", "fixes", "revise", "revises", "redo"))
+# Ambiguous verbs that can mean EITHER edit OR convert: 'change/turn X into Y'
+# retypes a room; 'change X' (no 'into') opens the editor. Routed by the
+# ' into ' separator at dispatch time, so 'change its colours' edits but
+# 'change the pond into a glade' converts.
+_CHANGE_VERBS = frozenset(("change", "changes", "turn", "turns", "switch",
+                           "switches"))
 _AUTOBREED_VERBS = frozenset(("autobreed", "auto-breed", "autobreeding"))
 _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
 
@@ -718,7 +726,8 @@ _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
 _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
-    | _CONVERT_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS | _HELP_VERBS | _LIST_VERBS
+    | _CONVERT_VERBS | _CHANGE_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS
+    | _HELP_VERBS | _LIST_VERBS
     | frozenset(("reset", "reload", "refresh", "rooms", "overview",
                  "species", "meters"))
 )
@@ -4137,6 +4146,10 @@ _EDIT_FIELD_LABELS = [
     ("reactions", "pet_responses"), ("babies word", "babies_word"),
     ("care word", "care_action_label"), ("how they grow", "growth_pace"),
     ("name style", "name_generation"), ("litter size", "litter_size"),
+    ("love boost", "affection_litter_bonus"), ("home boost", "condition_litter_bonus"),
+    ("where they live", "compatible_room_types"), ("twins", "twin_chance"),
+    ("disability chance", "disability_chance"), ("disabilities", "disabilities"),
+    ("boy/girl words", "sex_words"), ("their name", "name"),
 ]
 _EDIT_FIELD_LABEL_BY_KEY = {k: lbl for lbl, k in _EDIT_FIELD_LABELS}
 _EDIT_DONE_WORDS = {"done", "finished", "finish", "stop", "nothing", "no more",
@@ -4171,7 +4184,13 @@ def _edit_field_key(phrase):
     """Map a friendly phrase ('colours', 'their colour', 'babies word') to a
     field key, or None."""
     from tff_species_author import EDITABLE_FIELDS
-    p = _strip_lead((phrase or "").strip().lower(),
+    raw = (phrase or "").strip().lower().strip(" .,!?")
+    # Whatever the menu prints must be typeable verbatim -- match the display
+    # labels first, before any lead-word stripping mangles them.
+    for lbl, key in _EDIT_FIELD_LABELS:
+        if raw == lbl:
+            return key
+    p = _strip_lead(raw,
                     ("their", "the", "a", "an", "its", "her", "his", "our")).strip()
     p = p.strip(" .,!?")
     if p in EDITABLE_FIELDS:
@@ -4214,6 +4233,28 @@ def _edit_field_current(sid, field_key):
         return "whole names" if spec.get("name_generation") == "pool" else "blended names"
     if field_key == "litter_size":
         return f"{spec.get('min_babies', 1)} to {spec.get('max_babies', 1)}"
+    if field_key == "affection_litter_bonus":
+        n = spec.get("affection_litter_bonus", 0)
+        return f"+{n} bigger heaps the more they're loved (0 = off)"
+    if field_key == "condition_litter_bonus":
+        n = spec.get("condition_litter_bonus", 0)
+        return f"+{n} bigger heaps in a well-kept home (0 = off)"
+    if field_key == "compatible_room_types":
+        rooms = spec.get("compatible_room_types") or []
+        names = [tff_engine.ROOM_TYPES.get(r, {}).get("name", r) for r in rooms]
+        return ", ".join(names) or "nowhere yet"
+    if field_key == "twin_chance":
+        return f"{int(round(spec.get('twin_chance', 0.0) * 100))}% chance of twins"
+    if field_key == "disability_chance":
+        return f"{int(round(spec.get('disability_chance', 0.0) * 100))}%"
+    if field_key == "disabilities":
+        n = len(data.get("disabilities") or [])
+        return f"{n} written" if n else "none written yet"
+    if field_key == "sex_words":
+        return (f"{spec.get('sex_label_female', 'female')} / "
+                f"{spec.get('sex_label_male', 'male')}")
+    if field_key == "name":
+        return spec.get("name", sid)
     return "not set yet"
 
 
@@ -4235,16 +4276,29 @@ def _edit_ask_value(sid, field_key):
 def _start_edit_session(save_path, rest):
     text = (rest or "").strip()
     if not text:
-        return _say("edit_which", "Which critter shall we change? Say it like "
-                    "'edit chinchilla'.")
-    sid, remainder = _resolve_species_in_phrase(text)
-    if sid is None:
-        return _say("edit_no_critter", "I couldn't find a critter called "
-                    "'{token}' to change. Your critters are: {options}.",
-                    token=text, options=_loaded_species_list())
-    field = _edit_field_key(remainder) if remainder else None
-    _set_edit_session(save_path, {"sid": sid, "field": field})
-    return _edit_ask_value(sid, field) if field else _edit_menu(sid)
+        return _say("edit_which", "What shall we change -- a critter or a room? "
+                    "Say it like 'edit chinchilla' or 'edit the grain bin'.")
+    low = text.lower()
+    # Explicit kind wins, so 'edit room X' / 'edit critter X' never has to guess.
+    if low.startswith("room "):
+        return _begin_room_edit(save_path, text[5:].strip())
+    if low.startswith(("critter ", "animal ", "creature ")):
+        return _begin_critter_edit(save_path, text.split(None, 1)[1])
+    sid, _sr = _resolve_species_in_phrase(text)
+    rid, _rr = _resolve_room_type_in_phrase(text)
+    if sid and rid:
+        # The same name is BOTH a critter and a room -- ask, exactly like bare
+        # 'make' asks "a critter or a room?". No guessing.
+        _set_edit_session(save_path, {"disambig": text, "sid": sid, "rid": rid})
+        return _say("edit_which_kind", "Did you mean the {name} room, or the "
+                    "{name} critter? Just say 'room' or 'critter'.", name=text)
+    if sid:
+        return _begin_critter_edit(save_path, text)
+    if rid:
+        return _begin_room_edit(save_path, text)
+    return _say("edit_no_target", "I couldn't find a critter or a room called "
+                "'{token}'. Your critters: {crit}. Your rooms: {rooms}.",
+                token=text, crit=_loaded_species_list(), rooms=_loaded_room_list())
 
 
 def _edit_values_for(field_key, value):
@@ -4294,10 +4348,46 @@ def _edit_values_for(field_key, value):
             return None, "Try a number like '3', or a range like '1 to 4'."
         lo, hi = got
         return {"min_babies": lo, "max_babies": hi}, None
+    if field_key in ("affection_litter_bonus", "condition_litter_bonus"):
+        m = re.search(r"-?\d+", v)
+        if not m:
+            return None, ("Try a number -- '0' turns it off, or '6' means up to "
+                          "6 extra babies.")
+        return {field_key: max(0, int(m.group()))}, None
+    if field_key == "compatible_room_types":
+        if not v:
+            return None, "Say a room, like 'indoor' or the name of one you made."
+        return {"compatible_room_types": v}, None
+    if field_key in ("twin_chance", "disability_chance"):
+        m = re.search(r"\d+(\.\d+)?", v)
+        if not m:
+            return None, "Try a percent like '10', or a chance like '0.1' (0 = never)."
+        num = float(m.group())
+        if num > 1:                       # a percent like 10 -> 0.10
+            num = num / 100.0
+        return {field_key: max(0.0, min(1.0, num))}, None
+    if field_key == "disabilities":
+        return {"disabilities": v}, None
+    if field_key == "sex_words":
+        parts = [p.strip() for p in re.split(r"[,/]| and | & ", v) if p.strip()]
+        if len(parts) < 2:
+            return None, "Give two words -- female first, like 'hen, rooster'."
+        return {"sex_label_female": parts[0], "sex_label_male": parts[1]}, None
+    if field_key == "name":
+        nm = v.strip(" .,!?")
+        if not nm:
+            return None, "Give them a name, like 'chinchilla'."
+        return {"name": nm}, None
     return None, "I'm not sure how to change that."
 
 
 def _advance_edit_session(save_path, session, text):
+    # Waiting to be told room-or-critter (an ambiguous 'edit <name>')?
+    if session.get("disambig"):
+        return _resolve_edit_disambig(save_path, session, text)
+    # A room-edit session runs its own parallel handler.
+    if session.get("rid"):
+        return _advance_room_edit_session(save_path, session, text)
     sid = session.get("sid")
     raw = (text or "").strip()
     low = raw.lower().strip(" .,!?")
@@ -4330,6 +4420,169 @@ def _advance_edit_session(save_path, session, text):
     return _say("edit_saved", "Lovely -- changed {critter}'s {thing}. Anything "
                 "else? (Say another, or 'done'.)",
                 critter=_species_word(sid), thing=label)
+
+
+# ----- edit a ROOM (the twin of edit-a-critter, with room-or-critter asking) - #
+
+def _begin_critter_edit(save_path, phrase):
+    sid, remainder = _resolve_species_in_phrase(phrase)
+    if sid is None:
+        return _say("edit_no_critter", "I couldn't find a critter called "
+                    "'{token}' to change. Your critters are: {options}.",
+                    token=phrase, options=_loaded_species_list())
+    field = _edit_field_key(remainder) if remainder else None
+    _set_edit_session(save_path, {"sid": sid, "field": field})
+    return _edit_ask_value(sid, field) if field else _edit_menu(sid)
+
+
+def _begin_room_edit(save_path, phrase):
+    rid, remainder = _resolve_room_type_in_phrase(phrase)
+    if rid is None:
+        return _say("edit_no_room", "I couldn't find a room called '{token}' to "
+                    "change. Your rooms are: {options}.",
+                    token=phrase, options=_loaded_room_list())
+    field = _edit_room_field_key(remainder) if remainder else None
+    _set_edit_session(save_path, {"rid": rid, "field": field})
+    return _room_edit_ask_value(rid, field) if field else _room_edit_menu(rid)
+
+
+def _resolve_edit_disambig(save_path, session, text):
+    low = (text or "").strip().lower().strip(" .,!?")
+    if low in _EDIT_DONE_WORDS:
+        _set_edit_session(save_path, None)
+        return "Okay -- no changes made."
+    if "room" in low:
+        return _begin_room_edit(save_path, session.get("disambig", ""))
+    if any(w in low for w in ("critter", "animal", "creature", "beast")):
+        return _begin_critter_edit(save_path, session.get("disambig", ""))
+    name = session.get("disambig", "that")
+    return _say("edit_which_kind", "Did you mean the {name} room, or the {name} "
+                "critter? Just say 'room' or 'critter'.", name=name)
+
+
+def _resolve_room_type_in_phrase(text):
+    """Find a room TYPE named at the START of `text`; return (rid, remainder)."""
+    words = (text or "").split()
+    for i in range(len(words), 0, -1):
+        rid = _resolve_room_type(" ".join(words[:i]), synonyms=False)
+        if rid:
+            return rid, " ".join(words[i:]).strip()
+    return None, (text or "").strip()
+
+
+def _loaded_room_list():
+    names = [d.get("name", rid) for rid, d in tff_engine.ROOM_TYPES.items()]
+    return ", ".join(names) if names else "none yet"
+
+
+_ROOM_EDIT_FIELD_LABELS = [
+    ("name", "name"), ("description", "description"),
+    ("what you look after", "meters"), ("slots", "default_slots"),
+    ("cost", "treasure_cost"),
+]
+_ROOM_EDIT_LABEL_BY_KEY = {k: lbl for lbl, k in _ROOM_EDIT_FIELD_LABELS}
+
+
+def _edit_room_field_key(phrase):
+    from tff_room_author import EDITABLE_ROOM_FIELDS
+    raw = (phrase or "").strip().lower().strip(" .,!?")
+    for lbl, key in _ROOM_EDIT_FIELD_LABELS:
+        if raw == lbl:
+            return key
+    p = _strip_lead(raw, ("their", "the", "a", "an", "its", "our")).strip()
+    p = p.strip(" .,!?")
+    if p in EDITABLE_ROOM_FIELDS:
+        return EDITABLE_ROOM_FIELDS[p]
+    for word, key in EDITABLE_ROOM_FIELDS.items():
+        if word in p:
+            return key
+    return None
+
+
+def _room_edit_field_current(rid, key):
+    spec = tff_engine.ROOM_TYPES.get(rid, {})
+    if key == "name":
+        return spec.get("name", rid)
+    if key == "description":
+        return spec.get("description", "not set yet")
+    if key == "meters":
+        return (", ".join(m.get("label", m.get("key", "?"))
+                          for m in spec.get("meters", [])) or "nothing yet")
+    if key == "default_slots":
+        return str(spec.get("default_slots", 4))
+    if key == "treasure_cost":
+        return str(spec.get("treasure_cost", 0))
+    return "not set yet"
+
+
+def _room_edit_menu(rid):
+    opts = ", ".join(lbl for lbl, _ in _ROOM_EDIT_FIELD_LABELS)
+    name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
+    return _say("room_edit_menu", "Editing the {room} room. You can change its: "
+                "{options}. Say one -- like 'name' -- or 'done'.",
+                room=name, options=opts)
+
+
+def _room_edit_ask_value(rid, key):
+    label = _ROOM_EDIT_LABEL_BY_KEY.get(key, key)
+    name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
+    return _say("room_edit_ask", "Okay -- the {room}'s {thing}. What should it be "
+                "now? (right now: {current})", room=name, thing=label,
+                current=_room_edit_field_current(rid, key))
+
+
+def _room_edit_values_for(field_key, value):
+    v = (value or "").strip()
+    if field_key == "name":
+        nm = v.strip(" .,!?")
+        return ({"name": nm}, None) if nm else (None, "Give the room a name.")
+    if field_key == "description":
+        return {"description": v}, None
+    if field_key == "meters":
+        return {"meters": v}, None
+    if field_key in ("default_slots", "treasure_cost"):
+        m = re.search(r"\d+", v)
+        if not m:
+            return None, "Try a number, like '6'."
+        return {field_key: int(m.group())}, None
+    return None, "I'm not sure how to change that."
+
+
+def _advance_room_edit_session(save_path, session, text):
+    rid = session.get("rid")
+    raw = (text or "").strip()
+    low = raw.lower().strip(" .,!?")
+    name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
+    if low in _EDIT_DONE_WORDS:
+        _set_edit_session(save_path, None)
+        return _say("room_edit_done", "All done with the {room} room. Set.",
+                    room=name)
+    field = session.get("field")
+    if not field:
+        fk = _edit_room_field_key(raw)
+        if fk is None:
+            opts = ", ".join(lbl for lbl, _ in _ROOM_EDIT_FIELD_LABELS)
+            return _say("room_edit_unknown", "I can change the room's: {options}. "
+                        "Which one? (Or say 'done'.)", options=opts)
+        session["field"] = fk
+        _set_edit_session(save_path, session)
+        return _room_edit_ask_value(rid, fk)
+    values, hint = _room_edit_values_for(field, raw)
+    label = _ROOM_EDIT_LABEL_BY_KEY.get(field, field)
+    if values is None:
+        return _say("room_edit_bad", "I didn't quite catch that for {thing}. "
+                    "{hint}", thing=label, hint=hint)
+    from tff_room_author import update_room_type
+    ok, err = update_room_type(rid, values)
+    if err:
+        return _say("room_edit_bad", "I didn't quite catch that for {thing}. "
+                    "{hint}", thing=label, hint=err)
+    session["field"] = None
+    _set_edit_session(save_path, session)
+    # room name may have changed; re-read for the reply.
+    name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
+    return _say("room_edit_saved", "Lovely -- changed the {room}'s {thing}. "
+                "Anything else? (Say another, or 'done'.)", room=name, thing=label)
 
 
 # ----- "make a room": invent a new ROOM TYPE by answering questions --------- #
@@ -4946,7 +5199,10 @@ def _run_command(save_path, text):
         return _rooms_overview(_load(save_path))
     if verb in _EDIT_VERBS:
         return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")))
-    if verb in _CONVERT_VERBS:
+    if verb in _CHANGE_VERBS and " into " not in rest.lower():
+        # 'change its colours' / 'switch the grain bin's name' -> the editor.
+        return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")))
+    if verb in _CONVERT_VERBS or verb in _CHANGE_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")
         sep = 6

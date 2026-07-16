@@ -92,6 +92,39 @@ def main():
         desc = tff.random_description(sp)
         check(isinstance(desc, str), f"{sp} description is a string")
 
+    # --- Affection-boosted litters (opt-in per species) ---
+    print("\nAffection-boosted litters (pet-me-bigger-heaps):")
+    plain = {"min_babies": 2, "max_babies": 4}                        # no flag
+    boosted = {"min_babies": 2, "max_babies": 4, "affection_litter_bonus": 6}
+    # A species WITHOUT the flag ignores affection entirely -- proves existing
+    # critters are untouched.
+    check(tff.adjusted_litter_range(plain, 0.0)
+          == tff.adjusted_litter_range(plain, 1.0)
+          == (2, 4),
+          "no flag -> litter range unaffected by affection")
+    lo0, hi0 = tff.adjusted_litter_range(boosted, 0.0)
+    lo5, hi5 = tff.adjusted_litter_range(boosted, 0.5)
+    lo1, hi1 = tff.adjusted_litter_range(boosted, 1.0)
+    check(hi0 == 4, "flagged + unloved (affection 0) -> plain base max")
+    check(hi0 < hi5 < hi1, "flagged -> biggest heap grows with affection")
+    check(hi1 == 10, "flagged + fully loved -> base max + full bonus")
+    check(lo1 >= lo0, "flagged -> smallest heap never shrinks with affection")
+
+    # Sibling dial: good CONDITIONS (full care meters) -> more young; poor
+    # conditions -> fewer, even for an adored pair.
+    cond = {"min_babies": 2, "max_babies": 4, "condition_litter_bonus": 6}
+    _, hi_poor = tff.adjusted_litter_range(cond, 1.0, 0.0)   # adored, neglected room
+    _, hi_ok   = tff.adjusted_litter_range(cond, 1.0, 0.5)
+    _, hi_good = tff.adjusted_litter_range(cond, 1.0, 1.0)   # adored AND thriving
+    check(hi_poor == 4, "conditions flag + poor care -> plain base max")
+    check(hi_poor < hi_ok < hi_good, "conditions flag -> heap grows with care level")
+    check(hi_good == 10, "conditions flag + great care -> base max + full bonus")
+    # Both dials stack: loved AND thriving is the biggest of all.
+    both = {"min_babies": 2, "max_babies": 4,
+            "affection_litter_bonus": 6, "condition_litter_bonus": 6}
+    _, hi_both = tff.adjusted_litter_range(both, 1.0, 1.0)
+    check(hi_both == 16, "both dials stack (base 4 + 6 love + 6 conditions)")
+
     # --- Fresh park ---
     print("\nFresh park:")
     state = tff.new_state()

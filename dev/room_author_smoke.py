@@ -116,6 +116,21 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     check(err2 is not None and "already" in err2.lower(),
           "a duplicate room-type name is refused", err2)
 
+    # Change a room AFTER it's made (update_room_type -- the edit-a-room core).
+    rid3, err3 = author.update_room_type(
+        "sky_nest", {"name": "Cloud Nest", "meters": "food, water, warmth", "default_slots": 8})
+    check(err3 is None and rid3 == "sky_nest",
+          "update_room_type -> ('sky_nest', None)", f"{rid3!r}, {err3!r}")
+    spec2 = tff_engine.ROOM_TYPES["sky_nest"]
+    check(spec2.get("name") == "Cloud Nest"
+          and [m["key"] for m in spec2.get("meters", [])] == ["food", "water", "warmth"]
+          and spec2.get("default_slots") == 8,
+          "an existing room's name, meters & slots are all changeable",
+          f"name={spec2.get('name')} slots={spec2.get('default_slots')}")
+    _, err4 = author.update_room_type("nope_room", {"name": "X"})
+    check(err4 is not None and "no room" in err4.lower(),
+          "update_room_type on an unknown room fails kindly", err4)
+
     print("\n2) The make-a-room walkthrough:\n")
 
     def do(cmd):

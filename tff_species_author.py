@@ -352,6 +352,29 @@ def build_and_write_species(values):
     if spec["min_babies"] > spec["max_babies"]:
         return None, "The smallest litter can't be bigger than the biggest litter."
 
+    # Opt-in "the more you pet it, the bigger its heaps" — extra babies a
+    # fully-loved pair adds. 0 (the default) means the critter ignores affection
+    # for litter size, exactly like every existing species.
+    if values.get("affection_litter_bonus") not in (None, ""):
+        try:
+            spec["affection_litter_bonus"] = max(0, int(values["affection_litter_bonus"]))
+        except (ValueError, TypeError):
+            return None, (
+                f"'{values['affection_litter_bonus']}' isn't a whole number for "
+                "the affection litter bonus."
+            )
+
+    # Opt-in "good conditions -> more young, poor conditions -> fewer" — extra
+    # babies a pair in a fully-cared-for room adds. 0 (default) ignores it.
+    if values.get("condition_litter_bonus") not in (None, ""):
+        try:
+            spec["condition_litter_bonus"] = max(0, int(values["condition_litter_bonus"]))
+        except (ValueError, TypeError):
+            return None, (
+                f"'{values['condition_litter_bonus']}' isn't a whole number for "
+                "the condition litter bonus."
+            )
+
     for key in ("twin_chance", "disability_chance"):
         if values.get(key) not in (None, ""):
             try:
@@ -415,6 +438,17 @@ EDITABLE_FIELDS = {
     "name style": "name_generation", "names style": "name_generation",
     "litter size": "litter_size", "litter": "litter_size", "how many babies": "litter_size",
     "colour list": "colors",
+    "love boost": "affection_litter_bonus", "cuddle boost": "affection_litter_bonus",
+    "affection boost": "affection_litter_bonus", "pet boost": "affection_litter_bonus",
+    "home boost": "condition_litter_bonus", "comfort boost": "condition_litter_bonus",
+    "conditions": "condition_litter_bonus", "good home": "condition_litter_bonus",
+    "where they live": "compatible_room_types", "rooms": "compatible_room_types",
+    "which room": "compatible_room_types", "move them": "compatible_room_types",
+    "twins": "twin_chance", "twin chance": "twin_chance", "twin": "twin_chance",
+    "disability chance": "disability_chance",
+    "disabilities": "disabilities", "disability": "disabilities",
+    "sex words": "sex_words", "boy and girl words": "sex_words",
+    "critter name": "name", "rename": "name", "their name": "name",
 }
 
 
@@ -467,6 +501,52 @@ def update_species(sid, values):
     if int(spec.get("min_babies", 1)) > int(spec.get("max_babies", 1)):
         return None, "The smallest litter can't be bigger than the biggest litter."
 
+    # "The more you pet it, the bigger its heaps." Editable after the fact so any
+    # critter -- even one made before this trick existed -- can be given it (or
+    # have it turned back off) later.
+    if values.get("affection_litter_bonus") not in (None, ""):
+        try:
+            spec["affection_litter_bonus"] = max(0, int(values["affection_litter_bonus"]))
+        except (ValueError, TypeError):
+            return None, (
+                f"'{values['affection_litter_bonus']}' isn't a whole number for "
+                "the affection litter bonus."
+            )
+
+    # Sibling dial: good conditions -> more young. Editable after the fact too.
+    if values.get("condition_litter_bonus") not in (None, ""):
+        try:
+            spec["condition_litter_bonus"] = max(0, int(values["condition_litter_bonus"]))
+        except (ValueError, TypeError):
+            return None, (
+                f"'{values['condition_litter_bonus']}' isn't a whole number for "
+                "the condition litter bonus."
+            )
+
+    # Twin chance / disability chance -- 0..1 probabilities.
+    for key in ("twin_chance", "disability_chance"):
+        if values.get(key) not in (None, ""):
+            try:
+                spec[key] = max(0.0, min(1.0, float(values[key])))
+            except (ValueError, TypeError):
+                return None, (f"'{values[key]}' isn't a number between 0 and 1 "
+                              f"for {key.replace('_', ' ')}.")
+
+    # Where they live -- resolve friendly room words to real room-type ids so a
+    # critter's home(s) can be changed after it's made.
+    if values.get("compatible_room_types") not in (None, ""):
+        raw = values["compatible_room_types"]
+        wanted = raw if isinstance(raw, (list, tuple)) else _as_lines(raw)
+        rids = []
+        for w in wanted:
+            rid = w if w in ROOM_TYPES else resolve_room_type(w)
+            if rid and rid not in rids:
+                rids.append(rid)
+        if not rids:
+            return None, ("I couldn't tell which room that is. Try a room type "
+                          "like 'indoor', or the name of one you made.")
+        spec["compatible_room_types"] = rids
+
     # Pools — replace only the ones given; an all-blank answer keeps the old pool
     # (so you can't accidentally wipe a pool to nothing).
     if values.get("colors") not in (None, ""):
@@ -484,6 +564,8 @@ def update_species(sid, values):
         pools["name_pool_f"] = _as_lines(values["names_female"]) or pools["name_pool_f"]
     if values.get("names_male") not in (None, ""):
         pools["name_pool_m"] = _as_lines(values["names_male"]) or pools["name_pool_m"]
+    if values.get("disabilities") not in (None, ""):
+        pools["disabilities"] = _as_lines(values["disabilities"])
 
     err = write_species_files(spec, pools)
     if err:
