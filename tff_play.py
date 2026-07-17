@@ -707,14 +707,45 @@ def sound_cue_for(command, reply):
     # The expecting view / a pending-litter summary.
     if "expecting" in rl or "going to have babies" in rl:
         return "expecting_summary"
-    # Affection vs meters, by the verb the player used.
-    if verb in _AFFECTION_CARE_VERBS or "settles under your hand" in rl:
+    # Affection vs meters, by the verb the player used -- BUT the verb alone is
+    # not proof anything happened. 'refill all meaters' (a typo) comes back
+    # "I couldn't find a meter called 'meaters'", yet the verb is 'refill', so
+    # the care chime used to fire over a pure miss. Only let the VERB trigger a
+    # success cue when the reply isn't a fumble; a positive outcome PHRASE
+    # ("settles under your hand", "topped up") still speaks for itself.
+    # (breed_fail above is a deliberate "it didn't work" sound and is handled
+    # by its own phrases before we get here -- this guard is success cues only.)
+    positive_pet = "settles under your hand" in rl
+    positive_care = ("cared for" in rl or "topped up" in rl
+                     or "refilled all care meters" in rl
+                     or "refilled all the care meters" in rl)
+    acted = not _reply_is_nonaction(rl)
+    if positive_pet or (verb in _AFFECTION_CARE_VERBS and acted):
         return "pet"
-    if (verb in _CARE_VERBS or "cared for" in rl
-            or "refilled all care meters" in rl or "topped up" in rl
-            or "refilled all the care meters" in rl):
+    if positive_care or (verb in _CARE_VERBS and acted):
         return "care"
     return None
+
+
+# The stems every "nothing happened" reply starts from -- did-you-mean prompts,
+# refusals, empty-target notes. Grounded in the actual fumble vocabulary in this
+# file (the _say defaults and the _did_you_mean_* / "There's no ..." returns),
+# not guessed. A success reply never contains these, so gating a success cue on
+# "none of these present" can't silence a real action.
+_NONACTION_STEMS = (
+    "i don't know", "i couldn't find", "i couldn't tell", "did you mean",
+    "there's no ", "there are no ", "there isn't", "there's nowhere",
+    "there's no one", "no room for", "build one first", "i'm not sure",
+    "i don't have", "i don't see", "i can't point",
+)
+
+
+def _reply_is_nonaction(reply_lower):
+    """True when the reply is a fumble / prompt / refusal -- i.e. nothing in the
+    park actually changed. Used to keep a success sound from playing over a
+    'I couldn't find that' when the command VERB alone would have triggered one."""
+    rl = (reply_lower or "").lstrip()
+    return any(stem in rl for stem in _NONACTION_STEMS)
 _ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
 _DIG_VERBS = frozenset(("dig", "digs", "digging"))
 _BUILD_VERBS = frozenset(("build", "builds", "building"))
@@ -2687,6 +2718,18 @@ def adopt(save_path, species):
     m = re.search(r"^(.*?)\s+(?:to|into)\s+(.+)$", (species or "").strip(), re.I)
     if m:
         species, into = m.group(1).strip(), m.group(2).strip()
+    # Bare 'adopt' with no species -> ask WHAT, don't fumble the verb as if it
+    # were an unknown animal. Without this, the empty string fell straight into
+    # _resolve_species (miss) -> _ask_learn_species, so 'adopt' answered
+    # "I don't know 'adopt' yet. My animals are: ..." -- treating the command
+    # word itself as the creature you wanted. A bare known verb should prompt
+    # for its object, the way 'make a new room' already does.
+    if not (species or "").strip():
+        opts = _loaded_species_list()   # already a comma-joined string
+        return _say("adopt_what",
+                    "Adopt which animal? You can adopt: {options}. "
+                    "Try 'adopt cat' (optionally 'adopt cat into <room>').",
+                    options=opts)
     sid = _resolve_species(species)
     if sid is None:
         return _ask_learn_species(save_path, species, f"adopt {species}")
