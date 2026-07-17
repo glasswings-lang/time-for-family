@@ -609,6 +609,24 @@ def _partial_matches(items, key):
 # park emotes land as real moves without it having to leave its own voice.
 _LOOK_VERBS = frozenset(("look", "l", "examine", "inspect", "x", "see"))
 _MOVE_VERBS = frozenset(("move", "put", "send"))
+
+
+def is_look(text):
+    """True if `text` only LOOKS at the park rather than changing it.
+
+    Public because every co-op player needs the same answer to "is this worth
+    telling the others about?" -- looking is not doing, and a shared feed full
+    of "Wren looked" drowns the moves that matter. It matters most for a kin
+    loop, which looks at the park at the start of every single turn.
+
+    Lives here, in the text layer both the console and the kin-side host run
+    their commands through, because this word-list had already been copied
+    three times (tff_client._LOOK -- which had drifted to include "status" --
+    plus two sets in this file) and a fourth copy in a different repo would
+    have been the one that rotted quietly."""
+    parts = (text or "").strip().split()
+    return bool(parts) and parts[0].lower().strip(".,!?") in (
+        _LOOK_VERBS | {"status"})
 # The core, documented care commands -- the ones wired to the care ACTION and
 # advertised in help. These stay in code because they're what the game actually
 # *does*; the many natural touch/affection SYNONYMS (stroke, scoop, reach, ...)

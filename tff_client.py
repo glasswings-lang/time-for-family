@@ -19,12 +19,13 @@ import tff_play
 import tff_feed
 import tff_aliases
 
-_LOOK = {"look", "l", "examine", "inspect", "x", "see", "status"}
-
-
 def _is_look(text):
-    parts = text.strip().split()
-    return bool(parts) and parts[0].lower().strip(".,!?") in _LOOK
+    """Delegates to the text layer — same answer for every co-op player.
+
+    Was a local copy of the verb set, which had already drifted from
+    tff_play's (this one carried "status"; that one didn't). One list now, in
+    the layer both a console and a kin run their commands through."""
+    return tff_play.is_look(text)
 
 
 class LocalBackend:
