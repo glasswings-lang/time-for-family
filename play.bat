@@ -1,13 +1,17 @@
 @echo off
 REM ============================================================
-REM  Play Time for Family SOLO -- no server, no password.
-REM  Just double-click this file.
+REM  Play Time for Family. Double-click this.
 REM
-REM  This is the simple way: the game runs right here, so any
-REM  code fix takes effect the moment you relaunch -- there is
-REM  NO server to restart. Use this unless you want kins or
-REM  friends in the same park at once.
+REM  It opens the launcher: pick how you want to play (just me /
+REM  host and play / join someone), press Play. Done.
+REM
+REM  This file is only a fallback for when double-clicking
+REM  play.pyw doesn't open it directly -- both do the same thing.
+REM
+REM  (host.bat and join.bat are gone. They asked for the password
+REM  at a black cmd prompt -- miserable with a screen reader --
+REM  and hosting meant keeping one window open while running the
+REM  other. The launcher does both in one window.)
 REM ============================================================
 cd /d "%~dp0"
-python tff_console.pyw "user_data\server_park.json"
-if errorlevel 1 pause
+start "" pythonw play.pyw
