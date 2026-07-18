@@ -1679,6 +1679,167 @@ def _load_describing_words():
     return data
 
 
+def _vocab_politeness_path():
+    return _vocab_dir() / "politeness.txt"
+
+
+def _vocab_session_path():
+    return _vocab_dir() / "session_words.txt"
+
+
+def _vocab_questions_path():
+    return _vocab_dir() / "questions.txt"
+
+
+_QUESTIONS_TEMPLATE = (
+    "# Your own ways of asking -- turn a whole phrase into a command.\n"
+    "#\n"
+    "# Each line is:   your whole phrase = a command the game knows\n"
+    "#   what critters can i get = animals\n"
+    "#   show me the babies      = list babies\n"
+    "#   who needs feeding       = look meters\n"
+    "#\n"
+    "# Matches the WHOLE line you typed (punctuation and case don't matter).\n"
+    "# The game's own question phrasings still work; this is for yours.\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+)
+
+_QUESTIONS_CACHE = {"mtime": None, "data": None}
+
+
+def _load_question_map():
+    """Read questions.txt (seed on first access) -> {typed phrase: command}.
+    Whole-line matches only, so a phrase can't accidentally eat part of a real
+    command. Empty file = nothing extra, which is the shipped state."""
+    path = _vocab_questions_path()
+    _seed_file(path, _QUESTIONS_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _QUESTIONS_CACHE["data"] is not None and _QUESTIONS_CACHE["mtime"] == mt:
+        return _QUESTIONS_CACHE["data"]
+    data = {w.strip(" .,!?"): v for w, v in (_read_word_map(path) or [])}
+    _QUESTIONS_CACHE["mtime"], _QUESTIONS_CACHE["data"] = mt, data
+    return data
+
+
+# The polite preambles that ship, as plain phrases (the code default used to be
+# one big regex; the file speaks phrases and the regex is rebuilt from it).
+_DEFAULT_POLITE_LEADS = (
+    "please", "pls", "plz", "kindly", "now",
+    "can you", "could you", "would you", "will you", "can u",
+    "i want to", "i wanna", "i would like to", "i'd like to",
+    "i'd like you to", "i need to", "i need you to",
+    "let's", "lets", "go ahead and", "why don't you", "would you mind",
+    "how about you", "maybe you can", "you should", "you could",
+)
+
+_POLITENESS_TEMPLATE = (
+    "# Politeness words -- padding the game peels off the FRONT of a command,\n"
+    "# so 'please can you breed the cats' is just 'breed the cats'.\n"
+    "#\n"
+    "# One word or phrase per line. Lines starting with # are ignored.\n"
+    "# Apostrophes are optional when matching (i'd and id both work).\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join("%s\n" % w for w in _DEFAULT_POLITE_LEADS)
+)
+
+_POLITENESS_CACHE = {"mtime": None, "data": None}
+
+
+def _load_politeness_re():
+    """Read politeness.txt (seed on first access) -> a compiled regex that
+    strips a polite preamble. Built FROM the file, so adding 'be a dear and'
+    is a line of plain text. Falls back to the shipped phrases."""
+    path = _vocab_politeness_path()
+    _seed_file(path, _POLITENESS_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _POLITENESS_CACHE["data"] is not None and _POLITENESS_CACHE["mtime"] == mt:
+        return _POLITENESS_CACHE["data"]
+    phrases = []
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip().lower()
+            if line and not line.startswith("#"):
+                phrases.append(line)
+    except OSError:
+        pass
+    if not phrases:
+        phrases = list(_DEFAULT_POLITE_LEADS)
+    # Longest first so 'can you' wins over 'can'; whitespace between words is
+    # flexible and apostrophes optional, matching how people actually type.
+    alts = []
+    for ph in sorted(set(phrases), key=len, reverse=True):
+        words = [re.escape(w).replace("'", "'?") for w in ph.split()]
+        if words:
+            alts.append(r"\s+".join(words))
+    rx = re.compile(r"^\s*(?:" + "|".join(alts) + r")\b[\s,]*", re.I)
+    _POLITENESS_CACHE["mtime"], _POLITENESS_CACHE["data"] = mt, rx
+    return rx
+
+
+def _session_template():
+    """Seed body for session_words.txt -- the words that steer a walkthrough."""
+    lines = [
+        "# Walkthrough words -- what you say while the game is asking you",
+        "# questions (making a new animal, making a room, editing one).",
+        "#",
+        "# Each line is:   yourword = skip | cancel | done",
+        "#   skip    -> 'you pick for me' on this question",
+        "#   cancel  -> back out of the whole walkthrough",
+        "#   done    -> finished editing, that's all",
+        "#",
+        "# Lines starting with # are ignored. Works next turn -- no restart.",
+        "#",
+        "# --- skip ---",
+    ]
+    lines += ["%s = skip" % w for w in sorted(_DEFAULT_SPECIES_SKIP_WORDS)]
+    lines += ["#", "# --- cancel ---"]
+    lines += ["%s = cancel" % w for w in sorted(_DEFAULT_SPECIES_ABORT_WORDS)]
+    lines += ["#", "# --- done ---"]
+    lines += ["%s = done" % w for w in sorted(_DEFAULT_EDIT_DONE_WORDS)]
+    lines += ["#", "# --- your own words go below ---", ""]
+    return "\n".join(lines)
+
+
+_SESSION_CACHE = {"mtime": None, "data": None}
+_SESSION_DEFAULTS = None
+
+
+def _session_words(kind):
+    """Read session_words.txt (seed on first access) -> the set of words meaning
+    `kind` ('skip' / 'cancel' / 'done'). Falls back to the shipped words."""
+    global _SESSION_DEFAULTS
+    if _SESSION_DEFAULTS is None:
+        _SESSION_DEFAULTS = {
+            "skip": set(_DEFAULT_SPECIES_SKIP_WORDS),
+            "cancel": set(_DEFAULT_SPECIES_ABORT_WORDS),
+            "done": set(_DEFAULT_EDIT_DONE_WORDS),
+        }
+    path = _vocab_session_path()
+    _seed_file(path, _session_template())
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _SESSION_CACHE["data"] is not None and _SESSION_CACHE["mtime"] == mt:
+        return _SESSION_CACHE["data"].get(kind, frozenset())
+    buckets = {"skip": set(), "cancel": set(), "done": set()}
+    for w, v in (_read_word_map(path) or []):
+        if v in buckets:
+            buckets[v].add(w)
+    if not any(buckets.values()):
+        buckets = {k: set(v) for k, v in _SESSION_DEFAULTS.items()}
+    data = {k: frozenset(v) for k, v in buckets.items()}
+    _SESSION_CACHE["mtime"], _SESSION_CACHE["data"] = mt, data
+    return data.get(kind, frozenset())
+
+
 def _sexw():
     return _load_describing_words()[0]
 
@@ -1944,6 +2105,11 @@ def vocab_files():
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
     _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
     _seed_file(_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE)
+    _seed_file(_vocab_describing_path(), _describing_template())
+    _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
+    _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
+    _seed_file(_vocab_session_path(), _session_template())
+    _seed_file(_vocab_questions_path(), _QUESTIONS_TEMPLATE)
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
@@ -1957,6 +2123,11 @@ def vocab_files():
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
         ("Newcomers — 'someone new' words (adopt asks which)", str(_vocab_newcomers_path())),
         ("Everywhere — words meaning 'in every room'", str(_vocab_everywhere_path())),
+        ("Describing — age / sex / mood / bond words", str(_vocab_describing_path())),
+        ("Grouping — 'all' words and words to skip", str(_vocab_grouping_path())),
+        ("Politeness — padding peeled off a command", str(_vocab_politeness_path())),
+        ("Walkthrough — your skip / cancel / done words", str(_vocab_session_path())),
+        ("Questions — your own ways of asking", str(_vocab_questions_path())),
         ("Groups — your names for kinds (the oldies…)", str(_vocab_groups_path())),
         ("Rooms — nicknames for your rooms (the cottage…)", str(_vocab_rooms_path())),
         ("Room types — names for KINDS of room (hutch…)", str(_vocab_room_types_path())),
@@ -4471,12 +4642,12 @@ def _parse_move(rest):
 # the save between turns (each kin turn is one command() call), so the
 # back-and-forth survives across turns exactly like real play.
 
-_SPECIES_SKIP_WORDS = frozenset((
+_DEFAULT_SPECIES_SKIP_WORDS = frozenset((
     "skip", "you pick", "you choose", "your pick", "your choice", "whatever",
     "dunno", "idk", "any", "anything", "surprise me", "no preference",
     "don't know", "dont know", "up to you", "pick one", "default",
 ))
-_SPECIES_ABORT_WORDS = frozenset((
+_DEFAULT_SPECIES_ABORT_WORDS = frozenset((
     "cancel", "stop", "nevermind", "never mind", "quit", "forget it",
     "abort", "exit", "back out",
 ))
@@ -4673,7 +4844,7 @@ def _set_species_session(save_path, session):
 
 
 def _is_skip(answer):
-    return answer.strip().lower().strip(" .,!?") in _SPECIES_SKIP_WORDS
+    return answer.strip().lower().strip(" .,!?") in _session_words('skip')
 
 
 def _parse_litter(answer):
@@ -4734,7 +4905,7 @@ _EDIT_FIELD_LABELS = [
     ("boy/girl words", "sex_words"), ("their name", "name"),
 ]
 _EDIT_FIELD_LABEL_BY_KEY = {k: lbl for lbl, k in _EDIT_FIELD_LABELS}
-_EDIT_DONE_WORDS = {"done", "finished", "finish", "stop", "nothing", "no more",
+_DEFAULT_EDIT_DONE_WORDS = {"done", "finished", "finish", "stop", "nothing", "no more",
                     "that's all", "thats all", "nevermind", "never mind", "quit",
                     "cancel", "exit", "no"}
 
@@ -4973,7 +5144,7 @@ def _advance_edit_session(save_path, session, text):
     sid = session.get("sid")
     raw = (text or "").strip()
     low = raw.lower().strip(" .,!?")
-    if low in _EDIT_DONE_WORDS:
+    if low in _session_words('done'):
         _set_edit_session(save_path, None)
         return _say("edit_done", "All done editing {critter}. They're all set.",
                     critter=_species_word_plural(sid))
@@ -5030,7 +5201,7 @@ def _begin_room_edit(save_path, phrase):
 
 def _resolve_edit_disambig(save_path, session, text):
     low = (text or "").strip().lower().strip(" .,!?")
-    if low in _EDIT_DONE_WORDS:
+    if low in _session_words('done'):
         _set_edit_session(save_path, None)
         return "Okay -- no changes made."
     if "room" in low:
@@ -5135,7 +5306,7 @@ def _advance_room_edit_session(save_path, session, text):
     raw = (text or "").strip()
     low = raw.lower().strip(" .,!?")
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
-    if low in _EDIT_DONE_WORDS:
+    if low in _session_words('done'):
         _set_edit_session(save_path, None)
         return _say("room_edit_done", "All done with the {room} room. Set.",
                     room=name)
@@ -5263,7 +5434,7 @@ def _advance_room_session(save_path, session, text):
     it, ask the next question (skipping any preset answer), or build the room
     type. 'cancel' anywhere abandons it."""
     answer = (text or "").strip()
-    if answer.lower().strip(" .,!?") in _SPECIES_ABORT_WORDS:
+    if answer.lower().strip(" .,!?") in _session_words('cancel'):
         _set_room_session(save_path, None)
         return "No worries -- I've dropped the new room. Nothing was saved."
 
@@ -5320,7 +5491,7 @@ def _advance_species_session(save_path, session, text):
     store it, then either ask the next question or build the species. Returns
     the reply for this turn. 'cancel' anywhere abandons it."""
     answer = (text or "").strip()
-    if answer.lower().strip(" .,!?") in _SPECIES_ABORT_WORDS:
+    if answer.lower().strip(" .,!?") in _session_words('cancel'):
         _set_species_session(save_path, None)
         return "No worries -- I've dropped the new animal. Nothing was saved."
 
@@ -5425,7 +5596,7 @@ def _advance_species_session(save_path, session, text):
 # dig 50" and means the bare command. We peel these off before parsing so the
 # verb underneath is found. None of the game's real verbs start with these
 # words, so stripping them is safe.
-_POLITE_LEAD = re.compile(
+_DEFAULT_POLITE_LEAD_RE = re.compile(
     r"^\s*(?:"
     r"please|pls|plz|kindly|now|"
     r"can\s+you|could\s+you|would\s+you|will\s+you|can\s+u|"
@@ -5548,7 +5719,7 @@ def _normalize_input(text):
         t = re.sub(rf"\b{re.escape(_wrong)}\b", _right, t, flags=re.I)
     # Peel stacked preambles ("please can you ...") -- a few passes is plenty.
     for _ in range(4):
-        stripped = _POLITE_LEAD.sub("", t).strip()
+        stripped = _load_politeness_re().sub("", t).strip()
         if stripped == t or not stripped:
             break
         t = stripped
@@ -5556,6 +5727,12 @@ def _normalize_input(text):
     t = re.sub(r"[\s,]*(?:please|thanks|thank\s+you|ty)?[\s.!?]*$", "", t,
                flags=re.I).strip()
     # Whole-line "what can I build / adopt" questions -> a catalog command.
+    # The player's OWN phrasings first (park_words/questions.txt: 'what critters
+    # can i get = animals'). Whole-line match, so it can never eat part of a real
+    # command.
+    _own = _load_question_map().get(t.strip().lower().strip(" .,!?"))
+    if _own:
+        return _own
     for pat, repl in _CATALOG_QUESTIONS:
         if pat.match(t):
             return repl
