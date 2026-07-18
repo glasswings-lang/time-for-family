@@ -667,9 +667,15 @@ def main():
         tff_play.set_vocab_dir(None)
 
     # --- catalogs: 'what kinds exist' (species / room types / meters) ---
+    # 'species'/'animals' now browse the adoptable list BY FIRST LETTER (it
+    # scales as species multiply); it leads with what you keep, then a line per
+    # letter. (Was the park-census view; changed 2026-07-17.)
     r = do("species")
-    check("park" in r.lower() and ("welcome" in r.lower() or "cat" in r.lower()),
-          "'species' -> park census + others you could welcome", r[:70])
+    check("welcome" in r.lower() and "cat" in r.lower() and "\n  " in r,
+          "'species' -> the by-letter adoptable browse", r[:70])
+    r = do("animals c")
+    check("cat" in r.lower() and "starting with c" in r.lower(),
+          "'animals c' -> jumps to just the C animals", r[:70])
     r = do("what can I adopt")
     check("welcome" in r.lower() or "park" in r.lower(),
           "'what can I adopt' -> the species catalog", r[:70])
