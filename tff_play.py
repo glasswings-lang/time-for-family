@@ -746,6 +746,11 @@ def _reply_is_nonaction(reply_lower):
     'I couldn't find that' when the command VERB alone would have triggered one."""
     rl = (reply_lower or "").lstrip()
     return any(stem in rl for stem in _NONACTION_STEMS)
+# 'welcome' is NOT hard-coded here -- it ships as an editable line
+# (welcome = adopt) in park_words/actions.txt, so the operator owns it and can
+# add their own ('rehome = adopt', 'take-in = adopt'). See _DEFAULT_ADOPT_
+# SYNONYM_FORMS / _ACTIONS_TEMPLATE. The "welcome someone new" object phrase is
+# likewise an editable list (park_words/newcomers.txt), not a frozen set.
 _ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
 _DIG_VERBS = frozenset(("dig", "digs", "digging"))
 _BUILD_VERBS = frozenset(("build", "builds", "building"))
@@ -797,6 +802,17 @@ _DEFAULT_CREATURE_NICKNAMES = {
 _DEFAULT_EVERYONE_WORDS = (
     "everyone", "everybody", "all", "creature", "creatures", "animal",
     "animals", "critter", "critters",
+)
+
+# Objectless "add someone" phrases that name no species -- 'welcome someone new'
+# (park mode hands the kin this exact wording), 'adopt a newcomer'. Adopt treats
+# these as a bare adopt and asks WHICH animal, instead of trying to learn the
+# placeholder as a creature name. Ships as an editable list (newcomers.txt) so
+# the operator can add their own ('a little one', 'a fresh face').
+_DEFAULT_NEWCOMER_WORDS = (
+    "someone", "someone new", "somebody", "somebody new", "someone else",
+    "a newcomer", "newcomer", "a new one", "a new friend", "new friends",
+    "a new family", "a pair", "a new pair",
 )
 
 # 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
@@ -1273,6 +1289,14 @@ _DEFAULT_CARE_SYNONYM_FORMS = (
     "reach", "reaches", "reaching",
 )
 
+# Words that ship meaning 'adopt' (welcome a new pair in). park mode's framing
+# tells a keeper to "welcome someone new", so 'welcome' has to land -- but it's
+# a WORD, not a hard rule, so it lives here as an editable seed the operator can
+# extend ('rehome', 'take-in', 'foster').
+_DEFAULT_ADOPT_SYNONYM_FORMS = (
+    "welcome", "welcomes", "welcoming",
+)
+
 _ACTIONS_TEMPLATE = (
     "# Park actions -- your word list for THINGS A KIN DOES. Hand-edit freely.\n"
     "#\n"
@@ -1285,6 +1309,9 @@ _ACTIONS_TEMPLATE = (
     "# --- Affection & touch words (a starting set -- change/delete/add) ---\n"
     "# They all mean 'pet' (give the creature affection) out of the box.\n"
     + "".join(f"{w} = pet\n" for w in _DEFAULT_CARE_SYNONYM_FORMS)
+    + "#\n"
+    "# --- Welcoming words (they mean 'adopt' -- bring a new pair in) ---\n"
+    + "".join(f"{w} = adopt\n" for w in _DEFAULT_ADOPT_SYNONYM_FORMS)
     + "#\n"
     "# --- Your own action words go below ---\n"
     "#   e.g.   boops = pet\n"
@@ -1309,6 +1336,17 @@ _EVERYONE_TEMPLATE = (
     "# Delete any you don't want, or add your own ('the gang', 'my loves').\n"
     "#\n"
     + "".join(f"{w}\n" for w in _DEFAULT_EVERYONE_WORDS)
+)
+
+_NEWCOMERS_TEMPLATE = (
+    "# 'Newcomer' words -- an ADOPT with one of these as its object names no\n"
+    "# species, so the park asks WHICH animal instead of taking the words for a\n"
+    "# creature's name (e.g. 'welcome someone new', 'adopt a newcomer').\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('a fresh face', 'a wee one').\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_NEWCOMER_WORDS)
 )
 
 
@@ -1482,6 +1520,10 @@ def _vocab_everyone_path():
     return _vocab_dir() / "everyone.txt"
 
 
+def _vocab_newcomers_path():
+    return _vocab_dir() / "newcomers.txt"
+
+
 def set_vocab_dir(path):
     """Point the hand-editable vocabulary FOLDER at `path` (or None to reset to
     the in-game default). A host (e.g. Hearthkin) calls this to keep the files in
@@ -1622,6 +1664,41 @@ def _is_everyone_word(word):
     return bool(w) and w in _load_everyone_words()
 
 
+def _load_newcomer_words():
+    """Read newcomers.txt (seed on first access) -> a set of objectless 'add
+    someone' phrases that mean 'adopt, ask which animal'. Falls back to the code
+    defaults if the file can't be read, so the feature never silently dies."""
+    path = _vocab_newcomers_path()
+    _seed_file(path, _NEWCOMERS_TEMPLATE)
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = list(_DEFAULT_NEWCOMER_WORDS)
+    out = set()
+    for line in lines:
+        w = line.strip().lower()
+        if not w or w.startswith("#"):
+            continue
+        # Store BOTH the raw phrase and its article-stripped form, because the
+        # dispatcher peels a leading 'a/an/the/some' off the object before adopt
+        # sees it -- so 'a newcomer' in the file must still match the 'newcomer'
+        # that actually arrives. The operator can write it either way.
+        out.add(w)
+        out.add(_strip_lead(w, ("a", "an", "the", "some")).strip())
+    out.discard("")
+    return out
+
+
+def _is_newcomer_word(phrase):
+    """True if `phrase` is an objectless 'add someone new' placeholder (adopt
+    then asks which animal). Article-agnostic on the input side too."""
+    p = (phrase or "").strip().lower().strip(" .!?")
+    if not p:
+        return False
+    words = _load_newcomer_words()
+    return p in words or _strip_lead(p, ("a", "an", "the", "some")).strip() in words
+
+
 def _effective_aliases():
     """The alias maps used for RESOLVING words at read time: chat-taught
     (aliases.json) overlaid on the editable actions + creatures files, JSON
@@ -1653,6 +1730,7 @@ def vocab_files():
     _ensure_content()
     _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
+    _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
@@ -1664,6 +1742,7 @@ def vocab_files():
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
+        ("Newcomers — 'someone new' words (adopt asks which)", str(_vocab_newcomers_path())),
         ("Groups — your names for kinds (the oldies…)", str(_vocab_groups_path())),
         ("Rooms — nicknames for your rooms (the cottage…)", str(_vocab_rooms_path())),
         ("Room types — names for KINDS of room (hutch…)", str(_vocab_room_types_path())),
@@ -2724,6 +2803,13 @@ def adopt(save_path, species):
     # "I don't know 'adopt' yet. My animals are: ..." -- treating the command
     # word itself as the creature you wanted. A bare known verb should prompt
     # for its object, the way 'make a new room' already does.
+    # A generic "someone new" placeholder is the object a keeper is TOLD to use
+    # ("welcome someone new") -- it names no species, so treat it as a bare adopt
+    # and ask which animal, rather than dead-ending in _ask_learn_species trying
+    # to learn 'someone new' as a creature. The placeholder list is operator-
+    # editable (park_words/newcomers.txt).
+    if _is_newcomer_word(species):
+        species = ""
     if not (species or "").strip():
         opts = _loaded_species_list()   # already a comma-joined string
         return _say("adopt_what",
@@ -2819,10 +2905,18 @@ def build(save_path, room_type, name=""):
     materials in your inventory -- if you're short, this tells you what's
     missing."""
     state = _load(save_path)
+    names = ", ".join(sorted(
+        (s.get("name") or t) for t, s in ROOM_TYPES.items()))
+    # Bare 'build' with no type -> ask WHICH KIND cleanly, the way 'adopt' asks
+    # which animal, instead of the reads-as-an-error "There's no room type
+    # called ''". (A keeper told to 'build it bigger' that just says "build"
+    # lands here now.)
+    if not (room_type or "").strip():
+        return _say("build_which",
+                    "Build which kind of room? You can build: {options}. "
+                    "Try 'build indoor'.", options=names)
     tid = _resolve_room_type(room_type)
     if tid is None:
-        names = ", ".join(sorted(
-            (s.get("name") or t) for t, s in ROOM_TYPES.items()))
         return (f"There's no room type called '{room_type}'. "
                 f"Available types: {names}.")
     type_spec = ROOM_TYPES.get(tid, {})
@@ -3515,6 +3609,22 @@ def breed(save_path, room):
     pairs'), or the whole park ('breed all' / 'breed everyone'). A group fans
     out to every room it covers. Tells you in words why a pair can't yet."""
     state = _load(save_path)
+    # Bare 'breed' with no room -> ask WHICH, don't fumble the empty string into
+    # _resolve_room (miss) -> "There's no room called ''". A keeper kin that just
+    # says "Breed." should be prompted for its object, the way 'adopt' already
+    # asks "which animal?" -- not dead-ended. This was the exact wall a park-mode
+    # kin hit: it narrated "Breed." and got a confusing empty-room error back.
+    if not (room or "").strip():
+        room_names = [r.get("name", "") for r in state.get("rooms", [])
+                      if r.get("name")]
+        if not room_names:
+            return _say("breed_none_yet",
+                        "There are no rooms to breed in yet -- dig for materials "
+                        "and build a home first.")
+        return _say("breed_which",
+                    "Breed which room? Your rooms are: {options}. Try 'breed "
+                    "{first}', or 'breed all' to try every room at once.",
+                    options=", ".join(room_names), first=room_names[0])
     # A group / whole-park phrase first ('breed all', 'breed the birds').
     # Breeding can't happen in the village or den, so keep the group room-only.
     group = _resolve_collective(state, room, include_village=False)
@@ -3564,6 +3674,21 @@ def expand(save_path, room, by=1, to=None):
     player can say 'expand indoor 1 by 8' or 'expand indoor 1 to 16' instead of
     typing 'expand' eight times."""
     state = _load(save_path)
+    # Bare 'expand' with no room -> ask WHICH (with the room list), rather than
+    # falling into _resolve_room('') -> "There's no room called ''" with no hint.
+    # Same graceful-object-prompt as 'adopt'/'breed'; a keeper told to "expand a
+    # full room" that just says "expand" now gets pointed at its rooms.
+    if not (room or "").strip():
+        room_names = [r.get("name", "") for r in state.get("rooms", [])
+                      if r.get("name")]
+        if not room_names:
+            return _say("expand_none_yet",
+                        "There are no rooms to expand yet -- dig for materials "
+                        "and build a home first.")
+        return _say("expand_which",
+                    "Expand which room? Your rooms are: {options}. Try 'expand "
+                    "{first}' (or 'expand {first} by 2' to add several slots).",
+                    options=", ".join(room_names), first=room_names[0])
     # 'expand outdoor 3 3' / 'expand glade 20' -- a trailing bare number is the
     # AMOUNT ('by N') when what's left still names one room. Guard against eating
     # a room's OWN number: 'expand indoor 2' must stay Indoor 2, not "indoor by
