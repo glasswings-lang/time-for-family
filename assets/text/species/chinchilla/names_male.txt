@@ -1,0 +1,32 @@
+# Male names for the chinchilla. One per line; lines starting with # are
+# ignored. Delete/add freely -- your edits are what the game reads.
+# (This species uses Markov name generation, which blends these into
+# fresh names, so a bigger, on-theme list gives it more to work with.)
+Boulder
+Flint
+Ashe
+Pewter
+Granite
+Cobble
+Dusty
+Scree
+Talus
+Basalt
+Sterling
+Nickel
+Cliff
+Pika
+Cumulo
+Rocco
+Shale
+Gravel
+Nimbo
+Drift
+Cirro
+Poncho
+Andes
+Mica
+Bracken
+Ledge
+Cobweb
+Slate
