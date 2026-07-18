@@ -28,6 +28,8 @@ Your files live in **`user_data/text/park_words/`** and
 | `park_words/create.txt` | What `make a ___` makes. | `pond = room` |
 | `park_words/answers.txt` | Your yes / no words. | `mhm = yes` |
 | `park_words/spellings.txt` | Little keyboard slips to mend. | `fro = for` |
+| `park_words/describing.txt` | **Your words for describing creatures** — age, sex, mood, bond. | `wee ones = baby`<br>`lads = male` |
+| `park_words/grouping.txt` | Words that make a group (`= all`) or get skipped (`= ignore`). | `the whole lot = all` |
 
 ## Per-animal files
 
@@ -54,11 +56,6 @@ different setting.
 Being honest about where the walls still are, so you can find them by reading
 rather than by hitting them:
 
-- **Age words** — `baby`, `young`, `adult`, `elder`, `old`, `senior`…
-- **Sex words** — `male`, `female`, `boy`, `girl`, `lady`, `gent`…
-- **Mood words** — `lonely`, `sad`, `happy`, `content`, `neglected`…
-- **Bond words** — the words for paired/bonded creatures.
-- **"All" determiners** — `all`, `every`, `each`, `both`, `whole`, `entire`.
 - **Politeness words** the parser strips — `please`, `can you`, `i want to`…
 - **Walkthrough control words** — `skip`, `cancel`, `done`, `nothing`.
 - **Question phrasings** — the exact shapes of "what can I adopt / build".

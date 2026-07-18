@@ -836,7 +836,7 @@ _LITTLE_ONES_RE = re.compile(
 # bulk action; combined with nothing they mean the whole park (handled as an
 # 'everyone' word). This is what lets 'care for all cats' and 'move all in
 # Indoor 1 to village' work instead of being read as one creature's name.
-_COLLECTIVE_DETERMINERS = frozenset((
+_DEFAULT_COLLECTIVE_DETERMINERS = frozenset((
     "all", "every", "each", "both", "whole", "entire",
 ))
 
@@ -845,13 +845,13 @@ _COLLECTIVE_DETERMINERS = frozenset((
 # combine with each other, with a species, and with an 'in <room>' clause -- so
 # 'all the young female rabbits in Indoor 1' is one group. Values map to what
 # the creature actually reports (_stage_word / sex / _mood_word).
-_SEX_WORDS = {
+_DEFAULT_SEX_WORDS = {
     "male": "M", "males": "M", "boy": "M", "boys": "M", "man": "M", "men": "M",
     "gent": "M", "gents": "M", "gentleman": "M", "gentlemen": "M",
     "female": "F", "females": "F", "girl": "F", "girls": "F", "woman": "F",
     "women": "F", "lady": "F", "ladies": "F", "dame": "F", "dames": "F",
 }
-_STAGE_WORDS = {
+_DEFAULT_STAGE_WORDS = {
     "baby": "baby", "babies": "baby", "newborn": "baby", "newborns": "baby",
     "young": "baby", "youngster": "baby", "youngsters": "baby", "kit": "baby",
     "kits": "baby", "pup": "baby", "pups": "baby", "infant": "baby",
@@ -864,7 +864,7 @@ _STAGE_WORDS = {
     "senior": "elder", "seniors": "elder", "elderly": "elder", "aged": "elder",
     "oldest": "elder",
 }
-_MOOD_WORDS = {
+_DEFAULT_MOOD_WORDS = {
     "lonely": "lonely", "sad": "lonely", "neglected": "lonely",
     "unhappy": "lonely", "lonesome": "lonely", "needy": "lonely",
     "content": "content",
@@ -874,7 +874,7 @@ _MOOD_WORDS = {
 }
 # Words that carry no filter meaning inside a group phrase -- 'the lonely ONES',
 # 'all the male CREATURES', 'the LITTLE bunnies'. Stripped before matching.
-_GROUP_FILLER_WORDS = frozenset((
+_DEFAULT_GROUP_FILLER_WORDS = frozenset((
     "the", "of", "a", "an", "and", "ones", "one", "guys", "gals", "kids",
     "little", "creature", "creatures", "critter", "critters", "animal",
     "animals", "pet", "pets", "room", "rooms",
@@ -884,7 +884,7 @@ _GROUP_FILLER_WORDS = frozenset((
 # single ones'. 'paired' = has a living partner (pair_id set, which death
 # clears); 'single' = doesn't. Lets a kin act on exactly the creatures it
 # keeps being asked about and deferring on ("look at the bonded pairs...").
-_BOND_WORDS = {
+_DEFAULT_BOND_WORDS = {
     "paired": "paired", "bonded": "paired", "partnered": "paired",
     "mated": "paired", "coupled": "paired", "pair": "paired",
     "pairs": "paired", "couple": "paired", "couples": "paired",
@@ -941,8 +941,8 @@ def _is_group_vocab_token(tok):
     told apart from a single creature."""
     t = tok.lower().strip(".,")
     return (
-        t in _GROUP_FILLER_WORDS or t in _SEX_WORDS or t in _STAGE_WORDS
-        or t in _MOOD_WORDS or t in _BOND_WORDS or t in _WORD_NUMBERS
+        t in _load_grouping_words()[1] or t in _sexw() or t in _stagew()
+        or t in _moodw() or t in _bondw() or t in _WORD_NUMBERS
         or t in _species_sex_words()
         or _as_room_type(t) is not None
         or _resolve_species(t) is not None
@@ -961,7 +961,7 @@ def _bare_group_scope(raw):
     because 'bessie' isn't a filter/species word. This keeps a natural
     reach ('move the elder cats to the village') from failing as "no
     creature called 'elder cats'" without ever hijacking a real name."""
-    lead = _strip_lead(raw or "", _GROUP_FILLER_WORDS)
+    lead = _strip_lead(raw or "", _load_grouping_words()[1])
     toks = lead.split()
     if not toks:
         return None
@@ -1459,24 +1459,24 @@ def _groups_template():
         "# (Left = a group you can point YOUR words at. Right = what already works.)",
         "#",
         "# AGE:",
-        "#   babies  <- " + _synonyms_for(_STAGE_WORDS, "baby",
+        "#   babies  <- " + _synonyms_for(_stagew(), "baby",
                                           ("little ones", "wee ones")),
-        "#   adults  <- " + _synonyms_for(_STAGE_WORDS, "adult", ("grown ups",)),
-        "#   elders  <- " + _synonyms_for(_STAGE_WORDS, "elder", ("old timers",)),
+        "#   adults  <- " + _synonyms_for(_stagew(), "adult", ("grown ups",)),
+        "#   elders  <- " + _synonyms_for(_stagew(), "elder", ("old timers",)),
         "#",
         "# BOY / GIRL:",
-        "#   males   <- " + _synonyms_for(_SEX_WORDS, "M"),
-        "#   females <- " + _synonyms_for(_SEX_WORDS, "F"),
+        "#   males   <- " + _synonyms_for(_sexw(), "M"),
+        "#   females <- " + _synonyms_for(_sexw(), "F"),
         "#",
         "# MOOD:",
-        "#   lonely  <- " + _synonyms_for(_MOOD_WORDS, "lonely"),
-        "#   content <- " + _synonyms_for(_MOOD_WORDS, "content"),
-        "#   happy   <- " + _synonyms_for(_MOOD_WORDS, "happy"),
-        "#   beloved <- " + _synonyms_for(_MOOD_WORDS, "beloved"),
+        "#   lonely  <- " + _synonyms_for(_moodw(), "lonely"),
+        "#   content <- " + _synonyms_for(_moodw(), "content"),
+        "#   happy   <- " + _synonyms_for(_moodw(), "happy"),
+        "#   beloved <- " + _synonyms_for(_moodw(), "beloved"),
         "#",
         "# COUPLES:",
-        "#   paired  <- " + _synonyms_for(_BOND_WORDS, "paired"),
-        "#   single  <- " + _synonyms_for(_BOND_WORDS, "single"),
+        "#   paired  <- " + _synonyms_for(_bondw(), "paired"),
+        "#   single  <- " + _synonyms_for(_bondw(), "single"),
         "#",
         "# The game ALSO filters by these (already known -- no need to add):",
         "#   species : " + ", ".join(_known_species_names()),
@@ -1548,6 +1548,176 @@ def _vocab_newcomers_path():
 
 def _vocab_everywhere_path():
     return _vocab_dir() / "everywhere.txt"
+
+
+def _vocab_describing_path():
+    return _vocab_dir() / "describing.txt"
+
+
+def _vocab_grouping_path():
+    return _vocab_dir() / "grouping.txt"
+
+
+# What a describing word is allowed to mean, and which bucket it lands in.
+# The right-hand side of a describing.txt line must be one of these.
+_DESCRIBING_KIND = {
+    "baby": "stage", "adult": "stage", "elder": "stage",
+    "male": "sex", "female": "sex",
+    "lonely": "mood", "content": "mood", "happy": "mood", "beloved": "mood",
+    "paired": "bond", "single": "bond",
+}
+# The game stores sex as M/F internally; the file speaks plain words.
+_SEX_CANON = {"male": "M", "female": "F"}
+
+
+def _describing_template():
+    """Seed body for describing.txt -- every shipped age / sex / mood / bond
+    word as an editable 'word = meaning' line, grouped with headings so it
+    reads like a list rather than a config file."""
+    def block(title, pairs):
+        out = ["#", "# --- %s ---" % title]
+        out += ["%s = %s" % (w, v) for w, v in pairs]
+        return out
+    lines = [
+        "# Describing words -- YOUR words for describing creatures, so",
+        "# 'care for the wee ones', 'pet the oldies', 'move the lads' all work.",
+        "#",
+        "# Each line is:   yourword = a description the game knows",
+        "#   age:   baby   adult   elder",
+        "#   sex:   male   female",
+        "#   mood:  lonely   content   happy   beloved",
+        "#   bond:  paired   single",
+        "#",
+        "# Lines starting with # are ignored. Delete any you don't want, add",
+        "# your own. Works next turn -- no restart.",
+    ]
+    inv = {v: k for k, v in _SEX_CANON.items()}
+    lines += block("age", sorted(_DEFAULT_STAGE_WORDS.items()))
+    lines += block("sex", [(w, inv.get(v, v))
+                           for w, v in sorted(_DEFAULT_SEX_WORDS.items())])
+    lines += block("mood", sorted(_DEFAULT_MOOD_WORDS.items()))
+    lines += block("bond", sorted(_DEFAULT_BOND_WORDS.items()))
+    lines += ["#", "# --- your own words go below ---",
+              "#   e.g.   wee ones = baby", ""]
+    return "\n".join(lines)
+
+
+_GROUPING_TEMPLATE = (
+    "# Grouping words -- the little words that shape a group phrase.\n"
+    "#\n"
+    "# Each line is:   yourword = all       makes a category into a group\n"
+    "#                                      ('ALL cats', 'EVERY rabbit')\n"
+    "#            or:  yourword = ignore    a word with no meaning inside a\n"
+    "#                                      group phrase, skipped when matching\n"
+    "#                                      ('the lonely ONES', 'little bunnies')\n"
+    "#\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+    "#\n"
+    "# --- words that mean 'the whole lot of them' ---\n"
+    + "".join("%s = all\n" % w for w in sorted(_DEFAULT_COLLECTIVE_DETERMINERS))
+    + "#\n# --- words to skip over ---\n"
+    + "".join("%s = ignore\n" % w for w in sorted(_DEFAULT_GROUP_FILLER_WORDS))
+)
+
+# Parsed-file caches keyed on the file's modification time: an edit lands on the
+# very next command (the mtime changes), but a busy turn doesn't re-read and
+# re-parse the file for every single token it checks.
+_DESCRIBING_CACHE = {"mtime": None, "data": None}
+_GROUPING_CACHE = {"mtime": None, "data": None}
+
+
+def _read_word_map(path):
+    """Read a 'word = meaning' file into a list of (word, meaning) pairs, or
+    None when it can't be read. Blank lines and #-comments skipped."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    out = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        w, v = line.split("=", 1)
+        w, v = w.strip().lower(), v.strip().lower()
+        if w and v:
+            out.append((w, v))
+    return out
+
+
+def _load_describing_words():
+    """Read describing.txt (seed on first access) -> (sex, stage, mood, bond)
+    dicts of word -> canonical value. Falls back to the code defaults if the
+    file is missing or empty, so the feature never silently dies."""
+    path = _vocab_describing_path()
+    _seed_file(path, _describing_template())
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _DESCRIBING_CACHE["data"] is not None and _DESCRIBING_CACHE["mtime"] == mt:
+        return _DESCRIBING_CACHE["data"]
+    pairs = _read_word_map(path)
+    sex, stage, mood, bond = {}, {}, {}, {}
+    for w, v in (pairs or []):
+        kind = _DESCRIBING_KIND.get(v)
+        if kind == "sex":
+            sex[w] = _SEX_CANON.get(v, v)
+        elif kind == "stage":
+            stage[w] = v
+        elif kind == "mood":
+            mood[w] = v
+        elif kind == "bond":
+            bond[w] = v
+    if not (sex or stage or mood or bond):
+        sex, stage, mood, bond = (dict(_DEFAULT_SEX_WORDS),
+                                  dict(_DEFAULT_STAGE_WORDS),
+                                  dict(_DEFAULT_MOOD_WORDS),
+                                  dict(_DEFAULT_BOND_WORDS))
+    data = (sex, stage, mood, bond)
+    _DESCRIBING_CACHE["mtime"], _DESCRIBING_CACHE["data"] = mt, data
+    return data
+
+
+def _sexw():
+    return _load_describing_words()[0]
+
+
+def _stagew():
+    return _load_describing_words()[1]
+
+
+def _moodw():
+    return _load_describing_words()[2]
+
+
+def _bondw():
+    return _load_describing_words()[3]
+
+
+def _load_grouping_words():
+    """Read grouping.txt (seed on first access) -> (determiners, filler) sets.
+    Falls back to the code defaults if the file is missing or empty."""
+    path = _vocab_grouping_path()
+    _seed_file(path, _GROUPING_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _GROUPING_CACHE["data"] is not None and _GROUPING_CACHE["mtime"] == mt:
+        return _GROUPING_CACHE["data"]
+    dets, filler = set(), set()
+    for w, v in (_read_word_map(path) or []):
+        if v == "all":
+            dets.add(w)
+        elif v == "ignore":
+            filler.add(w)
+    if not (dets or filler):
+        dets, filler = (set(_DEFAULT_COLLECTIVE_DETERMINERS),
+                        set(_DEFAULT_GROUP_FILLER_WORDS))
+    data = (frozenset(dets), frozenset(filler))
+    _GROUPING_CACHE["mtime"], _GROUPING_CACHE["data"] = mt, data
+    return data
 
 
 def set_vocab_dir(path):
@@ -2315,7 +2485,7 @@ def _parse_collective_scope(phrase):
         return ""
     words = low.split()
     # 'all …' / 'every …' / 'each …' -- a determiner followed by a category.
-    if words[0] in _COLLECTIVE_DETERMINERS:
+    if words[0] in _load_grouping_words()[0]:
         rest = raw.split(None, 1)
         tail = rest[1].strip() if len(rest) > 1 else ""
         # 'all of the cats' -> 'the cats'
@@ -2379,17 +2549,21 @@ def _resolve_group_filters(tokens):
     species, or filler."""
     filters = {}
     sex_labels = _species_sex_words()
+    # Read the operator's describing / grouping words once for the whole phrase
+    # rather than per token.
+    _sexd, _staged, _moodd, _bondd = _load_describing_words()
+    _filler = _load_grouping_words()[1]
     for t in tokens:
-        if t in _GROUP_FILLER_WORDS:
+        if t in _filler:
             continue
-        if t in _SEX_WORDS:
-            filters["sex"] = _SEX_WORDS[t]
-        elif t in _STAGE_WORDS:
-            filters["stage"] = _STAGE_WORDS[t]
-        elif t in _MOOD_WORDS:
-            filters["mood"] = _MOOD_WORDS[t]
-        elif t in _BOND_WORDS:
-            filters["bond"] = _BOND_WORDS[t]
+        if t in _sexd:
+            filters["sex"] = _sexd[t]
+        elif t in _staged:
+            filters["stage"] = _staged[t]
+        elif t in _moodd:
+            filters["mood"] = _moodd[t]
+        elif t in _bondd:
+            filters["bond"] = _bondd[t]
         elif t in sex_labels:
             sx, sid = sex_labels[t]
             filters["sex"] = sx
@@ -2517,8 +2691,8 @@ def _did_you_mean_creature(state, phrase):
     # (a filter / bond / species / room-type) — not a bare count or filler,
     # so 'two cats' never suggests 'all the two cats'.
     def _meaningful(t):
-        return (t in _SEX_WORDS or t in _STAGE_WORDS or t in _MOOD_WORDS
-                or t in _BOND_WORDS or t in _species_sex_words()
+        return (t in _sexw() or t in _stagew() or t in _moodw()
+                or t in _bondw() or t in _species_sex_words()
                 or _as_room_type(t) is not None
                 or _resolve_species(t) is not None)
     if any(_meaningful(t) for t in toks):
