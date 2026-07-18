@@ -784,7 +784,7 @@ _KNOWN_VERB_TOKENS = (
     | _CONVERT_VERBS | _CHANGE_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS
     | _HELP_VERBS | _LIST_VERBS
     | frozenset(("reset", "reload", "refresh", "rooms", "overview",
-                 "species", "meters"))
+                 "species", "meters", "animals", "adoptable"))
 )
 
 # Default creature-nicknames, by species. These are NOT hard-coded meanings --
@@ -2588,8 +2588,19 @@ def _resolve_creature(state, name):
 
 
 def _loaded_species_list():
+    """A comma list of every adoptable animal, for the 'I don't know that one'
+    error paths. Capped so it can't become a wall as species multiply -- past
+    the cap it shows the first batch and points at the browsable 'animals'
+    list (which pages by letter). `_CATALOG_MAX` is defined below but resolved
+    at call time, so referencing it here is fine."""
     names = sorted(_species_word(sid) for sid in SPECIES_DATA)
-    return ", ".join(names) if names else "(none loaded)"
+    if not names:
+        return "(none loaded)"
+    if len(names) > _CATALOG_MAX:
+        return (", ".join(names[:_CATALOG_MAX])
+                + ", and %d more (say 'animals' to hear them all)"
+                % (len(names) - _CATALOG_MAX))
+    return ", ".join(names)
 
 
 def _memorial_view(state):
@@ -2812,11 +2823,11 @@ def adopt(save_path, species):
     if _is_newcomer_word(species):
         species = ""
     if not (species or "").strip():
-        opts = _loaded_species_list()   # already a comma-joined string
         return _say("adopt_what",
-                    "Adopt which animal? You can adopt: {options}. "
-                    "Try 'adopt cat' (optionally 'adopt cat into <room>').",
-                    options=opts)
+                    "Adopt which animal? There are {n} kinds — name one like "
+                    "'adopt cat', or say 'animals' to hear them all (or "
+                    "'animals c' for just the ones starting with C).",
+                    n=len(SPECIES_DATA))
     sid = _resolve_species(species)
     if sid is None:
         return _ask_learn_species(save_path, species, f"adopt {species}")
@@ -3845,6 +3856,59 @@ def _species_catalog(state):
     return "\n".join(lines)
 
 
+def _letter_arg(rest):
+    """Pull a single starting-letter out of a browse phrase: 'c', 'starting
+    with g', 'letter m' -> that letter; anything else -> None. Lets 'animals c'
+    jump straight to the C's."""
+    r = (rest or "").strip().lower()
+    for lead in ("that start with", "starting with", "start with",
+                 "beginning with", "begin with", "starting", "letter", "with",
+                 "under", "by"):
+        if r.startswith(lead):
+            r = r[len(lead):].strip()
+            break
+    return r[:1] if r[:1].isalpha() else None
+
+
+def _adoptable_catalog(state, letter=None):
+    """The animals you can welcome, browsable BY FIRST LETTER so the list stays
+    readable no matter how many species exist. This is deliberately self-
+    organising: a brand-new species just falls into its letter, with no category
+    to tag or keep up to date.
+
+    Bare -> one line per letter (A: ai / C: cat, chicken, chinchilla / ...),
+    led by what you already keep so 'more of what I have' is right at the top.
+    With a letter -> just that letter's animals. A screen reader takes the
+    letter lines one at a time, and 'animals c' skips straight to what you want
+    instead of hearing the whole roster."""
+    words = sorted(_species_word(sid) for sid in SPECIES_DATA)
+    if not words:
+        return "There are no animals to adopt yet."
+    if letter:
+        L = letter[:1].lower()
+        picks = [w for w in words if w[:1].lower() == L]
+        if not picks:
+            return ("No animals start with '%s' yet. Say 'animals' to hear them "
+                    "all." % L.upper())
+        return ("Animals starting with %s: %s. Welcome one with 'adopt %s'."
+                % (L.upper(), _join_readable(picks), picks[0]))
+    groups = {}
+    for w in words:
+        groups.setdefault(w[:1].upper(), []).append(w)
+    lines = []
+    census = _species_census(state)
+    if census:
+        kept = sorted(
+            _species_word_plural(s) if census[s][0] != 1 else _species_word(s)
+            for s in census)
+        lines.append("You already keep: %s." % _join_readable(kept))
+    lines.append("%d animals you can welcome — say 'adopt <name>', or "
+                 "'animals c' for just one letter:" % len(words))
+    for L in sorted(groups):
+        lines.append("  %s: %s" % (L, ", ".join(groups[L])))
+    return "\n".join(lines)
+
+
 # How many entries a catalog lists before it caps and says "…and N more". Keeps
 # `list room types` / `list species` / `list meters` bounded when a player (or
 # a fumbling fuzz test) has made a great many custom kinds.
@@ -3911,10 +3975,15 @@ def list_group(save_path, phrase):
         return _memorial_view(state)
     if _lb in ("expecting", "pregnant", "expectant", "due"):
         return _expecting_view(state)
-    # Catalogs -- what KINDS exist (vs `look`, which shows current state).
-    if _lb in ("species", "animals", "creatures", "critters", "kinds",
-               "animal", "species list"):
-        return _species_catalog(state)
+    # Catalogs -- what KINDS exist (vs `look`, which shows current state). The
+    # adoptable animals browse by first letter ('list animals', 'list animals c')
+    # so it scales; the first word picks the catalog, any trailing token is a
+    # letter to jump to.
+    _lb0 = _lb.split(None, 1)[0] if _lb else ""
+    if _lb0 in ("species", "animals", "creatures", "critters", "kinds",
+                "animal") or _lb == "species list":
+        letter = _letter_arg(_lb.split(None, 1)[1]) if " " in _lb else None
+        return _adoptable_catalog(state, letter=letter)
     if _lb in ("room types", "room type", "roomtypes", "kinds of room",
                "builds", "buildable", "types of room"):
         return _room_types_catalog(state)
@@ -5386,8 +5455,11 @@ def _run_command(save_path, text):
         return expand(save_path, room_str, by=by, to=to)
     if verb in _LIST_VERBS:
         return list_group(save_path, rest)
-    if verb in ("species", "meters"):
-        return list_group(save_path, verb)
+    # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.
+    if verb in ("animals", "adoptable", "species"):
+        return _adoptable_catalog(_load(save_path), letter=_letter_arg(rest))
+    if verb == "meters":
+        return list_group(save_path, "meters")
     if verb in ("rooms", "overview"):
         return _rooms_overview(_load(save_path))
     if verb in _EDIT_VERBS:
