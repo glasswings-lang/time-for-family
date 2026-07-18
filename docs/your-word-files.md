@@ -30,7 +30,7 @@ Your files live in **`user_data/text/park_words/`** and
 | `park_words/spellings.txt` | Little keyboard slips to mend. | `fro = for` |
 | `park_words/describing.txt` | **Your words for describing creatures** — age, sex, mood, bond. | `wee ones = baby`<br>`lads = male` |
 | `park_words/grouping.txt` | Words that make a group (`= all`) or get skipped (`= ignore`). | `the whole lot = all` |
-| `park_words/politeness.txt` | Padding peeled off the front of a command. | `be a dear and` |
+| `park_words/politeness.txt` | Padding the game ignores — at the start of a command, or in an answer. | `be a dear and = command`<br>`well = answer` |
 | `park_words/session_words.txt` | Your skip / cancel / done words during a walkthrough. | `nowt = skip` |
 | `park_words/questions.txt` | **Your own ways of asking** — a whole phrase becomes a command. | `what critters can i get = animals` |
 
@@ -54,20 +54,27 @@ different setting.
 
 ---
 
+## Asking about a room in plain words
+
+Both of these work, and they answer **different** questions:
+
+- *"what animals are there in the nook"* → **who lives there**
+- *"what can live in the nook"* / *"what can I adopt into Glade 6"* → **what
+  that room accepts**, and how much space is free
+
+Other wordings that land: *"what's in Indoor 1"*, *"who lives in Glade 6"*,
+*"what animals can I adopt into the nook"*.
+
+---
+
 ## What's left in code, and why
 
-Every player-facing word list is now in a file above. Two small things stay in
-code, and here's the honest reason rather than a shrug:
+Every player-facing word list is now in a file above. One thing stays:
 
-- **Grammar glue for answers** — `i`, `meant`, `mean`, `the`, `a`, `an`, `did`,
-  `you`. These are only used to read a reply like "i meant Indoor 2", and one of
-  them (`you`) overlaps with a walkthrough phrase (`you pick`), so making them
-  editable risks breaking parsing for no gain. Say the word and I'll move them
-  anyway — but I don't think you want them.
 - **The game's own built-in question shapes** (`what can I adopt`). These are
-  flexible patterns rather than fixed phrases. Your own phrasings live in
-  `questions.txt` above and are checked first, so you can add any wording you
-  like without touching them.
+  flexible patterns that catch variations, rather than fixed phrases. Your own
+  phrasings live in `questions.txt` and are checked **first**, so you can add any
+  wording you like and yours wins — the built-in ones never block you.
 
 If you hit a word you can't change, that's a bug in this list, not a fact about
 the game. Say so and it moves.

@@ -785,7 +785,7 @@ _KNOWN_VERB_TOKENS = (
     | _CONVERT_VERBS | _CHANGE_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS
     | _HELP_VERBS | _LIST_VERBS
     | frozenset(("reset", "reload", "refresh", "rooms", "overview",
-                 "species", "meters", "animals", "adoptable"))
+                 "species", "meters", "animals", "adoptable", "accepts"))
 )
 
 # Default creature-nicknames, by species. These are NOT hard-coded meanings --
@@ -1735,15 +1735,30 @@ _DEFAULT_POLITE_LEADS = (
     "how about you", "maybe you can", "you should", "you could",
 )
 
+# Filler ignored when you ANSWER a question -- replying "i meant Indoor 2"
+# to "which room?" just means "Indoor 2". Seeds the "= answer" half of
+# politeness.txt; the file wins thereafter.
+_DEFAULT_ANSWER_PADDING = {"i", "meant", "mean", "means", "it's", "its",
+                          "the", "a", "an", "did", "you"}
+
 _POLITENESS_TEMPLATE = (
-    "# Politeness words -- padding the game peels off the FRONT of a command,\n"
-    "# so 'please can you breed the cats' is just 'breed the cats'.\n"
+    "# Padding words -- the filler the game politely ignores.\n"
     "#\n"
-    "# One word or phrase per line. Lines starting with # are ignored.\n"
+    "# Each line is:   yourword = command | answer\n"
+    "#   command -> peeled off the FRONT of a command, so\n"
+    "#              'please can you breed the cats' is just 'breed the cats'\n"
+    "#   answer  -> ignored when you ANSWER a question, so replying\n"
+    "#              'i meant Indoor 2' to 'which room?' just means 'Indoor 2'\n"
+    "#\n"
     "# Apostrophes are optional when matching (i'd and id both work).\n"
-    "# Works next turn -- no restart.\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
     "#\n"
-    + "".join("%s\n" % w for w in _DEFAULT_POLITE_LEADS)
+    "# --- peeled off a command ---\n"
+    + "".join("%s = command\n" % w for w in _DEFAULT_POLITE_LEADS)
+    + "#\n# --- ignored in an answer ---\n"
+    + "".join("%s = answer\n" % w for w in sorted(_DEFAULT_ANSWER_PADDING))
+    + "#\n# --- your own padding goes below ---\n"
+    "#   e.g.   be a dear and = command\n"
 )
 
 _POLITENESS_CACHE = {"mtime": None, "data": None}
@@ -1761,14 +1776,7 @@ def _load_politeness_re():
         mt = None
     if _POLITENESS_CACHE["data"] is not None and _POLITENESS_CACHE["mtime"] == mt:
         return _POLITENESS_CACHE["data"]
-    phrases = []
-    try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip().lower()
-            if line and not line.startswith("#"):
-                phrases.append(line)
-    except OSError:
-        pass
+    phrases = [w for w, v in (_read_word_map(path) or []) if v == "command"]
     if not phrases:
         phrases = list(_DEFAULT_POLITE_LEADS)
     # Longest first so 'can you' wins over 'can'; whitespace between words is
@@ -1781,6 +1789,16 @@ def _load_politeness_re():
     rx = re.compile(r"^\s*(?:" + "|".join(alts) + r")\b[\s,]*", re.I)
     _POLITENESS_CACHE["mtime"], _POLITENESS_CACHE["data"] = mt, rx
     return rx
+
+
+def _answer_padding():
+    """The filler ignored when you ANSWER a question -- 'i meant Indoor 2' to a
+    'which room?' just means 'Indoor 2'. Read from politeness.txt's '= answer'
+    lines (shares the file with command padding: same idea, other position)."""
+    path = _vocab_politeness_path()
+    _seed_file(path, _POLITENESS_TEMPLATE)
+    words = {w for w, v in (_read_word_map(path) or []) if v == "answer"}
+    return words or set(_DEFAULT_ANSWER_PADDING)
 
 
 def _session_template():
@@ -2201,8 +2219,6 @@ def _ask_learn_species(save_path, token, orig_text):
                 token=token, options=", ".join(names))
 
 
-_POLITE = {"i", "meant", "mean", "means", "it's", "its", "the", "a", "an",
-           "did", "you"}
 
 
 def _reconstruct_disambig(orig, options, chosen):
@@ -2270,7 +2286,7 @@ def _resolve_retry(save_path, pend, text):
     while words and words[0] in affirm:
         affirmed = True
         words.pop(0)
-    while words and words[0] in _POLITE:
+    while words and words[0] in _answer_padding():
         words.pop(0)
     core = " ".join(words).strip()
     picked = None
@@ -2317,7 +2333,7 @@ def _resolve_disambig(save_path, pend, text):
     if tokens[0].lower().strip(".,!?") in _KNOWN_VERB_TOKENS:
         return None
     core = list(tokens)
-    while core and core[0].lower().strip(".,!?") in _POLITE:
+    while core and core[0].lower().strip(".,!?") in _answer_padding():
         core.pop(0)
     ans = " ".join(core).lower().strip(".,!?")
     if not ans:
@@ -2370,7 +2386,7 @@ def _resolve_pending(save_path, pend, text):
     while core and core[0] in _AFFIRM:
         affirmed = True
         core.pop(0)
-    while core and core[0] in _POLITE:
+    while core and core[0] in _answer_padding():
         core.pop(0)
 
     def _finish(canonical, rerun):
@@ -4247,6 +4263,33 @@ def _rooms_overview(state):
     return "\n".join(lines)
 
 
+def room_accepts(save_path, room):
+    """'what can live in Glade 6' / 'what can I adopt into the nook' -> which
+    animals that room takes and how much space is free. The read-only twin of
+    the "It can house: ..." line you get when you build one."""
+    state = _load(save_path)
+    room = _strip_lead((room or "").strip(), ("the", "a", "an")).strip()
+    if not room:
+        rooms = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
+        if not rooms:
+            return "There aren't any rooms yet -- dig for materials and build one."
+        return ("Which room? Try 'what can live in %s'. Your rooms are: %s."
+                % (rooms[0], ", ".join(rooms)))
+    target = _resolve_room(state, room)      # may raise _Ambiguous -> asks which
+    if target is None:
+        return _did_you_mean_room(state, room)
+    tid = target.get("type", "indoor")
+    house = sorted(_species_word(s) for s in room_type_compatible_species(tid))
+    free = int(target.get("slot_count", 0)) - len(target.get("creatures", []))
+    if not house:
+        return ("%s doesn't take any animals yet -- no species is set up to live "
+                "in a %s room." % (target["name"], tid))
+    return ("%s can house: %s. %d free slot%s right now. Welcome a pair with "
+            "'adopt %s into %s'."
+            % (target["name"], _join_readable(house), free,
+               "" if free == 1 else "s", house[0], target["name"]))
+
+
 def _single_meter_overview(state, word):
     """'look food' -> how that ONE meter stands in every room that has one by
     that name; None when the word doesn't name a meter (so the caller falls
@@ -5614,6 +5657,19 @@ _QUESTION_LEAD = (
     (re.compile(r"^\s*(?:go\s+to|goto|go\s+into|enter|head\s+to)\s+(?=\S)",
                 re.I), "look "),
     (re.compile(r"^\s*top[\s-]?(?:up|off)\s+(?=\S)", re.I), "care for "),
+    # 'what animals are there IN the nook' -> look at that room. The bare forms
+    # ('what animals are there') are whole-line catalog questions above; the
+    # moment a room is named it's really a look, and used to fall off a cliff
+    # into the help text.
+    (re.compile(r"^\s*wh(?:at|o)(?:'?s)?\s+(?:animals?|species|critters?|"
+                r"creatures?|pets?)?\s*(?:are|is|'?s)?\s*(?:there\s+)?"
+                r"(?:live|living|lives)?\s*in\s+(?=\S)", re.I), "look "),
+    # 'what can I adopt INTO Glade 6' / 'what can live in the nook' -> which
+    # animals that room actually takes.
+    (re.compile(r"^\s*wh(?:at|o)\s+(?:animals?|species|critters?|creatures?)?"
+                r"\s*(?:can|could|may)\s+(?:i\s+)?"
+                r"(?:adopt|put|keep|have|welcome|go|live|stay)\s+"
+                r"(?:in|into|inside)\s+(?=\S)", re.I), "accepts "),
 )
 
 # Natural "what's available?" questions -> the catalog commands. Whole-line
@@ -5959,6 +6015,8 @@ def _run_command(save_path, text):
     if verb in _LIST_VERBS:
         return list_group(save_path, rest)
     # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.
+    if verb == "accepts":
+        return room_accepts(save_path, rest)
     if verb in ("animals", "adoptable", "species"):
         return _adoptable_catalog(_load(save_path), letter=_letter_arg(rest))
     if verb == "meters":
