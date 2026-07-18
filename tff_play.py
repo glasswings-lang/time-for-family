@@ -45,6 +45,7 @@ from tff_engine import (
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
     plan_room_retype, apply_room_retype,
 )
+import tff_playlog
 
 _content_loaded = False
 
@@ -5254,7 +5255,13 @@ def command(save_path, text):
                                  "miss": dym.miss, "options": dym.options})
         reply = dym.message
     note = _departure_note(save_path, _before)
-    return f"{note}\n\n{reply}" if note else reply
+    final = f"{note}\n\n{reply}" if note else reply
+    # Quiet play log: every typed command + the whole reply lands in
+    # <save>.play.jsonl, so a turn that FOUGHT the player (a refusal, a dead
+    # end) leaves a trace we can read back -- the feed only records moves that
+    # landed. Best-effort inside; a logging hiccup never touches the reply.
+    tff_playlog.record(save_path, text, final)
+    return final
 
 
 def _run_command(save_path, text):
