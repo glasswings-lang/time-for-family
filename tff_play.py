@@ -532,7 +532,8 @@ def _join_or(names):
 
 def _ambiguity_reply(verb, amb):
     """Turn an _Ambiguous into the question the kin (or the human) answers."""
-    reply = ("Which %s did you mean - %s? Say it again naming just one."
+    reply = ("Which %s did you mean - %s? Say it again naming just one, or "
+             "say 'all' for every one."
              % (amb.kind, _join_or(amb.options)))
     if verb in _SIMPLE_TARGET_VERBS and amb.options:
         reply += " For example: %s %s." % (verb, amb.options[0])
@@ -1938,6 +1939,14 @@ def _resolve_disambig(save_path, pend, text):
     ans = " ".join(core).lower().strip(".,!?")
     if not ans:
         return None
+    # 'all' answers "which room did you mean?" by meaning every one of them --
+    # re-run the original widened. Without this, the obvious answer to a list of
+    # rooms dead-ended on "I don't know the word 'all'" (straight from the play
+    # log: 'fill water' -> "which room?" -> 'all' -> refused).
+    if ans in ("all", "all of them", "everywhere", "every", "every room",
+               "all rooms", "everything", "both"):
+        _set_pending(save_path, None)
+        return _run_command(save_path, (orig or "").strip() + " everywhere")
     picked = []
     for o in options:
         ol = o.lower()
@@ -2665,6 +2674,16 @@ def look(save_path, focus=""):
     # too, so you can SEE a meter you can fill).
     if focus and _bare_focus in ("meters", "meter", "care", "care meters"):
         return _meters_overview(state)
+    # 'look food' / 'look at the water' -> that ONE meter, room by room. Without
+    # this, looking at a REAL meter by name missed and the suggester echoed the
+    # word straight back ("I couldn't find a meter called 'food'. Did you mean
+    # food?") -- a dead end on a word that was right all along. (Play log.)
+    # Skipped when a room is literally named that, so a room never gets shadowed.
+    if focus and not any(r.get("name", "").lower() == _bare_focus
+                         for r in state.get("rooms", [])):
+        _one = _single_meter_overview(state, _bare_focus)
+        if _one:
+            return _one
     # Catalogs -- 'look species' / 'look room types' answer like their `list`
     # forms (no separate "current state" reading exists for a catalog).
     if focus and _bare_focus in ("species", "animals", "critters", "kinds",
@@ -3303,6 +3322,52 @@ def _resolve_meter_target(state, phrase):
     return None
 
 
+# Words that widen a meter request from one room to EVERY room: 'fill water
+# everywhere', 'fill all water', 'top up water in all rooms'. Data, so a new
+# phrasing is a one-line addition rather than another branch.
+_ALL_SCOPE_WORDS = ("everywhere", "all rooms", "every room", "all the rooms",
+                    "each room", "all of them", "all")
+
+
+def _strip_all_scope(phrase):
+    """Peel an 'everywhere' / 'all rooms' scope off a meter phrase. Returns
+    (core, is_all): 'water everywhere' -> ('water', True); 'all water' ->
+    ('water', True); 'water in Glade 4' -> unchanged, False."""
+    p = (phrase or "").strip()
+    low = p.lower()
+    m = re.search(r"^(.*?)\s+in\s+(?:all|every|each)\s+(?:the\s+)?rooms?\s*$", low)
+    if m:
+        return p[:m.end(1)].strip(), True
+    for w in sorted(_ALL_SCOPE_WORDS, key=len, reverse=True):
+        if low.endswith(" " + w):
+            return p[:len(p) - len(w) - 1].strip(), True
+    m = re.match(r"^(?:all|every|each)\s+(?:the\s+)?(.+)$", low)
+    if m:
+        return p[m.start(1):].strip(), True
+    return p, False
+
+
+def _resolve_all_rooms_meter(state, phrase):
+    """'fill water everywhere' / 'fill all water' / 'top up the water in all
+    rooms' -> the meter WORD to top up in EVERY room that has one by that name;
+    None when this isn't an all-rooms meter phrase.
+
+    Returns the WORD, not a key, on purpose: room types name their meters
+    differently (a glade's 'spring' and an indoor room's 'water' are different
+    keys), so each room resolves the word for itself at use time. Verifying the
+    remainder really names a meter is also what keeps 'all cats' out of here."""
+    core, is_all = _strip_all_scope(phrase)
+    if not is_all or not core:
+        return None
+    word = _strip_lead(core.lower(), ("the", "a", "an", "its")).strip()
+    if not word:
+        return None
+    for r in state.get("rooms", []):
+        if _room_meter_aliases(r).get(word):
+            return word
+    return None
+
+
 def _meter_vocabulary(state):
     """Every word that names a meter right now -- each room's meter keys and
     labels (via _room_meter_aliases), plus the generic 'meters'/'meter' the
@@ -3327,6 +3392,12 @@ def _near_meters(state, phrase):
     if not near:
         near = difflib.get_close_matches(p, list(vocab), n=3, cutoff=0.7)
     near = list(dict.fromkeys(near))
+    # NEVER suggest back the exact word they typed. 'look food' used to answer
+    # "I couldn't find a meter called 'food'. Did you mean food?" -- food IS a
+    # meter, so the miss was elsewhere, and echoing the word as the fix is a
+    # dead end you can't act on. Dropping it lets the caller fall through to a
+    # guess that might actually help. (Straight from the play log.)
+    near = [w for w in near if w != p]
     # 'meter' and 'meters' mean the same thing to the player -- show just the
     # plural rather than the clunky 'meter and meters'.
     if "meters" in near and "meter" in near:
@@ -3346,8 +3417,11 @@ def _did_you_mean_meter(state, phrase):
     if not near:
         return None
     raise _DidYouMean(
+        # Verb-neutral on purpose: this fires on a LOOK as well as a fill, and
+        # promising to "top it up" when someone only asked to look at a meter
+        # reads as the game doing something they didn't ask for.
         _say("dym_meter", "I couldn't find a meter called '{token}'. Did you "
-             "mean {options}? Say it again and I'll top it up.",
+             "mean {options}? Say it again and I'll sort it.",
              token=p, options=_join_readable(near)),
         miss=p, options=near)
 
@@ -3418,6 +3492,28 @@ def care(save_path, room, mode="both"):
                            ("all", "the", "every", "my", "here")).strip()
         if bare in ("", "everyone", "everybody", "everyone here", "park"):
             room = "everyone"
+    # ONE meter, EVERY room -- 'fill water everywhere', 'fill all water', 'top
+    # up water in all rooms'. Before this there was NO phrasing that worked: a
+    # bare 'fill water' asked which room and wouldn't take 'all', 'fill all
+    # water' fell into the group parser ("what does 'water' mean in that
+    # group?"), and 'fill water in all rooms' was read as a meter NAME. Found in
+    # the play log, where the same request was retyped five ways and bounced
+    # every time.
+    if mode in ("both", "meters"):
+        allword = _resolve_all_rooms_meter(state, room)
+        if allword:
+            hits = [(r, _room_meter_aliases(r).get(allword))
+                    for r in state.get("rooms", [])]
+            hits = [(r, k) for r, k in hits if k]
+            if hits:
+                for r, k in hits:
+                    refill_meter(state, r["id"], k)
+                _save(state)
+                label = _meter_label(hits[0][0].get("type", "indoor"), hits[0][1])
+                n = len(hits)
+                where = _join_readable([r.get("name", "?") for r, _ in hits])
+                return (f"Topped up {label} in all {n} room"
+                        f"{'s' if n != 1 else ''} that have one — {where}.")
     # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
     # (Skipped in affection mode: 'pet the water' is nonsensical.)
     if mode in ("both", "meters"):
@@ -3768,6 +3864,27 @@ def _rooms_overview(state):
     if d:
         lines.append("  - the den - %d growing up" % d)
     lines.append("(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)")
+    return "\n".join(lines)
+
+
+def _single_meter_overview(state, word):
+    """'look food' -> how that ONE meter stands in every room that has one by
+    that name; None when the word doesn't name a meter (so the caller falls
+    through to its other guesses). Resolved per room, because room types name
+    their meters differently."""
+    word = (word or "").strip().lower()
+    if not word:
+        return None
+    hits = [(r, _room_meter_aliases(r).get(word)) for r in state.get("rooms", [])]
+    hits = [(r, k) for r, k in hits if k]
+    if not hits:
+        return None
+    label = _meter_label(hits[0][0].get("type", "indoor"), hits[0][1])
+    lines = ["%s, room by room:" % label]
+    for r, k in hits:
+        lines.append("  - %s: %s" % (
+            r.get("name", "?"), _meter_word((r.get("meters") or {}).get(k, 0))))
+    lines.append("Top it up everywhere with 'fill %s everywhere'." % word)
     return "\n".join(lines)
 
 
