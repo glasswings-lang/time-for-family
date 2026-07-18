@@ -817,6 +817,15 @@ _DEFAULT_NEWCOMER_WORDS = (
     "a new family", "a pair", "a new pair",
 )
 
+# Words that widen a job from ONE room to EVERY room: 'fill water everywhere',
+# 'fill all water', 'top up water in all rooms'. These SEED
+# park_words/everywhere.txt and the file wins thereafter -- adding a phrasing is
+# a line of plain text, never a code edit.
+_DEFAULT_EVERYWHERE_WORDS = (
+    "everywhere", "all rooms", "every room", "all the rooms", "each room",
+    "all of them", "the whole park", "park wide", "all",
+)
+
 # 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
 # whole park -- rewritten to the stage word 'babies' so they scope like a group.
 _LITTLE_ONES_RE = re.compile(
@@ -1340,6 +1349,17 @@ _EVERYONE_TEMPLATE = (
     + "".join(f"{w}\n" for w in _DEFAULT_EVERYONE_WORDS)
 )
 
+_EVERYWHERE_TEMPLATE = (
+    "# 'Everywhere' words -- these widen a job from ONE room to EVERY room.\n"
+    "# 'fill water everywhere', 'fill all water', 'top up water in all rooms'.\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('the lot', 'all over').\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_EVERYWHERE_WORDS)
+)
+
 _NEWCOMERS_TEMPLATE = (
     "# 'Newcomer' words -- an ADOPT with one of these as its object names no\n"
     "# species, so the park asks WHICH animal instead of taking the words for a\n"
@@ -1526,6 +1546,10 @@ def _vocab_newcomers_path():
     return _vocab_dir() / "newcomers.txt"
 
 
+def _vocab_everywhere_path():
+    return _vocab_dir() / "everywhere.txt"
+
+
 def set_vocab_dir(path):
     """Point the hand-editable vocabulary FOLDER at `path` (or None to reset to
     the in-game default). A host (e.g. Hearthkin) calls this to keep the files in
@@ -1666,6 +1690,22 @@ def _is_everyone_word(word):
     return bool(w) and w in _load_everyone_words()
 
 
+def _load_everywhere_words():
+    """Read everywhere.txt (seed on first access) -> the set of words that mean
+    'in every room'. Falls back to the code defaults if the file can't be read,
+    so the feature never silently dies. Read fresh each call, so an edit lands
+    on the very next command."""
+    path = _vocab_everywhere_path()
+    _seed_file(path, _EVERYWHERE_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_EVERYWHERE_WORDS)
+    out = {w for w in (l.strip().lower() for l in raw.splitlines())
+           if w and not w.startswith("#")}
+    return out or set(_DEFAULT_EVERYWHERE_WORDS)
+
+
 def _load_newcomer_words():
     """Read newcomers.txt (seed on first access) -> a set of objectless 'add
     someone' phrases that mean 'adopt, ask which animal'. Falls back to the code
@@ -1733,6 +1773,7 @@ def vocab_files():
     _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
     _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
+    _seed_file(_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE)
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
@@ -1745,6 +1786,7 @@ def vocab_files():
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
         ("Newcomers — 'someone new' words (adopt asks which)", str(_vocab_newcomers_path())),
+        ("Everywhere — words meaning 'in every room'", str(_vocab_everywhere_path())),
         ("Groups — your names for kinds (the oldies…)", str(_vocab_groups_path())),
         ("Rooms — nicknames for your rooms (the cottage…)", str(_vocab_rooms_path())),
         ("Room types — names for KINDS of room (hutch…)", str(_vocab_room_types_path())),
@@ -3322,13 +3364,6 @@ def _resolve_meter_target(state, phrase):
     return None
 
 
-# Words that widen a meter request from one room to EVERY room: 'fill water
-# everywhere', 'fill all water', 'top up water in all rooms'. Data, so a new
-# phrasing is a one-line addition rather than another branch.
-_ALL_SCOPE_WORDS = ("everywhere", "all rooms", "every room", "all the rooms",
-                    "each room", "all of them", "all")
-
-
 def _strip_all_scope(phrase):
     """Peel an 'everywhere' / 'all rooms' scope off a meter phrase. Returns
     (core, is_all): 'water everywhere' -> ('water', True); 'all water' ->
@@ -3338,7 +3373,7 @@ def _strip_all_scope(phrase):
     m = re.search(r"^(.*?)\s+in\s+(?:all|every|each)\s+(?:the\s+)?rooms?\s*$", low)
     if m:
         return p[:m.end(1)].strip(), True
-    for w in sorted(_ALL_SCOPE_WORDS, key=len, reverse=True):
+    for w in sorted(_load_everywhere_words(), key=len, reverse=True):
         if low.endswith(" " + w):
             return p[:len(p) - len(w) - 1].strip(), True
     m = re.match(r"^(?:all|every|each)\s+(?:the\s+)?(.+)$", low)
