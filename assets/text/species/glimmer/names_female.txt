@@ -1,0 +1,34 @@
+# Female names for the glimmer. One per line; lines starting with # are
+# ignored. Delete/add freely -- your edits are what the game reads.
+# (This species uses Markov name generation, which blends these into
+# fresh names, so a bigger, on-theme list gives it more to work with.)
+Lumen
+Shimmer
+Aurelia
+Faelight
+Vesper
+Astra
+Elara
+Iridia
+Prisma
+Seren
+Lumina
+Opaline
+Gossamer
+Halcyon
+Celeste
+Aurora
+Solene
+Sylphine
+Ondine
+Faye
+Selene
+Wisteria
+Etherea
+Twinkle
+Dewlight
+Luster
+Marisol
+Estelle
+Verena
+Sable

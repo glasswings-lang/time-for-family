@@ -1,0 +1,32 @@
+# Female names for the tribble. One per line; lines starting with # are
+# ignored. Delete/add freely -- your edits are what the game reads.
+# (This species uses Markov name generation, which blends these into
+# fresh names, so a bigger, on-theme list gives it more to work with.)
+Purrl
+Trill
+Coo
+Fluff
+Nibbles
+Truffle
+Pom
+Muff
+Bumble
+Dot
+Wobble
+Biscuit
+Murmur
+Thrum
+Quaver
+Fuzz
+Waddle
+Poppet
+Cuddle
+Muffin
+Tuft
+Prilla
+Hush
+Warble
+Roon
+Snuggle
+Pipkin
+Coco

@@ -1,0 +1,32 @@
+# Female names for the chinchilla. One per line; lines starting with # are
+# ignored. Delete/add freely -- your edits are what the game reads.
+# (This species uses Markov name generation, which blends these into
+# fresh names, so a bigger, on-theme list gives it more to work with.)
+Nimbus
+Ashen
+Silver
+Pebble
+Marble
+Misty
+Pearl
+Cirra
+Sierra
+Cotton
+Cashmere
+Dove
+Cloud
+Puff
+Smoke
+Fawn
+Plush
+Quartz
+Opal
+Cocoa
+Dusk
+Moonstone
+Willa
+Tinsel
+Nella
+Bijou
+Pumice
+Dewdrop
