@@ -46,6 +46,18 @@ In `user_data/text/species/<animal>/` — one folder per animal:
 | `pet_responses.txt` | What they do when you pet them. |
 | `disabilities.txt` | Traits they can be born with. |
 
+There are also two **shared** name files, `text/names_common_female.txt` and
+`names_common_male.txt`. They're what a brand-new animal starts with if you
+didn't give it names, and a last resort when one animal's own list is too short
+to keep giving every newborn a name nobody else has. An animal's OWN names are
+always tried first, so this never waters down a species you've named yourself.
+Replace the lists wholesale if you like — the US Social Security baby-name data
+is public domain and drops straight in.
+
+**No two creatures share a name.** A newborn is never given a name someone in
+the park already has (including those who've grown up and gone). If an animal's
+own list is too short to manage that, the shared common names fill the gap.
+
 **Name style:** each animal is set to either *whole names* (picks from your list
 as-is) or *markov* (blends your names into new ones). Markov needs a **big** list
 to work — with only ~18 names it keeps producing the same handful of blends. If

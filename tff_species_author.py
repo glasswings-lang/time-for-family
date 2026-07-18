@@ -27,6 +27,7 @@ dialog imports it too, so the defaults can't drift between the two paths.
 """
 
 import json
+import random
 import re
 
 import tff_engine
@@ -141,6 +142,22 @@ _FALLBACK_PET_RESPONSES = [
     "{name} settles closer, calm and trusting",
     "{name} nuzzles you back",
 ]
+
+
+def _starter_names(sex, count=40):
+    """A starter name list for an animal made without any names of its own.
+
+    Drawn as a random SAMPLE of the shared common pool (text/names_common_*.txt)
+    rather than a fixed handful, for two reasons: eight names is far too thin --
+    Markov on a pool that small keeps minting the same few blends -- and every
+    unnamed animal getting the IDENTICAL list is how three different species
+    ended up wearing the same eight names. A sample gives each new animal a real,
+    distinct, editable pool from the moment it exists.
+    """
+    pool = list(tff_engine.NAMES_COMMON_F if sex == "F" else tff_engine.NAMES_COMMON_M)
+    if not pool:
+        return list(_FALLBACK_NAMES_F if sex == "F" else _FALLBACK_NAMES_M)
+    return random.sample(pool, min(count, len(pool)))
 
 
 def slugify_species_id(text):
@@ -412,8 +429,8 @@ def build_and_write_species(values):
     # the species is playable immediately (names especially: an empty name
     # pool permanently stamps the seeded starter pair with placeholders).
     text_pools = {
-        "name_pool_f": _as_lines(values.get("names_female")) or list(_FALLBACK_NAMES_F),
-        "name_pool_m": _as_lines(values.get("names_male")) or list(_FALLBACK_NAMES_M),
+        "name_pool_f": _as_lines(values.get("names_female")) or _starter_names("F"),
+        "name_pool_m": _as_lines(values.get("names_male")) or _starter_names("M"),
         "colors": _as_lines(values.get("colors")) or list(_FALLBACK_COLORS),
         "descriptions": _as_lines(values.get("descriptions")) or list(_FALLBACK_DESCRIPTIONS),
         "pet_responses": _as_lines(values.get("pet_responses")) or list(_FALLBACK_PET_RESPONSES),
