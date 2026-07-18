@@ -231,6 +231,8 @@ DEFAULT_AMBIENT = [
 # whichever species first loads (typically cat) so any unmigrated call site
 # still finds something. Park-wide pools are seeded from defaults if the
 # corresponding text files don't exist yet.
+NAMES_COMMON_F = []
+NAMES_COMMON_M = []
 NAMES_F = []
 NAMES_M = []
 DESCRIPTIONS = []
@@ -330,7 +332,59 @@ def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
     return None
 
 
-def random_creature_name(species_id, sex):
+def taken_names(state):
+    """Every name already in use in this park -- everyone living, plus those
+    remembered after heading off to the wild, so a newborn never arrives
+    wearing a name the household already knows."""
+    names = set()
+    try:
+        for c in all_creatures(state):
+            n = str(c.get("name", "")).strip().lower()
+            if n:
+                names.add(n)
+        for r in state.get("remembered", []):
+            n = str(r.get("name", "")).strip().lower()
+            if n:
+                names.add(n)
+    except Exception:
+        pass
+    return names
+
+
+# How hard to try for a name nobody has yet, before widening to the shared
+# common pool and finally accepting a repeat.
+_NAME_TRIES = 24
+
+
+def random_creature_name(species_id, sex, avoid=()):
+    """A name for a new creature. `avoid` is the names already in use (see
+    `taken_names`): we re-roll rather than hand out a duplicate.
+
+    This is what stops a small name list producing the same creature over and
+    over. Markov blends a species' own names, but on a thin pool the chain keeps
+    landing on the same few high-probability blends -- one real park had eight
+    creatures called Willover and six called Clow. Re-rolling spreads it across
+    the whole space the chain can reach. If the species' own names genuinely
+    can't yield a fresh one, we widen to the shared common pool rather than
+    repeat; only if THAT is exhausted do we allow a duplicate (better a repeat
+    than no name)."""
+    avoid = {str(a).strip().lower() for a in (avoid or ()) if str(a).strip()}
+    if avoid:
+        for _ in range(_NAME_TRIES):
+            name = _mint_creature_name(species_id, sex)
+            if name and name.strip().lower() not in avoid:
+                return name
+        pool = NAMES_COMMON_F if sex == "F" else NAMES_COMMON_M
+        fresh = [n for n in pool if n.strip().lower() not in avoid]
+        if fresh:
+            return random.choice(fresh)
+    return _mint_creature_name(species_id, sex)
+
+
+def _mint_creature_name(species_id, sex):
+    """One roll of a name for `species_id` -- the species' own pool (blended by
+    Markov when it's set to that), falling back to the shared common names and
+    finally a placeholder. No uniqueness logic here; see random_creature_name."""
     species = SPECIES_DATA.get(species_id)
     if species:
         pool = species.get("name_pool_f" if sex == "F" else "name_pool_m", [])
@@ -353,6 +407,11 @@ def random_creature_name(species_id, sex):
     # whose name pool happened to be empty at creature-creation time
     # (e.g. a brand-new species saved before its pools were filled
     # in). The placeholder makes it obvious the creature needs a name.
+    # Before the placeholder, try the shared common names -- a real name beats
+    # "Visitor", and this is exactly what that pool is for.
+    pool = NAMES_COMMON_F if sex == "F" else NAMES_COMMON_M
+    if pool:
+        return random.choice(pool)
     generic = (
         "Newcomer", "Visitor", "Wanderer", "Stranger", "Friend",
         "Guest", "Drifter", "Pilgrim", "Traveler", "Sojourner",
@@ -1041,6 +1100,13 @@ def load_text_assets():
         DESCRIPTIONS[:] = cat.get("descriptions", [])
         PET_RESPONSES[:] = cat.get("pet_responses", [])
 
+    # The shared common-name pool: what a brand-new species falls back on, and
+    # the last resort when one animal's own list is too small to keep giving
+    # every newborn a name nobody else has. An animal's OWN names are always
+    # tried first, so this never waters down a species you've named yourself.
+    NAMES_COMMON_F[:] = _read_lines(TEXT_DIR / "names_common_female.txt", [])
+    NAMES_COMMON_M[:] = _read_lines(TEXT_DIR / "names_common_male.txt", [])
+
     # Park-wide pools
     ITEMS_COMMON[:] = _read_lines(TEXT_DIR / "items_common.txt", DEFAULT_ITEMS_COMMON)
     ITEMS_UNCOMMON[:] = _read_lines(TEXT_DIR / "items_uncommon.txt", DEFAULT_ITEMS_UNCOMMON)
@@ -1133,6 +1199,7 @@ def append_name_to_file(name, sex, species_id="cat"):
 # ===== Data model =====
 
 def new_creature(species_id, sex, pair_id=None, name=None, age_seconds=None,
+               avoid=(),
                  parent_pair_id=None, description=None, disability_chance_mult=1.0,
                  parents=None):
     """Build a fresh creature dict for the given species and sex.
@@ -1162,7 +1229,7 @@ def new_creature(species_id, sex, pair_id=None, name=None, age_seconds=None,
     colors = roll_creature_colors(species_id, parents=parents)
     cat = {
         "id": str(uuid.uuid4())[:8],
-        "name": name or random_creature_name(species_id, sex),
+        "name": name or random_creature_name(species_id, sex, avoid=avoid),
         "species": species_id,
         "sex": sex,
         "affection": 0.5,
@@ -1254,7 +1321,8 @@ def seed_village_pair(state, species_id):
         # most "babies" arrived already past maturity) and was a tiny
         # fraction of life for slow species — inconsistent and at odds
         # with the babies-only watch-them-grow intent.
-        villager = new_creature(species_id, sex, age_seconds=0.0)
+        villager = new_creature(species_id, sex, age_seconds=0.0,
+                                avoid=taken_names(state))
         # Village creatures aren't half of any pair — they're free to be
         # adopted independently and re-paired in whichever room they end
         # up in.
@@ -1282,7 +1350,8 @@ def seed_room_pair(state, species_id, room):
     now = time.time()
     added = []
     for sex in ("F", "M"):
-        cat = new_creature(species_id, sex, age_seconds=0.0)
+        cat = new_creature(species_id, sex, age_seconds=0.0,
+                           avoid=taken_names(state))
         cat["pair_id"] = None
         if breeding_age > 0:
             cat["mature_at"] = now + breeding_age * pace
@@ -2267,11 +2336,17 @@ def attempt_breed(state, room_id, now=None):
     inbreed_mult = float(SETTINGS.get("inbreeding_disability_mult", 1.0))
     chance_mult = inbreed_mult if pair_related else 1.0
 
+    # Names already spoken for in this park, so a litter never arrives sharing
+    # a name with someone already home (or with its own twin).
+    _taken = taken_names(state)
+
     def _make_baby(sex, twin_of=None):
         baby_colors = roll_creature_colors(pair_species, parents=pair_creatures)
+        _name = random_creature_name(pair_species, sex, avoid=_taken)
+        _taken.add(_name.strip().lower())
         baby = {
             "id": str(uuid.uuid4())[:8],
-            "name": random_creature_name(pair_species, sex),
+            "name": _name,
             "species": pair_species,
             "sex": sex,
             "parent_pair_id": pair_id,
@@ -3927,7 +4002,8 @@ def add_villager(state, species_id, sex, now=None):
         now = time.time()
     spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
     breeding_age = float(spec.get("breeding_age_seconds", 0) or 0)
-    villager = new_creature(species_id, sex, age_seconds=0.0)
+    villager = new_creature(species_id, sex, age_seconds=0.0,
+                            avoid=taken_names(state))
     villager["pair_id"] = None
     villager["moved_to_village_at"] = now
     if breeding_age > 0:
