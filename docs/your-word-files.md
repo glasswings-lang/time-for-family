@@ -81,14 +81,12 @@ the game. Say so and it moves.
 
 ---
 
-## Two known traps (being fixed)
+## One known trap
 
-1. **Editing an animal in-game rewrites ALL of its text files.** Change one
-   setting (say, name style) through the in-game editor and it rewrites that
-   animal's names, colours, descriptions, pet responses and disabilities from
-   whatever the running game had in memory — silently undoing hand-edits. Until
-   this is fixed, **edit an animal's text files OR its in-game settings, not
-   both in the same session.**
-2. **A "did you mean…?" question can swallow your next command.** If the game
-   asks a question and you type something unrelated, it may read it as your
-   answer. Say the command again if it looks like it went somewhere odd.
+**A "did you mean…?" question can swallow your next command.** If the game
+If the game asks a question and you type something unrelated, it may read it as
+your answer. Say the command again if it looks like it went somewhere odd.
+
+*(Fixed 2026-07-18: editing an animal in-game used to rewrite all six of its
+text files from memory, silently undoing hand-edits. An edit now only rewrites
+what it actually changed, so your text-file edits are safe.)*

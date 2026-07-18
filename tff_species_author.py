@@ -201,7 +201,7 @@ def _default_room_type():
     return next(iter(ROOM_TYPES), None)
 
 
-def write_species_files(spec, text_pools):
+def write_species_files(spec, text_pools, only=None):
     """THE species writer. Lays `spec` down as `<id>.json` under SPECIES_DIR and
     writes the six text-pool files (with their proper headers) under
     TEXT_DIR/species/<text_directory>/. Both the wx dialog and the headless
@@ -210,6 +210,14 @@ def write_species_files(spec, text_pools):
     `text_pools` is a dict keyed by pool name (name_pool_f, name_pool_m,
     descriptions, pet_responses, disabilities, colors); each value is a list of
     lines (already cleaned) — blank lines are skipped on write.
+
+    `only` is the set of pool keys this save actually CHANGED. Pools outside it
+    are left alone on disk. This matters because an edit's pools come from the
+    running game's in-memory copy: rewriting all six meant changing one setting
+    (say, name style) silently reverted every hand-edit made to that species'
+    names, colours and descriptions since the game started. Pass None (the
+    default, used when creating a species or saving the full dialog) to write
+    every pool as before.
 
     Returns None on success, or a plain-English error string on the first I/O
     problem (never raises)."""
@@ -231,6 +239,8 @@ def write_species_files(spec, text_pools):
         return f"Couldn't make the species' text folder: {e}"
 
     for fname, pool_key in _TEXT_POOL_FILES:
+        if only is not None and pool_key not in only:
+            continue          # untouched by this save -- leave the file alone
         header = _resolve_text_file_header(fname, spec)
         lines = [str(x).strip() for x in (text_pools.get(pool_key) or [])]
         try:
@@ -548,26 +558,37 @@ def update_species(sid, values):
         spec["compatible_room_types"] = rids
 
     # Pools — replace only the ones given; an all-blank answer keeps the old pool
-    # (so you can't accidentally wipe a pool to nothing).
+    # (so you can't accidentally wipe a pool to nothing). `touched` records which
+    # pool FILES this save may rewrite: the rest are left alone on disk, because
+    # `pools` above came from the running game's in-memory copy and rewriting all
+    # six would silently revert any hand-edit made since the game loaded.
+    touched = set()
     if values.get("colors") not in (None, ""):
         pools["colors"] = _as_lines(values["colors"]) or pools["colors"]
+        touched.add("colors")
     if values.get("descriptions") not in (None, ""):
         pools["descriptions"] = _as_lines(values["descriptions"]) or pools["descriptions"]
+        touched.add("descriptions")
     if values.get("pet_responses") not in (None, ""):
         pools["pet_responses"] = _as_lines(values["pet_responses"]) or pools["pet_responses"]
+        touched.add("pet_responses")
     if values.get("names") not in (None, ""):
         nm = _as_lines(values["names"])
         if nm:
             pools["name_pool_f"] = nm
             pools["name_pool_m"] = nm
+            touched.update(("name_pool_f", "name_pool_m"))
     if values.get("names_female") not in (None, ""):
         pools["name_pool_f"] = _as_lines(values["names_female"]) or pools["name_pool_f"]
+        touched.add("name_pool_f")
     if values.get("names_male") not in (None, ""):
         pools["name_pool_m"] = _as_lines(values["names_male"]) or pools["name_pool_m"]
+        touched.add("name_pool_m")
     if values.get("disabilities") not in (None, ""):
         pools["disabilities"] = _as_lines(values["disabilities"])
+        touched.add("disabilities")
 
-    err = write_species_files(spec, pools)
+    err = write_species_files(spec, pools, only=touched)
     if err:
         return None, err
     try:
