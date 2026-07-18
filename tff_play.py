@@ -3878,8 +3878,11 @@ def care(save_path, room, mode="both"):
                     refill_meter(state, r["id"], m)
             _save(state)
             n = len(rooms)
-            return (f"Topped up every care meter in all {n} "
-                    f"room{'s' if n != 1 else ''} — nobody's going hungry.")
+            if n == 1:
+                return ("Topped up every care meter in %s — nobody's going "
+                        "hungry." % rooms[0].get("name", "your one room"))
+            return (f"Topped up every care meter in all {n} rooms "
+                    "— nobody's going hungry.")
     # Bare 'pet' / 'care' / 'tend' with no target -> the whole park (everyone),
     # the affection/both twin of bare 'refill' -> every meter. Without this a
     # player (or a kin) who just types 'pet' got asked to name a species.
@@ -3908,8 +3911,12 @@ def care(save_path, room, mode="both"):
                 label = _meter_label(hits[0][0].get("type", "indoor"), hits[0][1])
                 n = len(hits)
                 where = _join_readable([r.get("name", "?") for r, _ in hits])
-                return (f"Topped up {label} in all {n} room"
-                        f"{'s' if n != 1 else ''} that have one — {where}.")
+                # One room reads as a plain sentence: "all 1 room that have one"
+                # is clumsy on the page and worse read aloud.
+                if n == 1:
+                    return f"Topped up {label} in {where}."
+                return (f"Topped up {label} in all {n} rooms that have one "
+                        f"— {where}.")
     # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
     # (Skipped in affection mode: 'pet the water' is nonsensical.)
     if mode in ("both", "meters"):
