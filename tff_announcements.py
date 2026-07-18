@@ -392,9 +392,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "dym_species_list":
         "I don't know '{token}' yet. My animals are: {options}. Tell me which "
         "one '{token}' is and I'll remember it.",
+    # Verb-neutral: this fires on a LOOK as well as a fill, and promising to
+    # "top it up" when someone only asked to LOOK at a meter reads as the game
+    # about to do something they didn't ask for.
     "dym_meter":
         "I couldn't find a meter called '{token}'. Did you mean {options}? Say "
-        "it again and I'll top it up.",
+        "it again and I'll sort it.",
     "dym_meter_none":
         "I couldn't find a meter called '{token}'. {hint}",
     "dym_creature":
