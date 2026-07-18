@@ -30,6 +30,9 @@ Your files live in **`user_data/text/park_words/`** and
 | `park_words/spellings.txt` | Little keyboard slips to mend. | `fro = for` |
 | `park_words/describing.txt` | **Your words for describing creatures** — age, sex, mood, bond. | `wee ones = baby`<br>`lads = male` |
 | `park_words/grouping.txt` | Words that make a group (`= all`) or get skipped (`= ignore`). | `the whole lot = all` |
+| `park_words/politeness.txt` | Padding peeled off the front of a command. | `be a dear and` |
+| `park_words/session_words.txt` | Your skip / cancel / done words during a walkthrough. | `nowt = skip` |
+| `park_words/questions.txt` | **Your own ways of asking** — a whole phrase becomes a command. | `what critters can i get = animals` |
 
 ## Per-animal files
 
@@ -51,19 +54,23 @@ different setting.
 
 ---
 
-## Still locked in code — tell me and I'll move any of these out
+## What's left in code, and why
 
-Being honest about where the walls still are, so you can find them by reading
-rather than by hitting them:
+Every player-facing word list is now in a file above. Two small things stay in
+code, and here's the honest reason rather than a shrug:
 
-- **Politeness words** the parser strips — `please`, `can you`, `i want to`…
-- **Walkthrough control words** — `skip`, `cancel`, `done`, `nothing`.
-- **Question phrasings** — the exact shapes of "what can I adopt / build".
+- **Grammar glue for answers** — `i`, `meant`, `mean`, `the`, `a`, `an`, `did`,
+  `you`. These are only used to read a reply like "i meant Indoor 2", and one of
+  them (`you`) overlaps with a walkthrough phrase (`you pick`), so making them
+  editable risks breaking parsing for no gain. Say the word and I'll move them
+  anyway — but I don't think you want them.
+- **The game's own built-in question shapes** (`what can I adopt`). These are
+  flexible patterns rather than fixed phrases. Your own phrasings live in
+  `questions.txt` above and are checked first, so you can add any wording you
+  like without touching them.
 
-None of these are locked for a good reason. They're locked because writing a
-list in code was the quick path when they were added. Any of them can move to a
-text file the same way `everywhere.txt` just did — say which ones get in your
-way and they go first.
+If you hit a word you can't change, that's a bug in this list, not a fact about
+the game. Say so and it moves.
 
 ---
 
