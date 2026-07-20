@@ -4270,8 +4270,20 @@ def rename(save_path, creature, new_name):
     # Sanitize BEFORE anything else: the result is stored, displayed to other
     # players, and read by a kin off the shared feed.
     new_name = clean_name(new_name)
-    cat, _where = _resolve_creature(state, creature)
+    # Look for the ROOM first. Creature matching is loose enough that a
+    # room-shaped phrase can hit SEVERAL animals -- 'server room 4' contains
+    # both 'ver' (ser-VER) and 'Roo' (ROOm) -- and two hits raise "which one
+    # did you mean?" before the room is ever considered. Naming a room then
+    # read as a muddle about creatures, which is the exact confusion the
+    # room-beats-fuzzy-creature rule below exists to prevent; it just only
+    # covered the ONE-creature case.
     room = _resolve_room(state, creature)
+    try:
+        cat, _where = _resolve_creature(state, creature)
+    except _Ambiguous:
+        if room is None:
+            raise
+        cat, _where = None, None
     # A ROOM the player named beats a FUZZY creature hit. Creature matching is
     # deliberately loose, so "server room" matched a creature called Ver
     # ("ser-VER-room") and renamed the animal while the room sat untouched --
@@ -6141,7 +6153,12 @@ def _normalize_input(text):
             break
         t = stripped
     # A trailing "please" / "thanks" and trailing sentence punctuation.
-    t = re.sub(r"[\s,]*(?:please|thanks|thank\s+you|ty)?[\s.!?]*$", "", t,
+    # The politeness word must be a SEPARATE word: '[\s,]*' could match zero
+    # characters, so 'ty' (thank-you shorthand) matched glued to the end of a
+    # real word and quietly ate it -- 'rename Bob to Verity' stored "Veri",
+    # and Misty/Kitty/Rusty/Dusty/Trinity/Beauty all lost their tails. Silent,
+    # because the command still succeeded; only the name came out wrong.
+    t = re.sub(r"(?:[\s,]+(?:please|thanks|thank\s+you|ty))?[\s.!?]*$", "", t,
                flags=re.I).strip()
     # Whole-line "what can I build / adopt" questions -> a catalog command.
     # The player's OWN phrasings first (park_words/questions.txt: 'what critters
@@ -6258,8 +6275,13 @@ def command(save_path, text, who=""):
         # A typo'd name that missed. Remember the original line so the player
         # can answer by just typing one of the guesses ('Otis') and we re-run
         # the command with it spliced in.
+        # `who` matters: pending state is per-player (see set_player_state), so
+        # filing this under nobody meant the asker could never answer it. The
+        # console always passes a name, so 'say yes' was broken for every real
+        # player while looking fine in a no-name test. Its _Ambiguous sibling
+        # above always passed `who`; this one was missed.
         _set_pending(save_path, {"kind": "retry", "orig": text,
-                                 "miss": dym.miss, "options": dym.options})
+                                 "miss": dym.miss, "options": dym.options}, who)
         reply = dym.message
     note = _departure_note(save_path, _before)
     final = f"{note}\n\n{reply}" if note else reply
