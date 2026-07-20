@@ -29,6 +29,7 @@ sys.path.insert(0, r"C:\git-src\tff")
 import tff_play as P
 import tff_aliases
 import tff_feed
+import tff_lock
 import tff_engine as E
 
 
@@ -56,7 +57,13 @@ class Park:
             # Rewrite this player's own room nicknames to real names before the
             # game sees them. Their private names never reach the engine.
             text = tff_aliases.translate(self.store_path, who, text)
-            reply = P.command(self.save_path, text)
+            # Cross-PROCESS lock. self.lock above only serializes this
+            # server's own threads; a Hearthkin kin, its cron subprocess,
+            # the console or the standalone GUI can all be pointed at this
+            # same file and none of them can see a threading.Lock. The
+            # sidecar lock is the one thing every player shares.
+            with tff_lock.save_lock(self.save_path):
+                reply = P.command(self.save_path, text)
             parts = text.strip().split()
             # A pure 'look' is a player reading the room, not a move -- don't
             # broadcast it, or the feed drowns in everyone's looking.
