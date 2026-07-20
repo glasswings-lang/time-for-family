@@ -397,13 +397,15 @@ DEFAULT_ANNOUNCEMENTS = {
     # about to do something they didn't ask for.
     "dym_meter":
         "I couldn't find a meter called '{token}'. Did you mean {options}? Say "
-        "it again and I'll sort it.",
+        "yes, or name the one you mean.",
     "dym_meter_none":
         "I couldn't find a meter called '{token}'. {hint}",
     "dym_creature":
-        "I couldn't find '{token}'. Did you mean {options}?",
+        "I couldn't find '{token}'. Did you mean {options}? Say yes, or name "
+        "the one you mean.",
     "dym_room":
-        "There's no room called '{token}'. Did you mean {options}?",
+        "There's no room called '{token}'. Did you mean {options}? Say yes, or "
+        "name the one you mean.",
 
     # ---- "I don't understand you" misses (text layer) ----
     # The words the game says when it can't find what you meant -- the gentlest
