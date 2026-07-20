@@ -83,6 +83,19 @@ When the next batch of bugs comes up, follow the same theme as sessions 4 and 5:
 
 (Most recent first. Items group loosely by feature, not strict commit order.)
 
+### 2026-07-19 (end) — the play log's `stuck` flag is a regression suite (branch `feature/shared-park-coop`, `67d12ee`)
+
+**The technique to reuse:** `user_data/*.play.jsonl` records a `stuck` flag per command. **Replay every distinct stuck command against current code, each on a fresh copy of the real park**, and classify the reply as works / guides-you (contains "did you mean") / dead end. Went 11-work-9-broken → **20 handled, 0 dead ends**. This is the highest-yield loop in the project — it finds real bugs in her real vocabulary, not invented ones. (Careful with the classifier: an answerable "did you mean" CONTAINS "I couldn't find", so a naive substring check reports working suggestions as failures.)
+
+- **GROUP words were the last island of "spell it exactly".** Names, rooms and meters had been forgiving for a while; the words she uses most weren't. `see all mail glimmers` fell through to the generic miss, and `look mail glimmers` was answered with a guess about **rooms** ('glimmers' resembles her room `the glimmer pond`) — which reads as the game losing the thread entirely. New **`_did_you_mean_group`** fires only when correcting **exactly ONE** word would make the phrase group-shaped (so a creature called Bessie is never reinterpreted). **The miss is the WORD, not the phrase** — `_resolve_retry` splices `miss`→choice into the ORIGINAL line, so `yes` re-runs the whole command with just that word fixed. Hooked into three dead-ends: `look`'s (BEFORE `_near_rooms`, which was stealing it), `care`'s (before `_ask_learn_species`), and `list_group`'s.
+- **Room suggestions were ranked by PARK ORDER.** `difflib.get_close_matches` ranks by closeness, then the next line rebuilt the list by walking `names` — throwing the ranking away. That's the `Indoor 1` → "Indoor 2, Outdoor 3, and Indoor 8" report. **A bare `yes` takes the FIRST option, so bad ranking picked the wrong room too.**
+- **A near-miss on a room TYPE now beats a loose fuzzy hit on a NAME** (type cutoff 0.8, checked before the 0.5 name pass; a digit in the phrase floats the matching room so `yes` lands right). Only bites once rooms are renamed: with the outdoor room called `the front yard`, nothing resembles `outdor 3` by name, so the guess landed confidently on `Indoor 2`.
+- **`look`'s room guess wasn't answerable** — returned the sentence instead of raising `_DidYouMean`, so `look indor 2` asked "did you mean Indoor 2?" and then had no idea what `yes` meant, while the same typo through care/breed worked. **Any "did you mean" must raise, or it's a question you can't answer.**
+- **`rename indoor 8` suggested the group "all the indoor 8"** — a room-type word plus a NUMBER names one room, not a group.
+- **A bare group word claimed "I don't know the word 'everyone' yet"** and offered to LEARN it — untrue of vocabulary the game uses everywhere. Now shows the group, like bare `rooms`/`species` already do (looking is read-only, so guessing the verb costs nothing).
+
+`dev/typo_forgiveness_smoke.py` (21 smokes now). Verified failing on old code — 10 checks including the ranking. Fuzzer run 5× for the new raise paths.
+
 ### 2026-07-19 (last) — RUN the manual checklist instead of handing it over (branch `feature/shared-park-coop`, `0885e26`)
 
 Moss was handed a **17-item manual test list**. Most of it is drivable headlessly against a **copy of her real park** — do that instead; a hand-checklist for a low-energy non-coder is caution turned into homework (see `feedback-carry-the-load-dont-offload`). Items 2,3,5,6,7,8,9,10,11,12 passed. **Three did not**, and none would have been found by reading:
