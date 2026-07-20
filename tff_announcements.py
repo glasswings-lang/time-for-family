@@ -444,7 +444,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "To move a creature, say: move <creature> to <room or village>. For "
         "example: move Mittens to Cozy Room.",
     "say_rename_syntax":
-        "Say: rename <creature> to <new name>.",
+        "Say: rename <creature or room> to <new name>.",
     "say_convert_syntax":
         "Say: convert <room> to <room type>.",
 
