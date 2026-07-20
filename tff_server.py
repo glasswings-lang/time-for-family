@@ -63,7 +63,7 @@ class Park:
             # same file and none of them can see a threading.Lock. The
             # sidecar lock is the one thing every player shares.
             with tff_lock.save_lock(self.save_path):
-                reply = P.command(self.save_path, text)
+                reply = P.command(self.save_path, text, who=who)
             parts = text.strip().split()
             # A pure 'look' is a player reading the room, not a move -- don't
             # broadcast it, or the feed drowns in everyone's looking.

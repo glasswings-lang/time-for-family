@@ -2238,7 +2238,7 @@ def _reconstruct_disambig(orig, options, chosen):
     return None
 
 
-def _resolve_retry(save_path, pend, text):
+def _resolve_retry(save_path, pend, text, who=""):
     """Read `text` as the answer to a 'did you mean <name>?' question (a typo
     that missed). If the answer picks one of the near names -- typed straight
     ('Otis'), or a bare 'yes' to take the first -- splice it into the ORIGINAL
@@ -2280,7 +2280,7 @@ def _resolve_retry(save_path, pend, text):
             rerun = re.sub(re.escape(miss), correction, orig, count=1, flags=re.I)
         else:
             rerun = correction
-        return _run_command(save_path, rerun)
+        return _run_command(save_path, rerun, who)
     affirm = _affirm_words()
     affirmed = False
     while words and words[0] in affirm:
@@ -2310,10 +2310,10 @@ def _resolve_retry(save_path, pend, text):
         rerun = re.sub(re.escape(miss), picked, orig, count=1, flags=re.I)
     else:
         rerun = picked
-    return _run_command(save_path, rerun)
+    return _run_command(save_path, rerun, who)
 
 
-def _resolve_disambig(save_path, pend, text):
+def _resolve_disambig(save_path, pend, text, who=""):
     """Read `text` as the answer to a 'which one did you mean?' question we
     asked after an ambiguous name. Naming one option -- 'Indoor 2', or just
     '2' -- resolves it: we rebuild the ORIGINAL command with the chosen full
@@ -2345,7 +2345,7 @@ def _resolve_disambig(save_path, pend, text):
     if ans in ("all", "all of them", "everywhere", "every", "every room",
                "all rooms", "everything", "both"):
         _set_pending(save_path, None)
-        return _run_command(save_path, (orig or "").strip() + " everywhere")
+        return _run_command(save_path, (orig or "").strip() + " everywhere", who)
     picked = []
     for o in options:
         ol = o.lower()
@@ -2361,10 +2361,10 @@ def _resolve_disambig(save_path, pend, text):
     rerun = _reconstruct_disambig(orig, options, chosen) or (
         "%s %s" % (verb, chosen))
     _set_pending(save_path, None)
-    return _run_command(save_path, rerun)
+    return _run_command(save_path, rerun, who)
 
 
-def _resolve_pending(save_path, pend, text):
+def _resolve_pending(save_path, pend, text, who=""):
     """Read `text` as the answer to a pending 'teach me this word' question.
     An answer is deliberately narrow: a bare 'yes' (confirming our guess) or
     just the answer word itself ('pet', 'rabbit') -- optionally with polite
@@ -2374,9 +2374,9 @@ def _resolve_pending(save_path, pend, text):
     then drops the pending and runs `text` as an ordinary command)."""
     kind = pend.get("kind")
     if kind == "disambig":             # 'which one did you mean?' answer
-        return _resolve_disambig(save_path, pend, text)
+        return _resolve_disambig(save_path, pend, text, who)
     if kind == "retry":                # 'did you mean <name>?' answer
-        return _resolve_retry(save_path, pend, text)
+        return _resolve_retry(save_path, pend, text, who)
     token = pend.get("token", "")
     suggest = pend.get("suggest")
     words = text.strip().lower().strip(".,!?").split()
@@ -2392,7 +2392,7 @@ def _resolve_pending(save_path, pend, text):
     def _finish(canonical, rerun):
         _learn_alias("verbs" if kind == "verb" else "species", token, canonical)
         _set_pending(save_path, None)
-        return _run_command(save_path, rerun)
+        return _run_command(save_path, rerun, who)
 
     verb_rerun = lambda v: f"{v} {pend.get('rest', '')}".strip()
     orig_rerun = pend.get("orig", "") or "look"
@@ -4152,12 +4152,46 @@ def breed(save_path, room):
 
 
 def rename(save_path, creature, new_name):
-    """Rename a creature (anywhere in the park)."""
+    """Rename a creature, or a ROOM (anywhere in the park).
+
+    Rooms used to be un-renameable: rename only knew creatures, so naming a
+    room fell through to "I couldn't find 'indoor 8'" -- which reads as a typo
+    rather than a missing ability, and sent players hunting for the right
+    spelling of a room that was sitting right there. Worse, the next thing to
+    try was `edit <room>`, which silently opened the room TYPE editor and let
+    a room's name be written into the template (see _start_edit_session).
+    """
     state = _load(save_path)
+    new_name = (new_name or "").strip()
     cat, _where = _resolve_creature(state, creature)
     if cat is None:
-        return _did_you_mean_creature(state, creature)
-    new_name = (new_name or "").strip()
+        room = _resolve_room(state, creature)
+        if room is not None:
+            if not new_name:
+                return ("What should the new name be? Say: rename %s to "
+                        "<new name>." % room["name"])
+            old = room["name"]
+            room["name"] = new_name
+            _save(state)
+            return ("Renamed %s to %s. (That's the room's real name, so "
+                    "everyone sees it. To give it a name only YOU use, say: "
+                    "remember %s as <your name for it>.)" % (old, new_name,
+                                                             new_name))
+        # Neither a creature nor a room. Keep the did-you-mean guess flow --
+        # a typo'd creature name must still offer "did you mean Pebble?" and
+        # accept the answer next turn. Only when it has NO guess to offer do
+        # we add the rooms line, because that's the case where the old reply
+        # listed creatures and groups alone, so naming a room read as "you
+        # spelled it wrong" and sent players hunting for a room that was
+        # sitting right there.
+        msg = _did_you_mean_creature(state, creature)
+        if "did you mean" not in (msg or "").lower():
+            rooms = ", ".join(r.get("name", "?") for r in state.get("rooms", []))
+            msg = ((msg or "").rstrip()
+                   + " I can rename rooms too — yours are: %s. (For a name "
+                     "only YOU use: remember <room> as <your name for it>.)"
+                   % (rooms or "none yet"))
+        return msg
     if not new_name:
         return "What should the new name be? Say: rename <creature> to <new name>."
     old = rename_creature(state, cat["id"], new_name)
@@ -4967,17 +5001,46 @@ def _pluralize_word(word):
         return word + "s"
 
 
-def _get_edit_session(save_path):
+def _session_key(who):
+    """Whose editor this is. Sessions are keyed per player (MUD rule: the mode
+    lives on the connection, not on the world). Blank/solo callers share the
+    "" slot, which is exactly the old behaviour."""
+    return (who or "").strip().lower()
+
+
+def _get_edit_session(save_path, who=""):
     try:
-        return _load(save_path).get("_pending_edit")
+        pending = _load(save_path).get("_pending_edit")
     except Exception:
         return None
+    if not pending:
+        return None
+    # New shape: {player: session}. Old saves hold a bare session dict from
+    # before sessions were per-player -- honour it for whoever asks next so an
+    # editor open across the upgrade isn't stranded.
+    if isinstance(pending, dict) and "_by_player" in pending:
+        return (pending.get("_by_player") or {}).get(_session_key(who))
+    return pending
 
 
-def _set_edit_session(save_path, session):
+def _set_edit_session(save_path, session, who=""):
+    """Open/close THIS player's editor, leaving everyone else's alone."""
     state = _load(save_path)
+    pending = state.get("_pending_edit")
+    if not (isinstance(pending, dict) and "_by_player" in pending):
+        # Migrate an old bare session (or nothing) into the per-player shape.
+        by = {}
+        if isinstance(pending, dict) and pending:
+            by[""] = pending
+        pending = {"_by_player": by}
+    by = pending.setdefault("_by_player", {})
+    key = _session_key(who)
     if session:
-        state["_pending_edit"] = session
+        by[key] = session
+    else:
+        by.pop(key, None)
+    if by:
+        state["_pending_edit"] = pending
     else:
         state.pop("_pending_edit", None)
     _save(state)
@@ -5076,7 +5139,7 @@ def _edit_ask_value(sid, field_key):
                 current=_edit_field_current(sid, field_key))
 
 
-def _start_edit_session(save_path, rest):
+def _start_edit_session(save_path, rest, who=""):
     text = (rest or "").strip()
     if not text:
         return _say("edit_which", "What shall we change -- a critter or a room? "
@@ -5084,21 +5147,42 @@ def _start_edit_session(save_path, rest):
     low = text.lower()
     # Explicit kind wins, so 'edit room X' / 'edit critter X' never has to guess.
     if low.startswith("room "):
-        return _begin_room_edit(save_path, text[5:].strip())
+        return _begin_room_edit(save_path, text[5:].strip(), who)
     if low.startswith(("critter ", "animal ", "creature ")):
-        return _begin_critter_edit(save_path, text.split(None, 1)[1])
+        return _begin_critter_edit(save_path, text.split(None, 1)[1], who)
+    # A ROOM YOU OWN is not the same thing as the room TYPE it was built from.
+    # `edit Indoor 1` used to resolve straight to the indoor TYPE and announce
+    # "Editing the Indoor room" -- wording that reads like the room you just
+    # named. A player renaming their room that way writes the room's name into
+    # the template, and every room built from it afterwards comes out
+    # "Indoor 1 1", "Indoor 1 2". That is exactly how this park's indoor type
+    # ended up called "Indoor 1". So: if the phrase names a real room, say so,
+    # and offer both roads instead of picking one silently.
+    state_for_rooms = _load(save_path)
+    room_hit = _resolve_room(state_for_rooms, text)
+    if room_hit is not None:
+        return _say(
+            "edit_room_or_type",
+            "'{token}' is your room. Renaming just that one: 'rename {token} "
+            "to <new name>' -- or 'remember {token} as <name>' for a name only "
+            "you use. If you meant the {kind} room TYPE (the template -- it "
+            "changes every {kind} room you build from now on), say 'edit type "
+            "{kind}'.",
+            token=room_hit["name"], kind=room_hit.get("type", "room"))
+    if low.startswith("type "):
+        return _begin_room_edit(save_path, text[5:].strip(), who)
     sid, _sr = _resolve_species_in_phrase(text)
     rid, _rr = _resolve_room_type_in_phrase(text)
     if sid and rid:
         # The same name is BOTH a critter and a room -- ask, exactly like bare
         # 'make' asks "a critter or a room?". No guessing.
-        _set_edit_session(save_path, {"disambig": text, "sid": sid, "rid": rid})
+        _set_edit_session(save_path, {"disambig": text, "sid": sid, "rid": rid}, who)
         return _say("edit_which_kind", "Did you mean the {name} room, or the "
                     "{name} critter? Just say 'room' or 'critter'.", name=text)
     if sid:
-        return _begin_critter_edit(save_path, text)
+        return _begin_critter_edit(save_path, text, who)
     if rid:
-        return _begin_room_edit(save_path, text)
+        return _begin_room_edit(save_path, text, who)
     return _say("edit_no_target", "I couldn't find a critter or a room called "
                 "'{token}'. Your critters: {crit}. Your rooms: {rooms}.",
                 token=text, crit=_loaded_species_list(), rooms=_loaded_room_list())
@@ -5184,18 +5268,18 @@ def _edit_values_for(field_key, value):
     return None, "I'm not sure how to change that."
 
 
-def _advance_edit_session(save_path, session, text):
+def _advance_edit_session(save_path, session, text, who=""):
     # Waiting to be told room-or-critter (an ambiguous 'edit <name>')?
     if session.get("disambig"):
-        return _resolve_edit_disambig(save_path, session, text)
+        return _resolve_edit_disambig(save_path, session, text, who)
     # A room-edit session runs its own parallel handler.
     if session.get("rid"):
-        return _advance_room_edit_session(save_path, session, text)
+        return _advance_room_edit_session(save_path, session, text, who)
     sid = session.get("sid")
     raw = (text or "").strip()
     low = raw.lower().strip(" .,!?")
     if low in _session_words('done'):
-        _set_edit_session(save_path, None)
+        _set_edit_session(save_path, None, who)
         return _say("edit_done", "All done editing {critter}. They're all set.",
                     critter=_species_word_plural(sid))
     field = session.get("field")
@@ -5206,7 +5290,7 @@ def _advance_edit_session(save_path, session, text):
             return _say("edit_unknown_field", "I can change their: {options}. "
                         "Which one? (Or say 'done'.)", options=opts)
         session["field"] = fk
-        _set_edit_session(save_path, session)
+        _set_edit_session(save_path, session, who)
         return _edit_ask_value(sid, fk)
     values, hint = _edit_values_for(field, raw)
     label = _EDIT_FIELD_LABEL_BY_KEY.get(field, field)
@@ -5219,7 +5303,7 @@ def _advance_edit_session(save_path, session, text):
         return _say("edit_bad_value", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=err)
     session["field"] = None
-    _set_edit_session(save_path, session)
+    _set_edit_session(save_path, session, who)
     return _say("edit_saved", "Lovely -- changed {critter}'s {thing}. Anything "
                 "else? (Say another, or 'done'.)",
                 critter=_species_word(sid), thing=label)
@@ -5227,37 +5311,37 @@ def _advance_edit_session(save_path, session, text):
 
 # ----- edit a ROOM (the twin of edit-a-critter, with room-or-critter asking) - #
 
-def _begin_critter_edit(save_path, phrase):
+def _begin_critter_edit(save_path, phrase, who=""):
     sid, remainder = _resolve_species_in_phrase(phrase)
     if sid is None:
         return _say("edit_no_critter", "I couldn't find a critter called "
                     "'{token}' to change. Your critters are: {options}.",
                     token=phrase, options=_loaded_species_list())
     field = _edit_field_key(remainder) if remainder else None
-    _set_edit_session(save_path, {"sid": sid, "field": field})
+    _set_edit_session(save_path, {"sid": sid, "field": field}, who)
     return _edit_ask_value(sid, field) if field else _edit_menu(sid)
 
 
-def _begin_room_edit(save_path, phrase):
+def _begin_room_edit(save_path, phrase, who=""):
     rid, remainder = _resolve_room_type_in_phrase(phrase)
     if rid is None:
         return _say("edit_no_room", "I couldn't find a room called '{token}' to "
                     "change. Your rooms are: {options}.",
                     token=phrase, options=_loaded_room_list())
     field = _edit_room_field_key(remainder) if remainder else None
-    _set_edit_session(save_path, {"rid": rid, "field": field})
+    _set_edit_session(save_path, {"rid": rid, "field": field}, who)
     return _room_edit_ask_value(rid, field) if field else _room_edit_menu(rid)
 
 
-def _resolve_edit_disambig(save_path, session, text):
+def _resolve_edit_disambig(save_path, session, text, who=""):
     low = (text or "").strip().lower().strip(" .,!?")
     if low in _session_words('done'):
-        _set_edit_session(save_path, None)
+        _set_edit_session(save_path, None, who)
         return "Okay -- no changes made."
     if "room" in low:
-        return _begin_room_edit(save_path, session.get("disambig", ""))
+        return _begin_room_edit(save_path, session.get("disambig", ""), who)
     if any(w in low for w in ("critter", "animal", "creature", "beast")):
-        return _begin_critter_edit(save_path, session.get("disambig", ""))
+        return _begin_critter_edit(save_path, session.get("disambig", ""), who)
     name = session.get("disambig", "that")
     return _say("edit_which_kind", "Did you mean the {name} room, or the {name} "
                 "critter? Just say 'room' or 'critter'.", name=name)
@@ -5351,13 +5435,13 @@ def _room_edit_values_for(field_key, value):
     return None, "I'm not sure how to change that."
 
 
-def _advance_room_edit_session(save_path, session, text):
+def _advance_room_edit_session(save_path, session, text, who=""):
     rid = session.get("rid")
     raw = (text or "").strip()
     low = raw.lower().strip(" .,!?")
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
     if low in _session_words('done'):
-        _set_edit_session(save_path, None)
+        _set_edit_session(save_path, None, who)
         return _say("room_edit_done", "All done with the {room} room. Set.",
                     room=name)
     field = session.get("field")
@@ -5368,7 +5452,7 @@ def _advance_room_edit_session(save_path, session, text):
             return _say("room_edit_unknown", "I can change the room's: {options}. "
                         "Which one? (Or say 'done'.)", options=opts)
         session["field"] = fk
-        _set_edit_session(save_path, session)
+        _set_edit_session(save_path, session, who)
         return _room_edit_ask_value(rid, fk)
     values, hint = _room_edit_values_for(field, raw)
     label = _ROOM_EDIT_LABEL_BY_KEY.get(field, field)
@@ -5381,7 +5465,7 @@ def _advance_room_edit_session(save_path, session, text):
         return _say("room_edit_bad", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=err)
     session["field"] = None
-    _set_edit_session(save_path, session)
+    _set_edit_session(save_path, session, who)
     # room name may have changed; re-read for the reply.
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
     return _say("room_edit_saved", "Lovely -- changed the {room}'s {thing}. "
@@ -5853,7 +5937,7 @@ def _departure_note(save_path, before_count):
     return " ".join(parts) + " (You can see everyone who's left with 'look memorial'.)"
 
 
-def command(save_path, text):
+def command(save_path, text, who=""):
     """The text-adventure front door: run ONE plain-English command and
     return the narrated result. The AI sends a line like 'adopt cat' or
     'move Mittens to Cozy Room'; this parses the verb, validates and performs
@@ -5863,6 +5947,23 @@ def command(save_path, text):
     Everything stays forgiving: unknown commands and bad arguments come back
     as a friendly explanation plus a hint, never an error -- so the model can
     always read the reply and try again.
+
+    `who` is the player sending this line. It matters for one thing: an open
+    EDIT SESSION belongs to the player who opened it, not to the park. This is
+    how MUDs have always done it -- the string editor / OLC lives on the
+    player's connection, never on the room, because two builders edit at once
+    and a third player's `look` must not be swallowed into someone's
+    description buffer.
+
+    tff kept the session on the SAVE, so on a shared park any other player's
+    next move became the answer to your "what should it be now?" prompt: a
+    kin's cron `> care for everyone` could silently rename a room type, and
+    neither player's log would say why. Harmless while every park was private;
+    a live hazard the moment parks are shared.
+
+    Callers all have a name already (the server's `who`, the console's player
+    name, GameHost's kin name). Passing none keeps the old single-session
+    behaviour, so a solo player is unaffected.
     """
     text = (text or "").strip()
     # Note who leaves for the wild WHILE this command runs (time advances on
@@ -5871,7 +5972,8 @@ def command(save_path, text):
     # a raised creature heading off to live is a moment to mark, not swallow.
     _before = _remembered_count(save_path)
     try:
-        reply = look(save_path) if not text else _run_command(save_path, text)
+        reply = (look(save_path) if not text
+                 else _run_command(save_path, text, who))
     except _Ambiguous as amb:
         # Remember that we asked, so the player's next line can be read as the
         # answer (a bare 'Indoor 2') instead of parsed as a fresh command.
@@ -5899,7 +6001,7 @@ def command(save_path, text):
     return final
 
 
-def _run_command(save_path, text):
+def _run_command(save_path, text, who=""):
     """Parse and run one command. May raise _Ambiguous when a name matches
     more than one creature/room -- command() catches that and asks which."""
     text = (text or "").strip()
@@ -5917,9 +6019,9 @@ def _run_command(save_path, text):
     room_session = _get_room_session(save_path)
     if room_session is not None:
         return _advance_room_session(save_path, room_session, text)
-    edit_session = _get_edit_session(save_path)
+    edit_session = _get_edit_session(save_path, who)
     if edit_session is not None:
-        return _advance_edit_session(save_path, edit_session, text)
+        return _advance_edit_session(save_path, edit_session, text, who)
 
     # A pending "want them a room of their own?" offer (just after a new species
     # was made). A yes opens the make-a-room wizard pre-set to that species; a no
@@ -5969,7 +6071,7 @@ def _run_command(save_path, text):
     # If we're waiting to be taught a word, this input is the answer.
     pend = _get_pending(save_path)
     if pend:
-        answered = _resolve_pending(save_path, pend, text)
+        answered = _resolve_pending(save_path, pend, text, who)
         if answered is not None:
             return answered
         _set_pending(save_path, None)  # not an answer -- treat as a fresh command
@@ -6014,7 +6116,7 @@ def _run_command(save_path, text):
         i = rest.lower().rfind(" to ")
         if i == -1:
             return _say("say_rename_syntax",
-                        "Say: rename <creature> to <new name>.")
+                        "Say: rename <creature or room> to <new name>.")
         return rename(save_path, rest[:i].strip(), rest[i + 4:].strip())
     if verb in _EXPAND_VERBS:
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
@@ -6031,10 +6133,10 @@ def _run_command(save_path, text):
     if verb in ("rooms", "overview"):
         return _rooms_overview(_load(save_path))
     if verb in _EDIT_VERBS:
-        return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")))
+        return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
     if verb in _CHANGE_VERBS and " into " not in rest.lower():
         # 'change its colours' / 'switch the grain bin's name' -> the editor.
-        return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")))
+        return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
     if verb in _CONVERT_VERBS or verb in _CHANGE_VERBS:
         low = rest.lower()
         i = low.rfind(" into ")
