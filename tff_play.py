@@ -963,6 +963,62 @@ def _is_group_vocab_token(tok):
     )
 
 
+def _group_vocabulary():
+    """Every word the group system understands, as one flat set: the filters
+    (sex / age / mood / bond), 'everyone'-ish words, and each species by name
+    and in the plural. Used only to GUESS at a typo -- resolution stays exact.
+    """
+    vocab = set()
+    for group in (_sexw(), _stagew(), _moodw(), _bondw()):
+        vocab |= {w for w in group if w}
+    vocab |= {"everyone", "everybody", "all"}
+    for sid in _loaded_species_list():
+        vocab.add(sid.lower())
+        try:
+            vocab.add(_species_word_plural(sid).lower())
+        except Exception:
+            pass
+    return {w for w in vocab if len(w) >= 3}
+
+
+def _did_you_mean_group(phrase):
+    """A group phrase that missed by ONE typo'd word -- 'look mail glimmers',
+    'pet the elderr cats', 'list the babys'.
+
+    Names, rooms and meters have all been forgiving of a slip for a while;
+    the GROUP words never were, so 'mail' fell all the way through to the
+    generic miss and (worse) got answered with a guess about rooms. Rozaya
+    hit this repeatedly -- it's the last big island of "spell it exactly".
+
+    Fires only when correcting that ONE word would make the whole phrase
+    group-shaped, so a creature called Bessie is never reinterpreted as a
+    group. Raises _DidYouMean with the WORD as the miss, so answering 'yes'
+    re-runs the original line with just that word fixed. Returns None when
+    nothing's close, and the caller falls through to its other guesses.
+    """
+    words = [w for w in re.findall(r"[a-z0-9']+", (phrase or "").lower())]
+    if not words or len(words) > 6:
+        return None
+    vocab = _group_vocabulary()
+    unknown = [w for w in words
+               if not _is_group_vocab_token(w) and w not in vocab]
+    if len(unknown) != 1:
+        return None                      # zero typos, or too muddled to guess
+    bad = unknown[0]
+    if len(bad) < 3 or bad in vocab:
+        return None
+    near = difflib.get_close_matches(bad, sorted(vocab), n=3, cutoff=0.75)
+    near = [w for w in near if w != bad]
+    if not near:
+        return None
+    raise _DidYouMean(
+        _say("dym_group",
+             "I couldn't tell what '{token}' means. Did you mean {options}? "
+             "Say yes, or name the one you mean.",
+             token=bad, options=_join_readable(near)),
+        miss=bad, options=near)
+
+
 def _bare_group_scope(raw):
     """Recognize a determiner-LESS group phrase, the way people (and kins)
     actually type it: 'elder cats', 'male chickens', 'lonely ones',
@@ -2902,6 +2958,11 @@ def _did_you_mean_creature(state, phrase):
     low = p.lower()
     parts = []
     toks = re.findall(r"[a-z0-9']+", low)
+    # One typo'd GROUP word ('mail glimmers', 'the elderr cats') gets a real
+    # correction before anything else -- otherwise it fell through to a guess
+    # about rooms, which reads as the game misunderstanding the whole request.
+    # Raises _DidYouMean when it has a guess; returns None to fall through.
+    _did_you_mean_group(p)
     # Only suggest a group form when a MEANINGFUL group word is present
     # (a filter / bond / species / room-type) — not a bare count or filler,
     # so 'two cats' never suggests 'all the two cats'.
@@ -2910,7 +2971,14 @@ def _did_you_mean_creature(state, phrase):
                 or t in _bondw() or t in _species_sex_words()
                 or _as_room_type(t) is not None
                 or _resolve_species(t) is not None)
-    if any(_meaningful(t) for t in toks):
+    # 'indoor 8' is a room-type word plus a NUMBER -- that names one specific
+    # room, not a group, so offering 'all the indoor 8' was nonsense the
+    # player couldn't act on. (Straight from the play log: 'rename indoor 8
+    # to Indoor 1' answered with exactly that.) Let it fall through to the
+    # room suggestions the caller adds instead.
+    room_shaped = (any(_as_room_type(t) is not None for t in toks)
+                   and any(t.isdigit() for t in toks))
+    if not room_shaped and any(_meaningful(t) for t in toks):
         parts.append(f"the group \"all the {p}\"")
     names = [c.get("name", "") for c in all_creatures(state) if c.get("name")]
     near = [n for n in names if low and (low in n.lower() or n.lower() in low)]
@@ -2942,11 +3010,45 @@ def _near_rooms(state, phrase):
     if not p or not names:
         return []
     near = [n for n in names if p in n.lower() or n.lower() in p]
-    if not near:
-        matched = difflib.get_close_matches(
-            p, [n.lower() for n in names], n=3, cutoff=0.5)
-        near = [n for n in names if n.lower() in matched]
-    return list(dict.fromkeys(near))[:3]
+    if near:
+        # Substring hits come out unordered; closest first (see below).
+        near.sort(key=lambda n: difflib.SequenceMatcher(
+            None, p, n.lower()).ratio(), reverse=True)
+        return list(dict.fromkeys(near))[:3]
+
+    # A near-miss on a room TYPE ('outdor 3') is a STRONGER signal than a loose
+    # fuzzy hit on a name, so it's tried first. This only bites once rooms are
+    # renamed: with the outdoor room called 'the front yard', nothing resembles
+    # 'outdor 3' by name, so the guess landed on 'Indoor 2' -- confidently, and
+    # a different type entirely.
+    words = re.findall(r"[a-z]+", p)
+    types = {tid.lower() for tid in ROOM_TYPES}
+    want_num = next((w for w in re.findall(r"\d+", p)), None)
+    for w in words:
+        if len(w) < 4:
+            continue
+        hit = difflib.get_close_matches(w, sorted(types), n=1, cutoff=0.8)
+        if not hit:
+            continue
+        rooms = [r.get("name", "") for r in state.get("rooms", [])
+                 if str(r.get("type", "")).lower() == hit[0] and r.get("name")]
+        # 'indor 2' means a particular one -- float any room carrying that
+        # number, so a bare 'yes' (which takes the first) lands on it.
+        if want_num:
+            rooms.sort(key=lambda n: want_num not in n)
+        if rooms:
+            return list(dict.fromkeys(rooms))[:3]
+
+    matched = difflib.get_close_matches(
+        p, [n.lower() for n in names], n=3, cutoff=0.5)
+    # Keep difflib's ORDER -- it ranks by closeness, and rebuilding the list by
+    # walking `names` threw that away and handed back park order instead.
+    # 'Indoor 1' answered "did you mean Indoor 2, Outdoor 3, and Indoor 8?",
+    # burying the obvious near-miss behind two worse ones -- and a bare 'yes'
+    # takes the FIRST, so bad ranking picked the wrong room too.
+    by_lower = {n.lower(): n for n in names}
+    return list(dict.fromkeys(
+        by_lower[m] for m in matched if m in by_lower))[:3]
 
 
 def _did_you_mean_room(state, phrase):
@@ -3178,12 +3280,25 @@ def look(save_path, focus=""):
             grp = None
         if grp is not None and "error" not in grp:
             return list_group(save_path, focus)
-        # A room-shaped mistype ('look at glaid 4') -> point at the near room.
+        # A GROUP word mistyped ('look mail glimmers') -> fix the word. This
+        # comes BEFORE the room guess on purpose: 'glimmers' is close enough
+        # to the room 'the glimmer pond' that the room guess won, and being
+        # asked about a room when you asked about male glimmers reads as the
+        # game losing the thread entirely. Raises when it has a guess.
+        _did_you_mean_group(focus)
+        # A room-shaped mistype ('look at glaid 4') -> point at the near room,
+        # ANSWERABLY. This used to just return the sentence, so 'look indor 2'
+        # asked "did you mean the room Indoor 2?" and then had no idea what
+        # 'yes' meant -- while the same typo through care/breed worked fine.
+        # A question you can't answer is worse than no question.
         near = _near_rooms(state, focus)
         if near:
-            return _say("miss_look_near_room",
-                        "I couldn't find '{token}'. Did you mean the room "
-                        "{options}?", token=focus, options=_join_readable(near))
+            raise _DidYouMean(
+                _say("miss_look_near_room",
+                     "I couldn't find '{token}'. Did you mean the room "
+                     "{options}? Say yes, or name the one you mean.",
+                     token=focus, options=_join_readable(near)),
+                miss=focus, options=near)
         # A meter-word typo ('look meaters') -> point at the meters view so the
         # corrected 'look meters' just works, rather than a dead end.
         _did_you_mean_meter(state, focus)   # raises _DidYouMean when close
@@ -4010,6 +4125,10 @@ def care(save_path, room, mode="both", who=""):
         # room rather than treating it as an unknown species.
         if _near_rooms(state, room):
             return _did_you_mean_room(state, room)
+        # A mistyped GROUP word ('pet the elderr cats') -> fix the word rather
+        # than offering to learn 'elderr cats' as a new animal, which is the
+        # confusing "My animals are: ..." wall. Raises when it has a guess.
+        _did_you_mean_group(room)
         # A word we don't know at all -- offer to learn it (usually a species).
         return _ask_learn_species(save_path, room, f"care for {room}", who)
     all_meters = list(target.get("meters", {}).keys())
@@ -4859,6 +4978,8 @@ def list_group(save_path, phrase):
     cat, _where = _resolve_creature(state, p)
     if cat is not None:
         return look(save_path, p)              # they named one creature
+    # A mistyped group word ('list the babys') -- raises when it has a guess.
+    _did_you_mean_group(p)
     return _say("miss_list",
                 "I couldn't find a group or room called '{token}' to list. Try "
                 "'list cats', 'list elders', 'list the lonely ones', 'list "
@@ -6394,6 +6515,18 @@ def _run_command(save_path, text, who=""):
                             "Okay -- never mind. Nothing was in progress. Say "
                             "'look' to see the park, or 'help' for what I "
                             "know.")
+            # A bare GROUP word ('everyone', 'elders', 'the babies') is not an
+            # unknown word -- it's park vocabulary with no verb on it. Offering
+            # to LEARN it ("I don't know the word 'everyone' yet") was flatly
+            # untrue and invited teaching a word the game already uses
+            # everywhere. Show them, the way bare 'rooms' and 'species' do;
+            # looking is read-only, so guessing the verb can't cost anything.
+            _bare = _strip_lead(_closing, ("the", "all", "my", "our"))
+            if (_closing in ("all", "everyone", "everybody")
+                    or (_bare and _is_group_vocab_token(_bare))):
+                listed = list_group(save_path, _closing)
+                if "couldn't find" not in listed.lower():
+                    return listed
             return _ask_learn_verb(save_path, verb, rest, text, who)
 
     if verb in _LOOK_VERBS:
