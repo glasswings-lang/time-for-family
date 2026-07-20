@@ -83,6 +83,16 @@ When the next batch of bugs comes up, follow the same theme as sessions 4 and 5:
 
 (Most recent first. Items group loosely by feature, not strict commit order.)
 
+### 2026-07-19 (last) — RUN the manual checklist instead of handing it over (branch `feature/shared-park-coop`, `0885e26`)
+
+Moss was handed a **17-item manual test list**. Most of it is drivable headlessly against a **copy of her real park** — do that instead; a hand-checklist for a low-energy non-coder is caution turned into homework (see `feedback-carry-the-load-dont-offload`). Items 2,3,5,6,7,8,9,10,11,12 passed. **Three did not**, and none would have been found by reading:
+
+- **Room rename still lost to fuzzy creatures — when there were TWO of them.** `c7df1d9`'s room-beats-fuzzy-creature rule only covered the ONE-hit case. `server room 4` substring-matches **`ver`** (ser-VER) *and* **`Roo`** (ROOm); two hits make `_resolve_creature` raise `_Ambiguous` **before** the room is ever considered. Fix: resolve the room FIRST, catch `_Ambiguous`, and re-raise only if no room matched. Genuinely ambiguous creature phrases still ask; an exact creature name still wins.
+- **The politeness stripper ate names.** `_normalize_input`'s trailing rule was `[\s,]*(?:please|thanks|thank\s+you|ty)?[\s.!?]*$` — no word boundary, and `[\s,]*` matches **zero** characters, so `ty` came off the end of a real word. `rename Bob to Verity` stored **"Veri"**; Misty→Mis, Kitty→Kit, **Rusty**→Rus (a creature in her park), Trinity→Trini, Beauty→Beau. **Silent** — the command succeeded, only the stored name was wrong. Now requires `[\s,]+` before the politeness word. *Any regex that strips words needs a boundary; an optional separator is not one.*
+- **A `did you mean` could never be answered by a NAMED player.** Pending state went per-player in `12dd134`, but the `_DidYouMean` handler didn't pass `who` (its `_Ambiguous` sibling always did), filing the question under nobody. **The console always passes `--name`**, so "say yes" was broken for every real player — while passing a no-name test, which is exactly how it was verified earlier that evening. **The fix and its test shared a blind spot: always exercise the layer the way the console actually calls it (`who=`).**
+
+Smoke coverage added to `did_you_mean_smoke` (named-player section + another player's `yes` still does nothing) and `question_forms_smoke` (politeness word-boundary + names survive). Both verified failing on the old code. **20 smokes.**
+
 ### 2026-07-19 (later still) — the name guard was looser than the parser; `tidy names` (branch `feature/shared-park-coop`, `c7df1d9` + `abde1d9`)
 
 From a transcript Moss pasted. **Two of the three things in it were the stale-server trap, not live bugs** — always check commit time vs. when the server last restarted before diagnosing:
