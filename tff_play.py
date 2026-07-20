@@ -688,6 +688,15 @@ def sound_cue_for(command, reply):
     if verb in _LOOK_VERBS or verb in _LIST_VERBS:
         return None
 
+    # NOTHING HAPPENED -> no success cue, before any keyword match. A fumble
+    # reply QUOTES THE PLAYER'S WORD back ("I don't know 'expecting' yet"), so
+    # every keyword test below would otherwise match on the player's own input:
+    # `pet expecting` played the pending-litter chime over an error message.
+    # The verb-driven cues at the bottom already guarded on this; the keyword
+    # ones above them did not, which is the whole bug.
+    if _reply_is_nonaction(rl):
+        return None
+
     # A new litter / conception is the big happy beat.
     if any(k in rl for k in ("litter arrived", "a litter of", "new litters in",
                              "conceived", "babies are on the way",
@@ -4164,8 +4173,19 @@ def rename(save_path, creature, new_name):
     state = _load(save_path)
     new_name = (new_name or "").strip()
     cat, _where = _resolve_creature(state, creature)
+    room = _resolve_room(state, creature)
+    # A ROOM the player named beats a FUZZY creature hit. Creature matching is
+    # deliberately loose, so "server room" matched a creature called Ver
+    # ("ser-VER-room") and renamed the animal while the room sat untouched --
+    # the player then renamed that poor creature in circles trying to fix it.
+    # An EXACT creature name still wins, so a creature actually called "Ver"
+    # is still renameable by name.
+    exact_creature = bool(
+        cat is not None
+        and (cat.get("name") or "").strip().lower() == creature.strip().lower())
+    if room is not None and not exact_creature:
+        cat = None
     if cat is None:
-        room = _resolve_room(state, creature)
         if room is not None:
             if not new_name:
                 return ("What should the new name be? Say: rename %s to "
