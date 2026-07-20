@@ -5228,6 +5228,16 @@ def _edit_ask_value(sid, field_key):
                 current=_edit_field_current(sid, field_key))
 
 
+def _room_list_of(save_path):
+    """The player's actual rooms, for a message that has to tell them apart
+    from room TYPES."""
+    try:
+        rooms = [r.get("name", "?") for r in _load(save_path).get("rooms", [])]
+    except Exception:
+        rooms = []
+    return ", ".join(rooms) if rooms else "none yet"
+
+
 def _start_edit_session(save_path, rest, who=""):
     text = (rest or "").strip()
     if not text:
@@ -5271,6 +5281,28 @@ def _start_edit_session(save_path, rest, who=""):
     if sid:
         return _begin_critter_edit(save_path, text, who)
     if rid:
+        # `edit aquatic` -- a bare TYPE name -- is the documented way to edit a
+        # template, and stays. But a room INSTANCE is named after its type plus
+        # a number ("Indoor 1"), so that phrase reads as "edit my room" and used
+        # to fall through to the template the moment no room by that name
+        # existed (say, because it had been renamed). That is how this park's
+        # indoor type ended up called "Indoor 1": a room's name written into the
+        # thing every future room is built from.
+        #
+        # The tell is the leftover: nothing after the type name (edit aquatic),
+        # or a field name (edit aquatic name), means the template was meant. Any
+        # OTHER leftover -- a number, a word -- means they were naming a room.
+        leftover = (_rr or "").strip()
+        if leftover and _edit_room_field_key(leftover) is None:
+            kind = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
+            return _say(
+                "edit_type_confirm",
+                "There's no room called '{token}' in your park. There IS a "
+                "{kind} room TYPE -- the template every {kind} room is built "
+                "from, so changing it affects every one you build from now on. "
+                "If that's what you meant, say 'edit type {kind}'. Your rooms "
+                "right now: {rooms}.",
+                token=text, kind=kind, rooms=_room_list_of(save_path))
         return _begin_room_edit(save_path, text, who)
     return _say("edit_no_target", "I couldn't find a critter or a room called "
                 "'{token}'. Your critters: {crit}. Your rooms: {rooms}.",
@@ -5494,9 +5526,12 @@ def _room_edit_field_current(rid, key):
 def _room_edit_menu(rid):
     opts = ", ".join(lbl for lbl, _ in _ROOM_EDIT_FIELD_LABELS)
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
-    return _say("room_edit_menu", "Editing the {room} room. You can change its: "
-                "{options}. Say one -- like 'name' -- or 'done'.",
-                room=name, options=opts)
+    # Some type names already end in "room" ("server room"), and the template
+    # said "Editing the server room room".
+    label = name if name.strip().lower().endswith("room") else name + " room"
+    return _say("room_edit_menu", "Editing the {room} template. You can change "
+                "its: {options}. Say one -- like 'name' -- or 'done'.",
+                room=label, options=opts)
 
 
 def _room_edit_ask_value(rid, key):
