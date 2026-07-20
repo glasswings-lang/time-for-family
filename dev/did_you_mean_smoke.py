@@ -89,6 +89,26 @@ def main():
               and "did you mean" not in resolved,
               f"answering 'yes' resolves the {label} suggestion")
 
+    print("\nA NAMED player can answer their own suggestion:")
+    # The console always passes --name, so this is how the game is really
+    # played. Pending state is per-player; the _DidYouMean handler forgot to
+    # pass `who`, filing the question under nobody -- so 'say yes' was broken
+    # for every real player while passing perfectly in a no-name test.
+    miss = t.command(save, "look meaters", who="moss")
+    check("did you mean" in miss.lower(), "a named player gets the suggestion")
+    resolved = t.command(save, "yes", who="moss").lower()
+    check("meter" in resolved and "did you mean" not in resolved,
+          "and answering 'yes' as that player resolves it")
+
+    print("\nBut it stays THEIR question, not the park's:")
+    t.command(save, "look meaters", who="moss")
+    stranger = t.command(save, "yes", who="wren").lower()
+    check("care meters" not in stranger,
+          "another player's 'yes' does nothing")
+    mine = t.command(save, "yes", who="moss").lower()
+    check("meter" in mine,
+          "and the asker's 'yes' still works afterwards")
+
     print("\nAnd the loop that started this is gone:")
     first = t.command(save, "look meaters")
     again = t.command(save, "look meeters")

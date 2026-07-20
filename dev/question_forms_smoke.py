@@ -97,6 +97,26 @@ def main():
         check(t._answer_padding() == {"well"},
               "editing politeness.txt changes the answer padding")
 
+        # 6. politeness is peeled by the WORD, never off the end of a real one.
+        # 'ty' (thank-you shorthand) was stripped without a word boundary, so
+        # it ate the tail of any name ending in it: 'rename Bob to Verity'
+        # stored "Veri", and Misty/Kitty/Rusty/Dusty/Trinity/Beauty all lost
+        # their last two letters. Silent -- the command still succeeded.
+        print("\nNames aren't eaten by the politeness stripper:")
+        for name in ("Verity", "Misty", "Kitty", "Rusty", "Dusty", "Trinity",
+                     "Beauty", "Marty", "Sooty"):
+            got = t._normalize_input("rename Bob to " + name)
+            check(got.endswith(name), f"{name} survives intact (got {got!r})")
+
+        print("\nBut real politeness is still peeled:")
+        for line, want in (("care for Indoor 1 please", "care for Indoor 1"),
+                           ("look thanks", "look"),
+                           ("pet the cats ty", "pet the cats"),
+                           ("dig 10, thank you", "dig 10"),
+                           ("look.", "look")):
+            got = t._normalize_input(line)
+            check(got == want, f"{line!r} -> {got!r}")
+
         print("\n" + "=" * 56)
         if _failures:
             print(f"FAILED: {len(_failures)} check(s):")
