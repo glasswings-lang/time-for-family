@@ -4199,6 +4199,19 @@ def clean_name(raw):
     return s[:_NAME_MAX].strip()
 
 
+def _name_key(name):
+    """The form a name is MATCHED by, not the form it's stored as.
+
+    Room lookups are deliberately article-agnostic -- 'care for cat house'
+    finds 'the cat house'. A collision check comparing raw text is therefore
+    LOOSER than the resolver it exists to protect: 'the glimmer pond' was
+    refused, but 'glimmer pond' sailed through and then answered to exactly
+    the same words as the room. Compare what the parser will really match on,
+    or the guard is stricter than the bug it's guarding against.
+    """
+    return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
+
+
 def _name_taken(state, name, *, kind):
     """Why `name` can't be used, or None if it's free.
 
@@ -4209,16 +4222,19 @@ def _name_taken(state, name, *, kind):
     else's commands land somewhere unpredictable, with no syntax to say which
     you meant. Cheaper to refuse the collision than to invent disambiguation
     for every verb."""
-    low = name.strip().lower()
-    if not low:
+    if not name.strip():
         return "A name can't be blank."
+    low = _name_key(name)
+    if not low:
+        return ("'%s' is only a little word like 'the', so nothing could tell "
+                "who you meant. Pick something with a bit more to it." % name)
     for r in state.get("rooms", []):
-        if (r.get("name") or "").strip().lower() == low:
+        if _name_key(r.get("name")) == low:
             return ("There's already a room called %s. Two things with one "
                     "name makes every command ambiguous -- pick another."
                     % r.get("name"))
     for c in all_creatures(state):
-        if (c.get("name") or "").strip().lower() == low:
+        if _name_key(c.get("name")) == low:
             return ("There's already someone called %s here. Pick another so "
                     "commands stay unambiguous." % c.get("name"))
     if _resolve_species(low) is not None:
@@ -4297,8 +4313,21 @@ def rename(save_path, creature, new_name):
     taken = _name_taken(state, new_name, kind="creature")
     if taken:
         return taken
+    # Duplicates can't be told apart by name, so asking "which one?" would just
+    # offer the same word seven times. Renaming them one at a time is in fact
+    # how you untangle a park that already has them -- the bug was doing it in
+    # SILENCE, so the player couldn't tell a rename had landed on one of many.
+    # (New duplicates can't be made any more; _name_taken refuses them.)
+    sharing = sum(1 for c in all_creatures(state)
+                  if _name_key(c.get("name")) == _name_key(cat.get("name")))
     old = rename_creature(state, cat["id"], new_name)
     _save(state)
+    if sharing > 1:
+        left = sharing - 1
+        return ("Renamed one of the %d creatures called %s to %s. %s still "
+                "%s that name — say it again to rename the next one."
+                % (sharing, old, new_name, left,
+                   "shares" if left == 1 else "share"))
     return f"Renamed {old} to {new_name}."
 
 
