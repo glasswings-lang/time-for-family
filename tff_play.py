@@ -6135,6 +6135,7 @@ def _run_command(save_path, text, who=""):
     if edit_session is not None:
         return _advance_edit_session(save_path, edit_session, text, who)
 
+
     # A pending "want them a room of their own?" offer (just after a new species
     # was made). A yes opens the make-a-room wizard pre-set to that species; a no
     # bows out; anything else is treated as a fresh command (offer dismissed).
@@ -6200,6 +6201,19 @@ def _run_command(save_path, text, who=""):
                         "{hint} Say 'help' for the full list.",
                         text=text, hint=_actions_hint())
         else:
+            # LAST resort, immediately before we offer to teach the word:
+            # 'done' / 'cancel' / 'no' are only verbs inside a walkthrough, so
+            # outside one they used to reach this line -- and get offered as a
+            # word to TEACH, which would map a session word onto a real action
+            # for everyone, permanently. It sits here rather than earlier so a
+            # pending did-you-mean or room offer still gets first refusal on
+            # 'no'.
+            _closing = (text or "").strip().lower().strip(" .,!?")
+            if _closing in (_session_words('done') | _session_words('cancel')):
+                return _say("nothing_to_finish",
+                            "Okay -- never mind. Nothing was in progress. Say "
+                            "'look' to see the park, or 'help' for what I "
+                            "know.")
             return _ask_learn_verb(save_path, verb, rest, text, who)
 
     if verb in _LOOK_VERBS:
