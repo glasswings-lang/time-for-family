@@ -17,6 +17,7 @@ saved to disk by the game engine as usual, so the world persists.
 """
 
 import hmac
+import io
 import json
 import sys
 import threading
@@ -45,6 +46,26 @@ class Park:
         self.store_path = tff_aliases._store_path(save_path)
         self.lock = threading.Lock()
         self.feed = []           # list of {"who": ..., "text": ...}
+
+    def hint(self):
+        """One concrete thing worth doing in this park right now, or None.
+
+        Read under the lock so it can never see a half-written save mid-move
+        (the heartbeat takes the same lock every few seconds to tick the
+        world). The carer import is deferred and swallowed: a park that can't
+        produce a hint is a park with no suggestion, never a broken request.
+        """
+        with self.lock:
+            try:
+                with io.open(self.save_path, encoding="utf-8") as f:
+                    state = json.load(f)
+            except Exception:
+                return None
+        try:
+            import tff_carer
+            return tff_carer.top_hint(state)
+        except Exception:
+            return None
 
     def run_command(self, who, text, say=None):
         with self.lock:
@@ -301,6 +322,8 @@ def make_handler(park, password):
                 since = int((q.get("since") or ["0"])[0])
                 entries, count = park.feed_since(since)
                 return self._send(200, {"entries": entries, "count": count})
+            if u.path == "/hint":
+                return self._send(200, {"hint": park.hint()})
             return self._send(404, {"error": "no such path"})
 
         def do_POST(self):
