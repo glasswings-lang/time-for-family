@@ -2179,27 +2179,19 @@ def _known_species_names():
     return sorted(_species_word(s) for s in SPECIES_DATA)
 
 
-def _get_pending(save_path):
-    try:
-        return _load(save_path).get("_pending_learn")
-    except Exception:
-        return None
+def _get_pending(save_path, who=""):
+    return get_player_state(save_path, "_pending_learn", who)
 
 
-def _set_pending(save_path, pending):
-    state = _load(save_path)
-    if pending:
-        state["_pending_learn"] = pending
-    else:
-        state.pop("_pending_learn", None)
-    _save(state)
+def _set_pending(save_path, pending, who=""):
+    set_player_state(save_path, "_pending_learn", pending, who)
 
 
-def _ask_learn_verb(save_path, token, rest, orig_text):
+def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     guess = difflib.get_close_matches(token, _VERB_SUGGESTIONS, n=1, cutoff=0.72)
     suggest = guess[0] if guess else None
     _set_pending(save_path, {"kind": "verb", "token": token, "rest": rest,
-                             "orig": orig_text, "suggest": suggest})
+                             "orig": orig_text, "suggest": suggest}, who)
     if suggest:
         return _say("dym_verb",
                     "I don't know the word '{token}' yet -- did you mean "
@@ -2211,12 +2203,12 @@ def _ask_learn_verb(save_path, token, rest, orig_text):
                 token=token, options=", ".join(_VERB_SUGGESTIONS))
 
 
-def _ask_learn_species(save_path, token, orig_text):
+def _ask_learn_species(save_path, token, orig_text, who=""):
     names = _known_species_names()
     guess = difflib.get_close_matches(token, names, n=1, cutoff=0.72)
     suggest = guess[0] if guess else None
     _set_pending(save_path, {"kind": "species", "token": token,
-                             "orig": orig_text, "suggest": suggest})
+                             "orig": orig_text, "suggest": suggest}, who)
     if suggest:
         return _say("dym_species",
                     "I don't know '{token}' yet -- did you mean '{suggest}'? Say "
@@ -2281,7 +2273,7 @@ def _resolve_retry(save_path, pend, text, who=""):
         correction = " ".join(rest).strip(" .,!?")
         correction = re.sub(r"\b(thanks|thank\s+you|thank\s+u|ty|please)\b",
                             "", correction, flags=re.I).strip(" .,!?")
-        _set_pending(save_path, None)
+        _set_pending(save_path, None, who)
         if not correction:
             return (f"Okay, never mind '{miss}'. Say it again however you like "
                     "— a name from the list, or just retype it.")
@@ -2312,9 +2304,9 @@ def _resolve_retry(save_path, pend, text, who=""):
     if picked is None and affirmed and not core and options:
         picked = options[0]          # bare 'yes' -> take the top guess
     if picked is None:
-        _set_pending(save_path, None)
+        _set_pending(save_path, None, who)
         return None                  # not an answer -> run it as a fresh command
-    _set_pending(save_path, None)
+    _set_pending(save_path, None, who)
     if miss and miss.lower() in orig.lower():
         rerun = re.sub(re.escape(miss), picked, orig, count=1, flags=re.I)
     else:
@@ -2353,7 +2345,7 @@ def _resolve_disambig(save_path, pend, text, who=""):
     # log: 'fill water' -> "which room?" -> 'all' -> refused).
     if ans in ("all", "all of them", "everywhere", "every", "every room",
                "all rooms", "everything", "both"):
-        _set_pending(save_path, None)
+        _set_pending(save_path, None, who)
         return _run_command(save_path, (orig or "").strip() + " everywhere", who)
     picked = []
     for o in options:
@@ -2369,7 +2361,7 @@ def _resolve_disambig(save_path, pend, text, who=""):
     chosen = picked[0]
     rerun = _reconstruct_disambig(orig, options, chosen) or (
         "%s %s" % (verb, chosen))
-    _set_pending(save_path, None)
+    _set_pending(save_path, None, who)
     return _run_command(save_path, rerun, who)
 
 
@@ -2400,7 +2392,7 @@ def _resolve_pending(save_path, pend, text, who=""):
 
     def _finish(canonical, rerun):
         _learn_alias("verbs" if kind == "verb" else "species", token, canonical)
-        _set_pending(save_path, None)
+        _set_pending(save_path, None, who)
         return _run_command(save_path, rerun, who)
 
     verb_rerun = lambda v: f"{v} {pend.get('rest', '')}".strip()
@@ -3226,7 +3218,7 @@ def _no_room_nudge(state):
     return ""
 
 
-def adopt(save_path, species):
+def adopt(save_path, species, who=""):
     """Welcome a pair of a species into a room you've prepared for them.
     `species` is a loaded species name like 'cat' or 'rabbit', optionally with a
     room: 'adopt mossling to Glade 4' / 'adopt fish into the pond' drops the pair
@@ -3261,7 +3253,7 @@ def adopt(save_path, species):
                     n=len(SPECIES_DATA))
     sid = _resolve_species(species)
     if sid is None:
-        return _ask_learn_species(save_path, species, f"adopt {species}")
+        return _ask_learn_species(save_path, species, f"adopt {species}", who)
     word = _species_word(sid)
     word_pl = _species_word_plural(sid)   # 'fish' not 'fishs'
     # A specific room was named -- honour it (validate species + two free
@@ -3863,7 +3855,7 @@ def _near_creatures(state, phrase):
     return list(dict.fromkeys(near))[:3]
 
 
-def care(save_path, room, mode="both"):
+def care(save_path, room, mode="both", who=""):
     """Tend a room. `mode` is chosen by the VERB the player used:
       * "both"      (care / tend)  -- refill the room's meters AND pet everyone.
       * "meters"    (refill / fill / top up / feed / clean / water) -- meters only.
@@ -3992,7 +3984,7 @@ def care(save_path, room, mode="both"):
         if _near_rooms(state, room):
             return _did_you_mean_room(state, room)
         # A word we don't know at all -- offer to learn it (usually a species).
-        return _ask_learn_species(save_path, room, f"care for {room}")
+        return _ask_learn_species(save_path, room, f"care for {room}", who)
     all_meters = list(target.get("meters", {}).keys())
     all_creatures = list(target.get("creatures", []))
     do_meters = mode in ("both", "meters")
@@ -5000,20 +4992,12 @@ def _ask_prompt(ann_key):
     return format_announcement(ann_key) or DEFAULT_ANNOUNCEMENTS.get(ann_key, "")
 
 
-def _get_species_session(save_path):
-    try:
-        return _load(save_path).get("_pending_species")
-    except Exception:
-        return None
+def _get_species_session(save_path, who=""):
+    return get_player_state(save_path, "_pending_species", who)
 
 
-def _set_species_session(save_path, session):
-    state = _load(save_path)
-    if session:
-        state["_pending_species"] = session
-    else:
-        state.pop("_pending_species", None)
-    _save(state)
+def _set_species_session(save_path, session, who=""):
+    set_player_state(save_path, "_pending_species", session, who)
 
 
 def _is_skip(answer):
@@ -5032,7 +5016,7 @@ def _parse_litter(answer):
     return lo, hi
 
 
-def _start_species_session(save_path, trigger_text="", seed=None):
+def _start_species_session(save_path, trigger_text="", seed=None, who=""):
     """Begin the walkthrough. If the trigger already named the animal ('invent
     an owl'), record it and jump straight to the colours question. `seed` may be
     passed directly (the caller already parsed the name off the trigger, knowing
@@ -5045,12 +5029,12 @@ def _start_species_session(save_path, trigger_text="", seed=None):
             return (f"There's already a {seed} in the game. Pick a different "
                     "name -- what should this new animal be called?")
         session = {"answers": {"name": seed, "name_plural": ""}, "step": 1}
-        _set_species_session(save_path, session)
+        _set_species_session(save_path, session, who)
         plural = seed + "s"
         colors_q = _ask_prompt(_SPECIES_QUESTION_BY_KEY["colors"])
         return (f"A {seed}! Making a new kind of animal. "
                 f"{colors_q.replace('they come', plural + ' come')}")
-    _set_species_session(save_path, {"answers": {}, "step": 0})
+    _set_species_session(save_path, {"answers": {}, "step": 0}, who)
     return _ask_prompt(_SPECIES_QUESTIONS[0][1])
 
 
@@ -5091,48 +5075,64 @@ def _pluralize_word(word):
 
 
 def _session_key(who):
-    """Whose editor this is. Sessions are keyed per player (MUD rule: the mode
-    lives on the connection, not on the world). Blank/solo callers share the
-    "" slot, which is exactly the old behaviour."""
+    """Whose session this is. Every half-finished interaction is keyed per
+    player (MUD rule: the mode lives on the connection, not on the world).
+    Blank/solo callers share the "" slot, which is exactly the old behaviour."""
     return (who or "").strip().lower()
 
 
-def _get_edit_session(save_path, who=""):
+def get_player_state(save_path, field, who=""):
+    """Read THIS player's half-finished interaction stored under `field`.
+
+    Every one of these -- the editor, both authoring walkthroughs, the
+    did-you-mean retry -- used to be a single value on the SAVE, so on a
+    shared park whoever spoke next answered whatever question was open. A
+    kin's cron `> care for everyone` could answer "what should the name be?",
+    and another player's unrelated "yes" could confirm someone else's
+    did-you-mean and teach the game a wrong word permanently.
+
+    Old saves hold a bare value from before this was per-player; it's handed
+    to whoever asks next rather than stranded."""
     try:
-        pending = _load(save_path).get("_pending_edit")
+        pending = _load(save_path).get(field)
     except Exception:
         return None
     if not pending:
         return None
-    # New shape: {player: session}. Old saves hold a bare session dict from
-    # before sessions were per-player -- honour it for whoever asks next so an
-    # editor open across the upgrade isn't stranded.
     if isinstance(pending, dict) and "_by_player" in pending:
         return (pending.get("_by_player") or {}).get(_session_key(who))
     return pending
 
 
-def _set_edit_session(save_path, session, who=""):
-    """Open/close THIS player's editor, leaving everyone else's alone."""
+def set_player_state(save_path, field, value, who=""):
+    """Open/close THIS player's interaction under `field`, leaving everyone
+    else's untouched."""
     state = _load(save_path)
-    pending = state.get("_pending_edit")
+    pending = state.get(field)
     if not (isinstance(pending, dict) and "_by_player" in pending):
-        # Migrate an old bare session (or nothing) into the per-player shape.
         by = {}
-        if isinstance(pending, dict) and pending:
-            by[""] = pending
+        if pending:
+            by[""] = pending          # migrate a pre-per-player value
         pending = {"_by_player": by}
     by = pending.setdefault("_by_player", {})
     key = _session_key(who)
-    if session:
-        by[key] = session
+    if value:
+        by[key] = value
     else:
         by.pop(key, None)
     if by:
-        state["_pending_edit"] = pending
+        state[field] = pending
     else:
-        state.pop("_pending_edit", None)
+        state.pop(field, None)
     _save(state)
+
+
+def _get_edit_session(save_path, who=""):
+    return get_player_state(save_path, "_pending_edit", who)
+
+
+def _set_edit_session(save_path, session, who=""):
+    set_player_state(save_path, "_pending_edit", session, who)
 
 
 def _edit_field_key(phrase):
@@ -5585,39 +5585,23 @@ def _room_author_id(name):
     return slugify_room_type_id(name)
 
 
-def _get_room_session(save_path):
-    try:
-        return _load(save_path).get("_pending_room")
-    except Exception:
-        return None
+def _get_room_session(save_path, who=""):
+    return get_player_state(save_path, "_pending_room", who)
 
 
-def _set_room_session(save_path, session):
-    state = _load(save_path)
-    if session:
-        state["_pending_room"] = session
-    else:
-        state.pop("_pending_room", None)
-    _save(state)
+def _set_room_session(save_path, session, who=""):
+    set_player_state(save_path, "_pending_room", session, who)
 
 
-def _get_room_offer(save_path):
-    try:
-        return _load(save_path).get("_pending_room_offer")
-    except Exception:
-        return None
+def _get_room_offer(save_path, who=""):
+    return get_player_state(save_path, "_pending_room_offer", who)
 
 
-def _set_room_offer(save_path, offer):
-    state = _load(save_path)
-    if offer:
-        state["_pending_room_offer"] = offer
-    else:
-        state.pop("_pending_room_offer", None)
-    _save(state)
+def _set_room_offer(save_path, offer, who=""):
+    set_player_state(save_path, "_pending_room_offer", offer, who)
 
 
-def _start_room_session(save_path, trigger_text="", preset_species=None):
+def _start_room_session(save_path, trigger_text="", preset_species=None, who=""):
     """Begin the make-a-room walkthrough. A leftover word in the trigger is used
     the natural way: if it NAMES A KNOWN ANIMAL ('make a glimmer room') it presets
     who lives there; otherwise it's taken as the ROOM'S NAME ('make room shadow'
@@ -5634,8 +5618,10 @@ def _start_room_session(save_path, trigger_text="", preset_species=None):
             house = [sid]
     if house:
         answers["species"] = house
-        who = _join_readable([_species_word_plural(s) for s in house])
-        lead = f"A home just for {who}. "
+        # NOT `who` -- that's the PLAYER now (sessions are per-player).
+        dwellers = _join_readable(
+            [_species_word_plural(s) for s in house])
+        lead = f"A home just for {dwellers}. "
     elif seed:
         # Not an animal -> it's the room's name. Only preset it if it makes a
         # valid, not-already-taken room type; otherwise fall back to asking.
@@ -5648,17 +5634,17 @@ def _start_room_session(save_path, trigger_text="", preset_species=None):
     while step < len(_ROOM_QUESTIONS) and _ROOM_QUESTIONS[step][0] in answers:
         step += 1
     step = min(step, len(_ROOM_QUESTIONS) - 1)
-    _set_room_session(save_path, {"answers": answers, "step": step})
+    _set_room_session(save_path, {"answers": answers, "step": step}, who)
     return lead + _ask_prompt(_ROOM_QUESTIONS[step][1])
 
 
-def _advance_room_session(save_path, session, text):
+def _advance_room_session(save_path, session, text, who=""):
     """Handle one answer inside an in-progress 'make a room' walkthrough: store
     it, ask the next question (skipping any preset answer), or build the room
     type. 'cancel' anywhere abandons it."""
     answer = (text or "").strip()
     if answer.lower().strip(" .,!?") in _session_words('cancel'):
-        _set_room_session(save_path, None)
+        _set_room_session(save_path, None, who)
         return "No worries -- I've dropped the new room. Nothing was saved."
 
     answers = session.get("answers", {})
@@ -5690,32 +5676,34 @@ def _advance_room_session(save_path, session, text):
         step += 1
     if step < len(_ROOM_QUESTIONS):
         session["answers"], session["step"] = answers, step
-        _set_room_session(save_path, session)
+        _set_room_session(save_path, session, who)
         return _ask_prompt(_ROOM_QUESTION_BY_KEY[_ROOM_QUESTIONS[step][0]])
 
     # All questions answered -- build it.
     from tff_room_author import build_and_write_room_type
     rid, err = build_and_write_room_type(answers)
-    _set_room_session(save_path, None)
+    _set_room_session(save_path, None, who)
     if err:
         return f"Hmm, I couldn't finish making it: {err} You can try again."
     spec = ROOM_TYPES.get(rid, {})
     name = spec.get("name", rid)
     house = room_type_compatible_species(rid)
-    who = (_join_readable([_species_word_plural(s) for s in house]) if house
-           else "any animal you'd like to add later")
-    return (f"Done -- the {name} is a room you can build now, a home for {who}. "
+    # NOT `who` -- that's the PLAYER now (sessions are per-player).
+    dwellers = (_join_readable([_species_word_plural(s) for s in house])
+                if house else "any animal you'd like to add later")
+    return (f"Done -- the {name} is a room you can build now, a home for "
+            f"{dwellers}. "
             f"Say 'build {name.lower()}' to raise one (dig for materials first "
             "if you're short).")
 
 
-def _advance_species_session(save_path, session, text):
+def _advance_species_session(save_path, session, text, who=""):
     """Handle one answer inside an in-progress 'make a critter' walkthrough:
     store it, then either ask the next question or build the species. Returns
     the reply for this turn. 'cancel' anywhere abandons it."""
     answer = (text or "").strip()
     if answer.lower().strip(" .,!?") in _session_words('cancel'):
-        _set_species_session(save_path, None)
+        _set_species_session(save_path, None, who)
         return "No worries -- I've dropped the new animal. Nothing was saved."
 
     answers = session.get("answers", {})
@@ -5792,13 +5780,13 @@ def _advance_species_session(save_path, session, text):
     step += 1
     if step < len(_SPECIES_QUESTIONS):
         session["answers"], session["step"] = answers, step
-        _set_species_session(save_path, session)
+        _set_species_session(save_path, session, who)
         return _ask_prompt(_SPECIES_QUESTIONS[step][1])
 
     # All questions answered -- build it.
     from tff_species_author import build_and_write_species
     sid, err = build_and_write_species(answers)
-    _set_species_session(save_path, None)
+    _set_species_session(save_path, None, who)
     if err:
         return f"Hmm, I couldn't finish making it: {err} You can try again."
     word = _species_word(sid)
@@ -5807,7 +5795,7 @@ def _advance_species_session(save_path, session, text):
     # Auto-pair: offer to invent a HOME for them in the same breath, so a new
     # animal doesn't have to share a generic room. A 'yes' next turn opens the
     # make-a-room wizard pre-set to this species (see _run_command).
-    _set_room_offer(save_path, {"species": sid})
+    _set_room_offer(save_path, {"species": sid}, who)
     return (f"Done -- {plural.lower()} live in your park now! "
             f"Want to give them a room of their own, so they're not sharing "
             f"with other animals? (yes / no) — or just 'adopt {word}' if a "
@@ -6071,7 +6059,7 @@ def command(save_path, text, who=""):
         _norm = _normalize_input(text)
         verb = (_norm.split(None, 1)[0].lower().strip(".,!?")) if _norm else ""
         _set_pending(save_path, {"kind": "disambig", "verb": verb,
-                                 "orig": text, "options": amb.options})
+                                 "orig": text, "options": amb.options}, who)
         reply = _ambiguity_reply(verb, amb)
     except _DidYouMean as dym:
         # A typo'd name that missed. Remember the original line so the player
@@ -6102,12 +6090,12 @@ def _run_command(save_path, text, who=""):
     # be checked BEFORE we normalize or verb-parse, or a prose answer would get
     # mangled. (Species is checked first only because it came first historically;
     # only one is ever active at a time.)
-    species_session = _get_species_session(save_path)
+    species_session = _get_species_session(save_path, who)
     if species_session is not None:
-        return _advance_species_session(save_path, species_session, text)
-    room_session = _get_room_session(save_path)
+        return _advance_species_session(save_path, species_session, text, who)
+    room_session = _get_room_session(save_path, who)
     if room_session is not None:
-        return _advance_room_session(save_path, room_session, text)
+        return _advance_room_session(save_path, room_session, text, who)
     edit_session = _get_edit_session(save_path, who)
     if edit_session is not None:
         return _advance_edit_session(save_path, edit_session, text, who)
@@ -6115,13 +6103,14 @@ def _run_command(save_path, text, who=""):
     # A pending "want them a room of their own?" offer (just after a new species
     # was made). A yes opens the make-a-room wizard pre-set to that species; a no
     # bows out; anything else is treated as a fresh command (offer dismissed).
-    offer = _get_room_offer(save_path)
+    offer = _get_room_offer(save_path, who)
     if offer is not None:
-        _set_room_offer(save_path, None)
+        _set_room_offer(save_path, None, who)
         low = text.strip().lower().strip(" .,!?")
         if low in _AFFIRM or low in ("make one", "a room", "new room", "please"):
             return _start_room_session(save_path,
-                                       preset_species=[offer.get("species")])
+                                       preset_species=[offer.get("species")],
+                                       who=who)
         if low in ("no", "nope", "nah", "not now", "later", "no thanks",
                    "no thank you"):
             word = _species_word(offer.get("species"))
@@ -6143,8 +6132,9 @@ def _run_command(save_path, text, who=""):
     if intent is not None:
         kind, seed = intent
         if kind == "room":
-            return _start_room_session(save_path, trigger_text=seed)
-        return _start_species_session(save_path, trigger_text=text, seed=seed)
+            return _start_room_session(save_path, trigger_text=seed, who=who)
+        return _start_species_session(save_path, trigger_text=text, seed=seed,
+                                      who=who)
     # 'make' / 'create' with no noun -- guide to the two walkthroughs instead of
     # "I don't know 'make'" (the exact wall Moss hit trying to make a room).
     if _is_bare_make(text):
@@ -6158,12 +6148,12 @@ def _run_command(save_path, text, who=""):
                 "cottage' works. (You can also edit park_words/rooms.txt.)")
 
     # If we're waiting to be taught a word, this input is the answer.
-    pend = _get_pending(save_path)
+    pend = _get_pending(save_path, who)
     if pend:
         answered = _resolve_pending(save_path, pend, text, who)
         if answered is not None:
             return answered
-        _set_pending(save_path, None)  # not an answer -- treat as a fresh command
+        _set_pending(save_path, None, who)  # not an answer -- treat as a fresh command
 
     # Unknown verb: use a word we've already learned, or ask to learn it.
     if verb not in _KNOWN_VERB_TOKENS:
@@ -6175,12 +6165,13 @@ def _run_command(save_path, text, who=""):
                         "{hint} Say 'help' for the full list.",
                         text=text, hint=_actions_hint())
         else:
-            return _ask_learn_verb(save_path, verb, rest, text)
+            return _ask_learn_verb(save_path, verb, rest, text, who)
 
     if verb in _LOOK_VERBS:
         return look(save_path, _strip_lead(rest, ("at", "the", "around", "in")))
     if verb in _ADOPT_VERBS:
-        return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")))
+        return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")),
+                     who)
     if verb in _DIG_VERBS:
         return dig(save_path, _first_int(rest, default=1))
     if verb in _BUILD_VERBS:
@@ -6198,7 +6189,7 @@ def _run_command(save_path, text, who=""):
         # not filler to strip. 'for'/'the'/'in' are still just filler. The verb
         # picks the mode: pet=affection, refill/fill/feed/clean=meters, else both.
         return care(save_path, _strip_lead(rest, ("for", "the", "in")),
-                    mode=_care_mode(verb))
+                    mode=_care_mode(verb), who=who)
     if verb in _BREED_VERBS:
         return breed(save_path, _strip_lead(rest, ("in", "the")))
     if verb in _RENAME_VERBS:
