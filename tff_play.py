@@ -44,6 +44,7 @@ from tff_engine import (
     format_announcement, load_announcements, DEFAULT_ANNOUNCEMENTS,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
     plan_room_retype, apply_room_retype,
+    taken_names, random_creature_name,
 )
 import tff_playlog
 
@@ -410,6 +411,7 @@ def _help_text():
         "  breed <room>                      - try to breed the pairs there\n"
         "      also a group: 'breed the cats', 'breed all' (every room at once)\n"
         "  rename <creature> to <name>       - give a creature a new name\n"
+        "  tidy names                        - anyone sharing a name gets their own\n"
         "  expand <room> [by N / to N]       - add slots at once (expand indoor 1 by 8)\n"
         "  convert <room> to <room type>     - change a room's type\n"
         "  autobreed on / off                - let pairs breed on their own\n"
@@ -784,6 +786,9 @@ _EDIT_VERBS = frozenset(("edit", "edits", "tweak", "tweaks", "adjust", "adjusts"
 _CHANGE_VERBS = frozenset(("change", "changes", "turn", "turns", "switch",
                            "switches"))
 _AUTOBREED_VERBS = frozenset(("autobreed", "auto-breed", "autobreeding"))
+# Give everyone their own name back. Deliberately NOT in _EDIT_VERBS: 'fix'
+# there means "open the editor for this critter", and this takes no target.
+_TIDY_VERBS = frozenset(("tidy", "tidies", "tidied", "untangle", "untangles"))
 _HELP_VERBS = frozenset(("help", "commands", "?", "what"))
 
 # Every verb token command() understands. A learned alias is only accepted if
@@ -792,7 +797,7 @@ _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
     | _CONVERT_VERBS | _CHANGE_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS
-    | _HELP_VERBS | _LIST_VERBS
+    | _HELP_VERBS | _LIST_VERBS | _TIDY_VERBS
     | frozenset(("reset", "reload", "refresh", "rooms", "overview",
                  "species", "meters", "animals", "adoptable", "accepts"))
 )
@@ -4331,6 +4336,96 @@ def rename(save_path, creature, new_name):
     return f"Renamed {old} to {new_name}."
 
 
+def _fresh_name_for(state, cat, taken):
+    """A name nobody in this park is using, drawn from the creature's OWN
+    species pool so a glimmer stays glimmer-ish. Falls back to the engine's
+    own generator rules; gives up and returns None rather than hand out
+    something that would collide all over again."""
+    species = cat.get("species", "cat")
+    sex = cat.get("sex", "F")
+    for _ in range(40):
+        candidate = (random_creature_name(species, sex, avoid=taken) or "").strip()
+        if not candidate:
+            continue
+        if _name_key(candidate) in taken:
+            continue
+        if _name_taken(state, candidate, kind="creature") is None:
+            return candidate
+    return None
+
+
+def tidy_names(save_path):
+    """Give everyone their own name back.
+
+    New duplicates can't be made any more, but a park that predates that fix
+    can be carrying a lot of them -- one real park had seven Willovers, six
+    Clows, and a glimmer actually named after the room it lived in. Renaming
+    ~30 creatures by hand is exactly the sort of chore that doesn't get done,
+    so the park does it: one of each name is KEPT (the name isn't the
+    problem, the sharing is) and everyone else draws a fresh one from their
+    own species' pool.
+    """
+    state = _load(save_path)
+    rooms = {_name_key(r.get("name")): r.get("name")
+             for r in state.get("rooms", []) if r.get("name")}
+    taken = set(taken_names(state))
+
+    groups = {}
+    for cat in all_creatures(state):
+        groups.setdefault(_name_key(cat.get("name")), []).append(cat)
+
+    renamed = []          # (old, new)
+    shared = []           # (name, how_many)
+    shadowed = []         # (old, new, room)
+    for key, members in groups.items():
+        if not key:
+            continue
+        clashes_room = key in rooms
+        # Sharing a name: keep the first, rename the rest. Wearing a ROOM's
+        # name: nobody may keep it, or the ambiguity survives the tidy-up.
+        needing = members if clashes_room else members[1:]
+        if len(members) > 1 and not clashes_room:
+            shared.append((members[0].get("name"), len(members)))
+        for cat in needing:
+            old = cat.get("name")
+            new = _fresh_name_for(state, cat, taken)
+            if not new:
+                continue
+            taken.discard(_name_key(old))
+            taken.add(_name_key(new))
+            rename_creature(state, cat["id"], new)
+            renamed.append((old, new))
+            if clashes_room:
+                shadowed.append((old, new, rooms[key]))
+
+    if not renamed:
+        return _say("tidy_names_none",
+                    "Everyone already answers to their own name — nothing to "
+                    "tidy.")
+    _save(state)
+
+    parts = []
+    for name, count in sorted(shared, key=lambda x: -x[1])[:_ROLL_CALL_MAX]:
+        parts.append(_say("tidy_names_group",
+                          "{count} were called {name} — one kept it, the rest "
+                          "have their own now.", count=count, name=name))
+    extra = len(shared) - _ROLL_CALL_MAX
+    if extra > 0:
+        parts.append(_say("tidy_names_more",
+                          "...and {n} more names that were being shared.",
+                          n=extra))
+    for old, new, room in shadowed:
+        parts.append(_say("tidy_names_shadow",
+                          "{old} shared a name with the room {room}, so "
+                          "commands couldn't tell them apart — they're {new} "
+                          "now.", old=old, new=new, room=room))
+    head = _say("tidy_names_done",
+                "Tidied {n} {word}. Everyone answers to their own name again.",
+                n=len(renamed),
+                word="name" if len(renamed) == 1 else "names")
+    return head + "\n" + "\n".join("  - " + p for p in parts)
+
+
 def _parse_count_suffix(text):
     """Split a trailing 'by N' / 'to N' off a room phrase: 'indoor 1 by 8' ->
     ('indoor 1', 8, None); 'indoor 1 to 16' -> ('indoor 1', 1, 16). No suffix
@@ -6304,6 +6399,16 @@ def _run_command(save_path, text, who=""):
                     mode=_care_mode(verb), who=who)
     if verb in _BREED_VERBS:
         return breed(save_path, _strip_lead(rest, ("in", "the")))
+    if verb in _TIDY_VERBS:
+        # 'tidy', 'tidy names', 'tidy up the names' -- all one thing. Anything
+        # else after the verb is a different wish we haven't built, so say so
+        # rather than silently renaming the park.
+        target = _strip_lead(rest, ("up", "the", "all", "our", "my"))
+        if target and _name_key(target) not in ("names", "name"):
+            return _say("tidy_names_only",
+                        "I can only tidy names so far — say 'tidy names' and "
+                        "I'll give anyone sharing one a name of their own.")
+        return tidy_names(save_path)
     if verb in _RENAME_VERBS:
         i = rest.lower().rfind(" to ")
         if i == -1:

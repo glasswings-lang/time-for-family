@@ -474,6 +474,22 @@ DEFAULT_ANNOUNCEMENTS = {
         "All done editing {critter}. They're all set.",
     "edit_bad_value":
         "I didn't quite catch that for {thing}. {hint}",
+
+    # ---- tidy names: giving everyone their own name back ----
+    "tidy_names_none":
+        "Everyone already answers to their own name — nothing to tidy.",
+    "tidy_names_done":
+        "Tidied {n} {word}. Everyone answers to their own name again.",
+    "tidy_names_group":
+        "{count} were called {name} — one kept it, the rest have their own now.",
+    "tidy_names_more":
+        "...and {n} more names that were being shared.",
+    "tidy_names_shadow":
+        "{old} shared a name with the room {room}, so commands couldn't tell "
+        "them apart — they're {new} now.",
+    "tidy_names_only":
+        "I can only tidy names so far — say 'tidy names' and I'll give anyone "
+        "sharing one a name of their own.",
 }
 
 # Live mutable copy used at runtime. load_announcements() merges the
@@ -530,6 +546,12 @@ _ANNOUNCEMENT_DOCS = {
     "dym_meter_none": "{token} = the word you typed; {hint} = the meters that exist",
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
+    "tidy_names_none": "(no placeholders)",
+    "tidy_names_done": "{n} = how many were renamed; {word} = name/names",
+    "tidy_names_group": "{count} = how many shared it; {name} = the shared name",
+    "tidy_names_more": "{n} = how many more shared names there were",
+    "tidy_names_shadow": "{old}, {new} = the creature's names; {room} = the room",
+    "tidy_names_only": "(no placeholders)",
     "miss_actions_hint": "(no placeholders)",
     "miss_creature_generic": "{token} = the word you typed",
     "miss_room_none_yet": "{token} = the word you typed",
