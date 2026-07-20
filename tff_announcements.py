@@ -698,6 +698,62 @@ def _write_announcements_file(path, templates):
             f.write(f"{key}: {template}\n\n")
 
 
+_BASELINE_FILENAME = "announcements_baseline.txt"
+
+_BASELINE_FILE_HEADER = """\
+This is the game's bookkeeping, not something you need to read or edit.
+
+It records the wording the GAME last shipped for each line, so we can tell
+your rewording apart from wording you simply never touched.
+
+Why: when we fix a clumsy or plain wrong sentence, that fix should reach you.
+But it must never step on a line you made your own. So on each launch:
+
+  - a line still exactly as the game wrote it  -> quietly updated to the new
+    wording, so you stop inheriting our old mistakes
+  - a line you have changed in any way         -> left alone, forever
+
+Delete this file and nothing breaks; the game just becomes cautious again and
+stops touching your announcements.txt at all until it has rebuilt its notes.
+
+Edit announcements.txt to change what the park says. This file is ignored.\
+"""
+
+
+def _write_baseline_file(path, templates):
+    """Record what the game shipped, so an untouched line can be told apart
+    from one the player has made their own. Same plain `key: template` shape
+    as announcements.txt -- everything in this park stays readable text.
+    """
+    with open(path, "w", encoding="utf-8") as f:
+        for header_line in _BASELINE_FILE_HEADER.splitlines():
+            f.write(f"# {header_line}\n")
+        f.write("\n")
+        for key, template in templates.items():
+            f.write(f"{key}: {template}\n")
+
+
+def _read_baseline_file(path):
+    """Read the shipped-wording notes back. Returns {} when the file is
+    absent or unreadable -- callers must treat "no notes" as "don't touch
+    anything", since without them we can't tell an edit from a leftover.
+    """
+    baseline = {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#") or ":" not in line:
+                    continue
+                key, _, template = line.partition(":")
+                key = key.strip()
+                if key:
+                    baseline[key] = template.strip()
+    except OSError:
+        return {}
+    return baseline
+
+
 def _write_default_announcements_file(path):
     """Seed assets/text/announcements.txt with the shipped defaults.
     First-run convenience wrapper around _write_announcements_file().
@@ -722,9 +778,11 @@ def load_announcements(text_dir):
         try:
             text_dir.mkdir(parents=True, exist_ok=True)
             _write_default_announcements_file(path)
+            _write_baseline_file(text_dir / _BASELINE_FILENAME,
+                                 DEFAULT_ANNOUNCEMENTS)
         except OSError:
             pass
-        return
+        return []
     file_keys = set()
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -741,16 +799,43 @@ def load_announcements(text_dir):
                     ANNOUNCEMENTS[key] = template
                     file_keys.add(key)
     except OSError:
-        return
-    # Top-up: if we've shipped new lines since this file was last written, add
-    # them (with their placeholder docs) so they're editable here too -- WITHOUT
-    # disturbing any wording the player has already changed. Only rewrites when
-    # something's genuinely missing, so an untouched file is left alone. This is
-    # what keeps the promise "every word the game says lives in a file you can
-    # edit" true as new lines are added.
-    if any(k not in file_keys for k in DEFAULT_ANNOUNCEMENTS):
+        return []
+    # Refresh: a line the player never touched should follow the game, so a
+    # fix to clumsy or plain wrong wording actually reaches an existing park.
+    # Top-up alone can't do that -- it only ever ADDS missing keys, so a
+    # reworded line stayed stale forever (the "say it again" meter loop and a
+    # month of pre-den village-birth wording both lived here).
+    #
+    # We can only refresh what we can prove is untouched, so we compare against
+    # the wording we last shipped (the baseline file). Player's line still
+    # matches what we wrote -> ours to fix. Differs by so much as a comma ->
+    # theirs, hands off, permanently. No baseline (first run of this, or the
+    # player deleted it) means no proof, so nothing is touched this time round.
+    baseline_path = text_dir / _BASELINE_FILENAME
+    baseline = _read_baseline_file(baseline_path)
+    refreshed = []
+    for key, shipped_now in DEFAULT_ANNOUNCEMENTS.items():
+        if key not in file_keys:
+            continue                      # missing -> the top-up below adds it
+        theirs = ANNOUNCEMENTS[key]
+        if theirs == shipped_now:
+            continue                      # already current
+        if key in baseline and theirs == baseline[key]:
+            ANNOUNCEMENTS[key] = shipped_now
+            refreshed.append(key)
+    missing = any(k not in file_keys for k in DEFAULT_ANNOUNCEMENTS)
+    if missing or refreshed:
         try:
             _write_announcements_file(path, dict(ANNOUNCEMENTS))
         except OSError:
             pass
+    # Re-record what we ship now, so today's wording is the yardstick next
+    # launch. Written even when nothing changed -- that's what bootstraps a
+    # park that predates this file, and what makes a player's later edit
+    # (which will differ from these notes) recognisable as theirs.
+    try:
+        _write_baseline_file(baseline_path, DEFAULT_ANNOUNCEMENTS)
+    except OSError:
+        pass
+    return refreshed
 
