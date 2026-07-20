@@ -406,6 +406,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "dym_room":
         "There's no room called '{token}'. Did you mean {options}? Say yes, or "
         "name the one you mean.",
+    "dym_group":
+        "I couldn't tell what '{token}' means. Did you mean {options}? Say "
+        "yes, or name the one you mean.",
 
     # ---- "I don't understand you" misses (text layer) ----
     # The words the game says when it can't find what you meant -- the gentlest
@@ -425,7 +428,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "miss_room_list":
         "There's no room called '{token}'. Your rooms are: {options}.",
     "miss_look_near_room":
-        "I couldn't find '{token}'. Did you mean the room {options}?",
+        "I couldn't find '{token}'. Did you mean the room {options}? Say yes, "
+        "or name the one you mean.",
     "miss_look":
         "I couldn't find a room, creature, 'village', or 'den' called '{token}'. "
         "{hint}",
@@ -546,6 +550,7 @@ _ANNOUNCEMENT_DOCS = {
     "dym_meter_none": "{token} = the word you typed; {hint} = the meters that exist",
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
+    "dym_group": "{token} = the word you typed; {options} = closest group word(s)",
     "tidy_names_none": "(no placeholders)",
     "tidy_names_done": "{n} = how many were renamed; {word} = name/names",
     "tidy_names_group": "{count} = how many shared it; {name} = the shared name",
