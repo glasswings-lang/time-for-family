@@ -2346,6 +2346,28 @@ def _resolve_disambig(save_path, pend, text, who=""):
     if ans in ("all", "all of them", "everywhere", "every", "every room",
                "all rooms", "everything", "both"):
         _set_pending(save_path, None, who)
+        # Widening works for care/fill ("fill water everywhere"), but an EDIT
+        # has no widened form -- `edit indoor everywhere` matched nothing and
+        # dead-ended. And "edit ALL my indoor rooms" is exactly what the room
+        # TYPE is: the template they're all built from. So say that, with the
+        # real command, instead of composing a phrase nothing can parse.
+        _parts = (orig or "").strip().split(None, 1)
+        _orig_verb = (_parts[0].lower() if _parts else "")
+        _orig_rest = (_parts[1] if len(_parts) > 1 else "")
+        if _orig_verb in _EDIT_VERBS or _orig_verb in _CHANGE_VERBS:
+            # Resolve the REST -- the resolver wants the bare phrase, and
+            # "edit indoor" (verb still attached) matches no room type.
+            _rid, _ = _resolve_room_type_in_phrase(
+                _strip_lead(_orig_rest, ("a", "an", "the")))
+            if _rid:
+                _kind = tff_engine.ROOM_TYPES.get(_rid, {}).get("name", _rid)
+                return _say(
+                    "edit_all_is_type",
+                    "Changing every {kind} room at once means editing the "
+                    "{kind} TYPE -- the template they're all built from, and "
+                    "every new one after. Say 'edit type {kind}' for that. To "
+                    "change just one, name it: {rooms}.",
+                    kind=_kind, rooms=_room_list_of(save_path))
         return _run_command(save_path, (orig or "").strip() + " everywhere", who)
     picked = []
     for o in options:
@@ -4330,6 +4352,15 @@ def expand(save_path, room, by=1, to=None):
                 pass  # ambiguous remainder -> keep the whole thing as the room
     target = _resolve_room(state, room)
     if target is None:
+        # The village and the den are real PLACES a player can name, they just
+        # have no slots to add -- "there's no room called 'village'" reads as
+        # "you typed it wrong" about somewhere they can plainly see in `look`.
+        if (room or "").strip().lower().lstrip("the ").strip() in (
+                "village", "den", "nursery"):
+            return _say("expand_no_slots",
+                        "The village doesn't have slots to add -- it's home to "
+                        "everyone who's settled there, and it never runs out "
+                        "of room. Rooms are the ones you expand.")
         return _say("miss_room_simple",
                     "There's no room called '{token}'.", token=room)
     current = int(target.get("slot_count", len(target.get("creatures", []))))
@@ -5267,7 +5298,10 @@ def _start_edit_session(save_path, rest, who=""):
             "you use. If you meant the {kind} room TYPE (the template -- it "
             "changes every {kind} room you build from now on), say 'edit type "
             "{kind}'.",
-            token=room_hit["name"], kind=room_hit.get("type", "room"))
+            token=room_hit["name"],
+            kind=tff_engine.ROOM_TYPES.get(
+                room_hit.get("type", ""), {}).get(
+                    "name", room_hit.get("type", "room")))
     if low.startswith("type "):
         return _begin_room_edit(save_path, text[5:].strip(), who)
     sid, _sr = _resolve_species_in_phrase(text)
