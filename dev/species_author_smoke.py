@@ -174,6 +174,13 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "'let's make a new critter' -> asks the name", r[:70])
 
     r = do("Sparrowling / Sparrowlings")
+    check("what they are" in r.lower() or "look the animal up" in r.lower()
+          or "what they ARE" in r,
+          "name answered -> asks what the species IS", r[:70])
+
+    # The species-level write-up: MUD-style prose describing the KIND, kept
+    # verbatim. Distinct from the per-individual descriptions pool below.
+    r = do("A palm-sized bird, all speckled brown, quick as a thrown stone.")
     check("colour" in r.lower() or "color" in r.lower(),
           "name answered -> asks colours", r[:70])
 

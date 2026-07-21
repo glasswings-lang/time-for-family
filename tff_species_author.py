@@ -355,7 +355,13 @@ def build_and_write_species(values):
         )
 
     # Simple passthrough labels / numbers.
-    for key in ("care_action_label", "sex_label_female", "sex_label_male",
+    # `description` is the SPECIES-level blurb -- what this kind of creature IS,
+    # the thing a player reads before deciding to adopt one. Distinct from the
+    # `descriptions` POOL, which is per-individual lines drawn at random. Room
+    # types have carried this field since the start; species had no equivalent,
+    # so there was nowhere to say what an animal actually looks like.
+    for key in ("description", "care_action_label",
+                "sex_label_female", "sex_label_male",
                 "sex_short_female", "sex_short_male", "litter_label",
                 "litter_label_plural"):
         if str(values.get(key, "")).strip():
@@ -476,6 +482,9 @@ EDITABLE_FIELDS = {
     "disabilities": "disabilities", "disability": "disabilities",
     "sex words": "sex_words", "boy and girl words": "sex_words",
     "critter name": "name", "rename": "name", "their name": "name",
+    "what they are": "description", "what they look like": "description",
+    "about them": "description", "about": "description",
+    "species description": "description", "blurb": "description",
 }
 
 
@@ -501,8 +510,9 @@ def update_species(sid, values):
     }
 
     # Simple label fields.
-    for key in ("name", "name_plural", "care_action_label", "litter_label",
-                "litter_label_plural", "sex_label_female", "sex_label_male"):
+    for key in ("name", "name_plural", "description", "care_action_label",
+                "litter_label", "litter_label_plural",
+                "sex_label_female", "sex_label_male"):
         if str(values.get(key, "")).strip():
             spec[key] = str(values[key]).strip()
 

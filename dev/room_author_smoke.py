@@ -180,6 +180,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
 
     do("make a new critter")
     do("Glimmer / Glimmers")   # name
+    do("you pick")             # what they are (species write-up)
     do("silver, gold")         # colours
     do("you pick")             # description
     do("the water")            # where they live
@@ -206,7 +207,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
 
     # Declining is graceful too.
     do("make a new critter")
-    for a in ("Nubbin / Nubbins", "brown", "you pick", "indoors", "you pick",
+    for a in ("Nubbin / Nubbins", "you pick", "brown", "you pick", "indoors", "you pick",
               "normal", "you pick", "1 to 2", "you pick", "you pick", "none"):
         do(a)
     r = do("no")

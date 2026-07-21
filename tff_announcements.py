@@ -340,6 +340,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_ask_name":
         "Lovely -- let's make a new animal. What's it called? You can give me "
         "the plural too, like 'bunny / bunnies'. (Say 'cancel' any time to stop.)",
+    "make_species_ask_about":
+        "Now tell me what they ARE -- this is what someone reads when they "
+        "look the animal up, before they've ever seen one. Write as much as "
+        "you like: the shape of them, how they move, what it's like to be "
+        "near one. ('Long and ribbon-like, almost a sea snake, trailing faint "
+        "light as it swims.') Or say 'you pick'.",
     "make_species_ask_colors":
         "What colours do they come in? List a few like 'brown, white, grey' -- "
         "or say 'you pick'.",
