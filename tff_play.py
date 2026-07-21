@@ -1877,10 +1877,13 @@ def _session_template():
         "# Walkthrough words -- what you say while the game is asking you",
         "# questions (making a new animal, making a room, editing one).",
         "#",
-        "# Each line is:   yourword = skip | cancel | done",
+        "# Each line is:   yourword = skip | cancel | done | back | review | none",
         "#   skip    -> 'you pick for me' on this question",
         "#   cancel  -> back out of the whole walkthrough",
         "#   done    -> finished editing, that's all",
+        "#   back    -> undo my last answer, ask me that one again",
+        "#   review  -> show me everything you've got so far",
+        "#   none    -> 'they don't have any' (e.g. no disabilities)",
         "#",
         "# Lines starting with # are ignored. Works next turn -- no restart.",
         "#",
@@ -1891,12 +1894,63 @@ def _session_template():
     lines += ["%s = cancel" % w for w in sorted(_DEFAULT_SPECIES_ABORT_WORDS)]
     lines += ["#", "# --- done ---"]
     lines += ["%s = done" % w for w in sorted(_DEFAULT_EDIT_DONE_WORDS)]
+    lines += ["#", "# --- back ---"]
+    lines += ["%s = back" % w for w in sorted(_DEFAULT_SPECIES_BACK_WORDS)]
+    lines += ["#", "# --- review ---"]
+    lines += ["%s = review" % w for w in sorted(_DEFAULT_SPECIES_REVIEW_WORDS)]
+    lines += ["#", "# --- none ---"]
+    lines += ["%s = none" % w for w in sorted(_DEFAULT_SPECIES_NONE_WORDS)]
     lines += ["#", "# --- your own words go below ---", ""]
     return "\n".join(lines)
 
 
 _SESSION_CACHE = {"mtime": None, "data": None}
 _SESSION_DEFAULTS = None
+
+
+def _top_up_session_file():
+    """Append any KIND missing from an existing session_words.txt.
+
+    _seed_file only writes a file that isn't there, so a player who already
+    had this file would never see the kinds added later -- the words would
+    work (code defaults cover them) but be invisible and un-editable, which
+    is half the point of having the file at all. Appends only whole missing
+    sections, so hand-edits and deletions inside a kind the player already
+    has are left exactly alone. Best-effort; never breaks a turn.
+    """
+    path = _vocab_session_path()
+    try:
+        if not path.exists():
+            return
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return
+    present = set()
+    for _w, v in (_read_word_map(path) or []):
+        present.add(v)
+    missing = [k for k in ("skip", "cancel", "done", "back", "review", "none")
+               if k not in present]
+    if not missing:
+        return
+    blurbs = {
+        "back": "undo my last answer, ask me that one again",
+        "review": "show me everything you've got so far",
+        "none": "'they don't have any' (e.g. no disabilities)",
+        "skip": "'you pick for me' on this question",
+        "cancel": "back out of the whole walkthrough",
+        "done": "finished editing, that's all",
+    }
+    add = ["", "#", "# --- added by a newer version of the game ---"]
+    for kind in missing:
+        add += ["#", "# --- %s ---   (%s)" % (kind, blurbs.get(kind, ""))]
+        add += ["%s = %s" % (w, kind)
+                for w in sorted(_SESSION_DEFAULTS.get(kind, ()))]
+    try:
+        nl = chr(10)
+        body = raw if raw.endswith(nl) else raw + nl
+        path.write_text(body + nl.join(add) + nl, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _session_words(kind):
@@ -1908,7 +1962,11 @@ def _session_words(kind):
             "skip": set(_DEFAULT_SPECIES_SKIP_WORDS),
             "cancel": set(_DEFAULT_SPECIES_ABORT_WORDS),
             "done": set(_DEFAULT_EDIT_DONE_WORDS),
+            "back": set(_DEFAULT_SPECIES_BACK_WORDS),
+            "review": set(_DEFAULT_SPECIES_REVIEW_WORDS),
+            "none": set(_DEFAULT_SPECIES_NONE_WORDS),
         }
+    _top_up_session_file()
     path = _vocab_session_path()
     _seed_file(path, _session_template())
     try:
@@ -1917,12 +1975,15 @@ def _session_words(kind):
         mt = None
     if _SESSION_CACHE["data"] is not None and _SESSION_CACHE["mtime"] == mt:
         return _SESSION_CACHE["data"].get(kind, frozenset())
-    buckets = {"skip": set(), "cancel": set(), "done": set()}
+    buckets = {k: set() for k in _SESSION_DEFAULTS}
     for w, v in (_read_word_map(path) or []):
         if v in buckets:
             buckets[v].add(w)
     if not any(buckets.values()):
         buckets = {k: set(v) for k, v in _SESSION_DEFAULTS.items()}
+    for _k, _v in _SESSION_DEFAULTS.items():
+        if not buckets.get(_k):
+            buckets[_k] = set(_v)
     data = {k: frozenset(v) for k, v in buckets.items()}
     _SESSION_CACHE["mtime"], _SESSION_CACHE["data"] = mt, data
     return data.get(kind, frozenset())
@@ -3182,7 +3243,7 @@ def _expecting_view(state):
 
 # ----- the verbs -------------------------------------------------------- #
 
-def look(save_path, focus=""):
+def look(save_path, focus="", who=""):
     """Describe the park (or one room / creature / the village) in plain
     English. Call with no focus for the whole park; pass a room name, a
     creature name, or 'village' to zoom in. Reading-only -- it never changes
@@ -3239,10 +3300,18 @@ def look(save_path, focus=""):
                 return ("The village is quiet right now — no one's settled "
                         "here yet. It's a home for those who can't return to "
                         "the wild, or who'd simply rather stay.")
-            lines = ["The village - a safe home for those who live here "
-                     "(no one needs moving; they're settled):"]
-            lines += [f"  - {_describe_creature(c)}" for c in village]
-            return "\n".join(lines)
+            # Paged. The village is where a long-running park accumulates --
+            # everyone who's grown old or can't return to the wild settles
+            # here and stays -- so this was the one listing with no cap at
+            # all, and it grew without bound. At 58 residents it was a
+            # 59-line, 5,700-character wall in a single breath: unusable on
+            # a screen reader, and split across messages by Telegram's
+            # chunker mid-creature.
+            return _paginate(
+                save_path, who,
+                "The village - a safe home for those who live here "
+                "(no one needs moving; they're settled)",
+                [f"  - {_describe_creature(c)}" for c in village])
         if focus.lower() == "den":
             den = state.get("den", [])
             if not den:
@@ -3279,7 +3348,7 @@ def look(save_path, focus=""):
         except _Ambiguous:
             grp = None
         if grp is not None and "error" not in grp:
-            return list_group(save_path, focus)
+            return list_group(save_path, focus, who)
         # A GROUP word mistyped ('look mail glimmers') -> fix the word. This
         # comes BEFORE the room guess on purpose: 'glimmers' is close enough
         # to the room 'the glimmer pond' that the room guess won, and being
@@ -4907,7 +4976,7 @@ def _meter_kinds_catalog(state):
     return "\n".join(lines)
 
 
-def list_group(save_path, phrase):
+def list_group(save_path, phrase, who=""):
     """'list cats' / 'show me the elders' / 'list Indoor 1' -- round up a GROUP
     (or a room, or the whole park) and describe it. Asking to SEE a set of
     creatures used to get mistaken for looking at one thing by that name and
@@ -4954,37 +5023,24 @@ def list_group(save_path, phrase):
             if blurb:
                 return blurb
             return f"You don't have any {bare or label} right now."
-        lines = ["%s%s (%d):" % (label[:1].upper(), label[1:], len(pairs))]
-        # Cap the roll-call so 'list babies' in a big park doesn't dump a
-        # thousand-line wall into the transcript / feed. Show the first batch,
-        # then a per-room tally of the rest and a nudge to narrow the group.
-        shown = pairs[:_LIST_ROLL_CALL_MAX]
-        for cat, loc in shown:
+        # Paged, not capped. This used to show 15 and then say "...and 23
+        # more (23 in the village)" -- which named a tally but left those 23
+        # unreachable BY NAME unless you could invent a filter that isolated
+        # them. In a park that's been played for a while, that's most of it.
+        rows = []
+        for cat, loc in pairs:
             place = ("the village" if loc == "village"
                      else "the den" if loc == "den"
                      else loc.get("name", "a room") if isinstance(loc, dict)
                      else str(loc))
-            lines.append(f"  - {_describe_creature(cat)} - in {place}")
-        rest = pairs[_LIST_ROLL_CALL_MAX:]
-        if rest:
-            tally = {}
-            for _c, loc in rest:
-                where = ("the village" if loc == "village" else "the den"
-                         if loc == "den" else loc.get("name", "a room")
-                         if isinstance(loc, dict) else str(loc))
-                tally[where] = tally.get(where, 0) + 1
-            spread = _join_readable(["%d in %s" % (n, w)
-                                     for w, n in sorted(tally.items())])
-            lines.append("  ...and %d more (%s)." % (len(rest), spread))
-            lines.append("Narrow it down to see them by name — e.g. add a room "
-                         "('%s in Indoor 1') or a filter (male, elder, baby)."
-                         % (label.split()[-1] if label else "them"))
-        return "\n".join(lines)
+            rows.append(f"  - {_describe_creature(cat)} - in {place}")
+        return _paginate(save_path, who,
+                         "%s%s" % (label[:1].upper(), label[1:]), rows)
     if group is not None and "error" in group:
         return group["error"]
     cat, _where = _resolve_creature(state, p)
     if cat is not None:
-        return look(save_path, p)              # they named one creature
+        return look(save_path, p, who)         # they named one creature
     # A mistyped group word ('list the babys') -- raises when it has a guess.
     _did_you_mean_group(p)
     return _say("miss_list",
@@ -5135,6 +5191,170 @@ _CREATION_LEADS = ("make", "create", "add", "invent", "design",
                    "let's make", "lets make", "let's create", "lets create",
                    "let's add", "lets add")
 _KIND_MARKERS = (" new ", " kind of ", " type of ", " sort of ")
+
+
+def _vocab_paging_path():
+    return _vocab_dir() / "paging.txt"
+
+
+_PAGING_TEMPLATE = (
+    "# Paging words -- how you ask for MORE of a long list. Hand-edit freely.\n"
+    "#\n"
+    "# Each line is:   yourword = next        (the next pageful)\n"
+    "#            or:  yourword = previous    (the page before)\n"
+    "#            or:  yourword = all         (dump the whole list at once)\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "#\n"
+    "# --- The words that already work (here for reference; add more below) ---\n"
+    "next = next\n"
+    "more = next\n"
+    "next page = next\n"
+    "go on = next\n"
+    "keep going = next\n"
+    "continue = next\n"
+    "and then = next\n"
+    "previous = previous\n"
+    "prev = previous\n"
+    "back a page = previous\n"
+    "page back = previous\n"
+    "the page before = previous\n"
+    "all = all\n"
+    "everyone = all\n"
+    "show me all = all\n"
+    "the whole list = all\n"
+    "#\n"
+    "# --- Your own words go below ---\n"
+    "#   e.g.   onwards = next\n"
+    "#          rewind = previous\n"
+)
+
+# Deliberately NOT here: a bare 'back'. It means "undo my last answer" inside
+# the make-a-critter walkthrough, and a word that means two things depending on
+# invisible state is how you lose work. 'back a page' is unambiguous.
+_DEFAULT_PAGING_WORDS = {
+    "next": "next", "more": "next", "next page": "next", "go on": "next",
+    "keep going": "next", "continue": "next", "and then": "next",
+    "previous": "previous", "prev": "previous", "back a page": "previous",
+    "page back": "previous", "the page before": "previous",
+    "all": "all", "everyone": "all", "show me all": "all",
+    "the whole list": "all",
+}
+
+
+def _load_paging_words():
+    """Read park_words/paging.txt (seed on first access): 'word = next|
+    previous|all' per line. Same shape as create.txt. Read fresh each turn so
+    an edit lands on the next command with no restart."""
+    path = _vocab_paging_path()
+    _seed_file(path, _PAGING_TEMPLATE)
+    out = dict(_DEFAULT_PAGING_WORDS)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, tgt = line.split("=", 1)
+        word, tgt = word.strip().lower(), tgt.strip().lower()
+        if word and tgt in ("next", "previous", "all"):
+            out[word] = tgt
+    return out
+
+
+def _paging_intent(text):
+    """'next' / 'more' / 'back a page' -> 'next'|'previous'|'all', else None."""
+    if not text:
+        return None
+    key = re.sub(r"\s+", " ", text.strip().lower()).strip(" .,!?")
+    key = _strip_lead(key, ("please", "ok", "okay", "and", "then", "yes"))
+    return _load_paging_words().get(key.strip())
+
+
+# How many list rows go in one page. Sized for a screen reader taking it a
+# line at a time and for Telegram's 4096-char message limit -- a page has to
+# arrive whole, not split mid-creature by the chunker.
+_PAGE_SIZE = 12
+
+
+def _get_page_session(save_path, who=""):
+    return get_player_state(save_path, "_pending_page", who)
+
+
+def _set_page_session(save_path, session, who=""):
+    set_player_state(save_path, "_pending_page", session, who)
+
+
+def _render_page(session, page):
+    """One pageful plus a footer saying where you are and how to move."""
+    rows = session.get("rows") or []
+    title = session.get("title") or "The list"
+    total = len(rows)
+    pages = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    page = max(0, min(page, pages - 1))
+    start = page * _PAGE_SIZE
+    chunk = rows[start:start + _PAGE_SIZE]
+    # A long title is a whole sentence (the village's "a safe home for those
+    # who live here..."), and you'd hear it again on every page turn. Say it
+    # in full on the first page, then lead with just the position.
+    pos = "%d-%d of %d" % (start + 1, start + len(chunk), total)
+    if len(title) > 60 and page > 0:
+        head = "%s, %s:" % (title.split(" - ")[0].split(" (")[0], pos)
+    else:
+        head = "%s (%d), showing %d-%d:" % (title, total, start + 1,
+                                            start + len(chunk))
+    lines = [head] + list(chunk)
+    if pages > 1:
+        moves = []
+        if page + 1 < pages:
+            moves.append("'next' for more")
+        if page > 0:
+            moves.append("'back a page'")
+        moves.append("'all' for the whole list")
+        lines.append("Page %d of %d -- say %s."
+                     % (page + 1, pages, _join_readable(moves)))
+    return "\n".join(lines)
+
+
+def _paginate(save_path, who, title, rows):
+    """Show the first page of `rows` and remember the rest for 'next'.
+
+    Long lists used to end one of two ways, both of which lost you creatures:
+    a roll-call capped at 15 with '...and 23 more' (those 23 unreachable
+    unless you could invent a filter that isolated them), or -- for the
+    village -- no cap at all, dumping 59 lines in one breath. Neither is
+    usable in a park that's actually been played for a while.
+    """
+    if len(rows) <= _PAGE_SIZE:
+        _set_page_session(save_path, None, who)
+        if not rows:
+            return "%s: nobody yet." % title
+        return "\n".join(["%s (%d):" % (title, len(rows))] + list(rows))
+    session = {"title": title, "rows": list(rows), "page": 0}
+    _set_page_session(save_path, session, who)
+    return _render_page(session, 0)
+
+
+def _advance_page(save_path, session, direction, who=""):
+    """Handle 'next' / 'back a page' / 'all' against the stored list."""
+    rows = session.get("rows") or []
+    if direction == "all":
+        _set_page_session(save_path, None, who)
+        title = session.get("title") or "The list"
+        return "\n".join(["%s (%d), all of them:" % (title, len(rows))]
+                         + list(rows))
+    page = int(session.get("page", 0) or 0)
+    pages = max(1, (len(rows) + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    page = page + 1 if direction == "next" else page - 1
+    if page >= pages:
+        return ("That's the end of the list -- say 'back a page' to go back, "
+                "or 'all' to see the whole thing at once.")
+    if page < 0:
+        return ("You're on the first page already -- say 'next' for more.")
+    session["page"] = page
+    _set_page_session(save_path, session, who)
+    return _render_page(session, page)
 
 
 def _vocab_create_path():
@@ -5294,18 +5514,21 @@ _DEFAULT_DISABILITY_CHANCE = 0.08
 # Ways out of a walkthrough. Deliberately generous: someone who has lost track
 # reaches for whatever words come first, and every one of these used to be
 # stored as an answer.
-_SPECIES_BACK_WORDS = frozenset((
+_DEFAULT_SPECIES_BACK_WORDS = frozenset((
     "back", "go back", "undo", "previous", "last question", "wait",
     "no wait", "oops", "that was wrong", "redo that",
 ))
-_SPECIES_REVIEW_WORDS = frozenset((
+_DEFAULT_SPECIES_REVIEW_WORDS = frozenset((
     "review", "what have we got", "what have we got so far", "so far",
     "what do we have", "show me", "show me what we have", "recap",
     "what did i say", "where are we",
 ))
-_SPECIES_NONE_WORDS = frozenset((
+# 'skip' is deliberately absent: it already means "you pick for me" and is
+# checked first, so listing it here too would put one word in two kinds and
+# make the file read as if it were ambiguous.
+_DEFAULT_SPECIES_NONE_WORDS = frozenset((
     "none", "no", "nope", "nothing", "no thanks", "none of them",
-    "skip", "not really", "no disabilities",
+    "not really", "no disabilities",
 ))
 # Question key -> the answer key(s) it fills, so 'back' can clear the right one.
 _SPECIES_ANSWER_KEYS = {
@@ -6237,11 +6460,11 @@ def _advance_species_session(save_path, session, text, who=""):
     # slip into a ruined critter, and a shaky connection makes slips normal.
     _plain = answer.lower().strip(" .,!?")
 
-    if _plain in _SPECIES_REVIEW_WORDS:
+    if _plain in _session_words('review'):
         return (_species_answers_so_far(answers) + "\n\n"
                 + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
 
-    if _plain in _SPECIES_BACK_WORDS:
+    if _plain in _session_words('back'):
         if step <= 0:
             return ("We're at the very first question, so there's nothing to go "
                     "back to.\n\n" + _ask_prompt(_SPECIES_QUESTIONS[0][1]))
@@ -6377,7 +6600,7 @@ def _advance_species_session(save_path, session, text, who=""):
     elif key == "disabilities":
         if not _is_skip(answer) and answer:
             low = answer.lower().strip(" .,!?")
-            if low not in _SPECIES_NONE_WORDS:
+            if low not in _session_words('none'):
                 lines = [ln.strip() for ln in re.split(r"[,\n;]", answer)
                          if ln.strip()]
                 if lines:
@@ -6664,7 +6887,7 @@ def command(save_path, text, who=""):
     # a raised creature heading off to live is a moment to mark, not swallow.
     _before = _remembered_count(save_path)
     try:
-        reply = (look(save_path) if not text
+        reply = (look(save_path, who=who) if not text
                  else _run_command(save_path, text, who))
     except _Ambiguous as amb:
         # Remember that we asked, so the player's next line can be read as the
@@ -6703,7 +6926,7 @@ def _run_command(save_path, text, who=""):
     more than one creature/room -- command() catches that and asks which."""
     text = (text or "").strip()
     if not text:
-        return look(save_path)
+        return look(save_path, who=who)
 
     # A "make a new critter" / "make a new room" walkthrough in progress
     # captures every line RAW as an answer to its current question -- so it must
@@ -6719,6 +6942,18 @@ def _run_command(save_path, text, who=""):
     edit_session = _get_edit_session(save_path, who)
     if edit_session is not None:
         return _advance_edit_session(save_path, edit_session, text, who)
+
+    # Paging comes AFTER the walkthroughs on purpose: inside one of those, a
+    # word like 'more' is an answer to the question on screen, not a request
+    # for the next pageful. Only once no walkthrough is open does a paging
+    # word mean paging. Any other command silently ends the paging session
+    # (below), so 'next' never resurrects a list from ten turns ago.
+    page_session = _get_page_session(save_path, who)
+    if page_session is not None:
+        _dir = _paging_intent(text)
+        if _dir is not None:
+            return _advance_page(save_path, page_session, _dir, who)
+        _set_page_session(save_path, None, who)
 
 
     # A pending "want them a room of their own?" offer (just after a new species
@@ -6808,13 +7043,13 @@ def _run_command(save_path, text, who=""):
             _bare = _strip_lead(_closing, ("the", "all", "my", "our"))
             if (_closing in ("all", "everyone", "everybody")
                     or (_bare and _is_group_vocab_token(_bare))):
-                listed = list_group(save_path, _closing)
+                listed = list_group(save_path, _closing, who)
                 if "couldn't find" not in listed.lower():
                     return listed
             return _ask_learn_verb(save_path, verb, rest, text, who)
 
     if verb in _LOOK_VERBS:
-        return look(save_path, _strip_lead(rest, ("at", "the", "around", "in")))
+        return look(save_path, _strip_lead(rest, ("at", "the", "around", "in")), who)
     if verb in _ADOPT_VERBS:
         return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")),
                      who)
@@ -6858,14 +7093,14 @@ def _run_command(save_path, text, who=""):
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return expand(save_path, room_str, by=by, to=to)
     if verb in _LIST_VERBS:
-        return list_group(save_path, rest)
+        return list_group(save_path, rest, who)
     # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.
     if verb == "accepts":
         return room_accepts(save_path, rest)
     if verb in ("animals", "adoptable", "species"):
         return _adoptable_catalog(_load(save_path), letter=_letter_arg(rest))
     if verb == "meters":
-        return list_group(save_path, "meters")
+        return list_group(save_path, "meters", who)
     if verb in ("rooms", "overview"):
         return _rooms_overview(_load(save_path))
     if verb in _EDIT_VERBS:
