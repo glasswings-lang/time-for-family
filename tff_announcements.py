@@ -120,9 +120,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "keep them — otherwise they'll head off into the wild once they grow up."
     ),
     "den_young_ready_many": (
-        "New little ones had no room and are waiting at {den_name}: {names}. "
-        "Make space (build or expand a room) and welcome them in to keep them, "
-        "or they'll head off into the wild once they grow up."
+        "New little ones had no room and are waiting at {den_name}: {names}"
+        "\nMake space (build or expand a room) and welcome them in to keep "
+        "them, or they'll head off into the wild once they grow up."
     ),
 
     # Meter status changes
