@@ -5532,7 +5532,7 @@ _DEFAULT_SPECIES_NONE_WORDS = frozenset((
 ))
 # Question key -> the answer key(s) it fills, so 'back' can clear the right one.
 _SPECIES_ANSWER_KEYS = {
-    "name": "name", "about": "description",
+    "name": "name", "about": "description", "about": "description",
     "colors": "colors", "description": "descriptions",
     "room_type": "room_type", "care_action": "care_action_label",
     "growth_pace": "growth_pace", "names": "names_female",
@@ -5730,7 +5730,8 @@ def _start_species_session(save_path, trigger_text="", seed=None, who=""):
         colors_q = _ask_prompt(_SPECIES_QUESTION_BY_KEY["colors"])
         return (f"A {seed}! Making a new kind of animal. "
                 f"{colors_q.replace('they come', plural + ' come')}")
-    _set_species_session(save_path, {"answers": {}, "step": 0}, who)
+    _set_species_session(save_path, {"answers": {}, "step": 0,
+                                 "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
     return _ask_prompt(_SPECIES_QUESTIONS[0][1])
 
 
@@ -6439,6 +6440,43 @@ def _advance_room_session(save_path, session, text, who=""):
             "if you're short).")
 
 
+def _heal_species_step(session):
+    """Re-point a walkthrough that was saved under a DIFFERENT question list.
+
+    The step is an INDEX, so inserting a question renumbers every one after
+    it: a session paused at the last question came back pointing at the
+    second-to-last, and the player's next answer was filed under the wrong
+    field with the whole tail shifted behind it. Nothing warned anyone --
+    the answers just landed in the wrong places, which is the same class of
+    silent mis-filing that made a re-sent line become the growth pace.
+
+    Sessions now carry the question KEYS they were started with, so a stale
+    one is re-pointed by NAME. For a session saved before that (no keys),
+    fall back to the first question whose answer is missing. Returns the
+    healed session; writes the current keys in so this only ever runs once.
+    """
+    keys = [k for k, _ in _SPECIES_QUESTIONS]
+    saved = session.get("keys")
+    if saved == keys:
+        return session
+    step = int(session.get("step", 0) or 0)
+    answers = session.get("answers") or {}
+    new_step = None
+    if saved and 0 <= step < len(saved):
+        want = saved[step]
+        if want in keys:
+            new_step = keys.index(want)
+    if new_step is None:
+        for i, k in enumerate(keys):
+            if not answers.get(_SPECIES_ANSWER_KEYS.get(k, k)):
+                new_step = i
+                break
+    session["step"] = min(len(keys) - 1,
+                          new_step if new_step is not None else step)
+    session["keys"] = keys
+    return session
+
+
 def _advance_species_session(save_path, session, text, who=""):
     """Handle one answer inside an in-progress 'make a critter' walkthrough:
     store it, then either ask the next question or build the species. Returns
@@ -6448,6 +6486,7 @@ def _advance_species_session(save_path, session, text, who=""):
         _set_species_session(save_path, None, who)
         return "No worries -- I've dropped the new animal. Nothing was saved."
 
+    session = _heal_species_step(session)
     answers = session.get("answers", {})
     step = session.get("step", 0)
     key = _SPECIES_QUESTIONS[step][0]
@@ -6479,7 +6518,8 @@ def _advance_species_session(save_path, session, text, who=""):
     # never "that's my answer".
     if step > 0 and _creation_intent(answer):
         seed = (_creation_intent(answer) or (None, None))[1]
-        _set_species_session(save_path, {"answers": {}, "step": 0}, who)
+        _set_species_session(save_path, {"answers": {}, "step": 0,
+                                 "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
         again = _ask_prompt(_SPECIES_QUESTIONS[0][1])
         if seed:
             fresh = {"answers": {}, "step": 0}
