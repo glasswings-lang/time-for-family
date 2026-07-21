@@ -154,6 +154,29 @@ def _den_feed_lines(state, result):
     village_name = state.get("village_name", "Village")
     lines = []
 
+    def _introduce(names):
+        """Names -> one introduction per line, so a little one arrives as
+        somebody rather than as a word. The colouring, sex and personality
+        line were all rolled the moment the creature existed; this feed only
+        ever printed the name, which is the least of what it knew."""
+        try:
+            by_name = {c.get("name"): c for c in P._all_creatures(state)}
+        except Exception:
+            return _join_names(names)
+        lines = []
+        for n in names:
+            cat = by_name.get(n)
+            try:
+                lines.append(P._meet_line(cat) if cat else n)
+            except Exception:
+                lines.append(n)
+        if not any(l != n for l, n in zip(lines, names)):
+            return _join_names(names)       # nothing extra known; stay terse
+        # Trailing full stop dropped: each personality line already ends in
+        # one, and the template supplies the sentence break after the list.
+        body = chr(10).join("  - " + l.rstrip() for l in lines)
+        return chr(10) + body.rstrip(".")
+
     def emit(bucket, one_key, many_key):
         items = result.get(bucket, [])
         if not items:
@@ -166,7 +189,7 @@ def _den_feed_lines(state, result):
         else:
             s = E.format_announcement(
                 many_key, den_name=den_name, village_name=village_name,
-                names=_join_names([n for n, _ in items]))
+                names=_introduce([n for n, _ in items]))
         if s:
             lines.append(s)
 
