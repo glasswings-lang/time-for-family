@@ -6503,6 +6503,24 @@ def _advance_species_session(save_path, session, text, who=""):
         return (_species_answers_so_far(answers) + "\n\n"
                 + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
 
+    # Looking around is not an answer. A walkthrough captures every line raw,
+    # so a kin that sent a bare 'look' to orient itself had that word stored
+    # as its species' write-up and the question marked answered -- the work
+    # was gone and nothing said so. These are the only commands allowed
+    # through mid-walkthrough: they change nothing, and no one has ever meant
+    # a bare 'look' as a description. Everything else is still taken raw, so
+    # prose answers are untouched.
+    if _plain in ("look", "help", "look around", "where am i"):
+        try:
+            aside = look(save_path) if _plain != "help" else _help_text()
+        except Exception:
+            aside = ""
+        nl = chr(10)
+        again = _ask_prompt(_SPECIES_QUESTIONS[step][1])
+        lead = "(Still making your %s -- that question again:)" % (
+            answers.get("name") or "animal")
+        return ((aside + nl + nl if aside else "") + lead + nl + again)
+
     if _plain in _session_words('back'):
         if step <= 0:
             return ("We're at the very first question, so there's nothing to go "
