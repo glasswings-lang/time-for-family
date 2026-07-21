@@ -187,7 +187,9 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("fast")                 # growth pace
     do("you pick")             # names
     do("3 to 20")              # litter size
-    r = do("you pick")         # babies word -> species finished
+    do("you pick")             # babies word
+    do("you pick")             # reactions
+    r = do("none")             # disabilities -> species finished
     check("room of their own" in r.lower() or "yes / no" in r.lower(),
           "finishing a species offers to make it a room", r[:100])
     r = do("yes")
@@ -205,7 +207,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     # Declining is graceful too.
     do("make a new critter")
     for a in ("Nubbin / Nubbins", "brown", "you pick", "indoors", "you pick",
-              "normal", "you pick", "1 to 2", "you pick"):
+              "normal", "you pick", "1 to 2", "you pick", "you pick", "none"):
         do(a)
     r = do("no")
     check("adopt nubbin" in r.lower() or "no problem" in r.lower(),

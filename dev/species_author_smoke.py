@@ -206,8 +206,20 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "litter size answered -> asks what the babies are called", r[:70])
 
     r = do("a clutch")
+    check("hello" in r.lower() or "reaction" in r.lower() or "do they do" in r.lower(),
+          "babies-word answered -> asks what they do when greeted", r[:90])
+
+    # Reactions + disabilities: the wx editor could always set these, the text
+    # walkthrough could not, so a text-only player (or a kin, which has no
+    # other way in) got a critter it could never finish. Both are asked now.
+    r = do("*chirps and hops closer*")
+    check("born with" in r.lower() or "disabilit" in r.lower()
+          or "different" in r.lower(),
+          "reactions answered -> asks about disabilities", r[:90])
+
+    r = do("a wing that doesn't fold right, one cloudy eye")
     check("live in your park" in r.lower() or "done" in r.lower(),
-          "babies-word answered -> species is finished", r[:90])
+          "disabilities answered -> species is finished", r[:90])
 
     # The finished species is real and adoptable.
     check("sparrowling" in tff_engine.SPECIES_DATA,
@@ -235,6 +247,25 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check(spec.get("breeding_age_seconds", 99999) < 14400,
           "'fast' growth shortened time-to-mature",
           spec.get("breeding_age_seconds"))
+
+    # --- Parity: what the wx editor can set, the walkthrough can set too ---
+    def _pool(fname):
+        f = text_dir / "species" / "sparrowling" / fname
+        return [ln for ln in (f.read_text(encoding="utf-8").splitlines()
+                              if f.exists() else [])
+                if ln.strip() and not ln.strip().startswith("#")]
+
+    check(any("hops closer" in ln for ln in _pool("pet_responses.txt")),
+          "the reactions answer landed in the pet_responses pool",
+          _pool("pet_responses.txt"))
+    dis = _pool("disabilities.txt")
+    check(any("fold right" in ln for ln in dis) and len(dis) == 2,
+          "both disabilities landed, comma-split into two", dis)
+    # A disabilities list with chance 0.0 is a text file nobody ever reads:
+    # listing any must switch the roll on, or the answer is decorative.
+    check(spec.get("disability_chance", 0) > 0,
+          "listing disabilities gave them a real chance of occurring",
+          spec.get("disability_chance"))
 
     # Adoption is space-first now: prepare a home, then welcome them in.
     # Grant materials and build the aviary the sparrowling needs, then adopt.
