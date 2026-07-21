@@ -4257,17 +4257,72 @@ def _breed_status_clause(status):
     }.get(status, "couldn't breed (%s)" % status)
 
 
+def _meet_line(cat):
+    """One newborn, introduced: name, colouring and sex, and the personality
+    line the game already rolled for them.
+
+    A birth used to report a COUNT and send you away to go looking ("3 new
+    babies. Look at the park to meet them."), which is a strange way to be
+    told someone has been born -- especially read aloud, where "go and look"
+    means retyping a command and hunting a list. Everything here was already
+    on the creature the moment it existed; none of it was ever shown.
+    """
+    sid = cat.get("species", "")
+    name = cat.get("name", "someone")
+    col = cat.get("colors") or cat.get("color") or ""
+    if isinstance(col, (list, tuple)):
+        col = ", ".join(str(c) for c in col if c)
+    col = str(col).strip()
+    try:
+        sexw = _sex_word(cat, sid)
+    except Exception:
+        sexw = ""
+    who = " ".join(w for w in (col, sexw) if w).strip()
+    line = "%s - a %s" % (name, who) if who else name
+    desc = (cat.get("description") or "").strip()
+    return "%s, %s" % (line, desc[0].lower() + desc[1:]) if desc else line
+
+
+def _newcomers(state, known_ids):
+    """Creatures in the park that weren't there before, in birth order."""
+    out = []
+    for cat in _all_creatures(state):
+        if cat.get("id") not in known_ids:
+            out.append(cat)
+    return out
+
+
+def _all_creatures(state):
+    """Every creature anywhere -- rooms, village, den."""
+    out = []
+    for room in (state.get("rooms") or []):
+        for key in ("creatures", "occupants", "slots", "members"):
+            v = room.get(key)
+            if isinstance(v, list):
+                out.extend(c for c in v if isinstance(c, dict))
+                break
+    for key in ("village", "den"):
+        out.extend(c for c in (state.get(key) or []) if isinstance(c, dict))
+    return out
+
+
 def _breed_one(state, target):
     """Try to breed a single room and return the friendly reply. Caller saves."""
     before = _park_population(state)
+    known = {c.get("id") for c in _all_creatures(state)}
     status, _payload = attempt_breed(state, target["id"])
     if status == "conceived":
         process_expecting(state)  # places babies now if gestation is 0
         born = _park_population(state) - before
         if born > 0:
             word = "baby" if born == 1 else "babies"
-            return (f"A litter arrived from {target['name']}! {born} new "
-                    f"{word}. Look at the park to meet them.")
+            fresh = _newcomers(state, known)
+            head = (f"A litter arrived from {target['name']}! {born} new "
+                    f"{word}:")
+            if fresh:
+                return head + chr(10) + chr(10).join(
+                    "  - " + _meet_line(c) for c in fresh)
+            return head
         return (f"A pair in {target['name']} conceived - babies are on the "
                 "way and will arrive after their gestation. Check back soon.")
     messages = {
