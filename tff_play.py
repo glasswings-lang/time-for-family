@@ -5269,7 +5269,142 @@ _SPECIES_QUESTIONS = [
     ("names", "make_species_ask_names"),
     ("litter", "make_species_ask_litter"),
     ("babies_word", "make_species_ask_babies_word"),
+    # Anything the wx editor can set, the text walkthrough must be able to set
+    # too -- otherwise a text-only player (or a kin, which has no other way in
+    # at all) is handed a critter it can never finish. These two were the gap:
+    # a made critter got no reactions of its own and no disabilities, and
+    # nothing said the fields existed.
+    ("reactions", "make_species_ask_reactions"),
+    ("disabilities", "make_species_ask_disabilities"),
 ]
+
+# When the player lists disabilities but never says how often, the list would
+# sit dead: disability_chance defaults to 0.0 and nothing ever rolls it. Pick a
+# gentle default so what they wrote actually shows up, and SAY so afterwards.
+_DEFAULT_DISABILITY_CHANCE = 0.08
+
+# Ways out of a walkthrough. Deliberately generous: someone who has lost track
+# reaches for whatever words come first, and every one of these used to be
+# stored as an answer.
+_SPECIES_BACK_WORDS = frozenset((
+    "back", "go back", "undo", "previous", "last question", "wait",
+    "no wait", "oops", "that was wrong", "redo that",
+))
+_SPECIES_REVIEW_WORDS = frozenset((
+    "review", "what have we got", "what have we got so far", "so far",
+    "what do we have", "show me", "show me what we have", "recap",
+    "what did i say", "where are we",
+))
+_SPECIES_NONE_WORDS = frozenset((
+    "none", "no", "nope", "nothing", "no thanks", "none of them",
+    "skip", "not really", "no disabilities",
+))
+# Question key -> the answer key(s) it fills, so 'back' can clear the right one.
+_SPECIES_ANSWER_KEYS = {
+    "name": "name", "colors": "colors", "description": "descriptions",
+    "room_type": "room_type", "care_action": "care_action_label",
+    "growth_pace": "growth_pace", "names": "names_female",
+    "litter": "min_babies", "babies_word": "litter_label",
+    "reactions": "pet_responses", "disabilities": "disabilities",
+}
+
+
+def _room_type_menu():
+    """Friendly list of the habitats that actually exist right now."""
+    try:
+        names = sorted((rt.get("name") or sid).lower()
+                       for sid, rt in ROOM_TYPES.items())
+    except Exception:
+        names = []
+    if not names:
+        return "nowhere yet -- make a room type first"
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _species_answers_so_far(answers):
+    """Plain-words recap of what the walkthrough has captured. Without this
+    there was no way to SEE a wrong answer -- you found out when the critter
+    came out wrong."""
+    if not answers:
+        return "Nothing yet -- we're just getting started."
+    show = [
+        ("name", "Called"), ("colors", "Colours"),
+        ("descriptions", "They're like"), ("room_type", "They live in"),
+        ("care_action_label", "You"), ("growth_pace", "They grow"),
+        ("names_female", "Girl names"), ("names_male", "Boy names"),
+        ("litter_label", "Babies come in a"), ("pet_responses", "Reactions"),
+        ("disabilities", "Some are born with"),
+    ]
+    lines = []
+    for key, label in show:
+        v = answers.get(key)
+        if not v:
+            continue
+        if isinstance(v, list):
+            v = ", ".join(str(x) for x in v)
+        v = str(v)
+        if len(v) > 90:
+            v = v[:90] + "..."
+        lines.append(f"  {label}: {v}")
+    if not lines:
+        return "Nothing yet -- we're just getting started."
+    return ("Here's what we have so far:\n" + "\n".join(lines)
+            + "\n(Say 'back' to redo the last one, or 'cancel' to drop it.)")
+
+
+def _split_gendered_names(answer):
+    """('Luna, Athena ... for girls; Barnaby ... for boys') -> (female, male).
+
+    Returns None when the answer isn't split by gender, so the caller keeps
+    the ordinary shared-pool behaviour. Handles the phrasings people (and kin)
+    actually use: 'for girls'/'for females'/'girls:' on either side.
+    """
+    if not answer:
+        return None
+    # Word boundaries are load-bearing: 'females' CONTAINS 'males', and 'she'
+    # contains 'he'. Without \b every half matches both genders, nothing can
+    # be tagged, and the split silently gives up.
+    fem = r"\b(?:girls?|females?|hens?|does|she|her)\b"
+    male = r"\b(?:boys?|males?|cocks?|bucks?|he|him)\b"
+    # Split into two halves on ';' or ' and ' or a newline, then work out
+    # which half is which by the gender word it carries.
+    parts = [p for p in re.split(r"[;\n]|(?<=[a-z])\s+and\s+(?=[A-Z])", answer)
+             if p and p.strip()]
+    if len(parts) != 2:
+        return None
+    tagged = {}
+    for part in parts:
+        low = part.lower()
+        is_f = re.search(fem, low) is not None
+        is_m = re.search(male, low) is not None
+        if is_f and not is_m:
+            tagged["f"] = part
+        elif is_m and not is_f:
+            tagged["m"] = part
+    if "f" not in tagged or "m" not in tagged:
+        return None
+
+    def _names(chunk):
+        # Drop the trailing/leading gender clause, then split on commas.
+        chunk = re.sub(r"\b(?:for|are|:)\s*" + fem + r"\b.*$", "", chunk,
+                       flags=re.I)
+        chunk = re.sub(r"\b(?:for|are|:)\s*" + male + r"\b.*$", "", chunk,
+                       flags=re.I)
+        chunk = re.sub(r"^\s*" + fem + r"\s*[:,-]\s*", "", chunk, flags=re.I)
+        chunk = re.sub(r"^\s*" + male + r"\s*[:,-]\s*", "", chunk, flags=re.I)
+        out = []
+        for n in re.split(r"[,\n/]| and ", chunk):
+            n = n.strip(" .,!?;:")
+            if n and not re.fullmatch(fem + r"|" + male, n, flags=re.I):
+                out.append(n)
+        return out
+
+    f, m = _names(tagged["f"]), _names(tagged["m"])
+    if not f or not m:
+        return None
+    return f, m
 _SPECIES_QUESTION_BY_KEY = {key: ann for key, ann in _SPECIES_QUESTIONS}
 
 
@@ -6036,6 +6171,42 @@ def _advance_species_session(save_path, session, text, who=""):
     step = session.get("step", 0)
     key = _SPECIES_QUESTIONS[step][0]
 
+    # --- Ways OUT of a walkthrough that has gone wrong -------------------
+    # Every one of these used to be swallowed as an answer to the current
+    # question. Observed live: a player who'd lost track re-sent 'invent an
+    # owl' to start over, and the walkthrough stored "invent an owl" as how
+    # fast owls grow up and moved on. A flow you can't back out of turns one
+    # slip into a ruined critter, and a shaky connection makes slips normal.
+    _plain = answer.lower().strip(" .,!?")
+
+    if _plain in _SPECIES_REVIEW_WORDS:
+        return (_species_answers_so_far(answers) + "\n\n"
+                + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
+
+    if _plain in _SPECIES_BACK_WORDS:
+        if step <= 0:
+            return ("We're at the very first question, so there's nothing to go "
+                    "back to.\n\n" + _ask_prompt(_SPECIES_QUESTIONS[0][1]))
+        step -= 1
+        answers.pop(_SPECIES_ANSWER_KEYS.get(_SPECIES_QUESTIONS[step][0], ""), None)
+        session["answers"], session["step"] = answers, step
+        _set_species_session(save_path, session, who)
+        return ("Alright, one step back -- forget what you said there.\n\n"
+                + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
+
+    # Re-issuing the make command mid-walkthrough means "let me start over",
+    # never "that's my answer".
+    if step > 0 and _creation_intent(answer):
+        seed = (_creation_intent(answer) or (None, None))[1]
+        _set_species_session(save_path, {"answers": {}, "step": 0}, who)
+        again = _ask_prompt(_SPECIES_QUESTIONS[0][1])
+        if seed:
+            fresh = {"answers": {}, "step": 0}
+            reply = _advance_species_session(save_path, fresh, seed, who)
+            return ("Starting the new animal over from the top.\n\n" + reply)
+        return ("Starting the new animal over from the top. (Say 'cancel' if "
+                "you'd rather stop altogether.)\n\n" + again)
+
     if key == "name":
         if not answer or _is_skip(answer):
             return ("I do need a name to get started. What should this animal "
@@ -6060,12 +6231,35 @@ def _advance_species_session(save_path, session, text, who=""):
             answers["colors"] = answer
     elif key == "description":
         if not _is_skip(answer) and answer:
-            # A profile line -- keep it whole (pass as a one-item LIST so the
-            # author's comma-splitter doesn't chop 'soft, quick' into two).
-            answers["descriptions"] = [answer.strip()]
+            # SEVERAL lines, not one. The shipped critters carry 20-odd
+            # profile lines and the pool is drawn from at random, but this
+            # captured exactly one -- so every text-made critter described
+            # itself identically forever, and a player who'd written a real
+            # description had nowhere to put it. Split on newlines and
+            # semicolons ONLY, never commas: 'soft and quick, with big dark
+            # eyes' is one description, not two halves.
+            lines = [ln.strip() for ln in re.split(r"[\n;]", answer)
+                     if ln.strip()]
+            if lines:
+                answers["descriptions"] = lines
     elif key == "room_type":
         if not _is_skip(answer) and answer:
-            answers["room_type"] = answer
+            # Check it actually names somewhere to live before storing it.
+            # Unvalidated, this quietly accepted a re-sent list of COLOURS as
+            # the habitat, and the critter ended up living wherever the
+            # fallback put it. Re-asking costs one turn; a wrong home is
+            # baked in until someone notices.
+            from tff_species_author import resolve_room_type
+            picks = [p.strip() for p in re.split(r"[,\n]| and ", answer)
+                     if p.strip()]
+            good = [r for r in (resolve_room_type(p) for p in picks) if r]
+            if good:
+                answers["room_type"] = answer
+                answers["compatible_room_types"] = sorted(set(good))
+            else:
+                return ("I don't know anywhere called that -- I've got "
+                        + _room_type_menu() + ". Where should they live? "
+                        "(Or 'you pick', or 'back'.)")
     elif key == "care_action":
         if not _is_skip(answer) and answer:
             # 'feed them' / 'a gentle greeting' -> the one care VERB, Title-cased
@@ -6081,12 +6275,20 @@ def _advance_species_session(save_path, session, text, who=""):
             answers["growth_pace"] = answer
     elif key == "names":
         if not _is_skip(answer) and answer:
-            names = [n.strip() for n in re.split(r"[,\n/]| and ", answer)
-                     if n.strip()]
-            if names:
-                # Whimsical park critters: one shared, unisex name pool.
-                answers["names_female"] = names
-                answers["names_male"] = names
+            # A player who wants boy names and girl names WILL answer in one
+            # breath -- "Luna, Athena ... for girls; Barnaby, Hoot ... for
+            # boys". Splitting on commas alone turned that into one pool with
+            # "Mistral for females; Barnaby" sitting in it as a single name.
+            split = _split_gendered_names(answer)
+            if split:
+                answers["names_female"], answers["names_male"] = split
+            else:
+                names = [n.strip() for n in re.split(r"[,\n/]| and ", answer)
+                         if n.strip()]
+                if names:
+                    # Otherwise: one shared, unisex pool (whimsical critters).
+                    answers["names_female"] = names
+                    answers["names_male"] = names
     elif key == "litter":
         if not _is_skip(answer) and answer:
             litter = _parse_litter(answer)
@@ -6102,6 +6304,24 @@ def _advance_species_session(save_path, session, text, who=""):
             if word:
                 answers["litter_label"] = word
                 answers["litter_label_plural"] = pluralize(word, 2)
+    elif key == "reactions":
+        if not _is_skip(answer) and answer:
+            lines = [ln.strip() for ln in re.split(r"[\n;]|(?<=[.!*])\s*/\s*",
+                                                   answer) if ln.strip()]
+            if lines:
+                answers["pet_responses"] = lines
+    elif key == "disabilities":
+        if not _is_skip(answer) and answer:
+            low = answer.lower().strip(" .,!?")
+            if low not in _SPECIES_NONE_WORDS:
+                lines = [ln.strip() for ln in re.split(r"[,\n;]", answer)
+                         if ln.strip()]
+                if lines:
+                    answers["disabilities"] = lines
+                    # A list nobody ever rolls for is just a text file. Give it
+                    # a real (small) chance unless the player already set one.
+                    if not answers.get("disability_chance"):
+                        answers["disability_chance"] = _DEFAULT_DISABILITY_CHANCE
 
     step += 1
     if step < len(_SPECIES_QUESTIONS):

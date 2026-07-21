@@ -344,8 +344,11 @@ DEFAULT_ANNOUNCEMENTS = {
         "What colours do they come in? List a few like 'brown, white, grey' -- "
         "or say 'you pick'.",
     "make_species_ask_description":
-        "In a few words, what are they like? Something for their profile, like "
-        "'soft and quick, with big dark eyes' -- or say 'you pick'.",
+        "What are they like, and what do they look like? Anything for their "
+        "profile -- 'soft and quick, with big dark eyes', 'trails little "
+        "sparks when it runs'. Give me as many as you like, one per line (or "
+        "separated by semicolons); I'll pick a different one each time you "
+        "look at them. (Or say 'you pick'.)",
     "make_species_ask_room":
         "Where do they live -- indoors, outdoors, an aviary, the water, or a "
         "forest glade?",
@@ -357,13 +360,23 @@ DEFAULT_ANNOUNCEMENTS = {
         "pick'.)",
     "make_species_ask_names":
         "Give me a couple of names they might have, like 'Hoot, Luna' -- or say "
-        "'you pick' and I'll borrow some to start.",
+        "'you pick' and I'll borrow some to start. If you'd like different "
+        "names for boys and girls, say so: 'Luna, Willow for girls; Hoot, "
+        "Barnaby for boys'.",
     "make_species_ask_litter":
         "How many babies do they usually have at once? A number, a range like "
         "'1 to 4', or 'you pick'.",
     "make_species_ask_babies_word":
-        "Last one: what do you call their babies all together -- a litter, a "
-        "clutch, a brood? (Or 'you pick' for 'litter'.)",
+        "What do you call their babies all together -- a litter, a clutch, a "
+        "brood? (Or 'you pick' for 'litter'.)",
+    "make_species_ask_reactions":
+        "What do they do when you say hello to them? A few, one per line, like "
+        "'*hoots softly and blinks at you*'. (Or 'you pick'.)",
+    "make_species_ask_disabilities":
+        "Last one, and it's optional: are some of them born with something "
+        "that makes life a bit different -- cloudy eyes, a wing that doesn't "
+        "fold right? List any you'd like, separated by commas. They'll be part "
+        "of who those ones are, not something to fix. (Or say 'none'.)",
 
     # ---- "Make a new room" walkthrough (text layer) ----
     "make_room_ask_name":
