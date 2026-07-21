@@ -4946,6 +4946,13 @@ def list_group(save_path, phrase):
         label = group.get("label", "creatures")
         if not pairs:
             bare = re.sub(r"^(all the |all |every |the )", "", label).strip()
+            # Owning none of a KIND is the moment you most want to read about
+            # it -- 'look at glimmer' before deciding to adopt one. This used
+            # to dead-end at "you don't have any", so the only way to find out
+            # what an animal was, was to already have it.
+            blurb = _species_blurb(bare)
+            if blurb:
+                return blurb
             return f"You don't have any {bare or label} right now."
         lines = ["%s%s (%d):" % (label[:1].upper(), label[1:], len(pairs))]
         # Cap the roll-call so 'list babies' in a big park doesn't dump a
@@ -5261,6 +5268,7 @@ def _extract_seed_name(text):
 # the current wording; field_key is what the answer maps to internally.
 _SPECIES_QUESTIONS = [
     ("name", "make_species_ask_name"),
+    ("about", "make_species_ask_about"),
     ("colors", "make_species_ask_colors"),
     ("description", "make_species_ask_description"),
     ("room_type", "make_species_ask_room"),
@@ -5301,12 +5309,53 @@ _SPECIES_NONE_WORDS = frozenset((
 ))
 # Question key -> the answer key(s) it fills, so 'back' can clear the right one.
 _SPECIES_ANSWER_KEYS = {
-    "name": "name", "colors": "colors", "description": "descriptions",
+    "name": "name", "about": "description",
+    "colors": "colors", "description": "descriptions",
     "room_type": "room_type", "care_action": "care_action_label",
     "growth_pace": "growth_pace", "names": "names_female",
     "litter": "min_babies", "babies_word": "litter_label",
     "reactions": "pet_responses", "disabilities": "disabilities",
 }
+
+
+def _species_blurb(word):
+    """The species-level write-up for `word` ('glimmer' / 'glimmers'), or ""
+    when there's no such animal. This is the MUD-style 'what IS this thing'
+    read -- the shape of it, how it moves -- which nothing in the game could
+    express before: room types have always carried a `description`, species
+    had no equivalent, so a creature's whole appearance lived only in the
+    per-individual lines drawn at random.
+
+    Falls back to the per-individual pool when no blurb is written yet, so an
+    older critter still says SOMETHING rather than nothing."""
+    if not word:
+        return ""
+    # _resolve_species already handles ids, display names, the editable
+    # nicknames ('bunny') and plurals ('glimmers'), so 'look at glimmers'
+    # lands the same as 'look at glimmer'.
+    sid = _resolve_species(word)
+    if not sid:
+        return ""
+    data = SPECIES_DATA.get(sid) or {}
+    spec = data.get("spec") or {}
+    name = _species_word(sid)
+    plural = _species_word_plural(sid)
+    blurb = (spec.get("description") or "").strip()
+    if not blurb:
+        pool = [d for d in (data.get("descriptions") or []) if str(d).strip()]
+        if pool:
+            blurb = ("No write-up for %s yet, but one of them might be "
+                     "described as: %s." % (plural, str(pool[0]).strip()))
+        else:
+            blurb = "No write-up for %s yet." % plural
+    where = spec.get("compatible_room_types") or []
+    lines = ["%s%s" % (name[:1].upper(), name[1:]), "", blurb]
+    if where:
+        lines.append("")
+        lines.append("They live in: %s." % _join_readable(sorted(where)))
+    lines.append("Say 'adopt %s' to welcome a pair, or 'edit %s' to change "
+                 "how they're written." % (name, name))
+    return "\n".join(lines)
 
 
 def _room_type_menu():
@@ -5330,7 +5379,8 @@ def _species_answers_so_far(answers):
     if not answers:
         return "Nothing yet -- we're just getting started."
     show = [
-        ("name", "Called"), ("colors", "Colours"),
+        ("name", "Called"), ("description", "What they are"),
+        ("colors", "Colours"),
         ("descriptions", "They're like"), ("room_type", "They live in"),
         ("care_action_label", "You"), ("growth_pace", "They grow"),
         ("names_female", "Girl names"), ("names_male", "Boy names"),
@@ -5475,6 +5525,7 @@ def _species_author_id(name):
 # an edited critter stays byte-identical in shape to a made one. Browser-style:
 # stays open so you can change several things, until you say 'done'.
 _EDIT_FIELD_LABELS = [
+    ("what they are", "description"),
     ("colours", "colors"), ("description", "descriptions"), ("names", "names"),
     ("reactions", "pet_responses"), ("babies word", "babies_word"),
     ("care word", "care_action_label"), ("how they grow", "growth_pace"),
@@ -5739,6 +5790,13 @@ def _edit_values_for(field_key, value):
     """Turn a field + a plain answer into the values dict update_species wants.
     Returns (values, None) or (None, hint) when the answer can't be read."""
     v = (value or "").strip()
+    if field_key == "description":
+        # The species-level write-up. Prose, taken verbatim -- the only edit
+        # field that is one piece of writing rather than a pool to split.
+        if not v:
+            return None, ("Tell me what they are, in as many words as you "
+                          "like -- the shape of them, how they move.")
+        return {"description": v}, None
     if field_key == "colors":
         return {"colors": v}, None
     if field_key == "descriptions":
@@ -6226,6 +6284,12 @@ def _advance_species_session(save_path, session, text, who=""):
                     "different name.")
         answers["name"] = singular
         answers["name_plural"] = plural
+    elif key == "about":
+        if not _is_skip(answer) and answer:
+            # MUD-style prose: what this KIND of creature is. Kept verbatim,
+            # never split -- unlike every other pool answer, this is one piece
+            # of writing and its commas and sentences are the author's.
+            answers["description"] = answer.strip()
     elif key == "colors":
         if not _is_skip(answer) and answer:
             answers["colors"] = answer
