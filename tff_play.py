@@ -1378,12 +1378,22 @@ _DEFAULT_ADOPT_SYNONYM_FORMS = (
     "welcome", "welcomes", "welcoming",
 )
 
+# Words that ship meaning 'tidy' (give everyone sharing a name their own name
+# back). The built-in verbs live in _TIDY_VERBS; these are the editable
+# synonyms an operator can add or remove, same shape as pet / adopt synonyms.
+_DEFAULT_TIDY_SYNONYM_FORMS = (
+    "neaten", "neatens", "neatening",
+    "sort", "sorts", "sorting",
+    "straighten", "straightens", "straightening",
+    "declutter", "declutters", "decluttering",
+)
+
 _ACTIONS_TEMPLATE = (
     "# Park actions -- your word list for THINGS A KIN DOES. Hand-edit freely.\n"
     "#\n"
     "# Each line is:   yourword = an action the park already does\n"
     "#   Right side is one of: pet  feed  hold  care  dig  look  adopt\n"
-    "#                         build  move  breed\n"
+    "#                         build  move  breed  tidy\n"
     "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
     "# Editing here only changes words; the core actions always work.\n"
     "#\n"
@@ -1393,6 +1403,12 @@ _ACTIONS_TEMPLATE = (
     + "#\n"
     "# --- Welcoming words (they mean 'adopt' -- bring a new pair in) ---\n"
     + "".join(f"{w} = adopt\n" for w in _DEFAULT_ADOPT_SYNONYM_FORMS)
+    + "#\n"
+    "# --- Tidy words (they mean 'tidy' -- give shared names their own again) ---\n"
+    "# 'tidy names' finds every creature sharing a name with another and gives\n"
+    "# the extras a fresh name from their species' pool. These are just other\n"
+    "# ways to ask for it.\n"
+    + "".join(f"{w} = tidy\n" for w in _DEFAULT_TIDY_SYNONYM_FORMS)
     + "#\n"
     "# --- Your own action words go below ---\n"
     "#   e.g.   boops = pet\n"
