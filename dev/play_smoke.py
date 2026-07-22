@@ -299,6 +299,20 @@ def main():
                               if c.get("id") != "smoke_den_into_1"]
     tff_engine.save_state(_st_move)
 
+    # rooms_overview_header -- 'Rooms (N):' is the FIRST line of every 'look'.
+    # Prove the override reaches the player next command.
+    import tff_announcements as _A_rooms
+    _old_hdr = _A_rooms.ANNOUNCEMENTS.get("rooms_overview_header")
+    _A_rooms.ANNOUNCEMENTS["rooms_overview_header"] = "Homes ({count}) at the park:"
+    r = do("look")
+    check("Homes (" in r and "at the park:" in r,
+          "rooms_overview_header override reaches the next 'look' -- "
+          "'Rooms (N):' is now file-editable", r[:80])
+    if _old_hdr is None:
+        _A_rooms.ANNOUNCEMENTS.pop("rooms_overview_header", None)
+    else:
+        _A_rooms.ANNOUNCEMENTS["rooms_overview_header"] = _old_hdr
+
     # status_beloved -- shown on every high-affection creature under
     # 'look at <name>'. Highest per-creature visibility. Manipulate the
     # villager's affection past the beloved threshold so the status line
