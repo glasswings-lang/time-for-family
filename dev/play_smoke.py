@@ -182,6 +182,16 @@ def main():
           "'look pairs in <a creature's name>' -> group-shaped miss "
           "('no such room' error), not stolen by creature substring", r[:100])
 
+    # 'adopt female cat' -- a sex qualifier on the species used to hard-fail
+    # ("I don't know 'female cat' yet"). Adoption welcomes PAIRS so the sex
+    # can't be honoured, but the phrasing now peels 'female' and welcomes a
+    # pair as if the player had typed bare 'adopt cat'. Play log had this
+    # exact wall on 'adopt female dog to front yard'.
+    r = do("adopt female cat")
+    check("welcom" in r.lower() and "don't know" not in r.lower(),
+          "'adopt female cat' -> welcomes a pair (sex qualifier peeled), "
+          "no 'don't know'", r[:100])
+
     r = do("help")
     check("adopt" in r.lower() and "breed" in r.lower(),
           "'help' -> lists the commands", r[:80])

@@ -3472,6 +3472,20 @@ def adopt(save_path, species, who=""):
                     "'adopt cat', or say 'animals' to hear them all (or "
                     "'animals c' for just the ones starting with C).",
                     n=len(SPECIES_DATA))
+    # Peel a leading generic sex word ('adopt female dog' -> 'dog'). Adoption
+    # welcomes PAIRS -- both sexes come along -- so the sex qualifier isn't a
+    # constraint the game can honour, but a hard failure on it read as the
+    # game not knowing what a dog was. Play log had 'adopt female dog to front
+    # yard' answered as "I don't know 'female dog' yet." The word set comes
+    # from park_words/describing.txt (the same sex map the group parser uses),
+    # so an operator can add their own ('lass', 'lad') without touching code.
+    # Per-species sex nicknames ('hen', 'wisp') aren't peeled here -- those
+    # belong to the group parser for filtering ('care for the wisps'), not
+    # adoption.
+    _sex_words = _load_describing_words()[0]
+    _first, _sep, _rest = species.strip().partition(" ")
+    if _sep and _first.lower() in _sex_words and _rest.strip():
+        species = _rest.strip()
     sid = _resolve_species(species)
     if sid is None:
         return _ask_learn_species(save_path, species, f"adopt {species}", who)
