@@ -773,6 +773,22 @@ def main():
     check("no room type" in r.lower(),
           "'convert ... to treehouse' -> unknown type refused", r[:80])
 
+    # 'convert <empty room> to <different type>' -- the old check refused
+    # every cross-type conversion of an empty room because it started the
+    # plan with the OLD type's allowed_species and intersected with the NEW
+    # type's compat set, which is empty when the two types share no species
+    # (indoor <-> aviary, aquatic <-> outdoor, etc.). Play log had 'convert
+    # indoor 3 to aviary' answered with "would leave it with no species
+    # allowed" on a room that had zero creatures. Now a type change with no
+    # explicit allowed_species defaults new_allowed to the target type's
+    # full compat, so a plain conversion just works.
+    do("build an indoor room called Smokeconvert")
+    r = do("convert Smokeconvert to aviary")
+    check("converted" in r.lower() and "aviary" in r.lower()
+          and "no species allowed" not in r.lower(),
+          "'convert <empty indoor> to aviary' -> just converts, no "
+          "'no species allowed' refusal", r[:120])
+
     r = do("autobreed on")
     check("is on" in r.lower(), "'autobreed on' -> ON", r[:80])
 
