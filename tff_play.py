@@ -3328,6 +3328,25 @@ def look(save_path, focus="", who=""):
         room = _resolve_room(state, focus)
         if room is not None:
             return _describe_room(room)
+        # A GROUP phrase FIRST ('look baby hedgehogs', 'look at the elder
+        # cats', 'look pairs in bin') -- BEFORE the single-creature lookup.
+        # The creature-name substring fallback matches any name buried in the
+        # phrase, so 'look pairs in bin' used to return the chinchilla Bin
+        # (whose name is a substring of 'bin') instead of the group of pairs
+        # in the tribble bin room. Group parsing knows the shape; try it first.
+        try:
+            grp = _resolve_collective(state, focus, include_village=True)
+        except _Ambiguous:
+            grp = None
+        if grp is not None and "error" not in grp:
+            return list_group(save_path, focus, who)
+        # The phrase parsed as a group but the location didn't resolve
+        # ('pairs in bin' when 'bin' isn't a known room / room type). Surface
+        # the group parser's own error instead of falling through -- otherwise
+        # we'd fuzzy-match a creature whose name happens to sit inside the
+        # phrase, which is the exact bug this reorder exists to fix.
+        if grp is not None and "error" in grp:
+            return grp["error"]
         cat, where = _resolve_creature(state, focus)
         if cat is not None:
             place = ("the village" if where == "village"
@@ -3340,15 +3359,6 @@ def look(save_path, focus="", who=""):
             # tag=False here so the compact breed tag doesn't double up with it.
             return (f"{_describe_creature(cat, tag=False)}.{persona_line}\n"
                     f"  Lives in: {place}.{tff_engine._status_line_for(cat)}")
-        # A GROUP phrase ('look baby hedgehogs', 'look at the elder cats') ->
-        # describe the group, same as 'list' does. So 'look' at a bunch works,
-        # not just at one room or creature.
-        try:
-            grp = _resolve_collective(state, focus, include_village=True)
-        except _Ambiguous:
-            grp = None
-        if grp is not None and "error" not in grp:
-            return list_group(save_path, focus, who)
         # A GROUP word mistyped ('look mail glimmers') -> fix the word. This
         # comes BEFORE the room guess on purpose: 'glimmers' is close enough
         # to the room 'the glimmer pond' that the room guess won, and being
