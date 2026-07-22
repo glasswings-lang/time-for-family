@@ -299,6 +299,29 @@ def main():
                               if c.get("id") != "smoke_den_into_1"]
     tff_engine.save_state(_st_move)
 
+    # status_beloved -- shown on every high-affection creature under
+    # 'look at <name>'. Highest per-creature visibility. Manipulate the
+    # villager's affection past the beloved threshold so the status line
+    # actually paints the marker. Prove the override path via ANNOUNCEMENTS.
+    import tff_announcements as _A_status
+    _st_ov = tff_engine.load_state()
+    for _v in _st_ov.get("village", []):
+        if _v.get("name") == villager:
+            _v["affection"] = 0.95
+            _v["age_seconds"] = 3600 * 24 * 5
+            break
+    tff_engine.save_state(_st_ov)
+    _old_beloved = _A_status.ANNOUNCEMENTS.get("status_beloved")
+    _A_status.ANNOUNCEMENTS["status_beloved"] = "Deeply loved. Every moment matters."
+    r = do(f"look at {villager}")
+    check("Deeply loved" in r,
+          "status_beloved override reaches 'look at <creature>' -- "
+          "the engine's beloved marker is now file-editable", r[:150])
+    if _old_beloved is None:
+        _A_status.ANNOUNCEMENTS.pop("status_beloved", None)
+    else:
+        _A_status.ANNOUNCEMENTS["status_beloved"] = _old_beloved
+
     # 'move Finny' (no destination) -> asks WHICH room, not the plain syntax
     # help. Matches how bare adopt/breed/expand ask for their object.
     _st_move = tff_engine.load_state()

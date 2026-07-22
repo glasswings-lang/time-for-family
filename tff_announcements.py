@@ -263,6 +263,23 @@ DEFAULT_ANNOUNCEMENTS = {
     # tff_server.py before the file surfacing.
     "world_voice_name": "the sanctuary",
     "world_voice_arrival": "New little one(s) arrived: {names}.",
+
+    # A single creature's status line (composed piece by piece in the engine's
+    # _status_line_for). Each piece is its OWN announcement so an operator can
+    # reword or blank any one of them independently -- blanking a line drops
+    # that piece from the status line entirely (format_announcement returns ""
+    # for a blanked template). The whole line appears under 'look Pebble' and
+    # the like -- one of the most-viewed messages in the game.
+    "status_age_just_born": "Age: just born.",
+    "status_age": "Age: {age}.",
+    "status_still_young": "Still young: can pair or breed in {remaining}.",
+    "status_elder_retired": "Elder. Retired from breeding.",
+    "status_elder": "Elder.",
+    "status_beloved": "Beloved (high affection).",
+    # The 'personality' block (colour / description / disability) inside the
+    # single-creature look, and the fallback when nothing's stamped.
+    "personality_colour": "Colour: {colour}.",
+    "personality_none": "(no description set)",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed": "Renamed {old_name} to {new_name}.",
 
@@ -603,6 +620,18 @@ _ANNOUNCEMENT_DOCS = {
     "world_voice_name": "(no placeholders)",
     "world_voice_arrival":
         "{names} = comma list of the newborn creatures' names",
+    # Status-line pieces (one creature look)
+    "status_age_just_born": "(no placeholders)",
+    "status_age":
+        "{age} = human-readable duration (e.g. '1 day 2 hours')",
+    "status_still_young":
+        "{remaining} = time until this one can pair/breed (e.g. '3 hours')",
+    "status_elder_retired": "(no placeholders)",
+    "status_elder": "(no placeholders)",
+    "status_beloved": "(no placeholders)",
+    "personality_colour":
+        "{colour} = the colour phrase ('ginger and white')",
+    "personality_none": "(no placeholders)",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",
