@@ -299,6 +299,35 @@ DEFAULT_ANNOUNCEMENTS = {
         "  - the den - {count} growing up",
     "rooms_overview_footer":
         "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)",
+
+    # Adopt replies -- refusals and the welcome message. Very high traffic
+    # (every adopt bounces off one of these); each is its own announcement so
+    # an operator can reword any single case without touching the others.
+    "adopt_no_room_called":
+        "There's no room called '{into}'. Build one first (try 'make a new "
+        "room'), then adopt {word_pl} into it.",
+    "adopt_room_species_wrong":
+        "{room_name} doesn't accept {word_pl}. Adopt them into a "
+        "{word}-friendly room, or make one just for them.",
+    "adopt_room_full_one":
+        "{room_name} only has 1 free slot -- a pair needs two. Expand it "
+        "('expand {room_name} by 2') or free a slot.",
+    "adopt_room_full_none":
+        "{room_name} is full -- a pair needs two free slots. Expand it "
+        "('expand {room_name} by 2') or free two slots.",
+    "adopt_welcomed":
+        "Welcomed {names} - a pair of {word_pl} - into {room_name}. They've "
+        "got a home from the moment they arrived.",
+    "adopt_no_space_here":
+        "There's no room with space for a pair of {word_pl} yet. Make room "
+        "-- expand a {word}-friendly room, free up a couple of slots, or "
+        "dig in the park and build another -- then adopt them into the "
+        "space you've readied.",
+    "adopt_no_home_ready":
+        "You don't have a home ready for {word_pl} yet. Adopting is about "
+        "preparing a space and then welcoming someone into it: dig in the "
+        "park for materials (try 'dig 50'), build a {word}-friendly room, "
+        "then 'adopt {species}' to welcome a pair into it.",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed": "Renamed {old_name} to {new_name}.",
 
@@ -666,6 +695,25 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_den_many":
         "{count} = little ones in the den (>1)",
     "rooms_overview_footer": "(no placeholders)",
+    # Adopt refusals + welcome
+    "adopt_no_room_called":
+        "{into} = what the player typed as the room; "
+        "{word_pl} = species plural ('rabbits')",
+    "adopt_room_species_wrong":
+        "{room_name} = the target room's name; {word} = species word "
+        "('rabbit'); {word_pl} = species plural ('rabbits')",
+    "adopt_room_full_one":
+        "{room_name} = the target room's name",
+    "adopt_room_full_none":
+        "{room_name} = the target room's name",
+    "adopt_welcomed":
+        "{names} = the new pair's names joined by ' and '; "
+        "{word_pl} = species plural; {room_name} = the welcoming room",
+    "adopt_no_space_here":
+        "{word} = species word; {word_pl} = species plural",
+    "adopt_no_home_ready":
+        "{word} = species word; {word_pl} = species plural; "
+        "{species} = the raw species phrase the player typed",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",

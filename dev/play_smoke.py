@@ -299,6 +299,21 @@ def main():
                               if c.get("id") != "smoke_den_into_1"]
     tff_engine.save_state(_st_move)
 
+    # adopt_welcomed -- the reply on a successful adoption. Prove it's
+    # rewordable through the ANNOUNCEMENTS override path.
+    import tff_announcements as _A_adopt
+    _old_wel = _A_adopt.ANNOUNCEMENTS.get("adopt_welcomed")
+    _A_adopt.ANNOUNCEMENTS["adopt_welcomed"] = (
+        "*happy tears* {names} joined us in {room_name}!")
+    r = do("adopt cat")
+    check("*happy tears*" in r and "joined us in" in r,
+          "adopt_welcomed override reaches the next adopt -- the welcome "
+          "message is now file-editable", r[:100])
+    if _old_wel is None:
+        _A_adopt.ANNOUNCEMENTS.pop("adopt_welcomed", None)
+    else:
+        _A_adopt.ANNOUNCEMENTS["adopt_welcomed"] = _old_wel
+
     # rooms_overview_header -- 'Rooms (N):' is the FIRST line of every 'look'.
     # Prove the override reaches the player next command.
     import tff_announcements as _A_rooms
