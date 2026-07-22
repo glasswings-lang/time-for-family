@@ -3587,13 +3587,15 @@ def cat_full_description(cat):
     colour_phrase = format_creature_colors(cat)
     parts = []
     if colour_phrase:
-        parts.append(f"Colour: {colour_phrase}.")
+        _c = format_announcement("personality_colour", colour=colour_phrase)
+        if _c:
+            parts.append(_c)
     if desc:
         parts.append(desc)
     if disability:
         parts.append(disability)
     if not parts:
-        return "(no description set)"
+        return format_announcement("personality_none") or "(no description set)"
     return "\n".join(parts)
 
 
@@ -3606,24 +3608,40 @@ def _status_line_for(cat):
     actually ticks up), young countdown when immature, elder /
     retired age tags, and the beloved high-affection marker.
     """
+    # Each piece is its own announcement key so an operator can blank any one
+    # of them independently (blanked -> the piece is silently dropped, since
+    # format_announcement returns "" for a blanked template). See the
+    # 'status_*' block in tff_announcements.
     parts = []
     age = int(cat_age_seconds(cat))
     if age <= 0:
-        parts.append("Age: just born.")
+        _p = format_announcement("status_age_just_born")
     else:
-        parts.append(f"Age: {format_duration_human(age)}.")
+        _p = format_announcement("status_age", age=format_duration_human(age))
+    if _p:
+        parts.append(_p)
     if not is_mature(cat):
         remaining = time_until_mature(cat)
         # Human-readable ("1 day 2 hours"), not "1560 minutes" -- avoids the
         # mental division that a dyscalculic reader shouldn't have to do.
-        parts.append("Still young: can pair or breed in %s."
-                     % format_age_for_list(remaining, under_minute_label="under a minute"))
+        _p = format_announcement(
+            "status_still_young",
+            remaining=format_age_for_list(
+                remaining, under_minute_label="under a minute"))
+        if _p:
+            parts.append(_p)
     elif is_too_old_to_breed(cat):
-        parts.append("Elder. Retired from breeding.")
+        _p = format_announcement("status_elder_retired")
+        if _p:
+            parts.append(_p)
     elif is_elder(cat):
-        parts.append("Elder.")
+        _p = format_announcement("status_elder")
+        if _p:
+            parts.append(_p)
     if is_beloved(cat):
-        parts.append("Beloved (high affection).")
+        _p = format_announcement("status_beloved")
+        if _p:
+            parts.append(_p)
     return ("\n" + " ".join(parts)) if parts else ""
 
 
