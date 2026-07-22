@@ -223,6 +223,18 @@ def main():
                         if e.get("id") != "smoke_exp_1"]
     tff_engine.save_state(_st)
 
+    # 'neaten names' -- a synonym for the built-in 'tidy names'. The words
+    # ship as editable seeds in park_words/actions.txt, so an operator can
+    # teach their own synonyms too. Old code answered 'neaten' as an unknown
+    # word; the fix seeds neaten/sort/straighten/declutter as tidy synonyms
+    # in the actions template.
+    r = do("neaten names")
+    check("don't know the word" not in r.lower()
+          and ("tidied" in r.lower() or "no shared names" in r.lower()
+               or "renamed" in r.lower() or "everyone" in r.lower()),
+          "'neaten names' -> the actions.txt synonym runs tidy_names",
+          r[:100])
+
     r = do("help")
     check("adopt" in r.lower() and "breed" in r.lower(),
           "'help' -> lists the commands", r[:80])
