@@ -257,6 +257,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "sanctuary_arrival_many": (
         "Some have retired to {village_name} for good: {names}."
     ),
+    # The multiplayer server's own voice in the shared feed -- both the AUTHOR
+    # name that fronts each world-event line, and the arrival TEXT posted when
+    # new little ones are born. Both were hard-coded 'the sanctuary' in
+    # tff_server.py before the file surfacing.
+    "world_voice_name": "the sanctuary",
+    "world_voice_arrival": "New little one(s) arrived: {names}.",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed": "Renamed {old_name} to {new_name}.",
 
@@ -594,6 +600,9 @@ _ANNOUNCEMENT_DOCS = {
     "move_to_where":
         "{creature} = who to move; {sample} = one real room name; "
         "{places} = every room + 'the village' + 'the den'",
+    "world_voice_name": "(no placeholders)",
+    "world_voice_arrival":
+        "{names} = comma list of the newborn creatures' names",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",

@@ -29,6 +29,7 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, r"C:\git-src\tff")
 import tff_play as P
 import tff_aliases
+import tff_announcements as A
 import tff_feed
 import tff_lock
 import tff_engine as E
@@ -302,16 +303,24 @@ class Heartbeat(threading.Thread):
             E.save_state(state)
             after = _snapshot_ids(state)
             arrived = [n for i, n in after.items() if i not in before]
-            # Births show up as arrivals (a new little one in the den). Grown
-            # young leaving is spoken by the rich den lines below, so we DON'T
-            # also post the terse "moved on" diff -- that would double up.
+            # The world's own voice in the feed. Both the AUTHOR name and the
+            # arrival TEXT come from announcements.txt so an operator can
+            # reword either without touching Python -- 'the sanctuary' was
+            # hard-coded twice in the server before, and neither reached the
+            # editable-text layer everything else uses. Keys: world_voice_name
+            # (the who) and world_voice_arrival (the text).
+            _voice = A.format_announcement("world_voice_name")
             if arrived:
-                park.feed.append({"who": "the sanctuary",
-                                  "text": "New little one(s) arrived: %s." % ", ".join(arrived)})
-            # The world's own voice: "ready to leave -- keep one?" and the
-            # send-offs, worded exactly as the game speaks them.
+                park.feed.append({
+                    "who": _voice,
+                    "text": A.format_announcement(
+                        "world_voice_arrival",
+                        names=", ".join(arrived))})
+            # The rich den lines (ready-to-leave / send-offs) are already
+            # composed by the engine's own announcement calls, so they flow
+            # verbatim -- only the author name needs the file-edit hook.
             for line in events:
-                park.feed.append({"who": "the sanctuary", "text": line})
+                park.feed.append({"who": _voice, "text": line})
 
 
 def make_handler(park, password):
