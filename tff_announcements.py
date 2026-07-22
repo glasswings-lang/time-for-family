@@ -280,6 +280,25 @@ DEFAULT_ANNOUNCEMENTS = {
     # single-creature look, and the fallback when nothing's stamped.
     "personality_colour": "Colour: {colour}.",
     "personality_none": "(no description set)",
+
+    # The compact 'rooms' / bare 'look' overview, composed line by line. Each
+    # piece is its own key so an operator can reword the header, the per-room
+    # line, or drop the footer entirely without touching Python. Very high
+    # visibility -- the player sees this every time they type 'look'.
+    "rooms_overview_none":
+        "No rooms yet. Dig for materials, then 'build indoor'.",
+    "rooms_overview_header": "Rooms ({count}):",
+    "rooms_overview_room":
+        "  - {name} ({type}) - {filled}/{cap}: {residents}",
+    "rooms_overview_room_empty": "empty",
+    "rooms_overview_village_one": "  - the village - 1 resident",
+    "rooms_overview_village_many":
+        "  - the village - {count} residents",
+    "rooms_overview_den_one": "  - the den - 1 growing up",
+    "rooms_overview_den_many":
+        "  - the den - {count} growing up",
+    "rooms_overview_footer":
+        "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed": "Renamed {old_name} to {new_name}.",
 
@@ -632,6 +651,21 @@ _ANNOUNCEMENT_DOCS = {
     "personality_colour":
         "{colour} = the colour phrase ('ginger and white')",
     "personality_none": "(no placeholders)",
+    "rooms_overview_none": "(no placeholders)",
+    "rooms_overview_header":
+        "{count} = how many rooms in the park",
+    "rooms_overview_room":
+        "{name} = the room's name; {type} = its type id "
+        "('indoor', 'aviary', ...); {filled} = creatures in it; "
+        "{cap} = slot count; {residents} = species roll-call or 'empty'",
+    "rooms_overview_room_empty": "(no placeholders)",
+    "rooms_overview_village_one": "(no placeholders)",
+    "rooms_overview_village_many":
+        "{count} = villagers (>1 always here; the _one variant is used at 1)",
+    "rooms_overview_den_one": "(no placeholders)",
+    "rooms_overview_den_many":
+        "{count} = little ones in the den (>1)",
+    "rooms_overview_footer": "(no placeholders)",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",

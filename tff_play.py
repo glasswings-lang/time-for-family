@@ -5093,8 +5093,10 @@ def _rooms_overview(state):
     'list Indoor 1' then zooms into one room's residents."""
     rooms = state.get("rooms", [])
     if not rooms:
-        return "No rooms yet. Dig for materials, then 'build indoor'."
-    lines = ["Rooms (%d):" % len(rooms)]
+        return _say("rooms_overview_none",
+                    "No rooms yet. Dig for materials, then 'build indoor'.")
+    lines = [_say("rooms_overview_header", "Rooms ({count}):",
+                  count=len(rooms))]
     for r in rooms:
         cs = r.get("creatures", [])
         cap = int(r.get("slot_count", len(cs)))
@@ -5102,16 +5104,45 @@ def _rooms_overview(state):
         for c in cs:
             w = _species_word(c.get("species", "creature"))
             counts[w] = counts.get(w, 0) + 1
-        who = ", ".join("%d %s" % (n, w if n == 1 else w + "s")
-                        for w, n in counts.items()) if counts else "empty"
-        lines.append("  - %s (%s) - %d/%d: %s"
-                     % (r.get("name"), r.get("type", "room"), len(cs), cap, who))
+        # Per-species roll-call. Uses _species_word_plural where possible so
+        # 'fish' doesn't become 'fishs' -- the species JSON knows its own
+        # plural. Falls back to naive 'add s' only when the species word
+        # isn't a real species id (defensive; every creature should have one).
+        _bits = []
+        for w, n in counts.items():
+            if n == 1:
+                _bits.append(f"{n} {w}")
+                continue
+            _sid = None
+            for sid in SPECIES_DATA:
+                if _species_word(sid) == w:
+                    _sid = sid
+                    break
+            _plural = _species_word_plural(_sid) if _sid else (w + "s")
+            _bits.append(f"{n} {_plural}")
+        who = ", ".join(_bits) if _bits else _say(
+            "rooms_overview_room_empty", "empty")
+        lines.append(_say(
+            "rooms_overview_room",
+            "  - {name} ({type}) - {filled}/{cap}: {residents}",
+            name=r.get("name"), type=r.get("type", "room"),
+            filled=len(cs), cap=cap, residents=who))
     v, d = len(state.get("village", [])), len(state.get("den", []))
-    if v:
-        lines.append("  - the village - %d resident%s" % (v, "" if v == 1 else "s"))
-    if d:
-        lines.append("  - the den - %d growing up" % d)
-    lines.append("(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)")
+    if v == 1:
+        lines.append(_say("rooms_overview_village_one",
+                          "  - the village - 1 resident"))
+    elif v:
+        lines.append(_say("rooms_overview_village_many",
+                          "  - the village - {count} residents", count=v))
+    if d == 1:
+        lines.append(_say("rooms_overview_den_one",
+                          "  - the den - 1 growing up"))
+    elif d:
+        lines.append(_say("rooms_overview_den_many",
+                          "  - the den - {count} growing up", count=d))
+    lines.append(_say(
+        "rooms_overview_footer",
+        "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)"))
     return "\n".join(lines)
 
 
