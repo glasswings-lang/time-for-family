@@ -192,6 +192,37 @@ def main():
           "'adopt female cat' -> welcomes a pair (sex qualifier peeled), "
           "no 'don't know'", r[:100])
 
+    # 'pet expecting' -- the game NAMES the expecting pairs in its own
+    # announcements and in 'look expecting', but on old code 'pet expecting'
+    # dead-ended at "I don't know 'expecting' yet" and offered to learn it
+    # as a species. Now _resolve_collective recognises 'expecting' /
+    # 'pregnant' / etc as the parents from state's expecting records, and
+    # care()/pet fans out to them.
+    _st = tff_engine.load_state()
+    _room = _st["rooms"][0]
+    _ids = [c["id"] for c in _room.get("creatures", [])[:2]]
+    _st.setdefault("expecting", []).append({
+        "id": "smoke_exp_1",
+        "species": "cat",
+        "room_id": _room["id"],
+        "parent_ids": _ids,
+        "babies": [],
+        "conceived_at": 0,
+        "due_at": 999999999999,
+    })
+    tff_engine.save_state(_st)
+    r = do("pet expecting")
+    check("don't know" not in r.lower()
+          and ("expecting" in r.lower() or "cared" in r.lower()
+               or "pet" in r.lower() or "beloved" in r.lower()),
+          "'pet expecting' -> pets the parents of expecting pairs, "
+          "not a dead end", r[:150])
+    # Clean up so later checks don't see a fake expecting record.
+    _st = tff_engine.load_state()
+    _st["expecting"] = [e for e in _st.get("expecting", [])
+                        if e.get("id") != "smoke_exp_1"]
+    tff_engine.save_state(_st)
+
     r = do("help")
     check("adopt" in r.lower() and "breed" in r.lower(),
           "'help' -> lists the commands", r[:80])

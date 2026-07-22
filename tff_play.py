@@ -2929,6 +2929,43 @@ def _resolve_collective(state, phrase, *, include_village=False):
     or {'error': msg} when the phrase IS a group but a word / room can't be
     resolved. May raise _Ambiguous (from _resolve_room) when a room name is
     genuinely ambiguous -- command() catches it and asks which one."""
+    # 'the expecting' / 'pregnant ones' / 'due' -- the parents from state's
+    # expecting records, returned as a real group so every verb that takes a
+    # group works uniformly: 'pet expecting', 'move expecting to Indoor 1',
+    # 'list expecting'. Play log had 'pet expecting' answered as "I don't
+    # know 'expecting' yet" -- a wall on a word the game USES in its own
+    # announcements. look/list already had hardcoded expecting views that
+    # fire BEFORE this, so their pair-summary output is unchanged.
+    _bare_exp = _strip_lead((phrase or "").strip().lower(),
+                            ("all", "the", "every", "my")).strip()
+    _bare_exp = re.sub(r"\s+ones?$", "", _bare_exp).strip()
+    if _bare_exp in ("expecting", "pregnant", "expectant", "due"):
+        parent_ids = set()
+        for rec in state.get("expecting", []) or []:
+            for pid in rec.get("parent_ids", []) or []:
+                if pid:
+                    parent_ids.add(pid)
+        pairs = []
+        rooms_touched = []
+        for r in state.get("rooms", []):
+            hit = False
+            for c in r.get("creatures", []):
+                if c.get("id") in parent_ids:
+                    pairs.append((c, r))
+                    hit = True
+            if hit:
+                rooms_touched.append(r)
+        for c in state.get("village", []):
+            if c.get("id") in parent_ids:
+                pairs.append((c, "village"))
+        return {"label": "the expecting pairs",
+                "pairs": pairs,
+                "rooms": rooms_touched,
+                # Meter-refill is a ROOM thing; the expecting pairs are a set
+                # of specific creatures scattered across rooms, so a bare
+                # 'care for expecting' should pet them without also topping
+                # up meters in every room they happen to sit in.
+                "refill_meters": False}
     scope = _parse_collective_scope(phrase)
     if scope is None:
         return None
