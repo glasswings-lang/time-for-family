@@ -272,6 +272,33 @@ def main():
                             if e.get("id") != "smoke_exp_2"]
         tff_engine.save_state(_st)
 
+    # 'move X into Y' -- move only knew ' to ' as a destination separator,
+    # so 'move all from den into aviary' fell off a cliff into the syntax
+    # help. Play log had Rozaya bouncing off that wall four times.
+    do("expand Cozy Room by 2")   # make sure the move has a slot to land in
+    _st_move = tff_engine.load_state()
+    _st_move.setdefault("den", []).append({
+        "id": "smoke_den_into_1",
+        "name": "Smokeinto",
+        "species": "cat",
+        "age_seconds": 0,
+        "mature_at": 999999999999.0,
+        "affection": 0.5,
+        "sex": "F",
+    })
+    tff_engine.save_state(_st_move)
+    r = do("move Smokeinto into Cozy Room")
+    check("welcomed" in r.lower() and "cozy room" in r.lower(),
+          "move accepts ' into ' as a destination separator, not just ' to '",
+          r[:100])
+    _st_move = tff_engine.load_state()
+    _st_move["den"] = [d for d in _st_move.get("den", [])
+                       if d.get("id") != "smoke_den_into_1"]
+    for _room in _st_move.get("rooms", []):
+        _room["creatures"] = [c for c in _room.get("creatures", [])
+                              if c.get("id") != "smoke_den_into_1"]
+    tff_engine.save_state(_st_move)
+
     # phrasings.txt -- teach 'find X' as 'look X' and confirm the rewrite.
     # Uses `villager` (currently 'Villagerbramble'), not Pebble -- Pebble is
     # only renamed IN from the villager later on in this smoke.
