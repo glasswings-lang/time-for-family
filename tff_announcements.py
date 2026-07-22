@@ -328,6 +328,46 @@ DEFAULT_ANNOUNCEMENTS = {
         "preparing a space and then welcoming someone into it: dig in the "
         "park for materials (try 'dig 50'), build a {word}-friendly room, "
         "then 'adopt {species}' to welcome a pair into it.",
+
+    # Round D: high-frequency raw returns collected in one pass. All were
+    # 'return "..."' in Python before; each is its own key so an operator can
+    # reword any single one. Grouped loosely by verb.
+    #   Dig
+    "dig_no_digs_left":
+        "No digs left for today - the ground needs to rest. Try again later.",
+    "dig_nothing_found": "nothing this time",
+    "dig_report_one": "Dug 1 time and found: {haul}.",
+    "dig_report_many": "Dug {digs_done} times and found: {haul}.",
+    #   Refill / meters
+    "refill_no_meters": "There are no care meters to top up yet.",
+    "refill_meters_list": "The meters you can top up are: {names}.",
+    "refill_no_rooms":
+        "There are no rooms to refill yet -- build one first.",
+    "room_is_full": "That room is full.",
+    #   Named views + catalogs (empty states)
+    "no_pairs_expecting": "No pairs are expecting right now.",
+    "list_no_rooms":
+        "There aren't any rooms yet -- dig for materials and build one.",
+    "catalog_no_animals": "There are no animals to adopt yet.",
+    "catalog_no_room_types": "No room types are loaded.",
+    "catalog_no_meters":
+        "No care meters are defined on any room type.",
+    "blurb_nothing_yet":
+        "Nothing yet -- we're just getting started.",
+    #   Name / rename edge cases
+    "name_blank": "A name can't be blank.",
+    "rename_need_new_name":
+        "What should the new name be? Say: rename <creature> to <new name>.",
+    #   Learn-a-word / forget-a-word syntax help
+    "teach_syntax":
+        "Say: teach <word> = <a verb or animal I know>.",
+    "forget_syntax": "Say: forget <word>.",
+    #   Session / walkthrough drops
+    "edit_no_changes": "Okay -- no changes made.",
+    "make_room_dropped":
+        "No worries -- I've dropped the new room. Nothing was saved.",
+    "make_animal_dropped":
+        "No worries -- I've dropped the new animal. Nothing was saved.",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed": "Renamed {old_name} to {new_name}.",
 
@@ -714,6 +754,31 @@ _ANNOUNCEMENT_DOCS = {
     "adopt_no_home_ready":
         "{word} = species word; {word_pl} = species plural; "
         "{species} = the raw species phrase the player typed",
+    # Round D placeholders
+    "dig_no_digs_left": "(no placeholders)",
+    "dig_nothing_found": "(no placeholders)",
+    "dig_report_one":
+        "{haul} = the comma list of items ('3 stone, 1 twig')",
+    "dig_report_many":
+        "{digs_done} = how many times you dug; {haul} = comma list of items",
+    "refill_no_meters": "(no placeholders)",
+    "refill_meters_list":
+        "{names} = comma-and list of meter names ('Food, Water, and Nest')",
+    "refill_no_rooms": "(no placeholders)",
+    "room_is_full": "(no placeholders)",
+    "no_pairs_expecting": "(no placeholders)",
+    "list_no_rooms": "(no placeholders)",
+    "catalog_no_animals": "(no placeholders)",
+    "catalog_no_room_types": "(no placeholders)",
+    "catalog_no_meters": "(no placeholders)",
+    "blurb_nothing_yet": "(no placeholders)",
+    "name_blank": "(no placeholders)",
+    "rename_need_new_name": "(no placeholders)",
+    "teach_syntax": "(no placeholders)",
+    "forget_syntax": "(no placeholders)",
+    "edit_no_changes": "(no placeholders)",
+    "make_room_dropped": "(no placeholders)",
+    "make_animal_dropped": "(no placeholders)",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",

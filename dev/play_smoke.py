@@ -299,6 +299,19 @@ def main():
                               if c.get("id") != "smoke_den_into_1"]
     tff_engine.save_state(_st_move)
 
+    # dig_report_many -- 'Dug N times and found: ...'; every big dig.
+    import tff_announcements as _A_dig
+    _old_dig = _A_dig.ANNOUNCEMENTS.get("dig_report_many")
+    _A_dig.ANNOUNCEMENTS["dig_report_many"] = "Scoured the ground {digs_done} times: {haul}!"
+    r = do("dig 3 times")
+    check("Scoured the ground" in r,
+          "dig_report_many override reaches the next dig -- 'Dug N times "
+          "and found: ...' is now file-editable", r[:100])
+    if _old_dig is None:
+        _A_dig.ANNOUNCEMENTS.pop("dig_report_many", None)
+    else:
+        _A_dig.ANNOUNCEMENTS["dig_report_many"] = _old_dig
+
     # adopt_welcomed -- the reply on a successful adoption. Prove it's
     # rewordable through the ANNOUNCEMENTS override path.
     import tff_announcements as _A_adopt

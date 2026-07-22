@@ -1240,7 +1240,8 @@ def teach(word, meaning):
     word = (word or "").strip().lower()
     meaning = (meaning or "").strip().lower()
     if not word or not meaning:
-        return "Say: teach <word> = <a verb or animal I know>."
+        return _say("teach_syntax",
+                    "Say: teach <word> = <a verb or animal I know>.")
     if meaning in _KNOWN_VERB_TOKENS or _effective_aliases().get("verbs", {}).get(meaning):
         canon = meaning if meaning in _KNOWN_VERB_TOKENS \
             else _effective_aliases()["verbs"][meaning]
@@ -1263,7 +1264,7 @@ def forget(word):
     short confirmation."""
     word = (word or "").strip().lower().strip("'\"")
     if not word:
-        return "Say: forget <word>."
+        return _say("forget_syntax", "Say: forget <word>.")
     data = _load_aliases()
     removed = False
     for kind in ("verbs", "species"):
@@ -3525,7 +3526,8 @@ def _expecting_view(state):
     """The pairs the game keeps saying are 'expecting' -- who and where."""
     exp = state.get("expecting", [])
     if not exp:
-        return "No pairs are expecting right now."
+        return _say("no_pairs_expecting",
+                    "No pairs are expecting right now.")
     lines = ["Expecting babies soon:"]
     for rec in exp:
         sp = _species_word(rec.get("species", "cat"))
@@ -3879,13 +3881,19 @@ def dig(save_path, times=1):
             found[event["name"]] = found.get(event["name"], 0) + 1
     _save(state)
     if digs_done == 0:
-        return ("No digs left for today - the ground needs to rest. "
-                "Try again later.")
+        return _say("dig_no_digs_left",
+                    "No digs left for today - the ground needs to rest. "
+                    "Try again later.")
     if not found:
-        haul = "nothing this time"
+        haul = _say("dig_nothing_found", "nothing this time")
     else:
         haul = ", ".join(f"{n} {name}" for name, n in sorted(found.items()))
-    return f"Dug {digs_done} time{'s' if digs_done != 1 else ''} and found: {haul}."
+    if digs_done == 1:
+        return _say("dig_report_one",
+                    "Dug 1 time and found: {haul}.", haul=haul)
+    return _say("dig_report_many",
+                "Dug {digs_done} times and found: {haul}.",
+                digs_done=digs_done, haul=haul)
 
 
 def build(save_path, room_type, name=""):
@@ -4126,7 +4134,7 @@ def _move_refusal(cat, reason):
         return (f"{cat['name']} is a baby still nursing - move its mother "
                 "instead and the baby comes along.")
     if reason == "dest_full":
-        return "That room is full."
+        return _say("room_is_full", "That room is full.")
     return f"Couldn't move {cat['name']} ({reason})."
 
 
@@ -4389,8 +4397,11 @@ def _meter_hint(state):
             if lbl not in names:
                 names.append(lbl)
     if not names:
-        return "There are no care meters to top up yet."
-    return "The meters you can top up are: " + _join_readable(names) + "."
+        return _say("refill_no_meters",
+                    "There are no care meters to top up yet.")
+    return _say("refill_meters_list",
+                "The meters you can top up are: {names}.",
+                names=_join_readable(names))
 
 
 def _near_creatures(state, phrase):
@@ -4427,7 +4438,9 @@ def care(save_path, room, mode="both", who=""):
                     "everything", "everyone", "everybody", "park", "rooms"):
             rooms = state.get("rooms", [])
             if not rooms:
-                return "There are no rooms to refill yet — build one first."
+                return _say("refill_no_rooms",
+                            "There are no rooms to refill yet -- build one "
+                            "first.")
             for r in rooms:
                 for m in list(r.get("meters", {}).keys()):
                     refill_meter(state, r["id"], m)
@@ -4814,7 +4827,7 @@ def _name_taken(state, name, *, kind):
     you meant. Cheaper to refuse the collision than to invent disambiguation
     for every verb."""
     if not name.strip():
-        return "A name can't be blank."
+        return _say("name_blank", "A name can't be blank.")
     low = _name_key(name)
     if not low:
         return ("'%s' is only a little word like 'the', so nothing could tell "
@@ -4912,7 +4925,9 @@ def rename(save_path, creature, new_name):
                    % (rooms or "none yet"))
         return msg
     if not new_name:
-        return "What should the new name be? Say: rename <creature> to <new name>."
+        return _say("rename_need_new_name",
+                    "What should the new name be? Say: rename <creature> to "
+                    "<new name>.")
     taken = _name_taken(state, new_name, kind="creature")
     if taken:
         return taken
@@ -5178,7 +5193,9 @@ def room_accepts(save_path, room):
     if not room:
         rooms = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
         if not rooms:
-            return "There aren't any rooms yet -- dig for materials and build one."
+            return _say("list_no_rooms",
+                        "There aren't any rooms yet -- dig for materials "
+                        "and build one.")
         return ("Which room? Try 'what can live in %s'. Your rooms are: %s."
                 % (rooms[0], ", ".join(rooms)))
     target = _resolve_room(state, room)      # may raise _Ambiguous -> asks which
@@ -5329,7 +5346,8 @@ def _adoptable_catalog(state, letter=None):
     instead of hearing the whole roster."""
     words = sorted(_species_word(sid) for sid in SPECIES_DATA)
     if not words:
-        return "There are no animals to adopt yet."
+        return _say("catalog_no_animals",
+                    "There are no animals to adopt yet.")
     if letter:
         L = letter[:1].lower()
         picks = [w for w in words if w[:1].lower() == L]
@@ -5365,7 +5383,8 @@ def _room_types_catalog(state):
     """'list room types' / 'what can I build' -- every KIND of room, who lives
     there, and what it costs to build one."""
     if not ROOM_TYPES:
-        return "No room types are loaded."
+        return _say("catalog_no_room_types",
+                    "No room types are loaded.")
     tids = sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t))
     lines = ["Kinds of room you can build:"]
     for tid in tids[:_CATALOG_MAX]:
@@ -5386,7 +5405,8 @@ def _meter_kinds_catalog(state):
     """'list meters' -- the meter KINDS each room type has (what you'd tend in
     each). The reference behind 'look meters' (which shows current levels)."""
     if not ROOM_TYPES:
-        return "No room types are loaded."
+        return _say("catalog_no_room_types",
+                    "No room types are loaded.")
     tids = sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t))
     lines, any_m, shown = ["Care meters, by kind of room:"], False, 0
     for tid in tids:
@@ -5399,7 +5419,8 @@ def _meter_kinds_catalog(state):
                 lines.append("  - %s rooms: %s" % (spec.get("name", tid),
                                                    ", ".join(labels)))
     if not any_m:
-        return "No care meters are defined on any room type."
+        return _say("catalog_no_meters",
+                    "No care meters are defined on any room type.")
     if shown > _CATALOG_MAX:
         lines.append("  ...and %d more kinds." % (shown - _CATALOG_MAX))
     return "\n".join(lines)
@@ -6043,7 +6064,8 @@ def _species_answers_so_far(answers):
     there was no way to SEE a wrong answer -- you found out when the critter
     came out wrong."""
     if not answers:
-        return "Nothing yet -- we're just getting started."
+        return _say("blurb_nothing_yet",
+                    "Nothing yet -- we're just getting started.")
     show = [
         ("name", "Called"), ("description", "What they are"),
         ("colors", "Colours"),
@@ -6065,7 +6087,8 @@ def _species_answers_so_far(answers):
             v = v[:90] + "..."
         lines.append(f"  {label}: {v}")
     if not lines:
-        return "Nothing yet -- we're just getting started."
+        return _say("blurb_nothing_yet",
+                    "Nothing yet -- we're just getting started.")
     return ("Here's what we have so far:\n" + "\n".join(lines)
             + "\n(Say 'back' to redo the last one, or 'cancel' to drop it.)")
 
@@ -6609,7 +6632,7 @@ def _resolve_edit_disambig(save_path, session, text, who=""):
     low = (text or "").strip().lower().strip(" .,!?")
     if low in _session_words('done'):
         _set_edit_session(save_path, None, who)
-        return "Okay -- no changes made."
+        return _say("edit_no_changes", "Okay -- no changes made.")
     if "room" in low:
         return _begin_room_edit(save_path, session.get("disambig", ""), who)
     if any(w in low for w in ("critter", "animal", "creature", "beast")):
@@ -6831,7 +6854,9 @@ def _advance_room_session(save_path, session, text, who=""):
     answer = (text or "").strip()
     if answer.lower().strip(" .,!?") in _session_words('cancel'):
         _set_room_session(save_path, None, who)
-        return "No worries -- I've dropped the new room. Nothing was saved."
+        return _say("make_room_dropped",
+                    "No worries -- I've dropped the new room. Nothing was "
+                    "saved.")
 
     answers = session.get("answers", {})
     step = session.get("step", 0)
@@ -6927,7 +6952,9 @@ def _advance_species_session(save_path, session, text, who=""):
     answer = (text or "").strip()
     if answer.lower().strip(" .,!?") in _session_words('cancel'):
         _set_species_session(save_path, None, who)
-        return "No worries -- I've dropped the new animal. Nothing was saved."
+        return _say("make_animal_dropped",
+                    "No worries -- I've dropped the new animal. Nothing "
+                    "was saved.")
 
     session = _heal_species_step(session)
     answers = session.get("answers", {})
