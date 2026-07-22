@@ -7514,6 +7514,24 @@ def _run_command(save_path, text, who=""):
     if verb in _MOVE_VERBS:
         creature, dest = _parse_move(rest)
         if dest is None:
+            # 'move Finny' / 'move all from den' -- name a creature/group but
+            # no destination. Point at the rooms (with 'the village' + 'the
+            # den'), the way bare breed/adopt/expand ask WHICH room. Play log
+            # had this dead-end at the plain syntax help and Moss retyped
+            # the move four times before finding a phrasing that worked.
+            state = _load(save_path)
+            _room_names = [r.get("name", "") for r in state.get("rooms", [])
+                           if r.get("name")]
+            _places = _room_names + ["the village", "the den"]
+            _sample = _room_names[0] if _room_names else "Cozy Room"
+            if creature.strip():
+                return _say(
+                    "move_to_where",
+                    "Move {creature} to which room? Say: move {creature} to "
+                    "{sample}. You can move to: {places}.",
+                    creature=creature.strip(),
+                    sample=_sample,
+                    places=", ".join(_places))
             return _say("say_move_syntax",
                         "To move a creature, say: move <creature> to <room or "
                         "village>. For example: move Mittens to Cozy Room.")

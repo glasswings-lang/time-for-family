@@ -468,6 +468,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "say_move_syntax":
         "To move a creature, say: move <creature> to <room or village>. For "
         "example: move Mittens to Cozy Room.",
+    "move_to_where":
+        "Move {creature} to which room? Say: move {creature} to {sample}. "
+        "You can move to: {places}.",
     "say_rename_syntax":
         "Say: rename <creature or room> to <new name>.",
     "say_convert_syntax":
@@ -588,6 +591,9 @@ _ANNOUNCEMENT_DOCS = {
     "no_command": "{text} = what you typed; {hint} = the 'you can:' line",
     "not_understood": "{text} = what you typed; {hint} = the 'you can:' line",
     "say_move_syntax": "(no placeholders)",
+    "move_to_where":
+        "{creature} = who to move; {sample} = one real room name; "
+        "{places} = every room + 'the village' + 'the den'",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",
