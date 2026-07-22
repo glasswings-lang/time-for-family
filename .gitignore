@@ -16,3 +16,8 @@ __pycache__/
 # Per-kin park saves normally live under ~/.hearthkin/kin/<kin>/ — but ignore
 # any that ever land in the game folder so a stray save never gets committed.
 creature_park.json
+
+# Private working documents. One directory rule rather than a list of
+# filenames -- a .gitignore is public, and naming each private file
+# there would leak the topic.
+docs/private/
