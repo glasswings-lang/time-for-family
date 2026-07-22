@@ -5517,12 +5517,21 @@ def _parse_build(rest):
 
 
 def _parse_move(rest):
+    """Split 'move <creature> <sep> <room>' into (creature, dest). Accepts
+    ' to ' and ' into ' as separators -- adopt already accepts both, and the
+    play log had 'move all from den into aviary' fall off a cliff into the
+    syntax help because move only knew ' to '. rfind picks the LAST separator
+    so 'move all in Cozy Room to village' still splits at the final ' to '."""
     low = rest.lower()
-    i = low.rfind(" to ")
-    if i == -1:
+    best_i, best_len = -1, 0
+    for sep in (" to ", " into "):
+        i = low.rfind(sep)
+        if i > best_i:
+            best_i, best_len = i, len(sep)
+    if best_i == -1:
         return rest, None
-    creature = rest[:i].strip()
-    dest = _strip_lead(rest[i + 4:].strip(), ("the",))
+    creature = rest[:best_i].strip()
+    dest = _strip_lead(rest[best_i + best_len:].strip(), ("the",))
     return creature, dest
 
 
