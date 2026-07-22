@@ -897,6 +897,37 @@ _DEFAULT_VIEW_WORDS = {
     "care": "meters",
 }
 
+# Natural-phrasing rewrites -- English shapes a player naturally reaches for
+# ('where is Pebble', 'go to the nook', 'how many cats') translated to a real
+# verb before parsing. These SEED park_words/phrasings.txt (file wins
+# thereafter), so an operator can add their own translations ('hows about =
+# care for', 'find = look') without touching code. Each entry is
+# (phrase_prefix, real_verb) -- the loader compiles a word-boundaried
+# start-of-line regex around the phrase so it only matches at the head of the
+# command and can never eat part of a real word. Complex whole-line rewrites
+# ("what animals are there in <room>") stay in _QUESTION_LEAD below, since
+# they take capture groups a plain-text file can't reasonably express.
+_DEFAULT_PHRASING_REWRITES = (
+    ("where is", "look"),
+    ("where are", "look"),
+    ("where's", "look"),
+    ("where're", "look"),
+    ("who is", "look"),
+    ("who are", "look"),
+    ("who's", "look"),
+    ("who're", "look"),
+    ("how many", "list"),
+    ("go to", "look"),
+    ("goto", "look"),
+    ("go into", "look"),
+    ("enter", "look"),
+    ("head to", "look"),
+    ("top up", "care for"),
+    ("top off", "care for"),
+    ("top-up", "care for"),
+    ("top-off", "care for"),
+)
+
 # 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
 # whole park -- rewritten to the stage word 'babies' so they scope like a group.
 _LITTLE_ONES_RE = re.compile(
@@ -2340,6 +2371,7 @@ def vocab_files():
     _seed_file(_vocab_answers_path(), _answers_template())
     _seed_file(_vocab_spellings_path(), _spellings_template())
     _seed_file(_vocab_views_path(), _views_template())
+    _seed_file(_vocab_phrasings_path(), _phrasings_template())
     _seed_creatures(_vocab_creatures_dir())
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
@@ -2360,6 +2392,8 @@ def vocab_files():
         ("Spellings — mend little slips (fro = for)", str(_vocab_spellings_path())),
         ("Views — words for the game's own views (the fallen = memorial)",
          str(_vocab_views_path())),
+        ("Phrasings — natural phrasings (find = look, where is = look)",
+         str(_vocab_phrasings_path())),
     ]
     for sid in sorted(SPECIES_DATA):
         out.append((f"{_species_word(sid).capitalize()} — nicknames",
@@ -2824,6 +2858,75 @@ def _load_view_words():
         if word and target in _VALID_VIEW_TARGETS:
             out[word] = target
     return out or dict(_DEFAULT_VIEW_WORDS)
+
+
+def _vocab_phrasings_path():
+    return _vocab_dir() / "phrasings.txt"
+
+
+def _phrasings_template():
+    """Seed for phrasings.txt: instructions, then the shipped rewrites grouped
+    by target verb. Same shape as actions.txt -- editable text, one pair per
+    line, phrase on the left, real verb on the right. The loader compiles a
+    start-of-line word-boundaried regex around each phrase so it only matches
+    at the head of a command."""
+    by_verb = {}
+    for phrase, verb in _DEFAULT_PHRASING_REWRITES:
+        by_verb.setdefault(verb, []).append(phrase)
+    L = [
+        "# Natural-phrasing rewrites -- YOUR ways of asking, translated to a",
+        "# real verb before parsing. So 'where is Pebble' becomes 'look Pebble',",
+        "# 'how many cats' becomes 'list cats', 'top up water' becomes 'care for",
+        "# water'. Hand-edit freely.",
+        "#",
+        "# Each line is:   your phrase = a real verb",
+        "#   Right side is one of: look  list  care for  adopt  pet",
+        "#                         (or any built-in verb)",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# The phrase is matched as a WHOLE-WORD prefix at the start of the",
+        "# command, so 'go to' rewrites 'go to Indoor 1' but never touches a",
+        "# creature named Goto.",
+        "#",
+    ]
+    for verb in sorted(by_verb):
+        L.append(f"# --- Ways of saying '{verb}' ---")
+        L += [f"{p} = {verb}" for p in by_verb[verb]]
+        L.append("#")
+    L += ["# --- Your own phrasings go below ---",
+          "#   e.g.   find = look",
+          "#          take me to = look",
+          ""]
+    return "\n".join(L)
+
+
+def _load_phrasing_rewrites():
+    """Read park_words/phrasings.txt (seed on first access): 'phrase = verb'
+    per line -> list of (compiled_regex, replacement_string). Each regex is
+    a case-insensitive start-of-line match on the phrase followed by
+    whitespace, so it rewrites only at the head of a command. Read fresh
+    each call. Falls back to the code defaults if the file can't be read."""
+    path = _vocab_phrasings_path()
+    _seed_file(path, _phrasings_template())
+    def _compile(phrase, verb):
+        return (re.compile(r"^\s*" + re.escape(phrase.strip()) + r"\s+(?=\S)",
+                           re.I),
+                verb.strip() + " ")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return [_compile(p, v) for p, v in _DEFAULT_PHRASING_REWRITES]
+    out = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        phrase, verb = line.split("=", 1)
+        phrase = phrase.strip().lower()
+        verb = verb.strip().lower()
+        if phrase and verb:
+            out.append(_compile(phrase, verb))
+    return out or [_compile(p, v) for p, v in _DEFAULT_PHRASING_REWRITES]
 
 
 def _builtin_room_type_synonym(word):
@@ -6985,14 +7088,13 @@ _DEFAULT_POLITE_LEAD_RE = re.compile(
     r"how\s+about\s+you|maybe\s+you\s+can|you\s+should|you\s+could"
     r")\b[\s,]*", re.I)
 
-# Question / navigation forms rewritten to a real verb. 'where/who is X' and
-# 'go to X' are just "look at X"; 'how many X' is "list X" (list reports counts).
+# Complex question / navigation forms with capture-group semantics ("what
+# animals are there IN <room>", "what can I adopt INTO <room>") -- kept in
+# code because a plain-text file can't reasonably express the sub-clauses.
+# The SIMPLE prefix rewrites ('where is', 'how many', 'go to', 'top up') live
+# in park_words/phrasings.txt so operators can add their own -- see
+# _load_phrasing_rewrites.
 _QUESTION_LEAD = (
-    (re.compile(r"^\s*(?:where|who)\s+(?:is|are|'?s|'?re)\s+", re.I), "look "),
-    (re.compile(r"^\s*how\s+many\s+", re.I), "list "),
-    (re.compile(r"^\s*(?:go\s+to|goto|go\s+into|enter|head\s+to)\s+(?=\S)",
-                re.I), "look "),
-    (re.compile(r"^\s*top[\s-]?(?:up|off)\s+(?=\S)", re.I), "care for "),
     # 'what animals are there IN the nook' -> look at that room. The bare forms
     # ('what animals are there') are whole-line catalog questions above; the
     # moment a room is named it's really a look, and used to fall off a cliff
@@ -7133,10 +7235,17 @@ def _normalize_input(text):
     for pat, repl in _CATALOG_QUESTIONS:
         if pat.match(t):
             return repl
-    for pat, repl in _QUESTION_LEAD:
+    # Simple prefix rewrites first (park_words/phrasings.txt), then the
+    # complex whole-line question forms that still live in code.
+    for pat, repl in _load_phrasing_rewrites():
         if pat.match(t):
             t = pat.sub(repl, t, count=1).strip()
             break
+    else:
+        for pat, repl in _QUESTION_LEAD:
+            if pat.match(t):
+                t = pat.sub(repl, t, count=1).strip()
+                break
     return t or (text or "").strip()
 
 

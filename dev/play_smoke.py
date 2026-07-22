@@ -272,6 +272,24 @@ def main():
                             if e.get("id") != "smoke_exp_2"]
         tff_engine.save_state(_st)
 
+    # phrasings.txt -- teach 'find X' as 'look X' and confirm the rewrite.
+    # Uses `villager` (currently 'Villagerbramble'), not Pebble -- Pebble is
+    # only renamed IN from the villager later on in this smoke.
+    try:
+        _phr_path = pathlib.Path(tff_play._vocab_phrasings_path())
+        tff_play._seed_file(_phr_path, tff_play._phrasings_template())
+        _phr_path.write_text(
+            _phr_path.read_text(encoding="utf-8")
+            + "\nfind = look\n", encoding="utf-8")
+        r = do(f"find {villager}")
+        check(villager.lower() in r.lower() and "lives in" in r.lower()
+              and "don't know" not in r.lower(),
+              "phrasings.txt: 'find <name>' rewrites to 'look <name>' via a "
+              "hand-taught line", r[:100])
+    except AttributeError:
+        check(False, "phrasings.txt: _vocab_phrasings_path missing -- file "
+              "move not applied", "AttributeError")
+
     # 'the sanctuary' + 'the village' + 'the den' used to be hard-coded in
     # _parse_collective_scope. Now they route through views.txt too, so an
     # operator can teach 'the meadow = village' and 'care for the meadow'
