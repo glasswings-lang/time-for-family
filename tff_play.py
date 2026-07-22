@@ -3792,22 +3792,37 @@ def adopt(save_path, species, who=""):
     if into:
         target = _resolve_room(state, into)   # may raise _Ambiguous -> asks which
         if target is None:
-            return (_did_you_mean_room(state, into) if _near_rooms(state, into)
-                    else f"There's no room called '{into}'. Build one first "
-                         f"(try 'make a new room'), then adopt {word_pl} into it.")
+            if _near_rooms(state, into):
+                return _did_you_mean_room(state, into)
+            return _say(
+                "adopt_no_room_called",
+                "There's no room called '{into}'. Build one first (try "
+                "'make a new room'), then adopt {word_pl} into it.",
+                into=into, word_pl=word_pl)
         if sid not in (target.get("allowed_species") or []):
-            return (f"{target['name']} doesn't accept {word_pl}. Adopt them into "
-                    f"a {word}-friendly room, or make one just for them.")
+            return _say(
+                "adopt_room_species_wrong",
+                "{room_name} doesn't accept {word_pl}. Adopt them into a "
+                "{word}-friendly room, or make one just for them.",
+                room_name=target["name"], word=word, word_pl=word_pl)
         free = target.get("slot_count", 0) - len(target.get("creatures", []))
         if free < 2:
-            return (f"{target['name']} only has {free} free "
-                    f"slot{'s' if free != 1 else ''} — a pair needs two. Expand "
-                    f"it ('expand {target['name']} by 2') or free a slot.")
+            _key = "adopt_room_full_one" if free == 1 else "adopt_room_full_none"
+            _default = ("{room_name} only has 1 free slot -- a pair needs two. "
+                        "Expand it ('expand {room_name} by 2') or free a slot."
+                        if free == 1 else
+                        "{room_name} is full -- a pair needs two free slots. "
+                        "Expand it ('expand {room_name} by 2') or free two "
+                        "slots.")
+            return _say(_key, _default, room_name=target["name"])
         added = seed_room_pair(state, sid, target) or []
         _save(state)
         names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
-        return (f"Welcomed {names} - a pair of {word_pl} - into {target['name']}. "
-                f"They've got a home from the moment they arrived.")
+        return _say(
+            "adopt_welcomed",
+            "Welcomed {names} - a pair of {word_pl} - into {room_name}. "
+            "They've got a home from the moment they arrived.",
+            names=names, word_pl=word_pl, room_name=target["name"])
     # A pair needs a single suitable room with two free slots — they come
     # home together. Shared engine helper keeps this identical to the
     # desktop Species dialog.
@@ -3816,21 +3831,29 @@ def adopt(save_path, species, who=""):
         # Distinguish "you have a suitable room but it's nearly full" from
         # "you have nowhere for them at all" so the nudge fits.
         if has_compatible_room(state, sid):
-            return (
-                f"There's no room with space for a pair of {word_pl} yet. "
-                f"Make room — expand a {word}-friendly room, free up a couple "
-                f"of slots, or dig in the park and build another — then adopt "
-                f"them into the space you've readied.")
-        return (
-            f"You don't have a home ready for {word_pl} yet. Adopting is about "
-            f"preparing a space and then welcoming someone into it: dig in the "
-            f"park for materials (try 'dig 50'), build a {word}-friendly room, "
-            f"then 'adopt {species}' to welcome a pair into it.")
+            return _say(
+                "adopt_no_space_here",
+                "There's no room with space for a pair of {word_pl} yet. "
+                "Make room -- expand a {word}-friendly room, free up a "
+                "couple of slots, or dig in the park and build another -- "
+                "then adopt them into the space you've readied.",
+                word=word, word_pl=word_pl)
+        return _say(
+            "adopt_no_home_ready",
+            "You don't have a home ready for {word_pl} yet. Adopting is "
+            "about preparing a space and then welcoming someone into it: "
+            "dig in the park for materials (try 'dig 50'), build a "
+            "{word}-friendly room, then 'adopt {species}' to welcome a "
+            "pair into it.",
+            word=word, word_pl=word_pl, species=species)
     added = seed_room_pair(state, sid, room) or []
     _save(state)
     names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
-    return (f"Welcomed {names} - a pair of {word_pl} - into {room['name']}. "
-            f"They've got a home from the moment they arrived.")
+    return _say(
+        "adopt_welcomed",
+        "Welcomed {names} - a pair of {word_pl} - into {room_name}. "
+        "They've got a home from the moment they arrived.",
+        names=names, word_pl=word_pl, room_name=room["name"])
 
 
 def dig(save_path, times=1):
