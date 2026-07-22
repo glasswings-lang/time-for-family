@@ -840,6 +840,63 @@ _DEFAULT_EVERYWHERE_WORDS = (
     "all of them", "the whole park", "park wide", "all",
 )
 
+# Named views the game ALREADY talks about in its announcements ('X pairs are
+# expecting', 'In memory ...') plus the catalogs 'look' and 'list' surface --
+# the words that route TO those views were hard-coded in three places
+# (look/list/_resolve_collective) with no way for an operator to add their own
+# ('the fallen', 'up-the-duff'). These SEED park_words/views.txt; the file wins
+# thereafter. Right-side must be one of _VALID_VIEW_TARGETS -- an unresolved
+# line is skipped. See _load_view_words / _views_template.
+_VALID_VIEW_TARGETS = frozenset(
+    ("expecting", "memorial", "species", "rooms", "room_types", "meters",
+     "village", "den"))
+_DEFAULT_VIEW_WORDS = {
+    # Expecting -- the pairs going to have babies soon.
+    "expecting": "expecting",
+    "pregnant": "expecting",
+    "expectant": "expecting",
+    "due": "expecting",
+    # Memorial -- creatures who've grown up and gone to the wild.
+    "memorial": "memorial",
+    "remembered": "memorial",
+    "memory": "memorial",
+    "departed": "memorial",
+    "in memory": "memorial",
+    "gone": "memorial",
+    # Village -- the sanctuary; a permanent home for retirees + disabled.
+    "village": "village",
+    "sanctuary": "village",
+    # Den -- the overflow nursery where litters go if a room is full.
+    "den": "den",
+    "nursery": "den",
+    # Species catalog -- what KINDS of animal the game knows.
+    "species": "species",
+    "animals": "species",
+    "critters": "species",
+    "kinds": "species",
+    "species list": "species",
+    "animal": "species",
+    # Rooms overview -- the compact one-line-per-room list.
+    "rooms": "rooms",
+    "overview": "rooms",
+    # Room types catalog -- what KINDS of room exist.
+    "room types": "room_types",
+    "room type": "room_types",
+    "roomtypes": "room_types",
+    "kinds of room": "room_types",
+    "types of room": "room_types",
+    "builds": "room_types",
+    "buildable": "room_types",
+    # Meters overview -- who needs a top-up, room by room.
+    "meters": "meters",
+    "meter": "meters",
+    "care meters": "meters",
+    # 'care' as an OBJECT of look ('look care') meaning the meters view.
+    # It's also a verb; that's a different code path (the verb dispatcher
+    # runs before the object gets here), so no collision.
+    "care": "meters",
+}
+
 # 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
 # whole park -- rewritten to the stage word 'babies' so they scope like a group.
 _LITTLE_ONES_RE = re.compile(
@@ -2282,6 +2339,7 @@ def vocab_files():
     _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
     _seed_file(_vocab_answers_path(), _answers_template())
     _seed_file(_vocab_spellings_path(), _spellings_template())
+    _seed_file(_vocab_views_path(), _views_template())
     _seed_creatures(_vocab_creatures_dir())
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
@@ -2300,6 +2358,8 @@ def vocab_files():
         ("Create — what 'make a ___' makes (pond = room)", str(_vocab_create_path())),
         ("Answers — your yes / no words (mhm = yes)", str(_vocab_answers_path())),
         ("Spellings — mend little slips (fro = for)", str(_vocab_spellings_path())),
+        ("Views — words for the game's own views (the fallen = memorial)",
+         str(_vocab_views_path())),
     ]
     for sid in sorted(SPECIES_DATA):
         out.append((f"{_species_word(sid).capitalize()} — nicknames",
@@ -2689,6 +2749,83 @@ def _vocab_room_types_path():
     return _vocab_dir() / "room_types.txt"
 
 
+def _vocab_views_path():
+    return _vocab_dir() / "views.txt"
+
+
+def _views_template():
+    """Seed for views.txt: instructions, then the shipped mappings grouped by
+    target view. Editable like every other park_words file -- add 'the fallen =
+    memorial', 'up-the-duff = expecting', 'critter kinds = species', etc."""
+    by_target = {}
+    for word, target in _DEFAULT_VIEW_WORDS.items():
+        by_target.setdefault(target, []).append(word)
+    L = [
+        "# Named views -- YOUR words for the things the game names.",
+        "#",
+        "# Each line is:   your word = a view the game already names",
+        "#   Right side is one of:  expecting  memorial  species  rooms",
+        "#                          room_types  meters  village  den",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# The game refers to these views in its own text ('X pairs are expecting',",
+        "# 'In memory ...'); this is how you teach it the words YOU use for them.",
+        "# Editing here only changes words; the views themselves always work.",
+        "#",
+        "# --- Expecting words (the pairs going to have babies soon) ---",
+    ]
+    L += [f"{w} = expecting" for w in by_target.get("expecting", [])]
+    L += ["#",
+          "# --- Memorial words (ones who've grown up and gone to the wild) ---"]
+    L += [f"{w} = memorial" for w in by_target.get("memorial", [])]
+    L += ["#",
+          "# --- Species catalog words (what KINDS of animal exist) ---"]
+    L += [f"{w} = species" for w in by_target.get("species", [])]
+    L += ["#", "# --- Rooms overview words ---"]
+    L += [f"{w} = rooms" for w in by_target.get("rooms", [])]
+    L += ["#", "# --- Room types catalog words ---"]
+    L += [f"{w} = room_types" for w in by_target.get("room_types", [])]
+    L += ["#", "# --- Meters overview words ---"]
+    L += [f"{w} = meters" for w in by_target.get("meters", [])]
+    L += ["#",
+          "# --- Village / sanctuary words (the permanent-home place) ---"]
+    L += [f"{w} = village" for w in by_target.get("village", [])]
+    L += ["#",
+          "# --- Den / nursery words (the overflow nursery place) ---"]
+    L += [f"{w} = den" for w in by_target.get("den", [])]
+    L += ["#",
+          "# --- Your own view words go below ---",
+          "#   e.g.   the fallen = memorial",
+          "#          the meadow = village",
+          ""]
+    return "\n".join(L)
+
+
+def _load_view_words():
+    """Read park_words/views.txt (seed on first access): 'word = view' per line
+    -> {word_lower: view_id}. Right side must be one of _VALID_VIEW_TARGETS;
+    an unresolved line is skipped. Read fresh each call, so an edit lands on
+    the very next command. Falls back to the code defaults if the file can't
+    be read, so the feature never silently dies."""
+    path = _vocab_views_path()
+    _seed_file(path, _views_template())
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return dict(_DEFAULT_VIEW_WORDS)
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip().lower()
+        if word and target in _VALID_VIEW_TARGETS:
+            out[word] = target
+    return out or dict(_DEFAULT_VIEW_WORDS)
+
+
 def _builtin_room_type_synonym(word):
     """Resolve a friendly KIND-of-room word ('water', 'pond', 'hutch') to a real
     room-type id via the synonym table the SPECIES author already ships -- one
@@ -2820,13 +2957,15 @@ def _parse_collective_scope(phrase):
     _bare = _strip_lead(low, ("the", "whole", "my")).strip()
     if _bare == "park":
         return ""
-    # 'the village' / 'sanctuary' / 'the den' as a WHOLE place -- reuse the
-    # existing 'in <place>' location machinery so 'care for the village' works
-    # just like 'look village' does (the game names these places, so a player
-    # can act on them by name).
-    if _bare in ("village", "sanctuary"):
+    # 'the village' / 'sanctuary' / 'the den' / 'the nursery' as a WHOLE place
+    # -- reuse the existing 'in <place>' location machinery so 'care for the
+    # village' works just like 'look village' does. The synonyms come from
+    # park_words/views.txt (target 'village' or 'den'), so an operator can add
+    # their own ('the meadow = village', 'the crib = den').
+    _place = _load_view_words().get(_bare)
+    if _place == "village":
         return "in the village"
-    if _bare == "den":
+    if _place == "den":
         return "in the den"
     # The whole phrase is itself an 'everyone' word -> the entire park.
     if _is_everyone_word(low):
@@ -2951,11 +3090,13 @@ def _resolve_collective(state, phrase, *, include_village=False):
     # 'list expecting'. Play log had 'pet expecting' answered as "I don't
     # know 'expecting' yet" -- a wall on a word the game USES in its own
     # announcements. look/list already had hardcoded expecting views that
-    # fire BEFORE this, so their pair-summary output is unchanged.
+    # fire BEFORE this, so their pair-summary output is unchanged. The word
+    # set comes from park_words/views.txt so an operator can add their own
+    # ('up-the-duff = expecting') without touching code.
     _bare_exp = _strip_lead((phrase or "").strip().lower(),
                             ("all", "the", "every", "my")).strip()
     _bare_exp = re.sub(r"\s+ones?$", "", _bare_exp).strip()
-    if _bare_exp in ("expecting", "pregnant", "expectant", "due"):
+    if _load_view_words().get(_bare_exp) == "expecting":
         parent_ids = set()
         for rec in state.get("expecting", []) or []:
             for pid in rec.get("parent_ids", []) or []:
@@ -3310,16 +3451,19 @@ def look(save_path, focus="", who=""):
     if focus and _strip_lead(focus.lower(), ("the", "whole")).strip() == "park":
         focus = ""
 
-    # 'look at rooms' / 'the rooms' / 'overview' -> the compact one-line-per-room
-    # scan (same as the bare 'rooms' command), NOT a wall of every animal.
+    # Named views the game already talks about ('X pairs are expecting', 'In
+    # memory ...') and the compact catalogs. The word -> view mapping lives
+    # in park_words/views.txt (seeded from _DEFAULT_VIEW_WORDS), so an
+    # operator can teach 'the fallen = memorial' or 'up-the-duff = expecting'
+    # without touching code. The file also feeds list_group and
+    # _resolve_collective's expecting branch, so all three verbs share one
+    # source of truth for these words.
     _bare_focus = _strip_lead(focus.lower(), ("the", "all", "my")).strip()
     _bare_focus = re.sub(r"\s+(?:ones?|guys|pairs?)$", "", _bare_focus).strip()
-    if focus and _bare_focus in ("rooms", "overview"):
+    _view = _load_view_words().get(_bare_focus) if focus else None
+    if _view == "rooms":
         return _rooms_overview(state)
-    # 'look meters' / 'look all care' -> a compact per-room care readout, the
-    # read-only twin of 'refill all' (care learned meter targets; look now does
-    # too, so you can SEE a meter you can fill).
-    if focus and _bare_focus in ("meters", "meter", "care", "care meters"):
+    if _view == "meters":
         return _meters_overview(state)
     # 'look food' / 'look at the water' -> that ONE meter, room by room. Without
     # this, looking at a REAL meter by name missed and the suggester echoed the
@@ -3333,17 +3477,13 @@ def look(save_path, focus="", who=""):
             return _one
     # Catalogs -- 'look species' / 'look room types' answer like their `list`
     # forms (no separate "current state" reading exists for a catalog).
-    if focus and _bare_focus in ("species", "animals", "critters", "kinds",
-                                 "species list"):
+    if _view == "species":
         return _species_catalog(state)
-    if focus and _bare_focus in ("room types", "room type", "roomtypes",
-                                 "kinds of room", "types of room"):
+    if _view == "room_types":
         return _room_types_catalog(state)
-    # The game NAMES these; let a player look at them by name.
-    if focus and _bare_focus in ("memorial", "remembered", "memory",
-                                 "departed", "in memory", "gone"):
+    if _view == "memorial":
         return _memorial_view(state)
-    if focus and _bare_focus in ("expecting", "pregnant", "expectant", "due"):
+    if _view == "expecting":
         return _expecting_view(state)
 
     if focus:
@@ -5119,25 +5259,30 @@ def list_group(save_path, phrase, who=""):
     # Bare 'list' and 'list rooms' -> the COMPACT room scan, not every animal.
     if not low or low in ("rooms", "room", "overview", "park", "creature park"):
         return _rooms_overview(state)
+    # Named views (park_words/views.txt): memorial / expecting / species /
+    # rooms / room_types / meters. Full-phrase mapping wins over first-word so
+    # 'species list' still routes correctly; the first-word fallback lets
+    # 'list animals c' pick the catalog while treating 'c' as the letter arg.
     _lb = _strip_lead(low, ("the", "all")).strip()
-    if _lb in ("memorial", "remembered", "memory", "departed"):
-        return _memorial_view(state)
-    if _lb in ("expecting", "pregnant", "expectant", "due"):
-        return _expecting_view(state)
-    # Catalogs -- what KINDS exist (vs `look`, which shows current state). The
-    # adoptable animals browse by first letter ('list animals', 'list animals c')
-    # so it scales; the first word picks the catalog, any trailing token is a
-    # letter to jump to.
+    _views = _load_view_words()
     _lb0 = _lb.split(None, 1)[0] if _lb else ""
-    if _lb0 in ("species", "animals", "creatures", "critters", "kinds",
-                "animal") or _lb == "species list":
+    _view = _views.get(_lb) or _views.get(_lb0)
+    if _view == "memorial":
+        return _memorial_view(state)
+    if _view == "expecting":
+        return _expecting_view(state)
+    if _view == "species":
+        # 'list animals' / 'list animals c' -- trailing token is a letter to jump
+        # to. Only the FIRST word of _lb is the catalog word (via _lb0); the
+        # rest is the letter arg.
         letter = _letter_arg(_lb.split(None, 1)[1]) if " " in _lb else None
         return _adoptable_catalog(state, letter=letter)
-    if _lb in ("room types", "room type", "roomtypes", "kinds of room",
-               "builds", "buildable", "types of room"):
+    if _view == "room_types":
         return _room_types_catalog(state)
-    if _lb in ("meters", "meter", "care meters"):
+    if _view == "meters":
         return _meter_kinds_catalog(state)
+    if _view == "rooms":
+        return _rooms_overview(state)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
     if room is not None:
         return _describe_room(room)
