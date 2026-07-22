@@ -164,6 +164,24 @@ def main():
     check(villager.lower() in r.lower() and "lives in" in r.lower(),
           f"'look at {villager}' -> describes the creature", r[:80])
 
+    # A GROUP phrase whose location happens to contain a real creature's name
+    # as a substring must NOT be stolen by the creature-substring fallback.
+    # Play log had 'look pairs in bin' returning the chinchilla Bin instead
+    # of the group of pairs in the tribble bin room, because Bin's name sat
+    # inside 'bin'. The reorder in look() tries the group parse first, and
+    # surfaces its own 'no such room' error rather than fuzzy-matching a
+    # creature whose name happens to sit in the location word.
+    r = do("look pairs in Pebble")
+    # Tight check: the fix surfaces the group parser's own 'no such room'
+    # error naming the location. On the old code this variously returned
+    # Pebble's own description ('Lives in: Cozy Room') OR an ambiguous
+    # 'which creature did you mean' when other cats' names matched too --
+    # so a loose 'lives in' check falsely passed on old code with multiple
+    # named cats around. The exact phrasing ties the check to the fix.
+    check("room called 'pebble'" in r.lower(),
+          "'look pairs in <a creature's name>' -> group-shaped miss "
+          "('no such room' error), not stolen by creature substring", r[:100])
+
     r = do("help")
     check("adopt" in r.lower() and "breed" in r.lower(),
           "'help' -> lists the commands", r[:80])
