@@ -4081,8 +4081,22 @@ def plan_room_retype(state, room_id, new_name=None, new_type=None,
     old_allowed = list(room.get("allowed_species") or [])
     name_changed = bool(new_name) and new_name != old_name
     type_changed = bool(new_type) and new_type != old_type
-    new_allowed = (list(allowed_species)
-                   if allowed_species is not None else old_allowed)
+    # When the TYPE is changing and no explicit allowed_species list came in,
+    # default to the new type's full compat set. Otherwise the plan starts
+    # with old_allowed (species allowed under the OLD type), the effective
+    # intersection with target_compat is often empty, and the "no allowed
+    # species" refusal fires for a plain 'convert Indoor 3 to aviary' where
+    # the room is empty and nobody could plausibly disagree with letting
+    # aviary-compatible species live there. Log had 'convert indoor 3 to
+    # aviary' refused with "would leave it with no species allowed" on a
+    # room that had zero creatures. Explicit allowed_species=[] still fires
+    # the refusal below (that's a UI unchecking every box, which IS the case
+    # the check exists for).
+    if type_changed and allowed_species is None:
+        new_allowed = list(room_type_compatible_species(new_type))
+    else:
+        new_allowed = (list(allowed_species)
+                       if allowed_species is not None else old_allowed)
     allowed_changed = set(new_allowed) != set(old_allowed)
     if not name_changed and not type_changed and not allowed_changed:
         return {"status": "no_change"}
