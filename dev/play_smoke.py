@@ -299,6 +299,28 @@ def main():
                               if c.get("id") != "smoke_den_into_1"]
     tff_engine.save_state(_st_move)
 
+    # 'move Finny' (no destination) -> asks WHICH room, not the plain syntax
+    # help. Matches how bare adopt/breed/expand ask for their object.
+    _st_move = tff_engine.load_state()
+    _st_move.setdefault("den", []).append({
+        "id": "smoke_den_nodest_1",
+        "name": "Smokecat",
+        "species": "cat",
+        "age_seconds": 0,
+        "mature_at": 999999999999.0,
+        "affection": 0.5,
+        "sex": "F",
+    })
+    tff_engine.save_state(_st_move)
+    r = do("move Smokecat")
+    check("which room" in r.lower() and "smokecat" in r.lower(),
+          "'move <name>' with no destination -> 'move to WHICH room?' "
+          "prompt with the room list, not the plain syntax dump", r[:150])
+    _st_move = tff_engine.load_state()
+    _st_move["den"] = [d for d in _st_move.get("den", [])
+                       if d.get("id") != "smoke_den_nodest_1"]
+    tff_engine.save_state(_st_move)
+
     # phrasings.txt -- teach 'find X' as 'look X' and confirm the rewrite.
     # Uses `villager` (currently 'Villagerbramble'), not Pebble -- Pebble is
     # only renamed IN from the villager later on in this smoke.
