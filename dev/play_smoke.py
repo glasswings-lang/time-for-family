@@ -235,6 +235,67 @@ def main():
           "'neaten names' -> the actions.txt synonym runs tidy_names",
           r[:100])
 
+    # views.txt -- teach 'up the duff' as a synonym for the expecting view.
+    try:
+        _views_path = pathlib.Path(tff_play._vocab_views_path())
+        tff_play._seed_file(_views_path, tff_play._views_template())
+        _views_path.write_text(
+            _views_path.read_text(encoding="utf-8")
+            + "\nup the duff = expecting\n", encoding="utf-8")
+    except AttributeError:
+        check(False, "views.txt: _vocab_views_path missing -- file move "
+              "not applied", "AttributeError")
+        _views_path = None
+    if _views_path is not None:
+        # Seed an expecting record so the group has something to describe.
+        _st = tff_engine.load_state()
+        _room = _st["rooms"][0]
+        _ids = [c["id"] for c in _room.get("creatures", [])[:2]]
+        _st.setdefault("expecting", []).append({
+            "id": "smoke_exp_2",
+            "species": "cat",
+            "room_id": _room["id"],
+            "parent_ids": _ids,
+            "babies": [],
+            "conceived_at": 0,
+            "due_at": 999999999999,
+        })
+        tff_engine.save_state(_st)
+        r = do("pet up the duff")
+        check("don't know" not in r.lower()
+              and ("expecting" in r.lower() or "cared" in r.lower()
+                   or "pet" in r.lower() or "beloved" in r.lower()),
+              "views.txt: a hand-taught 'up the duff = expecting' routes to the "
+              "expecting group next turn", r[:150])
+        _st = tff_engine.load_state()
+        _st["expecting"] = [e for e in _st.get("expecting", [])
+                            if e.get("id") != "smoke_exp_2"]
+        tff_engine.save_state(_st)
+
+    # 'the sanctuary' + 'the village' + 'the den' used to be hard-coded in
+    # _parse_collective_scope. Now they route through views.txt too, so an
+    # operator can teach 'the meadow = village' and 'care for the meadow'
+    # tends every villager. Prove it via a hand-taught synonym.
+    try:
+        _views_path2 = pathlib.Path(tff_play._vocab_views_path())
+        tff_play._seed_file(_views_path2, tff_play._views_template())
+        _views_path2.write_text(
+            _views_path2.read_text(encoding="utf-8")
+            + "\nthe meadow = village\n", encoding="utf-8")
+        # Need at least one villager to have something to tend.
+        _st = tff_engine.load_state()
+        tff_engine.seed_village_pair(_st, "cat")
+        tff_engine.save_state(_st)
+        r = do("care for the meadow")
+        check("don't know" not in r.lower()
+              and ("cared" in r.lower() or "village" in r.lower()
+                   or "everyone" in r.lower() or "settle" in r.lower()),
+              "views.txt: 'the meadow = village' -> 'care for the meadow' "
+              "tends the villagers", r[:150])
+    except AttributeError:
+        check(False, "views.txt village/den routing: _vocab_views_path "
+              "missing -- file move not applied", "AttributeError")
+
     r = do("help")
     check("adopt" in r.lower() and "breed" in r.lower(),
           "'help' -> lists the commands", r[:80])
