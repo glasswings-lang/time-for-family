@@ -16,17 +16,37 @@ These aren't features so much as values the game is built around:
 
 The game is evolving from a "creature park" toward a fuller **wildlife sanctuary** — where you're the director making the strategic calls and NPC caregivers handle the day-to-day. That direction (and the *why* behind it) is written up in [`docs/design/sanctuary-reframe.md`](docs/design/sanctuary-reframe.md).
 
-## Two ways to play
+## Playing it
 
-**The desktop game** — the full experience, with a wxPython interface:
+The game is text — a MUD-style command line — and there are three ways to reach it. Pick whichever fits your setup.
+
+**By launcher (easiest, screen-reader-friendly)** — a small window opens, you pick how you want to play, hit Enter, you're in:
 
 ```
-python time_for_family.pyw
+python play.pyw
 ```
 
-(Needs Python 3.8+ and wxPython.)
+Choices are Solo (your park, this machine), Host and play (open your park to kins and friends over the network), or Join someone (play in a park someone else is hosting). Your last choices are remembered for next time. This exists because meeting a black cmd prompt for a password is a miserable thing to do with a screen reader.
 
-**The headless text layer** (`tff_play.py`) — the same game driven entirely by typed commands, one line in and a plain-English reply out:
+**By the console directly** — same in-game experience, no picker up front:
+
+```
+python tff_console.pyw
+python tff_console.pyw user_data\scratch_park.json
+```
+
+A wxPython text-terminal window: one input line, one scrolling transcript, live NVDA speech, and drop-in updates from other players sharing the same park file.
+
+**Bare REPL** — no window at all, just a terminal loop for people (or scripts) who want it that way:
+
+```
+python tff_play.py
+python tff_play.py mypark.json
+```
+
+You type a command, it prints the reply, and so on until you say `quit`. This is the same text layer everything else sits on top of, and it's what AI "kin" play through in [Hearthkin](https://github.com/glasswings-lang/hearthkin) — each kin runs commands here and reads the replies back.
+
+Sample commands, in any of the three:
 
 ```
 look
@@ -37,24 +57,25 @@ move Mittens to Cozy Room
 care for Cozy Room
 ```
 
-It's forgiving — an unknown command or a bad argument comes back as a friendly hint, never an error. This text layer is what AI "kin" play through in [Hearthkin](https://github.com/glasswings-lang/hearthkin) (each kin keeps its own private park), and it's a clean, screen-reader-friendly way for a person to play too. To play it yourself in the terminal:
+Unknown commands or bad arguments come back as friendly hints, never errors.
 
-```
-python tff_play.py
-```
-
-You type a command, it prints the reply, and so on until you say `quit` (or press Ctrl-C). With no argument it shares the desktop game's save, so it's the same park; pass a path (`python tff_play.py mypark.json`) to keep a separate one.
+(Needs Python 3.8+ and wxPython. Save lives in `state.json` unless you pass a path.)
 
 ## Repository layout
 
-- `time_for_family.pyw` — the desktop GUI entry point.
+- `play.pyw` — the accessible launcher (pick Solo / Host / Join, enter password if hosting, launch).
+- `tff_console.pyw` — the play window: one-line input, scrolling transcript, NVDA speech, live multiplayer updates.
+- `tff_play.py` — the text-command layer under everything (`command(save_path, text)`). Pure logic, no UI. Same interface people, kins, and scripts all drive.
 - `tff_engine.py` — the game engine: creatures, rooms, ageing, pairing, the economy.
-- `tff_play.py` — the headless text-command front door (`command(save_path, text)`).
-- `tff_panels.py`, `tff_dialogs.py`, `tff_editors.py`, `tff_announcements.py`, `tff_sound.py` — the GUI pieces.
+- `tff_announcements.py` — every player-facing string as an editable template.
+- `tff_sound.py` — chimes and NVDA speech.
+- `tff_server.py`, `tff_client.py`, `tff_feed.py` — multiplayer server, client, and the shared-park event feed.
+- `tff_carer.py`, `tff_room_author.py`, `tff_species_author.py` — content-authoring helpers.
+- `tff_aliases.py`, `tff_lock.py`, `tff_playlog.py` — command alias resolver, save-file lock, per-park play log.
 - `assets/` — the game's content: species, room types, sounds, and the text pools (names, descriptions, disabilities, pet responses) that make each creature feel particular. All modder-editable.
 - `docs/` — design notes (`design/sanctuary-reframe.md`) and the modding guide (`MODDING.md`).
 - `dev/` — smoke-test scripts.
-- `lib/` — small bundled helpers (e.g. the NVDA controller client).
+- `lib/` — small bundled helpers (e.g. the NVDA controller client — see `lib/README.md`).
 
 ## Modding
 
@@ -63,3 +84,9 @@ Most of what makes a creature feel like *itself* lives in editable text files un
 ## Saves & privacy
 
 Your play state (`user_data/`, `state.json`) and the large raw names source (`names_raw.csv`) are kept out of version control — they're personal and per-machine, not part of the game. A fresh clone starts with a clean slate.
+
+## License
+
+The game itself is dedicated to the public domain under [Creative Commons Zero 1.0 Universal](LICENSE) — do whatever you want with it.
+
+One bundled dependency has a different license: the NVDA Controller Client DLLs in `lib/` are third-party code from NV Access (unmodified), distributed under the GNU Lesser General Public License 2.1. Full license text and attribution live in [`lib/nvdaControllerClient-license.txt`](lib/nvdaControllerClient-license.txt) and [`lib/README.md`](lib/README.md). The DLLs load dynamically and can be replaced by the user with a newer or modified build, as the LGPL requires.
