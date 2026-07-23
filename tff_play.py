@@ -2759,6 +2759,19 @@ def _resolve_room(state, name):
         for room in rooms:
             if room.get("name", "").lower() == stripped:
                 return room
+    # 2b. Kind matching: the typed word IS a room type ('aquatic' when only
+    #     one aquatic room exists, 'aviary' when only one aviary exists). If
+    #     a single room of that type exists, resolve to it; if several, ask
+    #     which. Symmetric with how the game announces a room's type back to
+    #     the player -- the word the game emits should be a word the player
+    #     can type back.
+    type_id = _resolve_room_type(key)
+    if type_id:
+        of_type = [r for r in rooms if r.get("type") == type_id]
+        if len(of_type) == 1:
+            return of_type[0]
+        if len(of_type) >= 2:
+            raise _Ambiguous("room", [r.get("name", "") for r in of_type])
     # 3. a room name appearing somewhere inside what they typed
     #    ('care for Juna and Otiscuit in Indoor 1' -> Indoor 1). If two
     #    independent room names appear, ask which one.
