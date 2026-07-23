@@ -1105,6 +1105,20 @@ def main():
     check("rooms" in r.lower() and "village" in r.lower(),
           "'look' (whole park) -> compact one-line-per-room overview", r[:80])
 
+    # A species' declared irregular plural must resolve back to it. 'mouse'
+    # is the one non-'+s' plural in the roster; the resolver used to only
+    # unwind regular plurals, so 'adopt mice' / 'look at the mice' hit a wall
+    # while every regular-plural species worked. Also pins the DISPLAY plural
+    # ('mice', never 'mouses').
+    check(tff_play._resolve_species("mice") == "mouse",
+          "'mice' resolves to the mouse species (irregular plural)",
+          str(tff_play._resolve_species("mice")))
+    check(tff_play._resolve_species_in_phrase("mice into indoor")[0] == "mouse",
+          "'mice into indoor' parses the mouse species out of the phrase")
+    check(tff_play._species_word_plural("mouse") == "mice",
+          "mouse pluralises to 'mice', not 'mouses'",
+          tff_play._species_word_plural("mouse"))
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")
