@@ -262,7 +262,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # new little ones are born. Both were hard-coded 'the sanctuary' in
     # tff_server.py before the file surfacing.
     "world_voice_name": "the sanctuary",
-    "world_voice_arrival": "New little one(s) arrived: {names}.",
+    "world_voice_arrival": "New little one(s) arrived — {arrivals}.",
 
     # A single creature's status line (composed piece by piece in the engine's
     # _status_line_for). Each piece is its OWN announcement so an operator can
@@ -711,7 +711,9 @@ _ANNOUNCEMENT_DOCS = {
         "{places} = every room + 'the village' + 'the den'",
     "world_voice_name": "(no placeholders)",
     "world_voice_arrival":
-        "{names} = comma list of the newborn creatures' names",
+        "{arrivals} = newcomers grouped by room, each as 'name (species)' "
+        "('Pepper (cat) and Sage (cat) in Cozy Room'); {names} = a plain "
+        "comma list of just the names, still available for a simpler wording",
     # Status-line pieces (one creature look)
     "status_age_just_born": "(no placeholders)",
     "status_age":

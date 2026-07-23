@@ -132,9 +132,40 @@ def _snapshot_ids(state):
     return ids
 
 
+def _snapshot_details(state):
+    """Like _snapshot_ids, but carries each creature's species and where it
+    lives too, so an arrival can be announced as WHO, WHAT, and WHERE -- not
+    just a bare list of names."""
+    out = {}
+    for room in state.get("rooms", []):
+        where = room.get("name", "a room")
+        for c in room.get("creatures", []):
+            out[c.get("id")] = (c.get("name", "a little one"),
+                                c.get("species", ""), where)
+    for c in state.get("village", []):
+        out[c.get("id")] = (c.get("name", "a little one"),
+                            c.get("species", ""), "the village")
+    for c in state.get("den", []):
+        out[c.get("id")] = (c.get("name", "a little one"),
+                            c.get("species", ""), "the den")
+    return out
+
+
 def _species_word(species):
     spec = E.SPECIES_DATA.get(species, {}).get("spec", {})
     return spec.get("name", "creature").lower()
+
+
+def _format_arrivals(records):
+    """Turn (name, species, where) tuples into a feed-ready phrase grouped by
+    room: 'Pepper (cat) and Sage (cat) in Cozy Room; Rue (rabbit) in the den'.
+    Says what each newcomer is and where they landed, keeping the names."""
+    by_where = {}
+    for name, species, where in records:
+        by_where.setdefault(where, []).append(
+            "%s (%s)" % (name, _species_word(species)))
+    return "; ".join("%s in %s" % (_join_names(who), where)
+                     for where, who in by_where.items())
 
 
 def _join_names(names):
@@ -301,8 +332,8 @@ class Heartbeat(threading.Thread):
             before = _snapshot_ids(state)
             events = tick_world(state, time.time(), self.timescale)
             E.save_state(state)
-            after = _snapshot_ids(state)
-            arrived = [n for i, n in after.items() if i not in before]
+            after = _snapshot_details(state)
+            arrived = [rec for i, rec in after.items() if i not in before]
             # The world's own voice in the feed. Both the AUTHOR name and the
             # arrival TEXT come from announcements.txt so an operator can
             # reword either without touching Python -- 'the sanctuary' was
@@ -315,7 +346,8 @@ class Heartbeat(threading.Thread):
                     "who": _voice,
                     "text": A.format_announcement(
                         "world_voice_arrival",
-                        names=", ".join(arrived))})
+                        arrivals=_format_arrivals(arrived),
+                        names=", ".join(name for name, _, _ in arrived))})
             # The rich den lines (ready-to-leave / send-offs) are already
             # composed by the engine's own announcement calls, so they flow
             # verbatim -- only the author name needs the file-edit hook.
