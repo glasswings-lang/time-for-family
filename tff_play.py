@@ -34,7 +34,7 @@ from tff_engine import (
     state_is_fresh, all_creatures, find_room, find_creature_by_id,
     cat_age_seconds, is_mature, is_elder, format_age_for_list,
     seed_village_pair, seed_room_pair, find_room_for_pair,
-    has_compatible_room, build_new_room, attempt_breed,
+    has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
     process_expecting,
     move_creature_to_room, move_creature_to_village,
     refill_meter, pet_cat, pet_village_cat, pet_den_cat,
@@ -4676,26 +4676,13 @@ def _all_creatures(state):
 
 
 def _breed_one(state, target):
-    """Try to breed a single room and return the friendly reply. Caller saves."""
+    """Try to breed a single room and return the friendly reply. Breeds EVERY
+    ready pair in the room, not just one. Caller saves."""
     before = _park_population(state)
     known = {c.get("id") for c in _all_creatures(state)}
-    status, _payload = attempt_breed(state, target["id"])
-    if status == "conceived":
-        process_expecting(state)  # places babies now if gestation is 0
-        born = _park_population(state) - before
-        if born > 0:
-            word = "baby" if born == 1 else "babies"
-            fresh = _newcomers(state, known)
-            head = (f"A litter arrived from {target['name']}! {born} new "
-                    f"{word}:")
-            if fresh:
-                return head + chr(10) + chr(10).join(
-                    "  - " + _meet_line(c) for c in fresh)
-            return head
-        return (f"A pair in {target['name']} conceived - babies are on the "
-                "way and will arrive after their gestation. Check back soon.")
+    results, blocking = attempt_breed_all(state, target["id"])
     messages = {
-        "fail": "The pair tried but didn't conceive this time - try again later.",
+        "fail": "The pairs here tried but none conceived this time - try again later.",
         "no_pairs": "There are no breeding pairs here yet. You need an adult "
                     "male and female of the same species in this room.",
         "all_young": "The creatures here are still too young to breed.",
@@ -4711,7 +4698,40 @@ def _breed_one(state, target):
         "low_care": "The care meters here are too low to breed - care for "
                     "the room first, then try again.",
     }
-    return messages.get(status, f"Couldn't breed here ({status}).")
+    if not results:
+        return messages.get(blocking, f"Couldn't breed here ({blocking}).")
+    conceived = [r for r in results if r[0] == "conceived"]
+    tried = len(results)                 # ready pairs actually attempted
+    misses = tried - len(conceived)      # tried, but the chance-roll missed
+    if not conceived:
+        # Every ready pair tried and missed its roll this time. Say so, and say
+        # WHY — breeding isn't guaranteed — so a repeat isn't read as broken.
+        pw = "pair" if tried == 1 else "pairs"
+        return (f"All {tried} ready {pw} in {target['name']} tried, but none "
+                "caught this time - breeding isn't guaranteed. Breed again to "
+                "give them another go.")
+    process_expecting(state)  # places babies now for zero-gestation species
+    born = _park_population(state) - before
+    n_litters = len(conceived)
+    litter_word = "litter" if n_litters == 1 else "litters"
+    # Name the stragglers explicitly: otherwise "on the way" reads as "all of
+    # them," and the repeat that lands the pairs who missed looks like a glitch.
+    if misses:
+        mpw = "pair" if misses == 1 else "pairs"
+        retry = (f" {misses} other ready {mpw} didn't catch this time - "
+                 f"breed {target['name']} again to try them.")
+    else:
+        retry = ""
+    if born > 0:
+        baby_word = "baby" if born == 1 else "babies"
+        fresh = _newcomers(state, known)
+        head = (f"{n_litters} new {litter_word} in {target['name']}! "
+                f"{born} new {baby_word}:")
+        body = head + (chr(10) + chr(10).join(
+            "  - " + _meet_line(c) for c in fresh) if fresh else "")
+        return body + (chr(10) + retry.strip() if retry else "")
+    return (f"{n_litters} {litter_word} on the way in {target['name']} - the "
+            f"babies will arrive after their gestation.{retry}")
 
 
 def _breed_group(state, group):
@@ -4737,16 +4757,27 @@ def _breed_group(state, group):
     litters, clauses = [], []
     for target in rooms:
         before = _park_population(state)
-        status, _payload = attempt_breed(state, target["id"])
-        if status == "conceived":
-            process_expecting(state)
-            born = _park_population(state) - before
-            if born > 0:
-                litters.append(f"{target['name']} (+{born})")
-            else:
-                clauses.append(f"{target['name']}: conceived, on the way")
+        results, blocking = attempt_breed_all(state, target["id"])
+        if not results:
+            clauses.append(f"{target['name']}: {_breed_status_clause(blocking)}")
+            continue
+        conceived = [r for r in results if r[0] == "conceived"]
+        misses = len(results) - len(conceived)
+        if not conceived:
+            clauses.append(f"{target['name']}: {_breed_status_clause('fail')}")
+            continue
+        process_expecting(state)
+        born = _park_population(state) - before
+        # Flag stragglers so a repeat 'breed all' (which lands the pairs that
+        # missed their roll) isn't a surprise.
+        more = f" ({misses} didn't catch, breed again)" if misses else ""
+        if born > 0:
+            litters.append(f"{target['name']} (+{born}){more}")
         else:
-            clauses.append(f"{target['name']}: {_breed_status_clause(status)}")
+            n = len(conceived)
+            pw = "pair" if n == 1 else "pairs"
+            clauses.append(
+                f"{target['name']}: {n} {pw} conceived, on the way{more}")
     _save(state)
     head = ("New litters in " + _join_readable(litters) + ". ") if litters else ""
     if clauses:

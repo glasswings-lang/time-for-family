@@ -179,6 +179,38 @@ def main():
           and len(state["village"]) == village_before,
           "the village produces no litters (a home, never a breeding pool)")
 
+    # --- Manual breed mates EVERY ready pair in a room, not just one.
+    # Regression: attempt_breed picked a single random ready pair, so a room
+    # with several ready pairs only ever bred one per 'breed all' command. ---
+    print("\nManual breed mates every ready pair in a room:")
+    _exp_before = len(state.get("expecting", []))
+    _two_pair_room = {
+        "id": "twopairs", "name": "Two Pairs", "allowed_species": ["cat"],
+        "slot_count": 8, "meters": {"food": 1.0, "water": 1.0, "clean": 1.0},
+        "creatures": [
+            {"id": "tf1", "name": "Ada", "species": "cat", "sex": "F",
+             "pair_id": "tp1", "affection": 1.0},
+            {"id": "tm1", "name": "Bo", "species": "cat", "sex": "M",
+             "pair_id": "tp1", "affection": 1.0},
+            {"id": "tf2", "name": "Cy", "species": "cat", "sex": "F",
+             "pair_id": "tp2", "affection": 1.0},
+            {"id": "tm2", "name": "Di", "species": "cat", "sex": "M",
+             "pair_id": "tp2", "affection": 1.0},
+        ],
+    }
+    state.setdefault("rooms", []).append(_two_pair_room)
+    _results, _blocking = tff.attempt_breed_all(state, "twopairs")
+    _conceived = [r for r in _results if r[0] == "conceived"]
+    check(_blocking is None and len(_conceived) == 2,
+          "both ready pairs in a room breed on one 'breed all' (not just one)")
+    _again, _blk_again = tff.attempt_breed_all(state, "twopairs")
+    check(_blk_again == "all_resting" and not _again,
+          "just-bred pairs rest -> an instant re-breed is blocked")
+    # Isolate: drop this block's room + the expecting records it created so the
+    # den/village checks below start from the same state they always have.
+    del state.get("expecting", [])[_exp_before:]
+    state["rooms"].remove(_two_pair_room)
+
     # --- A room litter with no space overflows to the DEN (process_expecting) ---
     print("\nRoom-litter overflow goes to the den (not the village):")
     now = time.time()

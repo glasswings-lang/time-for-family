@@ -2188,10 +2188,16 @@ def eligible_pairs(state, room_id):
     ]
 
 
-def attempt_breed(state, room_id, now=None):
+def attempt_breed(state, room_id, now=None, target_pair=None):
     """Returns (status, payload) where status is one of:
     'conceived' | 'fail' | 'no_pairs' | 'all_young' |
     'still_bonding' | 'still_growing' | 'all_resting' | 'low_care'.
+
+    Breeds ONE ready pair. `target_pair`, when given and still ready, breeds
+    that specific pair instead of a random one — this is how `attempt_breed_all`
+    walks every ready pair in a room without re-rolling the same one. The
+    automatic breeders (server tick, offline catch-up) pass no target and get
+    the historical one-random-pair-per-tick pacing.
 
     On 'conceived', payload is the expecting record (added to
     state["expecting"]). process_expecting() places the babies as
@@ -2301,7 +2307,9 @@ def attempt_breed(state, room_id, now=None):
         return ("low_care", None)
 
     # Pick the pair first so we can scale success by their affection.
-    pair_id = random.choice(ready)
+    # A caller (attempt_breed_all) can name a specific ready pair so a room
+    # with several ready pairs breeds each of them, not one at random.
+    pair_id = target_pair if target_pair in ready else random.choice(ready)
     pair_creatures = [c for c in room["creatures"] if c.get("pair_id") == pair_id]
     # Derive species from any pair member that has one — silently
     # defaulting to "cat" used to be the fallback, which was the same
@@ -2410,6 +2418,59 @@ def attempt_breed(state, room_id, now=None):
     }
     state.setdefault("expecting", []).append(record)
     return ("conceived", record)
+
+
+def attempt_breed_all(state, room_id, now=None):
+    """Breed EVERY ready pair in one room, not just one — the manual
+    'breed all' / 'breed the cats' contract.
+
+    Returns (results, blocking):
+      results  — list of (status, payload) from attempt_breed, one entry per
+                 ready pair (each 'conceived' or 'fail'). Empty when nothing
+                 in the room could breed at all.
+      blocking — None when at least one pair was ready; otherwise the single
+                 room-level reason ('no_pairs' | 'all_young' | 'all_old' |
+                 'still_bonding' | 'still_growing' | 'all_resting' |
+                 'low_care') so the caller can explain why, exactly as
+                 attempt_breed would for a one-pair call.
+
+    Only the automatic breeders want one-pair-per-tick pacing; every manual
+    command routes through here so a room full of ready pairs all breed.
+    """
+    if now is None:
+        now = time.time()
+    room = find_room(state, room_id)
+    pairs = eligible_pairs(state, room_id)
+    if not pairs:
+        # No M+F pair structure to breed — reuse attempt_breed purely for its
+        # room-level diagnosis. Safe: with no eligible pairs it never conceives,
+        # it only reports why (no_pairs / all_young / still_bonding / …).
+        status, _ = attempt_breed(state, room_id, now=now)
+        return ([], status)
+    # Which pairs are off cooldown right now. Mirrors attempt_breed's own
+    # per-species cooldown filter — kept in step with it deliberately.
+    cooldown_table = state.setdefault("last_breed_per_pair", {})
+    ready = []
+    for pid in pairs:
+        pair_member = next(
+            (c for c in room["creatures"] if c.get("pair_id") == pid), None)
+        if pair_member is None:
+            continue
+        sid = pair_member.get("species", "cat")
+        pair_spec = SPECIES_DATA.get(sid, {}).get("spec", {})
+        if now - cooldown_table.get(pid, 0) >= species_breed_cooldown_seconds(pair_spec):
+            ready.append(pid)
+    if not ready:
+        return ([], "all_resting")
+    if min(room["meters"].values()) < SETTINGS["breed_min_care"]:
+        return ([], "low_care")
+    # Breed each ready pair exactly once. attempt_breed re-diagnoses cheaply
+    # per call and honours target_pair; a pair that fails its roll simply
+    # doesn't conceive (it isn't retried, so no pair gets extra chances).
+    results = []
+    for pid in ready:
+        results.append(attempt_breed(state, room_id, now=now, target_pair=pid))
+    return (results, None)
 
 
 def auto_breed_village(state):
