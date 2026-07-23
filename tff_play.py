@@ -453,9 +453,18 @@ def _resolve_species(name):
         return None
     key = name.strip().lower()
     for sid, data in SPECIES_DATA.items():
+        spec = data.get("spec") or {}
         if sid.lower() == key:
             return sid
-        if ((data.get("spec") or {}).get("name", "")).lower() == key:
+        if (spec.get("name", "")).lower() == key:
+            return sid
+        # The species' OWN declared plural ('mice' -> mouse). The naive
+        # singularise pass below only unwinds regular '+s'/'+ies' plurals, so
+        # an irregular plural a species declares (name_plural) would otherwise
+        # never resolve -- 'adopt mice' / 'look at the mice' hit a wall while
+        # every regular-plural species worked. Data-driven, so any modder's
+        # irregular plural is covered too.
+        if (spec.get("name_plural", "") or "").lower() == key:
             return sid
     # Creature-nicknames ('bunny' -> rabbit) from the editable per-species file,
     # plus anything chat-taught.
@@ -1195,7 +1204,7 @@ def _group_label(filters, location_label):
     if "bond" in filters:
         adjs.append("bonded" if filters["bond"] == "paired" else "single")
     if "species" in filters:
-        noun = _species_word(filters["species"]) + "s"
+        noun = _species_word_plural(filters["species"])
         if "stage" in filters:
             adjs.append(filters["stage"])
         if "sex" in filters:
@@ -4124,8 +4133,8 @@ def move(save_path, creature, destination):
         return f"{cat['name']} is already in {dest_room['name']}."
     if cat.get("species") not in (dest_room.get("allowed_species") or []):
         return (f"{dest_room['name']} doesn't accept "
-                f"{_species_word(cat.get('species'))}s. Try a room that does, "
-                "or build one.")
+                f"{_species_word_plural(cat.get('species'))}. Try a room that "
+                "does, or build one.")
     if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
         return (f"{dest_room['name']} is full ({dest_room['slot_count']} "
                 "slots). Free a slot or build another room.")
