@@ -5179,6 +5179,14 @@ def _rooms_overview(state):
                     "No rooms yet. Dig for materials, then 'build indoor'.")
     lines = [_say("rooms_overview_header", "Rooms ({count}):",
                   count=len(rooms))]
+    # Track who's short on affection so a quick scan can't hide neglect: the
+    # compact view lists counts only, so without this a lonely creature is
+    # invisible until you 'look at' each room one by one -- which a kin rarely
+    # does, so it reads the park as fine when it isn't. LONELY_BELOW matches the
+    # 'lonely' mood word (_mood_word) so the flag and the word always agree.
+    LONELY_BELOW = 0.3
+    lonely_total = 0
+    lowest = None   # (name, pct) of the least-loved creature living in a room
     for r in rooms:
         cs = r.get("creatures", [])
         cap = int(r.get("slot_count", len(cs)))
@@ -5204,11 +5212,26 @@ def _rooms_overview(state):
             _bits.append(f"{n} {_plural}")
         who = ", ".join(_bits) if _bits else _say(
             "rooms_overview_room_empty", "empty")
-        lines.append(_say(
+        line = _say(
             "rooms_overview_room",
             "  - {name} ({type}) - {filled}/{cap}: {residents}",
             name=r.get("name"), type=r.get("type", "room"),
-            filled=len(cs), cap=cap, residents=who))
+            filled=len(cs), cap=cap, residents=who)
+        # Count the lonely in this room + remember the park's least-loved, so
+        # the compact line and the tail below can flag who needs attention.
+        n_lonely = 0
+        for c in cs:
+            aff = c.get("affection", 0.5)
+            if aff < LONELY_BELOW:
+                n_lonely += 1
+            pct_c = round(aff * 100)
+            if lowest is None or pct_c < lowest[1]:
+                lowest = (c.get("name", "someone"), pct_c)
+        if n_lonely:
+            lonely_total += n_lonely
+            line += _say("rooms_overview_room_lonely",
+                         " - {lonely} feeling lonely", lonely=n_lonely)
+        lines.append(line)
     v, d = len(state.get("village", [])), len(state.get("den", []))
     if v == 1:
         lines.append(_say("rooms_overview_village_one",
@@ -5222,6 +5245,12 @@ def _rooms_overview(state):
     elif d:
         lines.append(_say("rooms_overview_den_many",
                           "  - the den - {count} growing up", count=d))
+    if lonely_total and lowest is not None:
+        lines.append(_say(
+            "rooms_overview_attention",
+            "{total} across the park could use some attention - lowest is "
+            "{name} at {pct}%.",
+            total=lonely_total, name=lowest[0], pct=lowest[1]))
     lines.append(_say(
         "rooms_overview_footer",
         "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)"))
