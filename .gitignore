@@ -21,3 +21,6 @@ creature_park.json
 # filenames -- a .gitignore is public, and naming each private file
 # there would leak the topic.
 docs/private/
+
+# Personal scratchpad for git commit messages (git commit -F msg.txt); never tracked
+msg.txt
