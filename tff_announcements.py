@@ -290,6 +290,10 @@ DEFAULT_ANNOUNCEMENTS = {
     "rooms_overview_header": "Rooms ({count}):",
     "rooms_overview_room":
         "  - {name} ({type}) - {filled}/{cap}: {residents}",
+    "rooms_overview_room_lonely": " - {lonely} feeling lonely",
+    "rooms_overview_attention":
+        "{total} across the park could use some attention - lowest is "
+        "{name} at {pct}%.",
     "rooms_overview_room_empty": "empty",
     "rooms_overview_village_one": "  - the village - 1 resident",
     "rooms_overview_village_many":
@@ -727,6 +731,11 @@ _ANNOUNCEMENT_DOCS = {
         "{name} = the room's name; {type} = its type id "
         "('indoor', 'aviary', ...); {filled} = creatures in it; "
         "{cap} = slot count; {residents} = species roll-call or 'empty'",
+    "rooms_overview_room_lonely":
+        "{lonely} = how many creatures in this room are short on affection",
+    "rooms_overview_attention":
+        "{total} = lonely creatures park-wide; {name} = the least-loved one; "
+        "{pct} = their affection percent",
     "rooms_overview_room_empty": "(no placeholders)",
     "rooms_overview_village_one": "(no placeholders)",
     "rooms_overview_village_many":
