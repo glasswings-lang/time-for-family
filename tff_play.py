@@ -50,13 +50,16 @@ import tff_playlog
 
 _content_loaded = False
 
-# How much affection a `care` action restores per creature. Deliberately far
-# bigger than a single pet's +0.05: caring for a room (or a named creature) is
-# the "give everyone real attention" verb — it fully refills the room's meters
-# AND should visibly refresh affection, so ~3 attentive cares carry an empty
-# bond back to full. The GUI's lighter per-creature "pet" gesture keeps the
-# small default in pet_cat.
-_CARE_AFFECTION_BOOST = 0.34
+# Affection granted per creature by the typed care/pet verbs, split so a
+# DELIBERATE one-on-one pet counts for more than a blanket mass-care. The
+# hands-on gesture is the stronger bond-builder; keeping mass-care gentle stops
+# a whole room settling into 'beloved' in a few commands (which would switch off
+# wild-release and let the park balloon). The kin can now SEE the climb — the
+# reply shows affection % and the mood word ('now content' / 'still lonely') —
+# so gentle is legible, not futile. The desktop GUI pet button keeps its own
+# lighter 0.05 default in pet_cat.
+_PET_AFFECTION = 0.18        # one deliberate pet/care of a single named creature
+_MASS_CARE_AFFECTION = 0.10  # per creature in a room / species / everyone care
 
 
 # ----- loading / saving ------------------------------------------------- #
@@ -135,8 +138,9 @@ def _sex_word(cat, species_id):
     return spec.get("sex_label_male", "male")
 
 
-def _mood_word(cat):
-    a = cat.get("affection", 0.5)
+def _mood_word_for(a):
+    """The mood tier for a raw affection value. Shared so the pet reply can
+    compare the mood BEFORE a pet against the mood after."""
     if a >= 0.9:
         return "beloved"
     if a >= 0.6:
@@ -144,6 +148,10 @@ def _mood_word(cat):
     if a >= 0.3:
         return "content"
     return "lonely"
+
+
+def _mood_word(cat):
+    return _mood_word_for(cat.get("affection", 0.5))
 
 
 def _an(word):
@@ -314,11 +322,18 @@ def _affection_note(cat, before):
     after = cat.get("affection", 0.5)
     pct = round(after * 100)
     name = cat.get("name", "They")
+    # Crossing into beloved is the milestone — celebrate it outright.
     if after >= _BELOVED_AFFECTION and before < _BELOVED_AFFECTION:
         return f" {name} is beloved now — affection {pct}%!"
     if after >= 1.0:
-        return f" Affection's brimming at {pct}%."
-    return f" Affection {pct}%."
+        return f" {name}'s affection is brimming at 100%."
+    # Otherwise report the mood plainly: 'now content' when this pet lifted them
+    # into a new tier, 'still lonely' when it didn't. Either way, the number —
+    # so a carer sees who's climbed and who still needs more.
+    mood = _mood_word_for(after)
+    if _mood_word_for(after) != _mood_word_for(before):
+        return f" {name} is {mood} now — affection {pct}%."
+    return f" {name} is still {mood} — affection {pct}%."
 
 
 def _beloved_callout(cared, before_map):
@@ -2671,7 +2686,7 @@ def _resolve_pending(save_path, pend, text, who=""):
     return _finish(sid, orig_rerun) if sid else None
 
 
-def _pet_any(state, cat, where, amount=_CARE_AFFECTION_BOOST):
+def _pet_any(state, cat, where, amount=_PET_AFFECTION):
     """Give one creature affection whether it lives in a room, the village
     (sanctuary), or the den. Room creatures go through the engine's pet_cat
     (so the lookup / clamp stays in one place); village and den creatures have
@@ -2698,7 +2713,7 @@ def _care_species_group(state, sid):
         return f"You don't have any {_species_word_plural(sid)} to care for right now."
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in targets}
     for c, where in targets:
-        _pet_any(state, c, where)
+        _pet_any(state, c, where, amount=_MASS_CARE_AFFECTION)
     _save(state)
     cared = [c for c, _ in targets]
     reactions = _pet_reactions_phrase(cared)
@@ -4177,7 +4192,7 @@ def _care_group(state, group, mode="both"):
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in pairs}
     cared = []
     for c, loc in pairs:
-        _pet_any(state, c, loc)
+        _pet_any(state, c, loc, amount=_MASS_CARE_AFFECTION)
         cared.append(c)
     _save(state)
     reactions = _pet_reactions_phrase(cared)
@@ -4579,7 +4594,7 @@ def care(save_path, room, mode="both", who=""):
     petted = all_creatures if do_pet else []
     before_map = {c.get("id"): c.get("affection", 0.5) for c in petted}
     for c in petted:
-        pet_cat(state, target["id"], c["id"], amount=_CARE_AFFECTION_BOOST)
+        pet_cat(state, target["id"], c["id"], amount=_MASS_CARE_AFFECTION)
     _save(state)
     # Meters-only reply (refill / fill / feed / clean).
     if mode == "meters":
