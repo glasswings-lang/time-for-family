@@ -4770,6 +4770,18 @@ def _breed_one(state, target):
             f"babies will arrive after their gestation.{retry}")
 
 
+def _cap_and_tally(names, noun):
+    """Name up to _ROLL_CALL_MAX entries, then summarise the rest as a count so
+    a bulk reply never grows without bound. `noun` labels the overflow
+    ('room' -> '3 more rooms')."""
+    if len(names) <= _ROLL_CALL_MAX:
+        return _join_readable(names)
+    shown = _join_readable(names[:_ROLL_CALL_MAX])
+    extra = len(names) - _ROLL_CALL_MAX
+    plural = noun if extra == 1 else noun + "s"
+    return f"{shown}, and {extra} more {plural}"
+
+
 def _breed_group(state, group):
     """Breed every room a group phrase spans ('breed all', 'breed the birds').
     Breeding is room-scoped in the engine, so the group fans out to each room
@@ -4790,17 +4802,17 @@ def _breed_group(state, group):
         reply = _breed_one(state, rooms[0])
         _save(state)
         return reply
-    litters, clauses = [], []
+    litters, expecting, quiet = [], [], 0
     for target in rooms:
         before = _park_population(state)
         results, blocking = attempt_breed_all(state, target["id"])
         if not results:
-            clauses.append(f"{target['name']}: {_breed_status_clause(blocking)}")
+            quiet += 1
             continue
         conceived = [r for r in results if r[0] == "conceived"]
         misses = len(results) - len(conceived)
         if not conceived:
-            clauses.append(f"{target['name']}: {_breed_status_clause('fail')}")
+            quiet += 1
             continue
         process_expecting(state)
         born = _park_population(state) - before
@@ -4810,15 +4822,32 @@ def _breed_group(state, group):
         if born > 0:
             litters.append(f"{target['name']} (+{born}){more}")
         else:
-            n = len(conceived)
-            pw = "pair" if n == 1 else "pairs"
-            clauses.append(
-                f"{target['name']}: {n} {pw} conceived, on the way{more}")
+            expecting.append(target["name"])
     _save(state)
-    head = ("New litters in " + _join_readable(litters) + ". ") if litters else ""
-    if clauses:
-        return (head + "Elsewhere - " + "; ".join(clauses) + ".").strip()
-    return head.strip() or "Nothing bred this time."
+    # AGGREGATE, don't enumerate. This used to append one clause per room and
+    # join them with "; " into a single "Elsewhere - A: resting; B: no pair;
+    # ..." line -- unbounded in room count. In a real park (~27 rooms) that was
+    # a 600-char line spoken in one breath, and it lagged NVDA hard: the same
+    # wall the village/den paging already fixed, and the "aggregated NVDA
+    # announcements" rule in CLAUDE.md. Name the NEWS (new litters, who's
+    # expecting), capped; then tally the quiet rooms in a single phrase, so the
+    # reply stays bounded however big the park grows.
+    parts = []
+    if litters:
+        parts.append("New litters in " + _cap_and_tally(
+            litters, "room") + ".")
+    if expecting:
+        n = len(expecting)
+        if n <= _ROLL_CALL_MAX:
+            verb = "is" if n == 1 else "are"
+            parts.append(f"{_join_readable(expecting)} {verb} expecting.")
+        else:
+            parts.append(f"{n} more pairs are expecting, on the way.")
+    if quiet:
+        thing = "room is" if quiet == 1 else "rooms are"
+        parts.append(f"The other {quiet} {thing} resting or waiting "
+                     "for a pair.")
+    return " ".join(parts) if parts else "Nothing bred this time."
 
 
 def breed(save_path, room):
@@ -7504,6 +7533,45 @@ def _departure_note(save_path, before_count):
     return " ".join(parts) + " (You can see everyone who's left with 'look memorial'.)"
 
 
+# Navigation / orient commands that must ALWAYS work, even mid-walkthrough.
+# A make-a-room / make-a-critter / edit walkthrough captures every line RAW as
+# an answer to its current question. The in-walkthrough abort words
+# (cancel/stop/quit/exit/back out) give a gentle "dropped, nothing saved"
+# message -- but they only help a player who KNOWS them. The other instinct is
+# to reach for a real command to break out, and that got silently swallowed:
+# Moss typed 'look' inside make-a-room to get their bearings and it became the
+# room's NAME, marching the flow on to the next question.
+#
+# Matched only when the WHOLE line is one of these bare words -- deliberately
+# NOT on the first word. The walkthroughs have freeform prose answers (a
+# species description, an "about" line) that can legitimately start with 'look'
+# or 'help', and edit selects a field literally called "where they live"; a
+# first-word match hijacked those. A bare 'look' is unambiguous. 'back' is
+# excluded on purpose -- inside a walkthrough it means "redo the last
+# question", not "leave".
+_WALKTHROUGH_BREAKOUT = frozenset((
+    "look", "where", "where am i", "help",
+    "rooms", "park", "home", "out",
+))
+
+
+def _breaks_out_of_walkthrough(text):
+    """True if `text` is a bare navigation/orient command a player would type to
+    get OUT of a walkthrough, rather than an answer to its current question."""
+    low = re.sub(r"\s+", " ", (text or "").strip().lower()).strip(" .,!?")
+    return low in _WALKTHROUGH_BREAKOUT
+
+
+def _left_walkthrough(save_path, text, who=""):
+    """Abandon whatever walkthrough was open (already cleared by the caller) and
+    run `text` as an ordinary command, with a gentle note so the player knows
+    the half-built thing was dropped and nothing was saved."""
+    note = _say("walkthrough_left",
+                "Okay -- I've left those questions. Nothing was saved or "
+                "changed.")
+    return note + "\n\n" + command(save_path, text, who=who)
+
+
 def command(save_path, text, who=""):
     """The text-adventure front door: run ONE plain-English command and
     return the narrated result. The AI sends a line like 'adopt cat' or
@@ -7587,12 +7655,21 @@ def _run_command(save_path, text, who=""):
     # only one is ever active at a time.)
     species_session = _get_species_session(save_path, who)
     if species_session is not None:
+        if _breaks_out_of_walkthrough(text):
+            _set_species_session(save_path, None, who)
+            return _left_walkthrough(save_path, text, who)
         return _advance_species_session(save_path, species_session, text, who)
     room_session = _get_room_session(save_path, who)
     if room_session is not None:
+        if _breaks_out_of_walkthrough(text):
+            _set_room_session(save_path, None, who)
+            return _left_walkthrough(save_path, text, who)
         return _advance_room_session(save_path, room_session, text, who)
     edit_session = _get_edit_session(save_path, who)
     if edit_session is not None:
+        if _breaks_out_of_walkthrough(text):
+            _set_edit_session(save_path, None, who)
+            return _left_walkthrough(save_path, text, who)
         return _advance_edit_session(save_path, edit_session, text, who)
 
     # Paging comes AFTER the walkthroughs on purpose: inside one of those, a

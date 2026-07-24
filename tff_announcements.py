@@ -372,6 +372,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "No worries -- I've dropped the new room. Nothing was saved.",
     "make_animal_dropped":
         "No worries -- I've dropped the new animal. Nothing was saved.",
+    "walkthrough_left":
+        "Okay -- I've left those questions. Nothing was saved or changed.",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed": "Renamed {old_name} to {new_name}.",
 
@@ -790,6 +792,7 @@ _ANNOUNCEMENT_DOCS = {
     "edit_no_changes": "(no placeholders)",
     "make_room_dropped": "(no placeholders)",
     "make_animal_dropped": "(no placeholders)",
+    "walkthrough_left": "(no placeholders)",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",
