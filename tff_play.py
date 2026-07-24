@@ -291,6 +291,12 @@ _ROLL_CALL_MAX = 6
 # `list` is a deliberate enumeration, so it can show more names than a care
 # reply before it caps and tallies the rest -- but still bounded, not 9 KB.
 _LIST_ROLL_CALL_MAX = 15
+# The NARRATIVE room view ('look at Indoor 2') names this many residents, then
+# points at the paged 'list <room>' for the rest. A packed room (hundreds of
+# creatures) otherwise handed the speech synth a wall in one breath and crashed
+# it -- the same unbounded-list class that had already been fixed for the
+# village but missed for rooms and the den.
+_ROOM_CREATURE_CAP = 12
 
 
 def _pet_reactions_phrase(cared):
@@ -381,8 +387,13 @@ def _describe_room(room, heading=True):
         lines.append(f"{room['name']} ({_an(rtype)} {rtype} room) - "
                      f"{len(creatures)} of {cap} slots filled:")
     if creatures:
-        for c in creatures:
+        for c in creatures[:_ROOM_CREATURE_CAP]:
             lines.append(f"  - {_describe_creature(c)}")
+        extra = len(creatures) - _ROOM_CREATURE_CAP
+        if extra > 0:
+            lines.append(
+                f"  ...and {extra} more - say 'list {room['name']}' to go "
+                "through them a page at a time.")
     else:
         lines.append("  (empty)")
     meters = room.get("meters", {})
@@ -3653,13 +3664,14 @@ def look(save_path, focus="", who=""):
                 return ("The den is empty just now — it's the overflow nursery. "
                         "When a litter is born with no room to spare, the little "
                         "ones wait here until you make space to keep them.")
-            lines = ["The den - little ones waiting for a room of their own:"]
-            lines += [f"  - {_describe_creature(c)}" for c in den]
+            # Paged, exactly like the village beside it (this was the twin
+            # that got missed -- a full-den dump is what crashed the synth).
+            page = _paginate(
+                save_path, who,
+                "The den - little ones waiting for a room of their own",
+                [f"  - {_describe_creature(c)}" for c in den])
             nudge = _den_room_nudge(state)
-            if nudge:
-                lines.append("")
-                lines.append(nudge)
-            return "\n".join(lines)
+            return page + ("\n\n" + nudge if nudge else "")
         room = _resolve_room(state, focus)
         if room is not None:
             return _describe_room(room)
@@ -5560,7 +5572,16 @@ def list_group(save_path, phrase, who=""):
         return _rooms_overview(state)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
     if room is not None:
-        return _describe_room(room)
+        cs = room.get("creatures", [])
+        if not cs:
+            return _describe_room(room)         # the '(empty)' + care line is fine
+        # 'list <room>' is the PAGED full residents view (the narrative
+        # 'look at <room>' caps and points here), so every creature stays
+        # reachable via 'next'/'all' without ever flooding the synth.
+        cap = int(room.get("slot_count", len(cs)))
+        rows = [f"  - {_describe_creature(c)}" for c in cs]
+        return _paginate(save_path, who,
+                         f"{room['name']} - {len(cs)} of {cap}", rows)
     group = _resolve_collective(state, p, include_village=True)
     if group is not None and "error" not in group:
         pairs = group.get("pairs", [])
