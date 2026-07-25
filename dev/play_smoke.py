@@ -327,19 +327,19 @@ def main():
     else:
         _A_adopt.ANNOUNCEMENTS["adopt_welcomed"] = _old_wel
 
-    # rooms_overview_header -- 'Rooms (N):' is the FIRST line of every 'look'.
-    # Prove the override reaches the player next command.
+    # rooms_overview_title -- the survey title; the paginator adds the '(N):'
+    # count. Prove the override reaches the player's next command.
     import tff_announcements as _A_rooms
-    _old_hdr = _A_rooms.ANNOUNCEMENTS.get("rooms_overview_header")
-    _A_rooms.ANNOUNCEMENTS["rooms_overview_header"] = "Homes ({count}) at the park:"
+    _old_hdr = _A_rooms.ANNOUNCEMENTS.get("rooms_overview_title")
+    _A_rooms.ANNOUNCEMENTS["rooms_overview_title"] = "Homes"
     r = do("look")
-    check("Homes (" in r and "at the park:" in r,
-          "rooms_overview_header override reaches the next 'look' -- "
-          "'Rooms (N):' is now file-editable", r[:80])
+    check("Homes (" in r,
+          "rooms_overview_title override reaches the next 'look' -- the survey "
+          "title is file-editable", r[:80])
     if _old_hdr is None:
-        _A_rooms.ANNOUNCEMENTS.pop("rooms_overview_header", None)
+        _A_rooms.ANNOUNCEMENTS.pop("rooms_overview_title", None)
     else:
-        _A_rooms.ANNOUNCEMENTS["rooms_overview_header"] = _old_hdr
+        _A_rooms.ANNOUNCEMENTS["rooms_overview_title"] = _old_hdr
 
     # status_beloved -- shown on every high-affection creature under
     # 'look at <name>'. Highest per-creature visibility. Manipulate the
@@ -1309,6 +1309,36 @@ def main():
     r = dpl("go ahead and look")
     check("no room called" not in r.lower() and "which room" not in r.lower(),
           "'go ahead and look' isn't mistaken for a movement command", r[:90])
+
+    # --- the park survey is one paginated report: 'look park' and 'list rooms'
+    #     converge, and a big park is handed over a screenful at a time (not a
+    #     wall), with the village/den/nudge folded into a footer shown once. ---
+    dpl("leave")                                 # stand in the park to survey it
+    tff_engine.STATE_FILE = pathlib.Path(save)   # top up materials for the builds
+    _s = tff_engine.load_state()
+    _inv = _s.setdefault("inventory",
+                         {"common": {}, "uncommon": {}, "objects": {}, "treasures": {}})
+    for _nm in tff_engine.ITEMS_COMMON:
+        _inv["common"][_nm] = 9999
+    for _nm in tff_engine.ITEMS_UNCOMMON:
+        _inv["uncommon"][_nm] = 9999
+    tff_engine.save_state(_s)
+    for _i in range(14):                          # overflow one page (_PAGE_SIZE=12)
+        dpl(f"build an indoor room called Pageroom{_i}")
+    r = dpl("look park")
+    check("page 1 of" in r.lower() and "next" in r.lower(),
+          "'look park' paginates when the park is big (screenful at a time)",
+          r[-100:])
+    check("see who's inside" in r.lower(),
+          "the survey footer (nudge/hint) shows on the first page", r[-160:])
+    r2 = dpl("list rooms")
+    check("page 1 of" in r2.lower(),
+          "'list rooms' is the SAME paginated survey as 'look park'", r2[:70])
+    r = dpl("next")
+    check("page 2 of" in r.lower(), "'next' turns to page 2 of the survey", r[:70])
+    r = dpl("all")
+    check("all of them" in r.lower() and "pageroom13" in r.lower(),
+          "'all' opens the whole survey at once", r[:70])
 
     print("\n" + "=" * 48)
     if _failures:
