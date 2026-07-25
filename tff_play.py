@@ -5821,9 +5821,13 @@ def _rooms_overview(save_path, state, who=""):
     nudge = _den_room_nudge(state) or _no_room_nudge(state)
     if nudge:
         foot.append(nudge)
+    # The 'to see who's inside' hint points at a room the player ACTUALLY has
+    # (the first one), not a generic 'Indoor 1' they may never have built.
+    _eg = rooms[0].get("name", "a room")
     foot.append(_say(
         "rooms_overview_footer",
-        "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)"))
+        "(Say 'list {room}' or 'look at {room}' to see who's inside.)",
+        room=_eg))
     return _paginate(save_path, who, _say("rooms_overview_title", "Rooms"),
                      rows, footer="\n".join(foot))
 

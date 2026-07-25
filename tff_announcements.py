@@ -305,7 +305,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "rooms_overview_den_many":
         "  - the den - {count} growing up",
     "rooms_overview_footer":
-        "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)",
+        "(Say 'list {room}' or 'look at {room}' to see who's inside.)",
 
     # Adopt replies -- refusals and the welcome message. Very high traffic
     # (every adopt bounces off one of these); each is its own announcement so
@@ -817,7 +817,9 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_den_one": "(no placeholders)",
     "rooms_overview_den_many":
         "{count} = little ones in the den (>1)",
-    "rooms_overview_footer": "(no placeholders)",
+    "rooms_overview_footer":
+        "{room} = a room the player actually has (the first one), for the "
+        "'look at ...' example",
     # Adopt refusals + welcome
     "adopt_no_room_called":
         "{into} = what the player typed as the room; "
