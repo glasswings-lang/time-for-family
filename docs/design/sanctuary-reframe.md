@@ -1,6 +1,35 @@
 # TFF Sanctuary Reframe — Design Spec
 
-**Status:** Spec only. Not built yet. Future sessions to implement.
+> ## ⚠️ 2026-07-25 — DIRECTION CORRECTION (read before implementing anything below)
+>
+> **TFF is a presence-farm, not a director-sim. The caregiver / NPC / Messages /
+> observation-delegation half of this doc is DEPRECATED — a "no," not a "later."
+> Do NOT implement it.**
+>
+> Why it was ever here: the "you're the director, NPCs handle daily care" frame
+> was never a design goal — it was an escape route from the *old GUI*, which had
+> been overbuilt into a frantic, popup-driven thing that became too much to use.
+> That "too much" lived in the interface, not the game. The current calm
+> command+transcript text interface healed that wound, so the escape route has
+> nothing left to escape from. Everything actually built since — the "you are
+> here" spine, per-place care, park-as-a-place — points at *individual presence*
+> with creatures, which is the direct opposite of delegating care to NPCs.
+>
+> **Still live from this doc:** the wild reframe (release-as-a-positive-outcome),
+> and the already-shipped structural bits (space-first adoption, the den,
+> village-as-sanctuary).
+>
+> **Dropped:** caregivers, the Messages destination, observation/interaction
+> delegation, "player only sees decisions," pairing-via-caregiver-report, and the
+> whole director/executive-director labor split.
+>
+> **The scale problem the director frame was also solving** (1000+ creatures) is
+> handled the farm way, not the NPC way: **presence is a choice, not a completion
+> requirement** — nothing decays into loss, and `look park` lets you *see*
+> everyone without having to *tend* everyone. Keep that principle explicit; it's
+> what stops scale from re-becoming the overwhelm the old GUI was.
+
+**Status:** Spec only. Superseded in part — see the correction banner above.
 
 **Date drafted:** 2026-06-02 (during conversation with Moss).
 
