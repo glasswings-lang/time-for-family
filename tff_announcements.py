@@ -387,6 +387,16 @@ DEFAULT_ANNOUNCEMENTS = {
     "here_go_no_room":
         "There's no room called '{room}'. Say 'rooms' to hear them, or 'make a "
         "room' to build one.",
+    "care_here_park":
+        "No need to tend the whole park at once any more. Step into a room -- "
+        "'go to <room>' -- and a plain '{verb}' tends just that room. Or 'look "
+        "park' to see them all.",
+    "care_den_no_meters":
+        "The den has no care meters -- the little ones just need your company. "
+        "Try 'pet' to give them some.",
+    "care_den_empty":
+        "The den is empty just now -- no little ones to pet.",
+    "care_den_done": "In the den: {reactions}.{beloved}",
 
     # Round D: high-frequency raw returns collected in one pass. All were
     # 'return "..."' in Python before; each is its own key so an operator can
@@ -860,6 +870,14 @@ _ANNOUNCEMENT_DOCS = {
         "{options} = your room names joined by ', '; {first} = the first one",
     "here_go_none": "(no placeholders)",
     "here_go_no_room": "{room} = what the player typed as the room",
+    "care_here_park":
+        "{verb} = the verb to suggest ('refill' / 'pet' / 'care'), matched to "
+        "what the player typed",
+    "care_den_no_meters": "(no placeholders)",
+    "care_den_empty": "(no placeholders)",
+    "care_den_done":
+        "{reactions} = the little ones' reactions phrase; {beloved} = a "
+        "beloved-callout tail (may be empty)",
     # Round D placeholders
     "dig_no_digs_left": "(no placeholders)",
     "dig_nothing_found": "(no placeholders)",
