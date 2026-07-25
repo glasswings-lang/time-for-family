@@ -669,19 +669,27 @@ def main():
           "a 'couldn't find' fight-message is editable in the words file", r[:60])
     _A.ANNOUNCEMENTS["miss_look"] = _saved_ml     # restore for later checks
 
-    # --- bulk 'everyone' / 'all <category>' care + move ---
-    # Pebble is a cat living in Cozy Room at this point.
+    # --- 'you are here' care: a bare / whole-population care tends the place
+    #     you're STANDING in; from the park it gently redirects (the reach-the-
+    #     whole-park-at-once bulk retired when rooms became somewhere to BE).
+    #     Aimed care ('all cats', 'everyone in <room>') is untouched. ---
+    # Pebble is a cat living in Cozy Room at this point; `do` is in the park.
     r = do("care for everyone")
-    check("cared for everyone" in r.lower(),
-          "'care for everyone' -> tends every in-room creature", r[:80])
-
-    # Bare 'pet' / 'care' with no target -> everyone, not "name a species".
+    check("look park" in r.lower() or "go to" in r.lower(),
+          "'care for everyone' from the park -> gentle redirect (bulk retired)",
+          r[:90])
     r = do("pet")
-    check("cared for everyone" in r.lower(),
-          "bare 'pet' -> cares for everyone (not 'name a species')", r[:80])
+    check("look park" in r.lower() or "go to" in r.lower(),
+          "bare 'pet' from the park -> redirect (not 'name a species')", r[:90])
     r = do("care")
-    check("cared for everyone" in r.lower(),
-          "bare 'care' -> cares for everyone", r[:80])
+    check("look park" in r.lower() or "go to" in r.lower(),
+          "bare 'care' from the park -> redirect", r[:90])
+    # ...but standing IN a room, a bare 'care' tends THAT room.
+    do("go to Cozy Room")
+    r = do("care")
+    check("cozy room" in r.lower() and "look park" not in r.lower(),
+          "a bare 'care' while standing in a room tends that room", r[:90])
+    do("leave")
 
     r = do("care for all cats")
     check("all the cats" in r.lower(),
@@ -1334,6 +1342,29 @@ def main():
     check("den" in r.lower(),
           "'nursery' (via visit->go) is a synonym for the den", r[:80])
     dpl("leave")
+
+    # --- Brick 3: bare care tends the PLACE you stand in (room / village /
+    #     den); the untargeted whole-park bulk retires to a gentle redirect;
+    #     aimed care is untouched. ---
+    r = dpl("refill all")                        # in the park -> redirect
+    check("look park" in r.lower() or "go to" in r.lower(),
+          "'refill all' from the park -> redirect (whole-park bulk retired)",
+          r[:90])
+    dpl("go to the village")
+    r = dpl("pet")
+    check("look park" not in r.lower() and "no need" not in r.lower()
+          and "don't know" not in r.lower(),
+          "a bare 'pet' in the village loves on the villagers (not a redirect)",
+          r[:100])
+    dpl("go to the den")
+    r = dpl("refill")
+    check("den" in r.lower()
+          and ("no care meters" in r.lower() or "company" in r.lower()),
+          "a 'refill' in the den explains there are no meters there", r[:100])
+    dpl("leave")
+    r = dpl("care for all cats")                  # aimed care still works
+    check("look park" not in r.lower() and "no need" not in r.lower(),
+          "aimed care ('all cats') is untouched by the here-scoping", r[:90])
 
     # --- the park survey is one paginated report: 'look park' and 'list rooms'
     #     converge, and a big park is handed over a screenful at a time (not a

@@ -431,10 +431,12 @@ def _help_text():
         "  move <creature> to <room / village> - relocate a creature\n"
         "  move <group> to <room / village>  - relocate a whole group\n"
         "      (all in <room>, everyone, all the cats, all the males)\n"
+        "  care / pet / refill               - tends the place you're standing in\n"
+        "      (step into a room / the village / the den first, with 'go to')\n"
         "  care for <room>                   - refill meters + give affection\n"
         "  care for <creature>               - give one creature affection\n"
         "  care for <group>                  - tend a whole group at once\n"
-        "      (everyone, all the cats, everyone in <room>)\n"
+        "      (all the cats, everyone in <room>)\n"
         "      filter a group by age (baby/adult/elder), sex (male/female),\n"
         "      mood (lonely), species, and room: 'all the lonely adult cats'\n"
         "  breed <room>                      - try to breed the pairs there\n"
@@ -4933,45 +4935,73 @@ def _near_creatures(state, phrase):
     return list(dict.fromkeys(near))[:3]
 
 
+def _is_care_here_word(room):
+    """True when a care target is the BARE 'here / everyone / all' kind -- no
+    species, no named room, no 'in <room>' clause -- i.e. the untargeted whole-
+    population phrasing that now means 'the place you're standing in'. Aimed
+    phrases ('the cats', 'everyone in Indoor 2', 'water in Glade 4') return
+    False and fall through to the normal parse."""
+    t = _strip_lead((room or "").strip().lower(),
+                    ("for", "the", "my", "a", "an", "all", "every")).strip()
+    t = re.sub(r"\s+(?:rooms?|now)$", "", t).strip()
+    if t in ("", "here", "this", "this place", "this room", "everyone",
+             "everybody", "everything", "everyone here", "park", "the park",
+             "whole park", "everywhere", "meters", "meter", "care meters",
+             "all meters", "them"):
+        return True
+    return bool(t) and (_is_everyone_word(t) or t in _load_everywhere_words())
+
+
+def _care_den(state, save_path, mode, who=""):
+    """Pet the little ones in the den. The den has no care meters -- they just
+    want company -- so a 'refill' here gently says so."""
+    den = state.get("den", [])
+    if mode == "meters":
+        return _say("care_den_no_meters",
+                    "The den has no care meters -- the little ones just need "
+                    "your company. Try 'pet' to give them some.")
+    if not den:
+        return _say("care_den_empty",
+                    "The den is empty just now -- no little ones to pet.")
+    before = {c.get("id"): c.get("affection", 0.5) for c in den}
+    for c in den:
+        _pet_any(state, c, "den")
+    _save(state)
+    return _say("care_den_done", "In the den: {reactions}.{beloved}",
+                reactions=_pet_reactions_phrase(den),
+                beloved=_beloved_callout(den, before))
+
+
 def care(save_path, room, mode="both", who=""):
-    """Tend a room. `mode` is chosen by the VERB the player used:
+    """Tend the place you're standing in. `mode` is chosen by the VERB used:
       * "both"      (care / tend)  -- refill the room's meters AND pet everyone.
       * "meters"    (refill / fill / top up / feed / clean / water) -- meters only.
       * "affection" (pet / hold)   -- creatures only, no meter refill.
     `room` is a room name, a single meter ('refill the water in Glade 4'), a
-    group ('pet the cats'), or a whole-park word ('refill all' -> every meter)."""
+    group ('pet the cats'), or -- bare -- the place you're standing in."""
     state = _load(save_path)
-    # Meters-only whole-park shortcut: 'refill all' / 'refill everything' / a
-    # bare 'refill' -> top up every meter in every room, no petting. This is the
-    # meter counterpart to 'pet everyone'.
-    if mode == "meters":
-        bare = _strip_lead((room or "").strip().lower(),
-                           ("all", "the", "every", "my")).strip()
-        if bare in ("", "meters", "care meters", "meter", "all meters",
-                    "everything", "everyone", "everybody", "park", "rooms"):
-            rooms = state.get("rooms", [])
-            if not rooms:
-                return _say("refill_no_rooms",
-                            "There are no rooms to refill yet -- build one "
-                            "first.")
-            for r in rooms:
-                for m in list(r.get("meters", {}).keys()):
-                    refill_meter(state, r["id"], m)
-            _save(state)
-            n = len(rooms)
-            if n == 1:
-                return ("Topped up every care meter in %s — nobody's going "
-                        "hungry." % rooms[0].get("name", "your one room"))
-            return (f"Topped up every care meter in all {n} rooms "
-                    "— nobody's going hungry.")
-    # Bare 'pet' / 'care' / 'tend' with no target -> the whole park (everyone),
-    # the affection/both twin of bare 'refill' -> every meter. Without this a
-    # player (or a kin) who just types 'pet' got asked to name a species.
-    if mode in ("affection", "both"):
-        bare = _strip_lead((room or "").strip().lower(),
-                           ("all", "the", "every", "my", "here")).strip()
-        if bare in ("", "everyone", "everybody", "everyone here", "park"):
-            room = "everyone"
+    # 'You are here' care: a BARE care/pet/refill -- or an untargeted whole-
+    # population word ('everyone', 'all', 'refill all') -- tends the PLACE you're
+    # standing in. Out in the park with nowhere chosen, it gently redirects: the
+    # old reach-the-whole-park-at-once bulk retired when rooms became somewhere
+    # you can BE. Aimed care ('pet the cats', 'care for everyone in Indoor 2',
+    # 'refill the water in Glade 4') never trips this -- it falls through below.
+    if _is_care_here_word(room):
+        kind, place = _here_kind(state, who)
+        if kind == "room":
+            room = place["name"]        # fall through -> tend this room
+        elif kind == "village":
+            room = "village"            # fall through -> care for the village
+        elif kind == "den":
+            return _care_den(state, save_path, mode, who)
+        else:                           # out in the park -> gentle redirect
+            return _say(
+                "care_here_park",
+                "No need to tend the whole park at once any more. Step into a "
+                "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
+                "room. Or 'look park' to see them all.",
+                verb=("refill" if mode == "meters"
+                      else "pet" if mode == "affection" else "care"))
     # ONE meter, EVERY room -- 'fill water everywhere', 'fill all water', 'top
     # up water in all rooms'. Before this there was NO phrasing that worked: a
     # bare 'fill water' asked which room and wouldn't take 'all', 'fill all
