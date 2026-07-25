@@ -1387,6 +1387,9 @@ def main():
           r[-100:])
     check("see who's inside" in r.lower(),
           "the survey footer (nudge/hint) shows on the first page", r[-160:])
+    check("indoor 1" not in r.lower() and "list " in r.lower(),
+          "the footer hint names a room you actually have, not a generic "
+          "'Indoor 1'", r[-120:])
     r2 = dpl("list rooms")
     check("page 1 of" in r2.lower(),
           "'list rooms' is the SAME paginated survey as 'look park'", r2[:70])
