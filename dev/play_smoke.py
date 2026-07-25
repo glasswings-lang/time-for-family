@@ -1119,6 +1119,114 @@ def main():
           "mouse pluralises to 'mice', not 'mouses'",
           tff_play._species_word_plural("mouse"))
 
+    # --- 'let X live in ROOM': widen a room's guest list from the text layer
+    #     (the "the mouse house won't take mice" fix). Places no animals; just
+    #     opens the door. Reuses the engine's room-retype planner. Always drives
+    #     a NAMED player, the way the console does (pending did-you-mean state is
+    #     per-player). ---
+    def dpl(cmd):
+        return tff_play.command(save, cmd, "P1")
+
+    def _allowed(room_name):
+        tff_engine.STATE_FILE = pathlib.Path(save)
+        _s = tff_engine.load_state()
+        for _rm in _s["rooms"]:
+            if _rm["name"].lower() == room_name.lower():
+                return list(_rm.get("allowed_species") or [])
+        return None
+
+    def _narrow(room_name, allow):
+        """Force a room's guest list narrow (no mice) with slots free, so the
+        widen has something to do -- mirrors the real park's narrow indoor
+        rooms (allowed_species ['cat','dog']) that triggered the bug."""
+        tff_engine.STATE_FILE = pathlib.Path(save)
+        _s = tff_engine.load_state()
+        for _rm in _s["rooms"]:
+            if _rm["name"].lower() == room_name.lower():
+                _rm["allowed_species"] = list(allow)
+                _rm["slot_count"] = 6
+        tff_engine.save_state(_s)
+
+    # top up materials (earlier builds may have spent them) so these builds work
+    tff_engine.STATE_FILE = pathlib.Path(save)
+    _s = tff_engine.load_state()
+    _inv = _s.setdefault("inventory",
+                         {"common": {}, "uncommon": {}, "objects": {}, "treasures": {}})
+    for _nm in tff_engine.ITEMS_COMMON:
+        _inv["common"][_nm] = 999
+    for _nm in tff_engine.ITEMS_UNCOMMON:
+        _inv["uncommon"][_nm] = 999
+    tff_engine.save_state(_s)
+
+    dpl("build an indoor room called Mousekeep")
+    _narrow("Mousekeep", ["cat"])
+    r = dpl("let mice live in the mousekeep")
+    check("mouse" in (_allowed("Mousekeep") or []),
+          "'let mice live in <room>' -> mice added to the guest list", r[:90])
+    r2 = dpl("adopt mouse into the mousekeep")
+    check("welcom" in r2.lower(),
+          "...so adoption into that room now succeeds", r2[:90])
+    r = dpl("let mice live in the mousekeep")
+    check("already" in r.lower(),
+          "repeating it -> gentle 'can already live', not an error", r[:90])
+
+    dpl("build an aviary room called Skykeep")
+    r = dpl("let mice live in skykeep")
+    check("mouse" not in (_allowed("Skykeep") or [])
+          and ("can't live" in r.lower() or "belong in" in r.lower()),
+          "type-incompatible (mice in an aviary) -> explains, doesn't widen", r[:90])
+
+    dpl("build an indoor room called Burrowkeep")
+    _narrow("Burrowkeep", ["cat"])
+    r = dpl("let mice live in Burowkeep")          # single-word typo
+    check("did you mean" in r.lower() and "burrowkeep" in r.lower(),
+          "a typo'd room asks back ('did you mean Burrowkeep?')", r[:90])
+    r = dpl("yes")
+    check("mouse" in (_allowed("Burrowkeep") or []),
+          "'yes' to that did-you-mean -> mice added (per-player pending works)", r[:90])
+
+    # a trigger word hand-added to living.txt works next turn (editable, not
+    # hard-coded) -- the same proof the other vocab files carry.
+    _llv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_llv)
+    try:
+        tff_play._load_living_words()   # seed the file
+        _lf = _llv / "living.txt"
+        _lf.write_text(_lf.read_text(encoding="utf-8") + "\nmay live in\n",
+                       encoding="utf-8")
+        dpl("build an indoor room called Nookkeep")
+        _narrow("Nookkeep", ["cat"])
+        r = dpl("mice may live in Nookkeep")
+        check("mouse" in (_allowed("Nookkeep") or []),
+              "hand-added 'may live in' trigger widens the guest list next turn",
+              r[:90])
+    finally:
+        tff_play.set_vocab_dir(None)
+
+    # the refusal becomes the teacher: adopting / moving into a room whose TYPE
+    # could host the species but whose guest list doesn't points at the new verb
+    # (not the make-a-room-only advice).
+    dpl("build an indoor room called Teachkeep")
+    _narrow("Teachkeep", ["cat"])
+    r = dpl("adopt mouse into Teachkeep")
+    check("live in" in r.lower() and "teachkeep" in r.lower(),
+          "adopt into a type-OK narrow room -> teaches 'let ... live in'", r[:110])
+    tff_engine.STATE_FILE = pathlib.Path(save)
+    _s = tff_engine.load_state()
+    _mname = next((c["name"] for _rm in _s["rooms"]
+                   for c in _rm.get("creatures", [])
+                   if c.get("species") == "mouse"), None)
+    if _mname:
+        r = dpl(f"move {_mname} to Teachkeep")
+        check("live in" in r.lower() and "teachkeep" in r.lower(),
+              "move into a type-OK narrow room -> teaches 'let ... live in'", r[:110])
+
+    # hijack guard: an ordinary sentence that merely contains 'let' is NOT
+    # swallowed by the new command.
+    r = dpl("let me look at the cats")
+    check("can live" not in r.lower(),
+          "'let me look at the cats' isn't mistaken for a let-live command", r[:90])
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")
