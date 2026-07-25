@@ -3762,14 +3762,19 @@ def look(save_path, focus="", who=""):
     if focus and _flow in _PARK_VIEW_WORDS:
         focus = ""                                   # explicit whole-park
     elif focus and _flow in _HERE_VIEW_WORDS:
-        _here = _here_room(state, who)
-        if _here is not None:
-            return _describe_room(_here)
-        focus = ""                                   # not anywhere -> the park
+        _kind, _place = _here_kind(state, who)
+        if _kind == "room":
+            return _describe_room(_place)
+        if _kind in ("village", "den"):
+            focus = _kind                            # show that place's view
+        else:
+            focus = ""                               # not anywhere -> the park
     elif not focus:
-        _here = _here_room(state, who)
-        if _here is not None:
-            return _describe_room(_here)             # bare look -> your room
+        _kind, _place = _here_kind(state, who)
+        if _kind == "room":
+            return _describe_room(_place)            # bare look -> your room
+        if _kind in ("village", "den"):
+            focus = _kind                            # bare look -> your place
         # else fall through: you're in the park, show the whole-park overview
 
     # Named views the game already talks about ('X pairs are expecting', 'In
@@ -4425,21 +4430,70 @@ def _here_room(state, who=""):
     return find_room(state, rid)
 
 
-def _set_here(save_path, room_id, who=""):
-    """Move this player's standing spot to `room_id` (or None to step out to the
-    park). Persists per-player."""
-    set_player_state(save_path, "_here", room_id, who)
+def _set_here(save_path, where, who=""):
+    """Move this player's standing spot to `where` -- a room id, or the string
+    'village' / 'den', or None to step out to the park. Persists per-player."""
+    set_player_state(save_path, "_here", where, who)
 
 
-def go_to_room(save_path, room_phrase, who=""):
-    """Step INTO a room -- it becomes 'here', so a bare 'look' shows it and
-    'let mice live here' knows which room you mean. Carries no creatures (that's
-    'move'). A miss / typo asks back, never dead-ends."""
+# The village and the den are places you can stand in too, not just rooms. A
+# small hard-coded synonym set (like the existing 'look village' / 'look den'
+# checks) -- these two are core, not modder content.
+_VILLAGE_WORDS = frozenset(("village", "sanctuary"))
+_DEN_WORDS = frozenset(("den", "nursery"))
+
+
+def _here_kind(state, who=""):
+    """Where this player is standing, as (kind, place):
+      ('room', room_dict)          -- in a room
+      ('village', None) / ('den', None) -- in the village / the den
+      (None, None)                 -- out in the park (or their room is gone)."""
+    ref = _here_from_state(state, who)
+    if ref in ("village", "den"):
+        return ref, None
+    if ref:
+        room = find_room(state, ref)
+        if room is not None:
+            return "room", room
+    return None, None
+
+
+def _here_place_label(kind, place):
+    """A plain-English name for where you're standing, for a message."""
+    if kind == "room":
+        return place["name"]
+    if kind == "village":
+        return "the village"
+    if kind == "den":
+        return "the den"
+    return "the park"
+
+
+def _resolve_place(state, phrase):
+    """Resolve a 'go' target to a place: ('room', room) | ('village', None) |
+    ('den', None) | (None, None). The village / den are matched by word first;
+    otherwise it's a room (via _resolve_room, which may raise _Ambiguous)."""
+    low = _strip_lead((phrase or "").strip().lower(), ("the", "a", "an")).strip()
+    if low in _VILLAGE_WORDS:
+        return "village", None
+    if low in _DEN_WORDS:
+        return "den", None
+    room = _resolve_room(state, phrase)   # may raise _Ambiguous
+    if room is not None:
+        return "room", room
+    return None, None
+
+
+def go_to_room(save_path, target, who=""):
+    """Step INTO a place -- a room, the village, or the den. It becomes 'here',
+    so a bare 'look' shows it and 'let mice live here' knows which room you mean.
+    Carries no creatures (that's 'move'). A miss / typo asks back, never dead-
+    ends."""
     state = _load(save_path)
-    room_phrase = _strip_lead((room_phrase or "").strip(),
-                              ("to", "into", "in", "the", "a", "an", "over",
-                               "toward", "towards", "inside"))
-    if not room_phrase:
+    phrase = _strip_lead((target or "").strip(),
+                         ("to", "into", "in", "the", "a", "an", "over",
+                          "toward", "towards", "inside"))
+    if not phrase:
         room_names = [r.get("name", "") for r in state.get("rooms", [])
                       if r.get("name")]
         if not room_names:
@@ -4447,26 +4501,33 @@ def go_to_room(save_path, room_phrase, who=""):
                         "There are no rooms to step into yet -- dig for "
                         "materials and build one first.")
         return _say("here_go_where",
-                    "Go to which room? Your rooms are: {options}. Try 'go to "
-                    "{first}'.", options=", ".join(room_names), first=room_names[0])
-    room = _resolve_room(state, room_phrase)   # may raise _Ambiguous -> asks which
-    if room is None:
-        if _near_rooms(state, room_phrase):
-            return _did_you_mean_room(state, room_phrase)   # raises -> answerable
+                    "Go where? Your rooms are: {options} (or 'go to the "
+                    "village' / 'go to the den'). Try 'go to {first}'.",
+                    options=", ".join(room_names), first=room_names[0])
+    kind, place = _resolve_place(state, phrase)   # may raise _Ambiguous
+    if kind is None:
+        if _near_rooms(state, phrase):
+            return _did_you_mean_room(state, phrase)   # raises -> answerable
         return _say("here_go_no_room",
                     "There's no room called '{room}'. Say 'rooms' to hear "
-                    "them, or 'make a room' to build one.", room=room_phrase)
-    _set_here(save_path, room["id"], who)
-    return (_say("here_entered", "You step into {room_name}.",
-                 room_name=room["name"]) + "\n\n" + _describe_room(room))
+                    "them, or 'make a room' to build one.", room=phrase)
+    if kind == "room":
+        _set_here(save_path, place["id"], who)
+        return (_say("here_entered", "You step into {room_name}.",
+                     room_name=place["name"]) + "\n\n" + _describe_room(place))
+    # The village / den -- step in, then show that place's own view (paginated).
+    _set_here(save_path, kind, who)
+    label = _here_place_label(kind, None)
+    return (_say("here_entered", "You step into {room_name}.", room_name=label)
+            + "\n\n" + look(save_path, kind, who))
 
 
 def leave_room(save_path, who=""):
     """Step back OUT to the park (clears 'here'). From the park a bare 'look'
     shows the whole overview again."""
     state = _load(save_path)
-    here = _here_room(state, who)
-    if here is None:
+    kind, place = _here_kind(state, who)
+    if kind is None:
         return _say("here_already_park",
                     "You're already out in the park. Step into a room with 'go "
                     "to <room>'.")
@@ -4474,20 +4535,21 @@ def leave_room(save_path, who=""):
     return _say("here_left",
                 "You step back out to the park, leaving {room_name}. A bare "
                 "'look' now shows the whole park again.",
-                room_name=here["name"])
+                room_name=_here_place_label(kind, place))
 
 
 def where_am_i(save_path, who=""):
-    """Say where this player is standing -- a named room, or the park."""
+    """Say where this player is standing -- a named room, the village, the den,
+    or the park."""
     state = _load(save_path)
-    here = _here_room(state, who)
-    if here is None:
+    kind, place = _here_kind(state, who)
+    if kind is None:
         return _say("here_where_park",
                     "You're out in the park. Step into a room with 'go to "
                     "<room>' -- then a bare 'look' shows just that room.")
     return _say("here_where_room",
                 "You're in {room_name}. Say 'leave' to step back out to the "
-                "park.", room_name=here["name"])
+                "park.", room_name=_here_place_label(kind, place))
 
 
 def move(save_path, creature, destination):
