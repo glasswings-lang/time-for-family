@@ -4103,13 +4103,21 @@ def adopt(save_path, species, who=""):
         names=names, word_pl=word_pl, room_name=room["name"])
 
 
-def dig(save_path, times=1):
+def dig(save_path, times=1, who=""):
     """Dig in the park to gather materials for building rooms. Pass `times`
     to dig many times in one go (1-100) — one big dig gathers a real haul so
     you can afford a room without spamming the command. Any daily digs budget
     (the digs_per_day setting) still applies, but the default is unlimited
-    (digs_per_day = 0), so normally you can dig as much as you like."""
+    (digs_per_day = 0), so normally you can dig as much as you like.
+
+    Digging is a PARK action -- you gather materials out in the park, not inside
+    a room. From a room / village / den it redirects you to the park first."""
     state = _load(save_path)
+    kind, _place = _here_kind(state, who)
+    if kind != "park":
+        return _say("dig_not_in_park",
+                    "Digging happens out in the park. Say 'go to the park' "
+                    "first, then dig.")
     try:
         times = int(times)
     except (TypeError, ValueError):
@@ -4141,12 +4149,21 @@ def dig(save_path, times=1):
                 digs_done=digs_done, haul=haul)
 
 
-def build(save_path, room_type, name=""):
+def build(save_path, room_type, name="", who=""):
     """Build a new room of a given type (e.g. 'indoor', 'outdoor', 'aquatic',
     'aviary', 'glade'). Optionally pass a name for the room. Needs the right
     materials in your inventory -- if you're short, this tells you what's
-    missing."""
+    missing.
+
+    Building is a PARK action -- you raise a new room out in the park (then 'go
+    to' it to be with its creatures). From a room / village / den it redirects
+    you to the park first."""
     state = _load(save_path)
+    kind, _place = _here_kind(state, who)
+    if kind != "park":
+        return _say("build_not_in_park",
+                    "Rooms are built out in the park. Say 'go to the park' "
+                    "first, then build.")
     names = ", ".join(sorted(
         (s.get("name") or t) for t, s in ROOM_TYPES.items()))
     # Bare 'build' with no type -> ask WHICH KIND cleanly, the way 'adopt' asks
@@ -4467,13 +4484,22 @@ def _set_here(save_path, where, who=""):
 # checks) -- these two are core, not modder content.
 _VILLAGE_WORDS = frozenset(("village", "sanctuary"))
 _DEN_WORDS = frozenset(("den", "nursery"))
+# The park is a place too -- the outer ground you stand in when you're not in
+# any room. It's where you dig and build: world-shaping happens out in the park,
+# being WITH creatures happens inside a room. Stored as _here=None (the park is
+# the home/default spot, not a room id); these words let you 'go to the park'
+# explicitly instead of only reaching it by 'leave'.
+_PARK_WORDS = frozenset(("park", "grounds", "outside"))
 
 
 def _here_kind(state, who=""):
     """Where this player is standing, as (kind, place):
       ('room', room_dict)          -- in a room
       ('village', None) / ('den', None) -- in the village / the den
-      (None, None)                 -- out in the park (or their room is gone)."""
+      ('park', None)               -- out in the park (or their room is gone).
+    The park is never None here: 'not in a chosen room' IS a place (the park),
+    and a since-deleted room drops you back to it. Callers switch on the kind
+    string; nothing should read the park as 'nowhere'."""
     ref = _here_from_state(state, who)
     if ref in ("village", "den"):
         return ref, None
@@ -4481,7 +4507,7 @@ def _here_kind(state, who=""):
         room = find_room(state, ref)
         if room is not None:
             return "room", room
-    return None, None
+    return "park", None
 
 
 def _village_name(state):
@@ -4517,10 +4543,11 @@ def _here_place_label(state, kind, place):
 
 def _resolve_place(state, phrase):
     """Resolve a 'go' target to a place: ('room', room) | ('village', None) |
-    ('den', None) | (None, None). The village / den match their built-in words
-    OR the player's custom name (the built-in words never stop working, so you
-    can't lock yourself out); otherwise it's a room (via _resolve_room, which
-    may raise _Ambiguous)."""
+    ('den', None) | ('park', None) | (None, None). The village / den match their
+    built-in words OR the player's custom name (the built-in words never stop
+    working, so you can't lock yourself out); 'the park' / 'grounds' / 'outside'
+    resolve to the park; otherwise it's a room (via _resolve_room, which may
+    raise _Ambiguous). (None, None) means genuinely-not-found."""
     low = _strip_lead((phrase or "").strip().lower(), ("the", "a", "an")).strip()
 
     def _named(name):
@@ -4529,6 +4556,8 @@ def _resolve_place(state, phrase):
         return "village", None
     if low in _DEN_WORDS or low == _named(_den_name(state)):
         return "den", None
+    if low in _PARK_WORDS:
+        return "park", None
     room = _resolve_room(state, phrase)   # may raise _Ambiguous
     if room is not None:
         return "room", room
@@ -4562,6 +4591,12 @@ def go_to_room(save_path, target, who=""):
         return _say("here_go_no_room",
                     "There's no room called '{room}'. Say 'rooms' to hear "
                     "them, or 'make a room' to build one.", room=phrase)
+    if kind == "park":
+        # Stepping OUT to the park -- stored as _here=None -- then the whole-park
+        # overview, same as a bare 'look' out here.
+        _set_here(save_path, None, who)
+        return (_say("here_entered_park", "You head out into the park.")
+                + "\n\n" + look(save_path, "park", who))
     if kind == "room":
         _set_here(save_path, place["id"], who)
         return (_say("here_entered", "You step into {room_name}.",
@@ -4578,7 +4613,7 @@ def leave_room(save_path, who=""):
     shows the whole overview again."""
     state = _load(save_path)
     kind, place = _here_kind(state, who)
-    if kind is None:
+    if kind == "park":
         return _say("here_already_park",
                     "You're already out in the park. Step into a room with 'go "
                     "to <room>'.")
@@ -4594,7 +4629,7 @@ def where_am_i(save_path, who=""):
     or the park."""
     state = _load(save_path)
     kind, place = _here_kind(state, who)
-    if kind is None:
+    if kind == "park":
         return _say("here_where_park",
                     "You're out in the park. Step into a room with 'go to "
                     "<room>' -- then a bare 'look' shows just that room.")
@@ -8405,10 +8440,10 @@ def _run_command(save_path, text, who=""):
         return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")),
                      who)
     if verb in _DIG_VERBS:
-        return dig(save_path, _first_int(rest, default=1))
+        return dig(save_path, _first_int(rest, default=1), who)
     if verb in _BUILD_VERBS:
         rtype, name = _parse_build(rest)
-        return build(save_path, rtype, name)
+        return build(save_path, rtype, name, who)
     if verb in _MOVE_VERBS:
         creature, dest = _parse_move(rest)
         if dest is None:

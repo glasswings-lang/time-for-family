@@ -1278,6 +1278,21 @@ def main():
     r = dpl("enter the Roamone")
     check("roamone" in r.lower(), "'enter the Roamone' is movement too", r[:80])
 
+    # 'dig' / 'build' are PARK actions -- from inside a room they redirect you
+    # out to the park first (the world-shaping-vs-presence split). The player is
+    # standing in Roamone right now (from the 'enter' just above).
+    r = dpl("dig 3")
+    check("go to the park" in r.lower() and "dug" not in r.lower(),
+          "'dig' from inside a room -> redirects to the park, no haul", r[:90])
+    r = dpl("build an indoor room called Roamhutch")
+    check("go to the park" in r.lower() and "roamhutch" not in r.lower(),
+          "'build' from inside a room -> redirects to the park, not built", r[:90])
+
+    # step out to the park (a first-class place you can 'go to'), then build.
+    r = dpl("go to the park")
+    check("head out into the park" in r.lower(),
+          "'go to the park' steps you out to the park explicitly", r[:80])
+
     # 'let mice live here' uses the room you're standing in
     dpl("build an indoor room called Roamhutch")
     _narrow("Roamhutch", ["cat"])
