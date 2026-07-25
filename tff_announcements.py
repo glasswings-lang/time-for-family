@@ -364,6 +364,27 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
         "one.",
 
+    # 'You are here' -- stepping into / out of rooms, and saying where you are.
+    "here_entered": "You step into {room_name}.",
+    "here_left":
+        "You step back out to the park, leaving {room_name}. A bare 'look' now "
+        "shows the whole park again.",
+    "here_already_park":
+        "You're already out in the park. Step into a room with 'go to <room>'.",
+    "here_where_room":
+        "You're in {room_name}. Say 'leave' to step back out to the park.",
+    "here_where_park":
+        "You're out in the park. Step into a room with 'go to <room>' -- then a "
+        "bare 'look' shows just that room.",
+    "here_go_where":
+        "Go to which room? Your rooms are: {options}. Try 'go to {first}'.",
+    "here_go_none":
+        "There are no rooms to step into yet -- dig for materials and build one "
+        "first.",
+    "here_go_no_room":
+        "There's no room called '{room}'. Say 'rooms' to hear them, or 'make a "
+        "room' to build one.",
+
     # Round D: high-frequency raw returns collected in one pass. All were
     # 'return "..."' in Python before; each is its own key so an operator can
     # reword any single one. Grouped loosely by verb.
@@ -821,6 +842,16 @@ _ANNOUNCEMENT_DOCS = {
         "the room's TYPE could host them but they're not on its guest list yet.",
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
+    # 'You are here' placeholders
+    "here_entered": "{room_name} = the room stepped into",
+    "here_left": "{room_name} = the room stepped out of",
+    "here_already_park": "(no placeholders)",
+    "here_where_room": "{room_name} = the room you're standing in",
+    "here_where_park": "(no placeholders)",
+    "here_go_where":
+        "{options} = your room names joined by ', '; {first} = the first one",
+    "here_go_none": "(no placeholders)",
+    "here_go_no_room": "{room} = what the player typed as the room",
     # Round D placeholders
     "dig_no_digs_left": "(no placeholders)",
     "dig_nothing_found": "(no placeholders)",
