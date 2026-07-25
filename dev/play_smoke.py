@@ -1310,6 +1310,31 @@ def main():
     check("no room called" not in r.lower() and "which room" not in r.lower(),
           "'go ahead and look' isn't mistaken for a movement command", r[:90])
 
+    # --- the village and the den are PLACES you can step into, not just rooms
+    #     (Brick 2 of the care arc). A village pair was seeded far above. ---
+    dpl("leave")                                 # start from the park
+    r = dpl("go to the village")
+    check("village" in r.lower() and "step" in r.lower(),
+          "'go to the village' -> you step into the village", r[:80])
+    r = dpl("where am I")
+    check("village" in r.lower(), "'where am I' -> the village", r[:80])
+    r = dpl("look")
+    check("village" in r.lower() and "rooms (" not in r.lower(),
+          "bare 'look' in the village shows the village, not the park survey",
+          r[:100])
+    r = dpl("go to the den")                     # step straight to the den
+    check("den" in r.lower() and "step" in r.lower(),
+          "'go to the den' -> you step into the den", r[:80])
+    r = dpl("where am I")
+    check("den" in r.lower(), "'where am I' -> the den", r[:80])
+    r = dpl("go to the sanctuary")
+    check("village" in r.lower(),
+          "'sanctuary' is a synonym for the village", r[:80])
+    r = dpl("visit the nursery")
+    check("den" in r.lower(),
+          "'nursery' (via visit->go) is a synonym for the den", r[:80])
+    dpl("leave")
+
     # --- the park survey is one paginated report: 'look park' and 'list rooms'
     #     converge, and a big park is handed over a screenful at a time (not a
     #     wall), with the village/den/nudge folded into a footer shown once. ---
