@@ -420,6 +420,9 @@ def _help_text():
         "  look meters                       - a care readout of every room\n"
         "  look memorial                     - everyone who's grown up and left for the wild\n"
         "  look expecting                    - pairs who are going to have babies\n"
+        "  go to <room>                      - step into a room (a bare 'look' then shows just it)\n"
+        "  leave                             - step back out to the park\n"
+        "  where am I                        - which room you're standing in\n"
         "  list <group> / show me the <group> - round up + describe a group\n"
         "      (list cats, show me the elders, list the lonely ones, list rooms)\n"
         "  adopt <species>                   - bring a pair home (adopt cat)\n"
@@ -440,6 +443,7 @@ def _help_text():
         "  tidy names                        - anyone sharing a name gets their own\n"
         "  expand <room> [by N / to N]       - add slots at once (expand indoor 1 by 8)\n"
         "  convert <room> to <room type>     - change a room's type\n"
+        "  let <species> live in <room>      - welcome a species into a room (let mice live here)\n"
         "  autobreed on / off                - let pairs breed on their own\n"
         "  make a new critter                - invent your own animal (I'll ask a few questions)\n"
         "  make a new room                   - invent a room type for them to live in\n"
@@ -648,6 +652,28 @@ def _partial_matches(items, key):
 # park emotes land as real moves without it having to leave its own voice.
 _LOOK_VERBS = frozenset(("look", "l", "examine", "inspect", "x", "see"))
 _MOVE_VERBS = frozenset(("move", "put", "send"))
+# 'you are here' navigation: step INTO a room (_GO), back OUT to the park
+# (_LEAVE). These are your standing spot, remembered per player -- they carry
+# NO creatures (that's 'move'). 'go to'/'enter'/'visit'/'head to' also route
+# here via the phrasing rewrites (which used to alias them to 'look').
+_GO_VERBS = frozenset(("go", "goto", "enter", "visit"))
+_LEAVE_VERBS = frozenset(("leave", "exit"))
+# Whole-line 'where do I stand' questions -- answered with your current room.
+_WHERE_QUERIES = frozenset((
+    "where am i", "where am i?", "where are we", "where do i stand",
+    "which room am i in", "which room am i in?", "what room am i in",
+    "where's this", "whereami",
+))
+# 'look <word>' words that force the WHOLE-PARK overview even when you're
+# standing in a room, and words that force your CURRENT room. Bare 'look' shows
+# your room when you're in one, the overview when you're in the park.
+_PARK_VIEW_WORDS = frozenset((
+    "park", "around", "everywhere", "everything", "overview", "about",
+    "the whole thing",
+))
+_HERE_VIEW_WORDS = frozenset((
+    "here", "this", "current", "my", "where i am", "this one",
+))
 
 
 def is_look(text):
@@ -832,7 +858,7 @@ _KNOWN_VERB_TOKENS = (
     _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
     | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
     | _CONVERT_VERBS | _CHANGE_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS
-    | _HELP_VERBS | _LIST_VERBS | _TIDY_VERBS
+    | _HELP_VERBS | _LIST_VERBS | _TIDY_VERBS | _GO_VERBS | _LEAVE_VERBS
     | frozenset(("reset", "reload", "refresh", "rooms", "overview",
                  "species", "meters", "animals", "adoptable", "accepts"))
 )
@@ -979,16 +1005,42 @@ _DEFAULT_PHRASING_REWRITES = (
     ("who's", "look"),
     ("who're", "look"),
     ("how many", "list"),
-    ("go to", "look"),
-    ("goto", "look"),
-    ("go into", "look"),
-    ("enter", "look"),
-    ("head to", "look"),
+    # Movement -- these USED to alias to 'look' (a peek); now they carry you
+    # INTO the room ('you are here'). Looking at the room is what stepping in
+    # shows you, so the feel is unchanged -- plus you're now standing there.
+    ("go to", "go"),
+    ("goto", "go"),
+    ("go into", "go"),
+    ("go in", "go"),
+    ("enter", "go"),
+    ("visit", "go"),
+    ("head to", "go"),
+    ("head into", "go"),
+    ("walk to", "go"),
+    ("step into", "go"),
+    ("go out", "leave"),
+    ("step out", "leave"),
+    ("head out", "leave"),
+    ("back to the park", "leave"),
     ("top up", "care for"),
     ("top off", "care for"),
     ("top-up", "care for"),
     ("top-off", "care for"),
 )
+
+# Movement phrases whose meaning is now FIXED to navigation, no matter what an
+# older phrasings.txt (seeded back when they meant 'look') still says. The
+# loader forces these -> 'go' / 'leave', so a live park doesn't strand the
+# feature behind a stale file the player never edited. Players can still ADD
+# their own movement synonyms ('wander to = go'); only these built-ins are
+# pinned.
+_MOVE_IN_PHRASES = frozenset((
+    "go to", "goto", "go into", "go in", "enter", "visit",
+    "head to", "head into", "walk to", "step into",
+))
+_MOVE_OUT_PHRASES = frozenset((
+    "go out", "step out", "head out", "back to the park", "back out",
+))
 
 # 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
 # whole park -- rewritten to the stage word 'babies' so they scope like a group.
@@ -3043,11 +3095,30 @@ def _load_phrasing_rewrites():
         return (re.compile(r"^\s*" + re.escape(phrase.strip()) + r"\s+(?=\S)",
                            re.I),
                 verb.strip() + " ")
+
+    def _force_movement(pairs):
+        """Pin the built-in movement phrases to navigation (they used to mean
+        'look'), and make sure they're all present even if the file lacks some.
+        Longer phrases compile first so 'go into' beats 'go to'/'go in'."""
+        by_phrase = {}
+        for phrase, verb in pairs:
+            if phrase in _MOVE_IN_PHRASES:
+                verb = "go"
+            elif phrase in _MOVE_OUT_PHRASES:
+                verb = "leave"
+            by_phrase[phrase] = verb
+        for phrase in _MOVE_IN_PHRASES:
+            by_phrase.setdefault(phrase, "go")
+        for phrase in _MOVE_OUT_PHRASES:
+            by_phrase.setdefault(phrase, "leave")
+        ordered = sorted(by_phrase.items(), key=lambda pv: -len(pv[0]))
+        return [_compile(p, v) for p, v in ordered]
+
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError:
-        return [_compile(p, v) for p, v in _DEFAULT_PHRASING_REWRITES]
-    out = []
+        return _force_movement(_DEFAULT_PHRASING_REWRITES)
+    pairs = []
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -3056,8 +3127,8 @@ def _load_phrasing_rewrites():
         phrase = phrase.strip().lower()
         verb = verb.strip().lower()
         if phrase and verb:
-            out.append(_compile(phrase, verb))
-    return out or [_compile(p, v) for p, v in _DEFAULT_PHRASING_REWRITES]
+            pairs.append((phrase, verb))
+    return _force_movement(pairs or list(_DEFAULT_PHRASING_REWRITES))
 
 
 def _builtin_room_type_synonym(word):
@@ -3681,10 +3752,25 @@ def look(save_path, focus="", who=""):
     _save(state)  # persist the time that passed on load
     focus = (focus or "").strip()
 
-    # 'look at the park' / 'look at park' means the whole park — the same as
-    # a bare 'look'. Kins (and people) call the whole thing "the park".
-    if focus and _strip_lead(focus.lower(), ("the", "whole")).strip() == "park":
-        focus = ""
+    # 'You are here': a bare 'look' shows the room you're standing in; an
+    # explicit 'look park' / 'look around' shows the whole-park overview; 'look
+    # here' shows your current room by name. You're never stranded from the big
+    # picture -- the overview is one word ('park') away. 'look at the park' and
+    # 'look whole park' still mean the overview, as they always did.
+    _flow = _strip_lead(focus.lower(), ("the", "whole", "at")).strip()
+    _flow = re.sub(r"\s+(?:room|area)$", "", _flow).strip()
+    if focus and _flow in _PARK_VIEW_WORDS:
+        focus = ""                                   # explicit whole-park
+    elif focus and _flow in _HERE_VIEW_WORDS:
+        _here = _here_room(state, who)
+        if _here is not None:
+            return _describe_room(_here)
+        focus = ""                                   # not anywhere -> the park
+    elif not focus:
+        _here = _here_room(state, who)
+        if _here is not None:
+            return _describe_room(_here)             # bare look -> your room
+        # else fall through: you're in the park, show the whole-park overview
 
     # Named views the game already talks about ('X pairs are expecting', 'In
     # memory ...') and the compact catalogs. The word -> view mapping lives
@@ -4273,7 +4359,16 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
                                   who)
     word = _species_word(sid)
     word_pl = _species_word_plural(sid)
-    room = _resolve_room(state, room_phrase) if room_phrase else None  # may raise _Ambiguous
+    # 'let mice live here' / '... in this room' / no room named -> the room the
+    # player is standing in. Otherwise resolve the room they named.
+    _rp_key = _strip_lead((room_phrase or "").strip().lower(),
+                          ("in", "the", "this")).strip()
+    if _rp_key in ("here", "room", "this room", ""):
+        room = _here_room(state, who)
+        if room is None:
+            room_phrase = ""            # so the guide below reads cleanly
+    else:
+        room = _resolve_room(state, room_phrase)   # may raise _Ambiguous
     if room is None:
         if room_phrase and _near_rooms(state, room_phrase):
             return _did_you_mean_room(state, room_phrase)   # raises -> answerable
@@ -4317,6 +4412,92 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
                 "Done -- {word_pl} can live in {room_name} now. Welcome a pair "
                 "with 'adopt {word}'.",
                 word_pl=word_pl, room_name=room["name"], word=word)
+
+
+# ===== 'You are here' -- per-player location =====
+
+def _here_from_state(state, who=""):
+    """The room id this player is standing in, read straight from the state
+    dict we already hold (no extra load). Per-player, like every other pending
+    interaction, so two people on a shared park keep their own spot."""
+    pending = state.get("_here")
+    if isinstance(pending, dict) and "_by_player" in pending:
+        return (pending.get("_by_player") or {}).get(_session_key(who))
+    return pending
+
+
+def _here_room(state, who=""):
+    """The room dict this player is standing in, or None (they're 'in the park',
+    or their room was deleted since -- either way, no current room)."""
+    rid = _here_from_state(state, who)
+    if not rid:
+        return None
+    return find_room(state, rid)
+
+
+def _set_here(save_path, room_id, who=""):
+    """Move this player's standing spot to `room_id` (or None to step out to the
+    park). Persists per-player."""
+    set_player_state(save_path, "_here", room_id, who)
+
+
+def go_to_room(save_path, room_phrase, who=""):
+    """Step INTO a room -- it becomes 'here', so a bare 'look' shows it and
+    'let mice live here' knows which room you mean. Carries no creatures (that's
+    'move'). A miss / typo asks back, never dead-ends."""
+    state = _load(save_path)
+    room_phrase = _strip_lead((room_phrase or "").strip(),
+                              ("to", "into", "in", "the", "a", "an", "over",
+                               "toward", "towards", "inside"))
+    if not room_phrase:
+        room_names = [r.get("name", "") for r in state.get("rooms", [])
+                      if r.get("name")]
+        if not room_names:
+            return _say("here_go_none",
+                        "There are no rooms to step into yet -- dig for "
+                        "materials and build one first.")
+        return _say("here_go_where",
+                    "Go to which room? Your rooms are: {options}. Try 'go to "
+                    "{first}'.", options=", ".join(room_names), first=room_names[0])
+    room = _resolve_room(state, room_phrase)   # may raise _Ambiguous -> asks which
+    if room is None:
+        if _near_rooms(state, room_phrase):
+            return _did_you_mean_room(state, room_phrase)   # raises -> answerable
+        return _say("here_go_no_room",
+                    "There's no room called '{room}'. Say 'rooms' to hear "
+                    "them, or 'make a room' to build one.", room=room_phrase)
+    _set_here(save_path, room["id"], who)
+    return (_say("here_entered", "You step into {room_name}.",
+                 room_name=room["name"]) + "\n\n" + _describe_room(room))
+
+
+def leave_room(save_path, who=""):
+    """Step back OUT to the park (clears 'here'). From the park a bare 'look'
+    shows the whole overview again."""
+    state = _load(save_path)
+    here = _here_room(state, who)
+    if here is None:
+        return _say("here_already_park",
+                    "You're already out in the park. Step into a room with 'go "
+                    "to <room>'.")
+    _set_here(save_path, None, who)
+    return _say("here_left",
+                "You step back out to the park, leaving {room_name}. A bare "
+                "'look' now shows the whole park again.",
+                room_name=here["name"])
+
+
+def where_am_i(save_path, who=""):
+    """Say where this player is standing -- a named room, or the park."""
+    state = _load(save_path)
+    here = _here_room(state, who)
+    if here is None:
+        return _say("here_where_park",
+                    "You're out in the park. Step into a room with 'go to "
+                    "<room>' -- then a bare 'look' shows just that room.")
+    return _say("here_where_room",
+                "You're in {room_name}. Say 'leave' to step back out to the "
+                "park.", room_name=here["name"])
 
 
 def move(save_path, creature, destination):
@@ -7942,6 +8123,11 @@ def _run_command(save_path, text, who=""):
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""
 
+    # 'where am I' -> your current room. A whole-line question, answered before
+    # the verb parse (otherwise 'where' routes into a look via the phrasings).
+    if re.sub(r"[?!.]+$", "", text.strip().lower()) in _WHERE_QUERIES:
+        return where_am_i(save_path, who)
+
     # 'let mice live in the mouse house' -- widen a room's guest list so a
     # species is welcome there (it places NO animals; that's adopt). Detected by
     # structure (a living.txt trigger word + a species + a room), so it's caught
@@ -8019,8 +8205,14 @@ def _run_command(save_path, text, who=""):
                     return listed
             return _ask_learn_verb(save_path, verb, rest, text, who)
 
+    if verb in _GO_VERBS:
+        return go_to_room(save_path, rest, who)
+    if verb in _LEAVE_VERBS:
+        return leave_room(save_path, who)
     if verb in _LOOK_VERBS:
-        return look(save_path, _strip_lead(rest, ("at", "the", "around", "in")), who)
+        # 'around' is NOT stripped here -- look() reads it as 'the whole park'
+        # (vs a bare 'look', which now shows the room you're standing in).
+        return look(save_path, _strip_lead(rest, ("at", "the", "in")), who)
     if verb in _ADOPT_VERBS:
         return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")),
                      who)

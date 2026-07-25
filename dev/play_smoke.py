@@ -854,8 +854,8 @@ def main():
           "'where is X' -> 'look X'")
     check(tff_play._normalize_input("how many cats") == "list cats",
           "'how many X' -> 'list X'")
-    check(tff_play._normalize_input("go to indoor 1") == "look indoor 1",
-          "'go to X' -> 'look X'")
+    check(tff_play._normalize_input("go to indoor 1") == "go indoor 1",
+          "'go to X' -> the movement verb 'go X' (was 'look'; now you step in)")
     check(tff_play._normalize_input("make a new owl") == "make a new owl",
           "a 'make a new critter' line is left intact")
     r = do("please look")
@@ -1226,6 +1226,73 @@ def main():
     r = dpl("let me look at the cats")
     check("can live" not in r.lower(),
           "'let me look at the cats' isn't mistaken for a let-live command", r[:90])
+
+    # --- 'you are here': stepping into rooms, and per-room looking. Drives a
+    #     NAMED player (location is per-player). Reuses dpl / _allowed / _narrow
+    #     from the let-live block above. ---
+    dpl("build an indoor room called Roamone")
+    dpl("build an indoor room called Roamtwo")
+
+    r = dpl("where am I")
+    check("park" in r.lower(),
+          "'where am I' before entering -> you're in the park", r[:80])
+    r = dpl("go to Roamone")
+    check("roamone" in r.lower(),
+          "'go to Roamone' -> steps in and shows the room", r[:80])
+    r = dpl("where am I")
+    check("roamone" in r.lower(), "'where am I' now names the room", r[:80])
+    r = dpl("look")
+    check("roamone" in r.lower() and "roamtwo" not in r.lower(),
+          "bare 'look' shows just the room you're in, not the whole park", r[:90])
+    r = dpl("look park")
+    check("roamtwo" in r.lower(),
+          "'look park' still gives the whole-park overview", r[:90])
+    r = dpl("look around")
+    check("roamtwo" in r.lower(), "'look around' also shows the whole park", r[:90])
+    r = dpl("visit Roamtwo")
+    check("roamtwo" in r.lower(), "'visit Roamtwo' is movement too", r[:80])
+    r = dpl("enter the Roamone")
+    check("roamone" in r.lower(), "'enter the Roamone' is movement too", r[:80])
+
+    # 'let mice live here' uses the room you're standing in
+    dpl("build an indoor room called Roamhutch")
+    _narrow("Roamhutch", ["cat"])
+    dpl("go to Roamhutch")
+    r = dpl("let mice live here")
+    check("mouse" in (_allowed("Roamhutch") or []),
+          "'let mice live here' widens the room you're standing in", r[:90])
+
+    r = dpl("leave")
+    check("park" in r.lower(), "'leave' steps back out to the park", r[:80])
+    r = dpl("look")
+    check("roamtwo" in r.lower(),
+          "bare 'look' in the park shows the whole overview again", r[:90])
+
+    r = dpl("go to Roamoen")     # typo that genuinely misses
+    check("did you mean" in r.lower() and "roamone" in r.lower(),
+          "'go to <typo>' -> did you mean Roamone?", r[:90])
+    r = dpl("yes")
+    check("roamone" in r.lower() and "step" in r.lower(),
+          "'yes' -> steps into Roamone", r[:90])
+    dpl("leave")
+
+    # a stale phrasings.txt ('go to = look', from before movement existed) is
+    # still forced to the movement verb, so a live park isn't stranded.
+    _pv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_pv)
+    try:
+        (_pv / "phrasings.txt").write_text(
+            "go to = look\nenter = look\n", encoding="utf-8")
+        n = tff_play._normalize_input("go to Roamone")
+        check(n.split()[0] == "go",
+              "a stale 'go to = look' file is forced to 'go' (movement)", n)
+    finally:
+        tff_play.set_vocab_dir(None)
+
+    # hijack guard: 'go ahead and ...' is a preamble, not a movement command.
+    r = dpl("go ahead and look")
+    check("no room called" not in r.lower() and "which room" not in r.lower(),
+          "'go ahead and look' isn't mistaken for a movement command", r[:90])
 
     print("\n" + "=" * 48)
     if _failures:
