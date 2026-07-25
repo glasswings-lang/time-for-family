@@ -3320,10 +3320,12 @@ def _resolve_group_location(state, loc):
     if loc == "":
         return all_rooms, None, "", None
     s = _strip_lead(loc, ("the", "of"))
-    if s.lower() in ("village",):
-        return [], "only", "the village", None
-    if s.lower() in ("den",):
-        return [], "den", "the den", None
+    if (s.lower() in ("village",)
+            or s.lower() == _strip_lead(_village_name(state).lower(), ("the",)).strip()):
+        return [], "only", _village_name(state), None
+    if (s.lower() in ("den",)
+            or s.lower() == _strip_lead(_den_name(state).lower(), ("the",)).strip()):
+        return [], "den", _den_name(state), None
     room = _resolve_room(state, s)
     if room is not None:
         return [room], False, room["name"], None
@@ -3818,9 +3820,9 @@ def look(save_path, focus="", who=""):
         if focus.lower() == "village":
             village = state.get("village", [])
             if not village:
-                return ("The village is quiet right now — no one's settled "
-                        "here yet. It's a home for those who can't return to "
-                        "the wild, or who'd simply rather stay.")
+                return (f"{_cap(_village_name(state))} is quiet right now — no "
+                        "one's settled here yet. It's a home for those who can't "
+                        "return to the wild, or who'd simply rather stay.")
             # Paged. The village is where a long-running park accumulates --
             # everyone who's grown old or can't return to the wild settles
             # here and stays -- so this was the one listing with no cap at
@@ -3830,20 +3832,22 @@ def look(save_path, focus="", who=""):
             # chunker mid-creature.
             return _paginate(
                 save_path, who,
-                "The village - a safe home for those who live here "
-                "(no one needs moving; they're settled)",
+                f"{_cap(_village_name(state))} - a safe home for those who live "
+                "here (no one needs moving; they're settled)",
                 [f"  - {_describe_creature(c)}" for c in village])
         if focus.lower() == "den":
             den = state.get("den", [])
             if not den:
-                return ("The den is empty just now — it's the overflow nursery. "
-                        "When a litter is born with no room to spare, the little "
-                        "ones wait here until you make space to keep them.")
+                return (f"{_cap(_den_name(state))} is empty just now — it's the "
+                        "overflow nursery. When a litter is born with no room to "
+                        "spare, the little ones wait here until you make space "
+                        "to keep them.")
             # Paged, exactly like the village beside it (this was the twin
             # that got missed -- a full-den dump is what crashed the synth).
             page = _paginate(
                 save_path, who,
-                "The den - little ones waiting for a room of their own",
+                f"{_cap(_den_name(state))} - little ones waiting for a room of "
+                "their own",
                 [f"  - {_describe_creature(c)}" for c in den])
             nudge = _den_room_nudge(state)
             return page + ("\n\n" + nudge if nudge else "")
@@ -3871,8 +3875,8 @@ def look(save_path, focus="", who=""):
             return grp["error"]
         cat, where = _resolve_creature(state, focus)
         if cat is not None:
-            place = ("the village" if where == "village"
-                     else "the den" if where == "den" else where["name"])
+            place = (_village_name(state) if where == "village"
+                     else _den_name(state) if where == "den" else where["name"])
             persona = _personality(cat)
             persona_line = f" {persona}" if persona else ""
             # The single-creature view gets the FULL status line the desktop
@@ -3933,10 +3937,10 @@ def _den_room_nudge(state):
     ]
     if not healthy_young:
         return ""
-    return ("Little ones are waiting at the den for a room of their own. To "
-            "keep one, build or expand a room and welcome them in before they "
-            "grow up and head off into the wild — dig in the park, then build "
-            "(or 'expand <room>' if you've got space to widen).")
+    return (f"Little ones are waiting at {_den_name(state)} for a room of their "
+            "own. To keep one, build or expand a room and welcome them in before "
+            "they grow up and head off into the wild — dig in the park, then "
+            "build (or 'expand <room>' if you've got space to widen).")
 
 
 def _no_room_nudge(state):
@@ -4186,7 +4190,10 @@ def _move_group(state, save_path, group, destination):
         label = group["label"]
         return f"{label[:1].upper()}{label[1:]} -- no one to move."
 
-    to_village = dest.lower() in ("village", "the village")
+    try:
+        to_village = _resolve_place(state, dest)[0] == "village"
+    except _Ambiguous:
+        to_village = False
     dest_room = None
     if not to_village:
         # May raise _Ambiguous -- command() catches and asks which room.
@@ -4252,7 +4259,7 @@ def _move_group(state, save_path, group, destination):
 
     if moved:
         _save(state)
-    dest_label = "the village" if to_village else dest_room["name"]
+    dest_label = _village_name(state) if to_village else dest_room["name"]
     return _summarize_group_move(moved, skipped, dest_label)
 
 
@@ -4460,25 +4467,50 @@ def _here_kind(state, who=""):
     return None, None
 
 
-def _here_place_label(kind, place):
+def _village_name(state):
+    """The village's display name -- the player's if they renamed it, else 'the
+    village'. ('Village' is the vestigial old default that was never actually
+    shown, so it maps back to 'the village' too.)"""
+    n = (state.get("village_name") or "").strip()
+    return n if n and n != "Village" else "the village"
+
+
+def _den_name(state):
+    """The den's display name -- the player's if they renamed it, else 'the den'."""
+    return (state.get("den_name") or "").strip() or "the den"
+
+
+def _cap(s):
+    """Capitalise just the first character (leaves the rest as the player typed
+    it, so 'the elders' home' -> 'The elders' home' and 'Elders Home' stays)."""
+    s = s or ""
+    return s[:1].upper() + s[1:]
+
+
+def _here_place_label(state, kind, place):
     """A plain-English name for where you're standing, for a message."""
     if kind == "room":
         return place["name"]
     if kind == "village":
-        return "the village"
+        return _village_name(state)
     if kind == "den":
-        return "the den"
+        return _den_name(state)
     return "the park"
 
 
 def _resolve_place(state, phrase):
     """Resolve a 'go' target to a place: ('room', room) | ('village', None) |
-    ('den', None) | (None, None). The village / den are matched by word first;
-    otherwise it's a room (via _resolve_room, which may raise _Ambiguous)."""
+    ('den', None) | (None, None). The village / den match their built-in words
+    OR the player's custom name (the built-in words never stop working, so you
+    can't lock yourself out); otherwise it's a room (via _resolve_room, which
+    may raise _Ambiguous)."""
     low = _strip_lead((phrase or "").strip().lower(), ("the", "a", "an")).strip()
-    if low in _VILLAGE_WORDS:
+
+    def _named(name):
+        return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
+    if low in _VILLAGE_WORDS or low == _named(_village_name(state)):
         return "village", None
-    if low in _DEN_WORDS:
+    if low in _DEN_WORDS or low == _named(_den_name(state)):
         return "den", None
     room = _resolve_room(state, phrase)   # may raise _Ambiguous
     if room is not None:
@@ -4519,7 +4551,7 @@ def go_to_room(save_path, target, who=""):
                      room_name=place["name"]) + "\n\n" + _describe_room(place))
     # The village / den -- step in, then show that place's own view (paginated).
     _set_here(save_path, kind, who)
-    label = _here_place_label(kind, None)
+    label = _here_place_label(state, kind, None)
     return (_say("here_entered", "You step into {room_name}.", room_name=label)
             + "\n\n" + look(save_path, kind, who))
 
@@ -4537,7 +4569,7 @@ def leave_room(save_path, who=""):
     return _say("here_left",
                 "You step back out to the park, leaving {room_name}. A bare "
                 "'look' now shows the whole park again.",
-                room_name=_here_place_label(kind, place))
+                room_name=_here_place_label(state, kind, place))
 
 
 def where_am_i(save_path, who=""):
@@ -4551,7 +4583,7 @@ def where_am_i(save_path, who=""):
                     "<room>' -- then a bare 'look' shows just that room.")
     return _say("here_where_room",
                 "You're in {room_name}. Say 'leave' to step back out to the "
-                "park.", room_name=_here_place_label(kind, place))
+                "park.", room_name=_here_place_label(state, kind, place))
 
 
 def move(save_path, creature, destination):
@@ -4573,20 +4605,24 @@ def move(save_path, creature, destination):
         return _did_you_mean_creature(state, creature)
     dest = (destination or "").strip()
 
-    if dest.lower() == "village":
+    try:
+        _dest_is_village = _resolve_place(state, dest)[0] == "village"
+    except _Ambiguous:
+        _dest_is_village = False
+    if _dest_is_village:
         if where == "village":
-            return f"{cat['name']} is already in the village."
+            return f"{cat['name']} is already in {_village_name(state)}."
         if where == "den":
             _leave_den(cat)
             state.get("den", []).remove(cat)
             cat["moved_to_village_at"] = time.time()
             state.setdefault("village", []).append(cat)
             _save(state)
-            return f"Moved {cat['name']} to the village."
+            return f"Moved {cat['name']} to {_village_name(state)}."
         moved, reason = move_creature_to_village(state, where["id"], cat["id"])
         if moved:
             _save(state)
-            return f"Moved {cat['name']} to the village."
+            return f"Moved {cat['name']} to {_village_name(state)}."
         return _move_refusal(cat, reason)
 
     dest_room = _resolve_room(state, dest)
@@ -4626,7 +4662,7 @@ def move(save_path, creature, destination):
         state.get(where, []).remove(cat)
         dest_room["creatures"].append(cat)
         _save(state)
-        src_label = "the den" if where == "den" else "the village"
+        src_label = _den_name(state) if where == "den" else _village_name(state)
         return f"Welcomed {cat['name']} from {src_label} into {dest_room['name']}."
     moved, reason = move_creature_to_room(
         state, where["id"], dest_room["id"], cat["id"])
@@ -4958,17 +4994,19 @@ def _care_den(state, save_path, mode, who=""):
     den = state.get("den", [])
     if mode == "meters":
         return _say("care_den_no_meters",
-                    "The den has no care meters -- the little ones just need "
-                    "your company. Try 'pet' to give them some.")
+                    "{place} has no care meters -- the little ones just need "
+                    "your company. Try 'pet' to give them some.",
+                    place=_cap(_den_name(state)))
     if not den:
         return _say("care_den_empty",
-                    "The den is empty just now -- no little ones to pet.")
+                    "{place} is empty just now -- no little ones to pet.",
+                    place=_cap(_den_name(state)))
     before = {c.get("id"): c.get("affection", 0.5) for c in den}
     for c in den:
         _pet_any(state, c, "den")
     _save(state)
-    return _say("care_den_done", "In the den: {reactions}.{beloved}",
-                reactions=_pet_reactions_phrase(den),
+    return _say("care_den_done", "In {place}: {reactions}.{beloved}",
+                place=_den_name(state), reactions=_pet_reactions_phrase(den),
                 beloved=_beloved_callout(den, before))
 
 
@@ -5061,9 +5099,9 @@ def care(save_path, room, mode="both", who=""):
             beat = " They'd clearly been craving the company." if was_lonely else ""
             place_beat = ""
             if where == "village":
-                place_beat = " (settled safe in the village)"
+                place_beat = f" (settled safe in {_village_name(state)})"
             elif where == "den":
-                place_beat = " (with their family at the den)"
+                place_beat = f" (with their family at {_den_name(state)})"
             body = f"{reaction}{beat}" if reaction else \
                 f"{cat['name']} settles under your hand.{beat}"
             # Show the affection climb so the carer sees it working (and gets
@@ -5512,6 +5550,26 @@ def rename(save_path, creature, new_name):
                     "everyone sees it. To give it a name only YOU use, say: "
                     "remember %s as <your name for it>.)" % (old, new_name,
                                                              new_name))
+        # The village / the den can be renamed like any room -- their display
+        # name lives in the save (village_name / den_name), everyone sees it,
+        # and the built-in words ('village' / 'den') never stop working.
+        try:
+            _pk, _ = _resolve_place(state, creature)
+        except _Ambiguous:
+            _pk = None
+        if _pk in ("village", "den"):
+            if not new_name:
+                _cur = _village_name(state) if _pk == "village" else _den_name(state)
+                return ("What should the new name be? Say: rename %s to "
+                        "<new name>." % _cur)
+            taken = _name_taken(state, new_name, kind="room")
+            if taken:
+                return taken
+            old = _village_name(state) if _pk == "village" else _den_name(state)
+            state["%s_name" % _pk] = new_name
+            _save(state)
+            return ("Renamed %s to %s. (That's its real name, so everyone sees "
+                    "it. You can still say '%s'.)" % (old, new_name, _pk))
         # Neither a creature nor a room. Keep the did-you-mean guess flow --
         # a typo'd creature name must still offer "did you mean Pebble?" and
         # accept the answer next turn. Only when it has NO guess to offer do
@@ -5695,12 +5753,14 @@ def expand(save_path, room, by=1, to=None):
         # The village and the den are real PLACES a player can name, they just
         # have no slots to add -- "there's no room called 'village'" reads as
         # "you typed it wrong" about somewhere they can plainly see in `look`.
-        if (room or "").strip().lower().lstrip("the ").strip() in (
-                "village", "den", "nursery"):
+        _rl = (room or "").strip().lower().lstrip("the ").strip()
+        if _rl in ("village", "den", "nursery"):
+            _pn = _den_name(state) if _rl in ("den", "nursery") else _village_name(state)
             return _say("expand_no_slots",
-                        "The village doesn't have slots to add -- it's home to "
+                        "{place} doesn't have slots to add -- it's home to "
                         "everyone who's settled there, and it never runs out "
-                        "of room. Rooms are the ones you expand.")
+                        "of room. Rooms are the ones you expand.",
+                        place=_cap(_pn))
         return _say("miss_room_simple",
                     "There's no room called '{token}'.", token=room)
     current = int(target.get("slot_count", len(target.get("creatures", []))))
@@ -5793,18 +5853,19 @@ def _rooms_overview(save_path, state, who=""):
     # how to zoom in.
     foot = []
     v, d = len(state.get("village", [])), len(state.get("den", []))
+    _vn, _dn = _village_name(state), _den_name(state)
     if v == 1:
         foot.append(_say("rooms_overview_village_one",
-                         "  - the village - 1 resident"))
+                         "  - {place} - 1 resident", place=_vn))
     elif v:
         foot.append(_say("rooms_overview_village_many",
-                         "  - the village - {count} residents", count=v))
+                         "  - {place} - {count} residents", place=_vn, count=v))
     if d == 1:
         foot.append(_say("rooms_overview_den_one",
-                         "  - the den - 1 growing up"))
+                         "  - {place} - 1 growing up", place=_dn))
     elif d:
         foot.append(_say("rooms_overview_den_many",
-                         "  - the den - {count} growing up", count=d))
+                         "  - {place} - {count} growing up", place=_dn, count=d))
     if lonely_total and lowest is not None:
         foot.append(_say(
             "rooms_overview_attention",
@@ -5932,9 +5993,9 @@ def _species_census(state):
         for c in room.get("creatures", []):
             add(c, room.get("name", "a room"))
     for c in state.get("village", []):
-        add(c, "the village")
+        add(c, _village_name(state))
     for c in state.get("den", []):
-        add(c, "the den")
+        add(c, _den_name(state))
     return {sid: (present[sid], locs[sid]) for sid in present}
 
 
@@ -6141,8 +6202,8 @@ def list_group(save_path, phrase, who=""):
         # them. In a park that's been played for a while, that's most of it.
         rows = []
         for cat, loc in pairs:
-            place = ("the village" if loc == "village"
-                     else "the den" if loc == "den"
+            place = (_village_name(state) if loc == "village"
+                     else _den_name(state) if loc == "den"
                      else loc.get("name", "a room") if isinstance(loc, dict)
                      else str(loc))
             rows.append(f"  - {_describe_creature(cat)} - in {place}")
@@ -8342,7 +8403,7 @@ def _run_command(save_path, text, who=""):
             state = _load(save_path)
             _room_names = [r.get("name", "") for r in state.get("rooms", [])
                            if r.get("name")]
-            _places = _room_names + ["the village", "the den"]
+            _places = _room_names + [_village_name(state), _den_name(state)]
             _sample = _room_names[0] if _room_names else "Cozy Room"
             if creature.strip():
                 return _say(

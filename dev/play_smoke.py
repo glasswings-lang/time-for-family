@@ -1399,6 +1399,35 @@ def main():
     check("all of them" in r.lower() and "pageroom13" in r.lower(),
           "'all' opens the whole survey at once", r[:70])
 
+    # --- Brick 4a: the village / den can be renamed like any room (public),
+    #     and the new name shows everywhere; the built-in words never break. ---
+    dpl("leave")
+    r = dpl("rename the village to Elders Rest")
+    check("renamed" in r.lower() and "elders rest" in r.lower(),
+          "'rename the village to X' renames it (public)", r[:90])
+    r = dpl("go to the village")                  # built-in word still works...
+    check("elders rest" in r.lower(),
+          "the built-in 'village' still works and shows the new name", r[:90])
+    r = dpl("where am I")
+    check("elders rest" in r.lower(),
+          "'where am I' shows the renamed village", r[:80])
+    dpl("leave")
+    r = dpl("go to Elders Rest")                  # ...and so does the new name
+    check("elders rest" in r.lower(),
+          "'go to <the new name>' resolves to the village", r[:80])
+    dpl("leave")
+    r = dpl("look park")
+    check("elders rest" in r.lower() and "the village" not in r.lower(),
+          "the survey footer shows the renamed village, not 'the village'",
+          r[-200:])
+    r = dpl("rename the den to Nursery Nook")
+    check("renamed" in r.lower() and "nursery nook" in r.lower(),
+          "'rename the den to X' renames it (public)", r[:90])
+    r = dpl("go to Nursery Nook")
+    check("nursery nook" in r.lower(),
+          "'go to <the den's new name>' resolves", r[:80])
+    dpl("leave")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")
