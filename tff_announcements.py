@@ -288,6 +288,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "rooms_overview_none":
         "No rooms yet. Dig for materials, then 'build indoor'.",
     "rooms_overview_header": "Rooms ({count}):",
+    "rooms_overview_title": "Rooms",
+    "rooms_overview_expecting":
+        "Expecting: {n} {pairword} going to have babies soon.",
     "rooms_overview_room":
         "  - {name} ({type}) - {filled}/{cap}: {residents}",
     "rooms_overview_room_lonely": " - {lonely} feeling lonely",
@@ -783,6 +786,11 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_none": "(no placeholders)",
     "rooms_overview_header":
         "{count} = how many rooms in the park",
+    "rooms_overview_title":
+        "The survey's title; the count is added automatically as 'Rooms (N)'",
+    "rooms_overview_expecting":
+        "{n} = how many pairs are expecting; {pairword} = 'pair is' / 'pairs "
+        "are' to match",
     "rooms_overview_room":
         "{name} = the room's name; {type} = its type id "
         "('indoor', 'aviary', ...); {filled} = creatures in it; "

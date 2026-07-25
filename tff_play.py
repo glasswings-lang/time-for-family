@@ -3783,7 +3783,7 @@ def look(save_path, focus="", who=""):
     _bare_focus = re.sub(r"\s+(?:ones?|guys|pairs?)$", "", _bare_focus).strip()
     _view = _load_view_words().get(_bare_focus) if focus else None
     if _view == "rooms":
-        return _rooms_overview(state)
+        return _rooms_overview(save_path, state, who)
     if _view == "meters":
         return _meters_overview(state)
     # 'look food' / 'look at the water' -> that ONE meter, room by room. Without
@@ -3909,20 +3909,10 @@ def look(save_path, focus="", who=""):
                 f"'adopt' a pair into it. Species you can welcome: "
                 f"{_loaded_species_list()}.")
 
-    # Plain 'look' is the COMPACT scan -- one line per room by count, not every
-    # animal marched past a screen reader. The detail is a 'look at <room>' away.
-    lines = [_rooms_overview(state)]
-    expecting = state.get("expecting", [])
-    if expecting:
-        lines.append("")
-        _ne = len(expecting)
-        lines.append(f"Expecting: {_ne} {'pair is' if _ne == 1 else 'pairs are'} "
-                     "going to have babies soon.")
-    nudge = _den_room_nudge(state) or _no_room_nudge(state)
-    if nudge:
-        lines.append("")
-        lines.append(nudge)
-    return "\n".join(lines)
+    # Plain 'look' in the park is the COMPACT, paginated survey -- one line per
+    # room by count, with the village / den / expecting / nudge folded into a
+    # footer shown once. 'look at <room>' zooms in. Same report as 'list rooms'.
+    return _rooms_overview(save_path, state, who)
 
 
 def _den_room_nudge(state):
@@ -5645,25 +5635,24 @@ def expand(save_path, room, by=1, to=None):
     return f"Added {added} slot{plural} to {target['name']} - it now holds {new_count}.{short}"
 
 
-def _rooms_overview(state):
-    """A COMPACT scan of the park: one line per room -- name, type, how full,
-    and who lives there BY COUNT -- not every creature. For 'rooms' / 'list
-    rooms' / bare 'list', so a screen reader isn't marched through every animal.
-    'list Indoor 1' then zooms into one room's residents."""
+def _rooms_overview(save_path, state, who=""):
+    """The compact, PAGINATED park survey: one line per room -- name, type, how
+    full, and who lives there BY COUNT -- with the village, the den, who needs
+    love, and a gentle nudge folded into a footer shown once. Both 'look park'
+    and 'list rooms' land here, so the survey is ONE thing, handed over a
+    screenful at a time instead of a wall. 'look at <room>' zooms into one."""
     rooms = state.get("rooms", [])
     if not rooms:
         return _say("rooms_overview_none",
                     "No rooms yet. Dig for materials, then 'build indoor'.")
-    lines = [_say("rooms_overview_header", "Rooms ({count}):",
-                  count=len(rooms))]
     # Track who's short on affection so a quick scan can't hide neglect: the
     # compact view lists counts only, so without this a lonely creature is
-    # invisible until you 'look at' each room one by one -- which a kin rarely
-    # does, so it reads the park as fine when it isn't. LONELY_BELOW matches the
-    # 'lonely' mood word (_mood_word) so the flag and the word always agree.
+    # invisible until you 'look at' each room one by one. LONELY_BELOW matches
+    # the 'lonely' mood word (_mood_word) so the flag and the word always agree.
     LONELY_BELOW = 0.3
     lonely_total = 0
     lowest = None   # (name, pct) of the least-loved creature living in a room
+    rows = []
     for r in rooms:
         cs = r.get("creatures", [])
         cap = int(r.get("slot_count", len(cs)))
@@ -5687,15 +5676,13 @@ def _rooms_overview(state):
                     break
             _plural = _species_word_plural(_sid) if _sid else (w + "s")
             _bits.append(f"{n} {_plural}")
-        who = ", ".join(_bits) if _bits else _say(
+        residents = ", ".join(_bits) if _bits else _say(
             "rooms_overview_room_empty", "empty")
         line = _say(
             "rooms_overview_room",
             "  - {name} ({type}) - {filled}/{cap}: {residents}",
             name=r.get("name"), type=r.get("type", "room"),
-            filled=len(cs), cap=cap, residents=who)
-        # Count the lonely in this room + remember the park's least-loved, so
-        # the compact line and the tail below can flag who needs attention.
+            filled=len(cs), cap=cap, residents=residents)
         n_lonely = 0
         for c in cs:
             aff = c.get("affection", 0.5)
@@ -5708,30 +5695,45 @@ def _rooms_overview(state):
             lonely_total += n_lonely
             line += _say("rooms_overview_room_lonely",
                          " - {lonely} feeling lonely", lonely=n_lonely)
-        lines.append(line)
+        rows.append(line)
+    # Footer -- shown once under the first page: the village + den (their own
+    # places now), who could use some love, who's expecting, a gentle nudge, and
+    # how to zoom in.
+    foot = []
     v, d = len(state.get("village", [])), len(state.get("den", []))
     if v == 1:
-        lines.append(_say("rooms_overview_village_one",
-                          "  - the village - 1 resident"))
+        foot.append(_say("rooms_overview_village_one",
+                         "  - the village - 1 resident"))
     elif v:
-        lines.append(_say("rooms_overview_village_many",
-                          "  - the village - {count} residents", count=v))
+        foot.append(_say("rooms_overview_village_many",
+                         "  - the village - {count} residents", count=v))
     if d == 1:
-        lines.append(_say("rooms_overview_den_one",
-                          "  - the den - 1 growing up"))
+        foot.append(_say("rooms_overview_den_one",
+                         "  - the den - 1 growing up"))
     elif d:
-        lines.append(_say("rooms_overview_den_many",
-                          "  - the den - {count} growing up", count=d))
+        foot.append(_say("rooms_overview_den_many",
+                         "  - the den - {count} growing up", count=d))
     if lonely_total and lowest is not None:
-        lines.append(_say(
+        foot.append(_say(
             "rooms_overview_attention",
             "{total} across the park could use some attention - lowest is "
             "{name} at {pct}%.",
             total=lonely_total, name=lowest[0], pct=lowest[1]))
-    lines.append(_say(
+    expecting = state.get("expecting", [])
+    if expecting:
+        _ne = len(expecting)
+        foot.append(_say(
+            "rooms_overview_expecting",
+            "Expecting: {n} {pairword} going to have babies soon.",
+            n=_ne, pairword=("pair is" if _ne == 1 else "pairs are")))
+    nudge = _den_room_nudge(state) or _no_room_nudge(state)
+    if nudge:
+        foot.append(nudge)
+    foot.append(_say(
         "rooms_overview_footer",
         "(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)"))
-    return "\n".join(lines)
+    return _paginate(save_path, who, _say("rooms_overview_title", "Rooms"),
+                     rows, footer="\n".join(foot))
 
 
 def room_accepts(save_path, room):
@@ -5986,7 +5988,7 @@ def list_group(save_path, phrase, who=""):
     low = p.lower()
     # Bare 'list' and 'list rooms' -> the COMPACT room scan, not every animal.
     if not low or low in ("rooms", "room", "overview", "park", "creature park"):
-        return _rooms_overview(state)
+        return _rooms_overview(save_path, state, who)
     # Named views (park_words/views.txt): memorial / expecting / species /
     # rooms / room_types / meters. Full-phrase mapping wins over first-word so
     # 'species list' still routes correctly; the first-word fallback lets
@@ -6010,7 +6012,7 @@ def list_group(save_path, phrase, who=""):
     if _view == "meters":
         return _meter_kinds_catalog(state)
     if _view == "rooms":
-        return _rooms_overview(state)
+        return _rooms_overview(save_path, state, who)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
     if room is not None:
         cs = room.get("creatures", [])
@@ -6328,6 +6330,10 @@ def _render_page(session, page):
         head = "%s (%d), showing %d-%d:" % (title, total, start + 1,
                                             start + len(chunk))
     lines = [head] + list(chunk)
+    # The summary/nudge footer shows once, on the first page only.
+    footer = session.get("footer")
+    if footer and page == 0:
+        lines += ["", footer]
     if pages > 1:
         moves = []
         if page + 1 < pages:
@@ -6340,7 +6346,7 @@ def _render_page(session, page):
     return "\n".join(lines)
 
 
-def _paginate(save_path, who, title, rows):
+def _paginate(save_path, who, title, rows, footer=""):
     """Show the first page of `rows` and remember the rest for 'next'.
 
     Long lists used to end one of two ways, both of which lost you creatures:
@@ -6348,13 +6354,19 @@ def _paginate(save_path, who, title, rows):
     unless you could invent a filter that isolated them), or -- for the
     village -- no cap at all, dumping 59 lines in one breath. Neither is
     usable in a park that's actually been played for a while.
+
+    `footer` is a block of summary/nudge lines shown ONCE, under the rows on
+    the first page (and on a single-page or 'all' view) -- not repeated on every
+    page turn, so a screen reader hears it once, not on every 'next'.
     """
     if len(rows) <= _PAGE_SIZE:
         _set_page_session(save_path, None, who)
         if not rows:
-            return "%s: nobody yet." % title
-        return "\n".join(["%s (%d):" % (title, len(rows))] + list(rows))
-    session = {"title": title, "rows": list(rows), "page": 0}
+            base = "%s: nobody yet." % title
+            return base + ("\n\n" + footer if footer else "")
+        body = "\n".join(["%s (%d):" % (title, len(rows))] + list(rows))
+        return body + ("\n\n" + footer if footer else "")
+    session = {"title": title, "rows": list(rows), "page": 0, "footer": footer}
     _set_page_session(save_path, session, who)
     return _render_page(session, 0)
 
@@ -6365,8 +6377,10 @@ def _advance_page(save_path, session, direction, who=""):
     if direction == "all":
         _set_page_session(save_path, None, who)
         title = session.get("title") or "The list"
-        return "\n".join(["%s (%d), all of them:" % (title, len(rows))]
+        body = "\n".join(["%s (%d), all of them:" % (title, len(rows))]
                          + list(rows))
+        footer = session.get("footer")
+        return body + ("\n\n" + footer if footer else "")
     page = int(session.get("page", 0) or 0)
     pages = max(1, (len(rows) + _PAGE_SIZE - 1) // _PAGE_SIZE)
     page = page + 1 if direction == "next" else page - 1
@@ -8283,7 +8297,7 @@ def _run_command(save_path, text, who=""):
     if verb == "meters":
         return list_group(save_path, "meters", who)
     if verb in ("rooms", "overview"):
-        return _rooms_overview(_load(save_path))
+        return _rooms_overview(save_path, _load(save_path), who)
     if verb in _EDIT_VERBS:
         return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
     if verb in _CHANGE_VERBS and " into " not in rest.lower():
