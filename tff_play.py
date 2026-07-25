@@ -875,6 +875,33 @@ _DEFAULT_EVERYWHERE_WORDS = (
     "all of them", "the whole park", "park wide", "all",
 )
 
+# Trigger words for the "let mice live in the mouse house" command -- widening a
+# room's GUEST LIST so a species is welcome there (it PLACES no animals; that's
+# adopt). Structure, not a magic phrase: a line that names a species and a room
+# and carries one of these words widens the guest list. These SEED
+# park_words/living.txt and the file wins thereafter, so a little one can add
+# their own wording ('make welcome', 'can stay') in plain text -- and a
+# translator can swap the whole set -- without a code edit. The distinguishing
+# word is 'live' (vs adopt, which brings animals home). 'make room for' is left
+# out on purpose: 'make' starts the make-a-room walkthrough, and we don't want
+# to fight it. _LIVING_FRONT / _LIVING_MID below are the structural bits (lead
+# words + little joining words) the parser peels to find the species and room.
+_DEFAULT_LIVING_WORDS = (
+    "let", "allow", "admit", "permit",
+    "live", "lives", "belong", "belongs",
+    "live in", "lives in", "belong in", "belongs in",
+    "can live", "can live in", "can stay",
+)
+
+# Little words the parser peels off the FRONT (before the species) and the
+# MIDDLE (between species and room). Kept in code, not the file: they're
+# structural glue, and articles ('the') are deliberately NOT stripped from the
+# middle so a room actually named 'the mouse house' still resolves.
+_LIVING_FRONT = ("let", "allow", "admit", "permit", "please",
+                 "the", "a", "an", "some")
+_LIVING_MID = ("live", "lives", "living", "belong", "belongs", "belonging",
+               "can", "could", "now", "stay", "in", "into", "to", "for", "and")
+
 # Named views the game ALREADY talks about in its announcements ('X pairs are
 # expecting', 'In memory ...') plus the catalogs 'look' and 'list' surface --
 # the words that route TO those views were hard-coded in three places
@@ -1570,6 +1597,20 @@ _EVERYWHERE_TEMPLATE = (
     + "".join(f"{w}\n" for w in _DEFAULT_EVERYWHERE_WORDS)
 )
 
+_LIVING_TEMPLATE = (
+    "# 'Let live' words -- one of these, plus a species and a room, WIDENS that\n"
+    "# room's guest list so the species is welcome there. It brings NO animals\n"
+    "# home (that's 'adopt'); it just opens the door. E.g. 'let mice live in the\n"
+    "# mouse house', 'allow rabbits in the hutch', 'mice can live in Indoor 1'.\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('make welcome', 'can stay').\n"
+    "# The key word is 'live' -- it's how the game tells this from 'adopt'.\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_LIVING_WORDS)
+)
+
 _NEWCOMERS_TEMPLATE = (
     "# 'Newcomer' words -- an ADOPT with one of these as its object names no\n"
     "# species, so the park asks WHICH animal instead of taking the words for a\n"
@@ -1758,6 +1799,10 @@ def _vocab_newcomers_path():
 
 def _vocab_everywhere_path():
     return _vocab_dir() / "everywhere.txt"
+
+
+def _vocab_living_path():
+    return _vocab_dir() / "living.txt"
 
 
 def _vocab_describing_path():
@@ -2326,6 +2371,41 @@ def _load_everywhere_words():
     return out or set(_DEFAULT_EVERYWHERE_WORDS)
 
 
+def _load_living_words():
+    """Read living.txt (seed on first access) -> the set of trigger words for
+    the 'let mice live in the mouse house' command. Falls back to the code
+    defaults if the file can't be read, so the feature never silently dies.
+    Read fresh each call, so an edit lands on the very next command."""
+    path = _vocab_living_path()
+    _seed_file(path, _LIVING_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_LIVING_WORDS)
+    out = {w for w in (l.strip().lower() for l in raw.splitlines())
+           if w and not w.startswith("#")}
+    return out or set(_DEFAULT_LIVING_WORDS)
+
+
+def _has_living_trigger(low):
+    """True if `low` (a lowered command) carries a 'let live' trigger word as a
+    whole word / phrase. Word-boundaried so 'deliver' doesn't match 'live'."""
+    for w in _load_living_words():
+        if re.search(r"\b" + re.escape(w) + r"\b", low):
+            return True
+    return False
+
+
+def _strip_front_tokens(phrase, tokens):
+    """Peel leading whitespace-split tokens off `phrase` while they're in
+    `tokens` (a lowercase set/tuple). Returns the remainder, stripped."""
+    words = phrase.split()
+    i = 0
+    while i < len(words) and words[i].lower().strip(".,!?") in tokens:
+        i += 1
+    return " ".join(words[i:]).strip()
+
+
 def _load_newcomer_words():
     """Read newcomers.txt (seed on first access) -> a set of objectless 'add
     someone' phrases that mean 'adopt, ask which animal'. Falls back to the code
@@ -2394,6 +2474,7 @@ def vocab_files():
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
     _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
     _seed_file(_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE)
+    _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
     _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
     _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
@@ -2414,6 +2495,7 @@ def vocab_files():
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
         ("Newcomers — 'someone new' words (adopt asks which)", str(_vocab_newcomers_path())),
         ("Everywhere — words meaning 'in every room'", str(_vocab_everywhere_path())),
+        ("Let live — words that welcome a species to a room", str(_vocab_living_path())),
         ("Describing — age / sex / mood / bond words", str(_vocab_describing_path())),
         ("Grouping — 'all' words and words to skip", str(_vocab_grouping_path())),
         ("Politeness — padding peeled off a command", str(_vocab_politeness_path())),
@@ -3851,6 +3933,16 @@ def adopt(save_path, species, who=""):
                 "'make a new room'), then adopt {word_pl} into it.",
                 into=into, word_pl=word_pl)
         if sid not in (target.get("allowed_species") or []):
+            # Two very different "no": the room's TYPE could host them (it's just
+            # not on the guest list yet) -> teach the new 'let ... live' verb.
+            # Or the type genuinely can't (fish in an aviary) -> make a room.
+            if sid in room_type_compatible_species(target.get("type")):
+                return _say(
+                    "adopt_room_species_letlive",
+                    "{room_name} isn't set up for {word_pl} yet -- but it could "
+                    "be. Say 'let {word_pl} live in {room_name}', then adopt "
+                    "them.",
+                    room_name=target["name"], word=word, word_pl=word_pl)
             return _say(
                 "adopt_room_species_wrong",
                 "{room_name} doesn't accept {word_pl}. Adopt them into a "
@@ -4100,6 +4192,133 @@ def _summarize_group_move(moved, skipped, dest_label):
     return " ".join(parts)
 
 
+def _living_token_set():
+    """Every single word that appears in a living.txt trigger phrase. Folding
+    these into the front/middle peel sets means a trigger a player ADDS to the
+    file ('may live in') is peeled correctly too -- the parse is file-driven,
+    not hard-coded, so it stays translatable."""
+    toks = set()
+    for w in _load_living_words():
+        toks.update(w.split())
+    return toks
+
+
+def _letlive_split(low):
+    """From a lowered 'let X live in Y' line, return (species_phrase,
+    room_phrase). Peels the lead words off the front, then splits the rest on
+    the first 'middle' joining word (live / belong / in / to ...): the species
+    sits before it, the room after. Articles are kept on the room phrase so a
+    room actually named 'the mouse house' still resolves. The peel sets are the
+    code-side structural words (articles, prepositions) UNION the words from
+    living.txt, so a hand-added trigger word peels just like a built-in one."""
+    living = _living_token_set()
+    front = set(_LIVING_FRONT) | living
+    mid = set(_LIVING_MID) | living
+    after = _strip_front_tokens(low, front)
+    words = after.split()
+    for i, w in enumerate(words):
+        if w.strip(".,!?") in mid:
+            species_phrase = " ".join(words[:i]).strip()
+            room_phrase = _strip_front_tokens(" ".join(words[i:]), mid)
+            return species_phrase, room_phrase
+    # No middle word at all -- treat the whole thing as the species guess, and
+    # let the caller ask which room.
+    return after, ""
+
+
+def _letlive_intent(text):
+    """Decide whether `text` is a 'let mice live in the mouse house' command,
+    and if so return {species_phrase, room_phrase} for let_live to act on.
+    Returns None for anything else, so we never hijack an ordinary command.
+
+    The claim requires a trigger word from living.txt PLUS a SPECIES anchor
+    (the extracted species phrase resolves, or is a close near-miss). Anchoring
+    on the species -- not the room -- is deliberate: a room a player NAMED with
+    a trigger word ('Live Oak', 'the Burrow they Let') must not turn 'care for
+    Live Oak' into a guest-list edit. A missing / typo'd ROOM is handled inside
+    let_live (it asks which room), so we don't need to resolve it here."""
+    low = re.sub(r"\s+", " ", (text or "").strip().lower())
+    if not _has_living_trigger(low):
+        return None
+    _ensure_content()
+    species_phrase, room_phrase = _letlive_split(low)
+    if not species_phrase:
+        return None
+    sid = _resolve_species(species_phrase)
+    species_near = bool(difflib.get_close_matches(
+        species_phrase, _known_species_names(), n=1, cutoff=0.72))
+    if not (sid or species_near):
+        return None
+    return {"species_phrase": species_phrase, "room_phrase": room_phrase}
+
+
+def let_live(save_path, species_phrase, room_phrase, who=""):
+    """Widen a room's guest list so a species is welcome to live there. Places
+    no animals -- that's adopt; this just opens the door. 'let mice live in the
+    mouse house'. Reuses the engine's room-retype planner, which widens safely
+    and never evicts anyone on a widen. Missing / typo'd pieces ask back (a
+    did-you-mean), never dead-end."""
+    state = _load(save_path)
+    sid = _resolve_species(species_phrase) if species_phrase else None
+    if sid is None:
+        if not species_phrase:
+            return _say("letlive_which_species",
+                        "Which animal should be able to live there? Name one, "
+                        "like 'let mice live in {room}'.",
+                        room=room_phrase or "the room")
+        # A named-but-unknown species: offer the closest guess, then re-run the
+        # whole line once they confirm (the learn-species pending remembers it).
+        return _ask_learn_species(save_path, species_phrase,
+                                  f"let {species_phrase} live in {room_phrase}",
+                                  who)
+    word = _species_word(sid)
+    word_pl = _species_word_plural(sid)
+    room = _resolve_room(state, room_phrase) if room_phrase else None  # may raise _Ambiguous
+    if room is None:
+        if room_phrase and _near_rooms(state, room_phrase):
+            return _did_you_mean_room(state, room_phrase)   # raises -> answerable
+        return _say("letlive_no_room",
+                    "Which room should {word_pl} be able to live in? Name it, "
+                    "like 'let {word_pl} live in Indoor 1' -- or 'make a room' "
+                    "to build them one.",
+                    word_pl=word_pl)
+    if sid not in room_type_compatible_species(room.get("type")):
+        # The room's TYPE genuinely can't host this species (fish in an aviary).
+        # Don't widen -- explain, and point at the room types that DO suit them.
+        spec = (SPECIES_DATA.get(sid) or {}).get("spec") or {}
+        good = [tff_engine.ROOM_TYPES.get(t, {}).get("name", t)
+                for t in (spec.get("compatible_room_types") or [])]
+        return _say("letlive_wrong_type",
+                    "{room_name} is {a_type}, and {word_pl} can't live in that "
+                    "kind of room. {word_cap} belong in {good}. Try 'make a "
+                    "room' to build one just for them.",
+                    room_name=room["name"],
+                    a_type=tff_engine.ROOM_TYPES.get(room.get("type"), {})
+                        .get("name", room.get("type", "that type")),
+                    word_pl=word_pl, word_cap=word_pl.capitalize(),
+                    good=(_join_readable(good) if good
+                          else "a room type of their own"))
+    allowed = list(room.get("allowed_species") or [])
+    if sid in allowed:
+        return _say("letlive_already",
+                    "{word_pl} can already live in {room_name}. Welcome a pair "
+                    "with 'adopt {word}'.",
+                    word_pl=word_pl, room_name=room["name"], word=word)
+    plan = plan_room_retype(state, room["id"], allowed_species=allowed + [sid])
+    if plan.get("status") != "ok":
+        # A widen should always be 'ok'; if it somehow isn't, don't pretend.
+        return _say("letlive_no_change",
+                    "Nothing changed -- {word_pl} couldn't be added to "
+                    "{room_name} just now.",
+                    word_pl=word_pl, room_name=room["name"])
+    apply_room_retype(state, room["id"], plan)   # widen -> no one is evicted
+    _save(state)
+    return _say("letlive_done",
+                "Done -- {word_pl} can live in {room_name} now. Welcome a pair "
+                "with 'adopt {word}'.",
+                word_pl=word_pl, room_name=room["name"], word=word)
+
+
 def move(save_path, creature, destination):
     """Move a creature to a room (by name) or to the village. e.g. move
     'Mittens' to 'Indoor 1', or move 'Mittens' to 'village'. Paired creatures
@@ -4144,9 +4363,21 @@ def move(save_path, creature, destination):
     if where == dest_room:
         return f"{cat['name']} is already in {dest_room['name']}."
     if cat.get("species") not in (dest_room.get("allowed_species") or []):
-        return (f"{dest_room['name']} doesn't accept "
-                f"{_species_word_plural(cat.get('species'))}. Try a room that "
-                "does, or build one.")
+        _sp = cat.get("species")
+        _wpl = _species_word_plural(_sp)
+        # As with adopt: if the room's TYPE could host them, they're just not on
+        # the guest list yet -- teach 'let ... live'. Otherwise the type can't.
+        if _sp in room_type_compatible_species(dest_room.get("type")):
+            return _say(
+                "move_room_species_letlive",
+                "{room_name} isn't set up for {word_pl} yet -- but it could be. "
+                "Say 'let {word_pl} live in {room_name}', then move them in.",
+                room_name=dest_room["name"], word_pl=_wpl)
+        return _say(
+            "move_room_species_wrong",
+            "{room_name} doesn't accept {word_pl}. Try a room that does, or "
+            "build one.",
+            room_name=dest_room["name"], word_pl=_wpl)
     if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
         return (f"{dest_room['name']} is full ({dest_room['slot_count']} "
                 "slots). Free a slot or build another room.")
@@ -7710,6 +7941,17 @@ def _run_command(save_path, text, who=""):
     parts = text.split(None, 1)
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""
+
+    # 'let mice live in the mouse house' -- widen a room's guest list so a
+    # species is welcome there (it places NO animals; that's adopt). Detected by
+    # structure (a living.txt trigger word + a species + a room), so it's caught
+    # before the ordinary verb parse: 'let'/'allow' aren't verb tokens, so the
+    # line would otherwise dead-end at "I don't know 'let'". Non-matching lines
+    # return None and fall straight through, untouched.
+    letlive = _letlive_intent(text)
+    if letlive is not None:
+        return let_live(save_path, letlive["species_phrase"],
+                        letlive["room_phrase"], who)
 
     # Starting a new animal OR a new room takes priority over the ordinary verb
     # parse, so 'make'/'invent'/'design' aren't mistaken for an unknown word.

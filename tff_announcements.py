@@ -332,6 +332,37 @@ DEFAULT_ANNOUNCEMENTS = {
         "preparing a space and then welcoming someone into it: dig in the "
         "park for materials (try 'dig 50'), build a {word}-friendly room, "
         "then 'adopt {species}' to welcome a pair into it.",
+    "adopt_room_species_letlive":
+        "{room_name} isn't set up for {word_pl} yet -- but it could be. Say "
+        "'let {word_pl} live in {room_name}', then adopt them.",
+
+    # 'Let ... live' -- widening a room's guest list so a species is welcome
+    # there (it places no animals; that's adopt). See let_live() in tff_play.
+    "letlive_done":
+        "Done -- {word_pl} can live in {room_name} now. Welcome a pair with "
+        "'adopt {word}'.",
+    "letlive_already":
+        "{word_pl} can already live in {room_name}. Welcome a pair with 'adopt "
+        "{word}'.",
+    "letlive_wrong_type":
+        "{room_name} is {a_type}, and {word_pl} can't live in that kind of "
+        "room. {word_cap} belong in {good}. Try 'make a room' to build one just "
+        "for them.",
+    "letlive_no_room":
+        "Which room should {word_pl} be able to live in? Name it, like 'let "
+        "{word_pl} live in Indoor 1' -- or 'make a room' to build them one.",
+    "letlive_which_species":
+        "Which animal should be able to live there? Name one, like 'let mice "
+        "live in {room}'.",
+    "letlive_no_change":
+        "Nothing changed -- {word_pl} couldn't be added to {room_name} just "
+        "now.",
+    "move_room_species_letlive":
+        "{room_name} isn't set up for {word_pl} yet -- but it could be. Say "
+        "'let {word_pl} live in {room_name}', then move them in.",
+    "move_room_species_wrong":
+        "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
+        "one.",
 
     # Round D: high-frequency raw returns collected in one pass. All were
     # 'return "..."' in Python before; each is its own key so an operator can
@@ -767,6 +798,29 @@ _ANNOUNCEMENT_DOCS = {
     "adopt_no_home_ready":
         "{word} = species word; {word_pl} = species plural; "
         "{species} = the raw species phrase the player typed",
+    "adopt_room_species_letlive":
+        "{room_name} = the target room; {word} = species word; "
+        "{word_pl} = species plural. Shown when the room's TYPE could host "
+        "them but they're not on its guest list yet.",
+    # 'Let ... live' placeholders
+    "letlive_done":
+        "{word_pl} = species plural; {room_name} = the room; {word} = species "
+        "word ('mouse')",
+    "letlive_already":
+        "{word_pl} = species plural; {room_name} = the room; {word} = species "
+        "word",
+    "letlive_wrong_type":
+        "{room_name} = the room; {a_type} = the room's type name ('a glade'); "
+        "{word_pl} = species plural; {word_cap} = species plural capitalised; "
+        "{good} = the room types that DO suit them, joined readably",
+    "letlive_no_room": "{word_pl} = species plural",
+    "letlive_which_species": "{room} = what the player typed as the room",
+    "letlive_no_change": "{word_pl} = species plural; {room_name} = the room",
+    "move_room_species_letlive":
+        "{room_name} = the target room; {word_pl} = species plural. Shown when "
+        "the room's TYPE could host them but they're not on its guest list yet.",
+    "move_room_species_wrong":
+        "{room_name} = the target room; {word_pl} = species plural",
     # Round D placeholders
     "dig_no_digs_left": "(no placeholders)",
     "dig_nothing_found": "(no placeholders)",
