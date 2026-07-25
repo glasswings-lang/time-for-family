@@ -188,6 +188,20 @@ def _describe_creature(cat, tag=True):
     return base + (_breed_tag(cat) if tag else "")
 
 
+def _den_countdown(cat):
+    """A '— you've got X to make them a room' suffix for a den row, so the den
+    view shows how long each little one has before they grow up and head to the
+    wild. Ready/overdue ones say so, so you know which to house FIRST."""
+    remaining = tff_engine.time_until_mature(cat)
+    if remaining <= 0:
+        return _say("den_countdown_ready",
+                    " — ready to head out; make them a room to keep them")
+    return _say("den_countdown",
+                " — about {remaining} to give them a room",
+                remaining=format_age_for_list(
+                    remaining, under_minute_label="under a minute"))
+
+
 def _personality(cat):
     """A creature's stored personality line (its `description`), or ''.
     Surfaced only when the focus is a SINGLE creature (look-at / petting);
@@ -3848,7 +3862,10 @@ def look(save_path, focus="", who=""):
                 save_path, who,
                 f"{_cap(_den_name(state))} - little ones waiting for a room of "
                 "their own",
-                [f"  - {_describe_creature(c)}" for c in den])
+                # tag=False: the 'can breed in X' tag is the SAME moment as
+                # growing-up for a den baby, so the countdown replaces it.
+                [f"  - {_describe_creature(c, tag=False)}{_den_countdown(c)}"
+                 for c in den])
             nudge = _den_room_nudge(state)
             return page + ("\n\n" + nudge if nudge else "")
         room = _resolve_room(state, focus)
