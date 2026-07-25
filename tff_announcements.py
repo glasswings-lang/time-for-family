@@ -369,6 +369,12 @@ DEFAULT_ANNOUNCEMENTS = {
 
     # 'You are here' -- stepping into / out of rooms, and saying where you are.
     "here_entered": "You step into {room_name}.",
+    "here_entered_park": "You head out into the park.",
+    "dig_not_in_park":
+        "Digging happens out in the park. Say 'go to the park' first, then dig.",
+    "build_not_in_park":
+        "Rooms are built out in the park. Say 'go to the park' first, then "
+        "build.",
     "here_left":
         "You step back out to the park, leaving {room_name}. A bare 'look' now "
         "shows the whole park again.",
@@ -868,6 +874,9 @@ _ANNOUNCEMENT_DOCS = {
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
     "here_entered": "{room_name} = the room stepped into",
+    "here_entered_park": "(no placeholders)",
+    "dig_not_in_park": "(no placeholders)",
+    "build_not_in_park": "(no placeholders)",
     "here_left": "{room_name} = the room stepped out of",
     "here_already_park": "(no placeholders)",
     "here_where_room": "{room_name} = the room you're standing in",
