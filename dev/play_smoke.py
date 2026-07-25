@@ -138,6 +138,19 @@ def main():
     st["village"][0]["name"] = villager
     tff_engine.save_state(st)
 
+    # 'pet village' -- a NAMED place -- tends the village, it does NOT fuzz to a
+    # creature name. (Logged bug: 'pet village' -> "did you mean a creature
+    # named Trilla and Prilla?". Places are now surfaced into park_words and
+    # resolved before creatures.) Snapshot/restore around it: petting raises the
+    # villager's affection, and a later status test controls that villager's
+    # state, so this assertion must leave no trace.
+    _snap = tff_engine.load_state()
+    r = do("pet village")
+    check("cared for everyone in the village" in r.lower(),
+          "'pet village' (named place) tends the village, not creature-fuzz",
+          r[:100])
+    tff_engine.save_state(_snap)
+
     r = do(f"move {villager} to Cozy Room")
     check(("moved" in r.lower() or "welcom" in r.lower())
           and "cozy room" in r.lower(),

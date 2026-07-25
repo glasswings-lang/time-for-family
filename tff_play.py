@@ -2550,6 +2550,7 @@ def vocab_files():
     _seed_file(_vocab_questions_path(), _QUESTIONS_TEMPLATE)
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
+    _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
     _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
@@ -4479,17 +4480,64 @@ def _set_here(save_path, where, who=""):
     set_player_state(save_path, "_here", where, who)
 
 
-# The village and the den are places you can stand in too, not just rooms. A
-# small hard-coded synonym set (like the existing 'look village' / 'look den'
-# checks) -- these two are core, not modder content.
-_VILLAGE_WORDS = frozenset(("village", "sanctuary"))
-_DEN_WORDS = frozenset(("den", "nursery"))
-# The park is a place too -- the outer ground you stand in when you're not in
-# any room. It's where you dig and build: world-shaping happens out in the park,
-# being WITH creatures happens inside a room. Stored as _here=None (the park is
-# the home/default spot, not a room id); these words let you 'go to the park'
-# explicitly instead of only reaching it by 'leave'.
-_PARK_WORDS = frozenset(("park", "grounds", "outside"))
+# Place words -- what the player calls the village, the den, and the park --
+# are SURFACED, not hard-coded, exactly like room nicknames: they live in
+# park_words/places.txt so a non-coder can add their own ("the safe place =
+# village") without opening a .py file. An earlier version of this block called
+# these "core, not modder content" and froze them in sets -- that WAS the bug.
+# Player-facing words belong in a file. dev/vocab_surfacing_smoke.py now guards
+# against re-freezing them.
+_PLACE_KINDS = ("village", "den", "park")
+_PLACES_TEMPLATE = (
+    "# Place names -- YOUR words for the village, the den, and the park.\n"
+    "# Hand-edit freely, no code. Each line is:   yourword = a place\n"
+    "# where a place is one of:  village, den, park\n"
+    "#   the safe place = village\n"
+    "#   home           = village\n"
+    "#   nursery        = den\n"
+    "#   outside        = park\n"
+    "#\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "# Then 'go to the safe place', 'pet home', 'care for outside' all work.\n"
+    "# You can also rename a place in-game: 'rename the village to <name>'.\n"
+    "village = village\n"
+    "sanctuary = village\n"
+    "den = den\n"
+    "nursery = den\n"
+    "park = park\n"
+    "grounds = park\n"
+    "outside = park\n"
+)
+
+
+def _vocab_places_path():
+    return _vocab_dir() / "places.txt"
+
+
+def _load_place_words():
+    """Read park_words/places.txt: 'word = place' per line -> {word_lower: kind}
+    where kind is village / den / park. Seeded on first access; the file wins;
+    read fresh each call; blank/comment/unknown-kind lines skipped. On a read
+    error, falls back to the built-in words so play never breaks."""
+    path = _vocab_places_path()
+    _seed_file(path, _PLACES_TEMPLATE)
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return {"village": "village", "sanctuary": "village", "den": "den",
+                "nursery": "den", "park": "park", "grounds": "park",
+                "outside": "park"}
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, kind = line.split("=", 1)
+        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
+        kind = kind.strip().lower()
+        if word and kind in _PLACE_KINDS:
+            out[word] = kind
+    return out
 
 
 def _here_kind(state, who=""):
@@ -4548,20 +4596,33 @@ def _resolve_place(state, phrase):
     working, so you can't lock yourself out); 'the park' / 'grounds' / 'outside'
     resolve to the park; otherwise it's a room (via _resolve_room, which may
     raise _Ambiguous). (None, None) means genuinely-not-found."""
-    low = _strip_lead((phrase or "").strip().lower(), ("the", "a", "an")).strip()
-
-    def _named(name):
-        return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
-    if low in _VILLAGE_WORDS or low == _named(_village_name(state)):
-        return "village", None
-    if low in _DEN_WORDS or low == _named(_den_name(state)):
-        return "den", None
-    if low in _PARK_WORDS:
-        return "park", None
+    kind = _place_kind_only(state, phrase)
+    if kind:
+        return kind, None
     room = _resolve_room(state, phrase)   # may raise _Ambiguous
     if room is not None:
         return "room", room
     return None, None
+
+
+def _place_kind_only(state, phrase):
+    """The place a phrase names -- 'village' / 'den' / 'park' -- via the surfaced
+    place words (park_words/places.txt) or a custom place name, WITHOUT resolving
+    rooms. None if it isn't a place word. Callers that must not trip room
+    did-you-mean (care(), so 'pet <typo-room>' still asks about the room) use
+    this instead of the full _resolve_place."""
+    low = _strip_lead((phrase or "").strip().lower(), ("the", "a", "an")).strip()
+
+    def _named(name):
+        return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
+    kind = _load_place_words().get(low)
+    if kind == "village" or low == _named(_village_name(state)):
+        return "village"
+    if kind == "den" or low == _named(_den_name(state)):
+        return "den"
+    if kind == "park":
+        return "park"
+    return None
 
 
 def go_to_room(save_path, target, who=""):
@@ -5085,6 +5146,26 @@ def care(save_path, room, mode="both", who=""):
         elif kind == "den":
             return _care_den(state, save_path, mode, who)
         else:                           # out in the park -> gentle redirect
+            return _say(
+                "care_here_park",
+                "No need to tend the whole park at once any more. Step into a "
+                "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
+                "room. Or 'look park' to see them all.",
+                verb=("refill" if mode == "meters"
+                      else "pet" if mode == "affection" else "care"))
+    else:
+        # A NAMED place -- 'pet village', 'care for the den' -- tends that
+        # place, the same as standing in it, so a place name never mis-fuzzes
+        # to a creature (the logged 'pet village' -> "did you mean a creature
+        # named Trilla and Prilla?"). Uses _place_kind_only, NOT _resolve_place:
+        # we must not resolve rooms here, or a typo'd room name ('pet cozy
+        # romm') would trip room did-you-mean early and break the real one.
+        _pk = _place_kind_only(state, room)
+        if _pk == "village":
+            room = "village"                # -> village care, as here-care does
+        elif _pk == "den":
+            return _care_den(state, save_path, mode, who)
+        elif _pk == "park":
             return _say(
                 "care_here_park",
                 "No need to tend the whole park at once any more. Step into a "
