@@ -788,6 +788,22 @@ def main():
           and "no species allowed" not in r.lower(),
           "'convert <empty indoor> to aviary' -> just converts, no "
           "'no species allowed' refusal", r[:120])
+    # Pin the FIX itself, not just the non-refusal: converting to a different
+    # type must actually EXPAND the guest list to the new type's full roster
+    # (and drop species the new type can't host). Without this, the fix could
+    # silently regress -- the guest list could quietly stay narrow while the
+    # check above still passed. This is the "convert changes the type but not
+    # the allowed list" bug, pinned.
+    tff_engine.STATE_FILE = pathlib.Path(save)
+    _sc = next((rm for rm in tff_engine.load_state()["rooms"]
+                if rm["name"].lower() == "smokeconvert"), None)
+    _aviary_roster = set(tff_engine.room_type_compatible_species("aviary"))
+    _sc_allowed = set(_sc.get("allowed_species") or []) if _sc else set()
+    check(_sc is not None and _sc_allowed == _aviary_roster
+          and "cat" not in _sc_allowed,
+          "convert resets the guest list to the new type's full roster "
+          "(pins the silent-narrow-list regression)",
+          str(sorted(_sc_allowed)))
 
     r = do("autobreed on")
     check("is on" in r.lower(), "'autobreed on' -> ON", r[:80])
