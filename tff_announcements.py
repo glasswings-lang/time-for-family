@@ -298,12 +298,12 @@ DEFAULT_ANNOUNCEMENTS = {
         "{total} across the park could use some attention - lowest is "
         "{name} at {pct}%.",
     "rooms_overview_room_empty": "empty",
-    "rooms_overview_village_one": "  - the village - 1 resident",
+    "rooms_overview_village_one": "  - {place} - 1 resident",
     "rooms_overview_village_many":
-        "  - the village - {count} residents",
-    "rooms_overview_den_one": "  - the den - 1 growing up",
+        "  - {place} - {count} residents",
+    "rooms_overview_den_one": "  - {place} - 1 growing up",
     "rooms_overview_den_many":
-        "  - the den - {count} growing up",
+        "  - {place} - {count} growing up",
     "rooms_overview_footer":
         "(Say 'list {room}' or 'look at {room}' to see who's inside.)",
 
@@ -392,11 +392,11 @@ DEFAULT_ANNOUNCEMENTS = {
         "'go to <room>' -- and a plain '{verb}' tends just that room. Or 'look "
         "park' to see them all.",
     "care_den_no_meters":
-        "The den has no care meters -- the little ones just need your company. "
+        "{place} has no care meters -- the little ones just need your company. "
         "Try 'pet' to give them some.",
     "care_den_empty":
-        "The den is empty just now -- no little ones to pet.",
-    "care_den_done": "In the den: {reactions}.{beloved}",
+        "{place} is empty just now -- no little ones to pet.",
+    "care_den_done": "In {place}: {reactions}.{beloved}",
 
     # Round D: high-frequency raw returns collected in one pass. All were
     # 'return "..."' in Python before; each is its own key so an operator can
@@ -811,12 +811,13 @@ _ANNOUNCEMENT_DOCS = {
         "{total} = lonely creatures park-wide; {name} = the least-loved one; "
         "{pct} = their affection percent",
     "rooms_overview_room_empty": "(no placeholders)",
-    "rooms_overview_village_one": "(no placeholders)",
+    "rooms_overview_village_one": "{place} = the village's name",
     "rooms_overview_village_many":
-        "{count} = villagers (>1 always here; the _one variant is used at 1)",
-    "rooms_overview_den_one": "(no placeholders)",
+        "{place} = the village's name; {count} = villagers (>1; the _one "
+        "variant is used at 1)",
+    "rooms_overview_den_one": "{place} = the den's name",
     "rooms_overview_den_many":
-        "{count} = little ones in the den (>1)",
+        "{place} = the den's name; {count} = little ones in the den (>1)",
     "rooms_overview_footer":
         "{room} = a room the player actually has (the first one), for the "
         "'look at ...' example",
@@ -875,11 +876,11 @@ _ANNOUNCEMENT_DOCS = {
     "care_here_park":
         "{verb} = the verb to suggest ('refill' / 'pet' / 'care'), matched to "
         "what the player typed",
-    "care_den_no_meters": "(no placeholders)",
-    "care_den_empty": "(no placeholders)",
+    "care_den_no_meters": "{place} = the den's name",
+    "care_den_empty": "{place} = the den's name",
     "care_den_done":
-        "{reactions} = the little ones' reactions phrase; {beloved} = a "
-        "beloved-callout tail (may be empty)",
+        "{place} = the den's name; {reactions} = the little ones' reactions "
+        "phrase; {beloved} = a beloved-callout tail (may be empty)",
     # Round D placeholders
     "dig_no_digs_left": "(no placeholders)",
     "dig_nothing_found": "(no placeholders)",
