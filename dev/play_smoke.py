@@ -1428,6 +1428,27 @@ def main():
           "'go to <the den's new name>' resolves", r[:80])
     dpl("leave")
 
+    # --- den countdown: the den view shows how long each little one has before
+    #     it grows up and heads to the wild (how long you've got to house it) ---
+    import copy as _copy, time as _time
+    tff_engine.STATE_FILE = pathlib.Path(save)
+    _dst = tff_engine.load_state()
+    _src = next((c for _rm in _dst["rooms"] for c in _rm.get("creatures", [])),
+                None) or (_dst.get("village") or [None])[0]
+    if _src is not None:
+        _soon = _copy.deepcopy(_src)
+        _soon["id"] = "dc_soon"
+        _soon["name"] = "Sproutling"
+        _soon["den_role"] = "young"
+        _soon["mature_at"] = _time.time() + 2 * 24 * 3600   # ~2 days off, stable
+        _dst.setdefault("den", []).append(_soon)
+        tff_engine.save_state(_dst)
+        r = dpl("go to the den")
+        check("sproutling" in r.lower() and "to give them a room" in r.lower(),
+              "the den view shows how long each little one has to be housed",
+              r[:200])
+        dpl("leave")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")

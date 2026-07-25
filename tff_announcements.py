@@ -397,6 +397,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "care_den_empty":
         "{place} is empty just now -- no little ones to pet.",
     "care_den_done": "In {place}: {reactions}.{beloved}",
+    "den_countdown": " — about {remaining} to give them a room",
+    "den_countdown_ready":
+        " — ready to head out; make them a room to keep them",
 
     # Round D: high-frequency raw returns collected in one pass. All were
     # 'return "..."' in Python before; each is its own key so an operator can
@@ -881,6 +884,10 @@ _ANNOUNCEMENT_DOCS = {
     "care_den_done":
         "{place} = the den's name; {reactions} = the little ones' reactions "
         "phrase; {beloved} = a beloved-callout tail (may be empty)",
+    "den_countdown":
+        "{remaining} = human time left before this little one grows up "
+        "('1 day 2 hours')",
+    "den_countdown_ready": "(no placeholders)",
     # Round D placeholders
     "dig_no_digs_left": "(no placeholders)",
     "dig_nothing_found": "(no placeholders)",
