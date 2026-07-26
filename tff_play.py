@@ -8525,6 +8525,21 @@ def _run_command(save_path, text, who=""):
                 listed = list_group(save_path, _closing, who)
                 if "couldn't find" not in listed.lower():
                     return listed
+            # A bare PLACE NAME is a move, not an unknown word: in a MUD you type
+            # where you want to be. 'the front yard' answered "I don't know the
+            # word 'the'" -- and naming a room is exactly how you answer a "which
+            # room did you mean?", so the dead-end landed at the worst moment.
+            # Resolved through the scoped parser, so only a REAL room/place name
+            # is taken this way (anything else falls through to learn-the-word).
+            try:
+                _st = _load(save_path)
+                _sc = {"rooms": _st.get("rooms", []), "creatures": [],
+                       "places": _load_place_words(), "kind_words": {}}
+                _k, _v = tff_parse.resolve_reference({"head": _closing}, _sc)
+                if _k in ("room", "place"):
+                    return go_to_room(save_path, _closing, who)
+            except Exception:
+                pass                      # never let this shortcut break a turn
             return _ask_learn_verb(save_path, verb, rest, text, who)
 
     # Dispatch on the canonical verb GROUP -- the parser's classification of the
