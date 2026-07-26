@@ -47,6 +47,7 @@ from tff_engine import (
     taken_names, random_creature_name,
 )
 import tff_playlog
+import tff_vocab
 
 _content_loaded = False
 
@@ -2917,9 +2918,16 @@ def _resolve_room(state, name):
                 m = re.search(r"(\d+)\s*$", room.get("name", ""))
                 if m and m.group(1) == tkey:
                     return room
-    # 1. exact name (case-insensitive) or exact id.
+    # 1. exact name (case-insensitive) or exact id -- article-agnostic, so a
+    #    room whose real name is 'the front yard' also answers to 'front yard'
+    #    (go_to_room strips the leading article before we ever get here). A real
+    #    name ALWAYS wins over the kind-word branch below, so a name that happens
+    #    to contain a type word ('the front YARD', 'the mouse HOUSE') is never
+    #    mistaken for "every outdoor / indoor room".
+    nk = _name_key(name)
     for room in rooms:
-        if room.get("name", "").lower() == key or room.get("id") == name:
+        rn = room.get("name", "")
+        if rn.lower() == key or _name_key(rn) == nk or room.get("id") == name:
             return room
     # 1b. a bare number means the room with that number: '4' -> Glade 4,
     #     'care for 2' -> Indoor 2. Rooms are numbered, so typing the number
@@ -2945,13 +2953,14 @@ def _resolve_room(state, name):
         for room in rooms:
             if room.get("name", "").lower() == stripped:
                 return room
-    # 2b. Kind matching: the typed word IS a room type ('aquatic' when only
-    #     one aquatic room exists, 'aviary' when only one aviary exists). If
+    # 2b. Kind matching: the WHOLE typed phrase IS a room type ('aquatic' when
+    #     only one aquatic room exists, 'aviary' when only one aviary exists). If
     #     a single room of that type exists, resolve to it; if several, ask
-    #     which. Symmetric with how the game announces a room's type back to
-    #     the player -- the word the game emits should be a word the player
-    #     can type back.
-    type_id = _resolve_room_type(key)
+    #     which. Symmetric with how the game announces a room's type back to the
+    #     player -- the word the game emits should be a word she can type back.
+    #     whole_only: a bare 'yard'/'outdoor' means the kind, but 'the front
+    #     yard' (already matched as a real name at step 1) never lands here.
+    type_id = tff_vocab.resolve_kind(key, _kind_words(True), whole_only=True)
     if type_id:
         of_type = [r for r in rooms if r.get("type") == type_id]
         if len(of_type) == 1:
@@ -3148,101 +3157,60 @@ def _load_phrasing_rewrites():
     return _force_movement(pairs or list(_DEFAULT_PHRASING_REWRITES))
 
 
-def _builtin_room_type_synonym(word):
-    """Resolve a friendly KIND-of-room word ('water', 'pond', 'hutch') to a real
-    room-type id via the synonym table the SPECIES author already ships -- one
-    source, so 'make a water animal' and 'build water' agree. None if unknown."""
-    try:
-        from tff_species_author import resolve_room_type
-    except Exception:
-        return None
-    tid = resolve_room_type(word)
-    return tid if tid in ROOM_TYPES else None
+def _kind_words(include_builtin=True):
+    """The room-type ('kind') word map for THIS park, each word mapped to a room
+    type that actually exists. `include_builtin=True` merges the shipped words
+    (tff_vocab.KIND_WORDS) with the player's editable park_words/room_types.txt
+    (which may add, override, or turn a word OFF) -- the everyday case for build /
+    convert / finding a room by its kind. `include_builtin=False` returns ONLY
+    the player's own taught words, so group scoping can honour 'the burrows'
+    (taught) without a shipped word like 'wild' hijacking a creature's name.
+    Seeded + read fresh via tff_vocab so a hand-edit takes on the next turn."""
+    name_to_id = {}
+    for rid, spec in ROOM_TYPES.items():
+        name_to_id[rid.lower()] = rid
+        nm = (spec.get("name", "") or "").lower()
+        if nm:
+            name_to_id[nm] = rid
+    if include_builtin:
+        raw = tff_vocab.kind_words(_vocab_dir())
+    else:
+        # Player-taught ONLY: the file's own additions, minus the shipped words
+        # (which are written into the file as editable lines but must NOT let a
+        # synonym like 'wild'/'cozy' reinterpret a creature name or a room named
+        # 'Cozy Room' as a room-TYPE filter during group scoping).
+        overrides, _removed = tff_vocab.parse_map_file(_vocab_room_types_path())
+        raw = {w: t for w, t in overrides.items() if w not in tff_vocab.KIND_WORDS}
+    return {word: name_to_id[t] for word, t in raw.items() if t in name_to_id}
 
 
 def _room_types_template():
-    """Seed for room_types.txt: instructions, then a live reference of every
-    room type the game knows and the built-in words that already reach it (so it
-    can't drift from ROOM_TYPES / the synonym table), then room for the player's
-    own words ('hutch = outdoor')."""
-    from tff_species_author import _ROOM_TYPE_SYNONYMS
-    L = [
-        "# Room-type words -- YOUR names for KINDS of room. Hand-edit freely.",
-        "#",
-        "# Each line is:   your word = a room type the game knows",
-        "#   hutch = outdoor",
-        "#   pool  = aquatic",
-        "#",
-        "# Lines starting with # are ignored. One pair per line. Works next turn.",
-        "# Then 'build hutch' / 'convert Indoor 1 to a pool' both work.",
-        "#",
-        "# =====================================================================",
-        "# ROOM TYPES THE GAME ALREADY KNOWS -- these just work; here for reference.",
-        "# (Left = a type. Right = words that already reach it.)",
-        "#",
-    ]
-    for tid in sorted(ROOM_TYPES):
-        name = ROOM_TYPES[tid].get("name", tid)
-        words = sorted(w for w, t in _ROOM_TYPE_SYNONYMS.items() if t == tid)
-        L.append(f"#   {name:<8} <- " + ", ".join(words))
-    L += ["#", "# --- Your own room-type words go below ---", "#   e.g.   burrow = outdoor", ""]
-    return "\n".join(L)
-
-
-def _load_room_type_words():
-    """Read park_words/room_types.txt (seed on first access): 'word = type' per
-    line -> {word_lower: room_type_id}. The right side is resolved to a real
-    room-type id (by id, display name, or a built-in synonym); unresolved lines
-    are skipped. Read fresh each call."""
-    path = _vocab_room_types_path()
-    _seed_file(path, _room_types_template())
-    out = {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
-        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
-        target = target.strip().lower()
-        if not word or not target:
-            continue
-        tid = None
-        for rid, spec in ROOM_TYPES.items():
-            if rid.lower() == target or (spec.get("name", "")).lower() == target:
-                tid = rid
-                break
-        tid = tid or _builtin_room_type_synonym(target)
-        if tid:
-            out[word] = tid
-    return out
+    """Seed body for park_words/room_types.txt -- the built-in kind words as real
+    EDITABLE lines (see tff_vocab.room_types_seed). A thin wrapper so the
+    seed-all pass and the loader share one source."""
+    return tff_vocab.room_types_seed()
 
 
 def _resolve_room_type(name, synonyms=True):
-    """A KIND of room -- for build / convert. Resolves, in order: the exact id
-    or display name; a hand-taught word (park_words/room_types.txt); then, when
-    `synonyms` is on, the built-in friendly words the species author ships
-    ('water' / 'pond' -> aquatic, 'house' -> indoor). So 'build water' just
-    works, and the player can teach 'build hutch' herself.
+    """A KIND of room -- for build / convert. Resolves the exact id or display
+    name first; then, with `synonyms` on, a friendly kind word from the merged,
+    editable table (park_words/room_types.txt layered over the built-ins) -- so
+    'build water' -> aquatic and 'build hutch' works once she teaches it. This is
+    the LOOSE match (a kind word anywhere in the phrase wins), right for a verb
+    that's explicitly asking for a kind.
 
-    `synonyms=False` (used by group scoping via `_as_room_type`) skips the loose
-    synonym pass so a creature named 'Wild' or a phrase like 'the wild ones'
-    isn't silently reinterpreted as a room-type filter -- explicit names and the
-    player's OWN taught words still resolve there."""
+    `synonyms=False` (group scoping via `_as_room_type`) uses only the player's
+    OWN taught words, matched whole-phrase, so a creature named 'Wild' or 'the
+    wild ones' isn't reinterpreted as a room-type filter by a shipped synonym."""
     if not name:
         return None
     key = name.strip().lower()
     for tid, spec in ROOM_TYPES.items():
         if tid.lower() == key or (spec.get("name", "")).lower() == key:
             return tid
-    taught = _load_room_type_words()
-    mapped = taught.get(_strip_lead(key, ("the", "a", "an")).strip())
-    if mapped in ROOM_TYPES:
-        return mapped
-    return _builtin_room_type_synonym(name) if synonyms else None
+    if synonyms:
+        return tff_vocab.resolve_kind(name, _kind_words(True), whole_only=False)
+    return tff_vocab.resolve_kind(name, _kind_words(False), whole_only=True)
 
 
 def _parse_collective_scope(phrase):

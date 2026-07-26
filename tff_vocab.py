@@ -1,0 +1,162 @@
+"""tff_vocab.py -- the words layer for TFF's text parser.
+
+Every kind of player-typed word (room-type words today; verbs, joining words and
+the rest as the parser rebuild lands) belongs in an editable file under
+park_words/, seeded once from a code default and file-is-truth thereafter -- so
+a new word-class is a data change, not new Python. This module is the ONE uniform
+place that seeds, reads, and resolves those files.
+
+Dependency-light on purpose: it imports nothing from the project (no cycle with
+tff_play / tff_species_author, both of which use it). Callers pass the park_words
+directory in -- the same shape tff_announcements.load_announcements takes the
+text dir. See docs/design/every-word-in-a-file.md (the resume ledger lives there).
+"""
+
+import re
+from pathlib import Path
+
+# A file line 'word = off' (any of these on the right) REMOVES a built-in
+# mapping, so a modder can turn off a shipped word that collides with a room
+# name -- 'yard = off' when a room is called 'the front yard'. Removal is what
+# makes the built-ins truly editable, not merely extendable.
+OFF_TARGETS = frozenset(("off", "-", "none", "remove", "delete", "x", "no"))
+
+
+# --------------------------------------------------------------------------
+# Room-type ("kind") words: a friendly word -> a room-type id. These SEED
+# park_words/room_types.txt as real, editable lines; the file wins thereafter.
+# This dict is the first-run seed and the fallback when the file can't be read.
+# (Was hard-coded as tff_species_author._ROOM_TYPE_SYNONYMS -- single-sourced
+# here now, so making a room type and editing its words share one home.)
+KIND_WORDS = {
+    "indoor": "indoor", "indoors": "indoor", "inside": "indoor",
+    "house": "indoor", "home": "indoor", "cozy": "indoor", "cosy": "indoor",
+    "outdoor": "outdoor", "outdoors": "outdoor", "outside": "outdoor",
+    "yard": "outdoor", "garden": "outdoor", "field": "outdoor",
+    "aviary": "aviary", "cage": "aviary", "birds": "aviary",
+    "bird": "aviary", "flying": "aviary", "fly": "aviary", "perch": "aviary",
+    "aquatic": "aquatic", "water": "aquatic", "tank": "aquatic",
+    "aquarium": "aquatic", "sea": "aquatic", "ocean": "aquatic",
+    "swim": "aquatic", "pond": "aquatic",
+    "glade": "glade", "forest": "glade", "woods": "glade", "wood": "glade",
+    "meadow": "glade", "wild": "glade", "grove": "glade",
+}
+
+
+def _strip_articles(key):
+    return re.sub(r"^(?:the|a|an|some)\s+", "", (key or "").strip().lower()).strip()
+
+
+def seed_file(path, content):
+    """Write `content` to `path` only if it doesn't exist yet. Best-effort: a
+    seed failure never breaks a turn (callers fall back to the code defaults)."""
+    try:
+        p = Path(path)
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def parse_map_file(path):
+    """Read a 'word = target' file into (overrides, removed).
+
+    overrides -- {word: target} for ordinary lines (both lowered; a leading
+                 article on the word is stripped so 'the pond = aquatic' keys on
+                 'pond').
+    removed   -- {word} for 'word = off' lines (turn a built-in off).
+    A missing or unreadable file yields ({}, set()). '#' lines are comments."""
+    overrides, removed = {}, set()
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return overrides, removed
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = _strip_articles(word)
+        target = target.strip().lower()
+        if not word or not target:
+            continue
+        if target in OFF_TARGETS:
+            removed.add(word)
+        else:
+            overrides[word] = target
+    return overrides, removed
+
+
+def room_types_seed(kind_map=None):
+    """The seed body for room_types.txt: the built-in kind words written as
+    REAL, editable lines grouped by type -- so every shipped word can be
+    changed, turned off ('yard = off'), or added to, all in plain text."""
+    kw = kind_map or KIND_WORDS
+    by_type = {}
+    for word, tid in kw.items():
+        by_type.setdefault(tid, []).append(word)
+    L = [
+        "# Room-type words -- YOUR names for KINDS of room. Hand-edit freely.",
+        "#",
+        "# Each line is:   your word = a room type the game knows",
+        "#   hutch = outdoor      (adds 'hutch' as another word for outdoor)",
+        "#   yard  = off          (turns OFF a shipped word that gets in the way)",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# A room's OWN name always wins over these: 'the front yard' is that one",
+        "# room, even though 'yard' is an outdoor word here. A bare 'yard' on its",
+        "# own is what means 'an outdoor room'.",
+        "#",
+        "# --- The words the game ships with (change / turn off / add below) ---",
+    ]
+    for tid in sorted(by_type):
+        for word in sorted(by_type[tid]):
+            L.append(f"{word} = {tid}")
+    L += ["#", "# --- Your own room-type words go below ---",
+          "#   e.g.   burrow = outdoor", ""]
+    return "\n".join(L)
+
+
+def kind_words(vocab_dir, seed=True):
+    """The merged room-type word map: built-in KIND_WORDS overlaid with the
+    player's park_words/room_types.txt, which may add, override, or turn OFF a
+    word. Seeds the file (as real editable lines) on first read. Read fresh each
+    call so a hand-edit takes on the next turn. Values are whatever the file/seed
+    say (ids or display names); the caller validates against the live types."""
+    path = Path(vocab_dir) / "room_types.txt"
+    if seed:
+        seed_file(path, room_types_seed())
+    overrides, removed = parse_map_file(path)
+    merged = dict(KIND_WORDS)
+    merged.update(overrides)
+    for w in removed:
+        merged.pop(w, None)
+    return merged
+
+
+def resolve_kind(phrase, kind_map, whole_only=False):
+    """Resolve `phrase` to a room-type via `kind_map` (from kind_words()).
+
+    whole_only=False -- build / convert / 'a water animal': a kind word appearing
+        ANYWHERE in the phrase wins (the loose, helpful match).
+    whole_only=True  -- finding an existing ROOM by its kind: the phrase, minus a
+        leading article and a trailing 'room(s)', must be EXACTLY a kind word. So
+        'the front yard' is NOT read as outdoor -- only a bare 'yard'/'outdoor'
+        is. This is the rule that stops a real room name being swallowed by a
+        type word buried inside it.
+
+    Returns the mapped value (an id or display name -- caller resolves to a real
+    type), or None."""
+    key = _strip_articles(phrase)
+    key = re.sub(r"\s+rooms?$", "", key).strip()
+    if not key:
+        return None
+    if key in kind_map:
+        return kind_map[key]
+    if whole_only:
+        return None
+    for token in re.findall(r"[a-z]+", key):
+        if token in kind_map:
+            return kind_map[token]
+    return None

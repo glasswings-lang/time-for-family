@@ -87,19 +87,12 @@ _TEXT_POOL_FILES = [
 # built-in room-type ids. Matched only as a fallback: an answer that already
 # names a real room type (or its display name) wins first. Unknown room types
 # a modder added still work if the player types the id/name directly.
-_ROOM_TYPE_SYNONYMS = {
-    "indoor": "indoor", "indoors": "indoor", "inside": "indoor",
-    "house": "indoor", "home": "indoor", "cozy": "indoor", "cosy": "indoor",
-    "outdoor": "outdoor", "outdoors": "outdoor", "outside": "outdoor",
-    "yard": "outdoor", "garden": "outdoor", "field": "outdoor",
-    "aviary": "aviary", "cage": "aviary", "birds": "aviary",
-    "bird": "aviary", "flying": "aviary", "fly": "aviary", "perch": "aviary",
-    "aquatic": "aquatic", "water": "aquatic", "tank": "aquatic",
-    "aquarium": "aquatic", "sea": "aquatic", "ocean": "aquatic",
-    "swim": "aquatic", "pond": "aquatic",
-    "glade": "glade", "forest": "glade", "woods": "glade", "wood": "glade",
-    "meadow": "glade", "wild": "glade", "grove": "glade",
-}
+#
+# The words themselves now live in tff_vocab.KIND_WORDS (single source), so the
+# same table seeds the editable park_words/room_types.txt and this authoring
+# resolver -- no second hard-coded copy to drift.
+import tff_vocab
+_ROOM_TYPE_SYNONYMS = tff_vocab.KIND_WORDS
 
 # Roughly-how-fast-they-grow presets. The number scales every life-stage
 # duration off the normal-pace defaults, so "fast" owls mature and age in half

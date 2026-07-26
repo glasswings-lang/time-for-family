@@ -73,8 +73,8 @@ def main():
 
     print("Playing a full loop via the text-adventure command parser:\n")
 
-    def do(cmd):
-        return tff_play.command(save, cmd)
+    def do(cmd, who=""):
+        return tff_play.command(save, cmd, who=who)
 
     r = do("look")
     check("empty" in r.lower() or "waiting" in r.lower(),
@@ -941,7 +941,7 @@ def main():
     _rtv = pathlib.Path(tempfile.mkdtemp())
     tff_play.set_vocab_dir(_rtv)
     try:
-        tff_play._load_room_type_words()  # seed
+        tff_play._kind_words(True)  # seed room_types.txt (via tff_vocab)
         rf = _rtv / "room_types.txt"
         rf.write_text(rf.read_text(encoding="utf-8") + "\nhutch = outdoor\n",
                       encoding="utf-8")
@@ -980,6 +980,71 @@ def main():
         check("renamed" in r.lower() and "zzz" in r.lower(),
               "a taught yes-word ('mhm') answers a did-you-mean", r[:70])
         do("rename Zzz to Pebble")          # restore
+    finally:
+        tff_play.set_vocab_dir(None)
+
+    # --- a room's OWN name beats a type word buried inside it (the front-yard
+    #     lock-out). With several outdoor rooms, 'the front yard' must ENTER that
+    #     one room, not be read as "every outdoor room" because 'yard' is an
+    #     outdoor kind-word. Likewise 'the mouse house' over several indoor
+    #     rooms. This is the acceptance test for the scoped-parser rebuild's P1
+    #     (docs/design/every-word-in-a-file.md). Set up rooms directly so the
+    #     type is genuinely ambiguous. ---
+    # Isolated on its OWN save so the extra rooms + 'you are here' can't disturb
+    # the shared park the later checks read (pagination / bare-look scoping).
+    fy_save = str(pathlib.Path(tempfile.mkdtemp()) / "fy_state.json")
+    tff_play.command(fy_save, "look", who="Wren")   # init the save
+    _st = tff_play._load(fy_save)
+    _st.setdefault("rooms", []).extend([
+        {"id": "fy_smoke", "name": "the front yard", "type": "outdoor",
+         "slot_count": 10, "allowed_species": ["dog"], "meters": {},
+         "meter_last_refilled": {}, "creatures": []},
+        {"id": "od_a_smoke", "name": "Outdoor A", "type": "outdoor",
+         "slot_count": 10, "allowed_species": ["dog"], "meters": {},
+         "meter_last_refilled": {}, "creatures": []},
+        {"id": "od_b_smoke", "name": "Outdoor B", "type": "outdoor",
+         "slot_count": 10, "allowed_species": ["dog"], "meters": {},
+         "meter_last_refilled": {}, "creatures": []},
+        {"id": "mh_smoke", "name": "the mouse house", "type": "indoor",
+         "slot_count": 10, "allowed_species": ["cat"], "meters": {},
+         "meter_last_refilled": {}, "creatures": []},
+        {"id": "in_x_smoke", "name": "Indoor X", "type": "indoor",
+         "slot_count": 10, "allowed_species": ["cat"], "meters": {},
+         "meter_last_refilled": {}, "creatures": []},
+    ])
+    tff_play._save(_st)
+
+    def fy(cmd):
+        return tff_play.command(fy_save, cmd, who="Wren")
+
+    r = fy("go to the front yard")
+    check("front yard" in r.lower() and "which room did you mean" not in r.lower(),
+          "'go to the front yard' ENTERS the front yard (name beats 'yard' type)",
+          r[:90])
+    r = fy("go to front yard")   # article already stripped
+    check("front yard" in r.lower() and "which room did you mean" not in r.lower(),
+          "'go to front yard' (no 'the') still enters the front yard", r[:90])
+    r = fy("go to the mouse house")
+    check("mouse house" in r.lower() and "which room did you mean" not in r.lower(),
+          "'go to the mouse house' enters it (name beats 'house' type)", r[:90])
+    # A BARE kind word still works: 'go to outdoor' with several is answerable,
+    # and naming the room resolves it in one step (no did-you-mean loop).
+    r = fy("go to outdoor")
+    check("which room did you mean" in r.lower(),
+          "bare 'go to outdoor' (several outdoor rooms) still asks which", r[:90])
+    r = fy("the front yard")   # answer the disambig
+    check("front yard" in r.lower() and "which room did you mean" not in r.lower(),
+          "answering 'the front yard' resolves the ask (no loop)", r[:90])
+    # A modder can turn a colliding built-in OFF in the editable file.
+    _kv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_kv)
+    try:
+        tff_play._kind_words(True)  # seed
+        kf = _kv / "room_types.txt"
+        kf.write_text(kf.read_text(encoding="utf-8") + "\nyard = off\n",
+                      encoding="utf-8")
+        check("yard" not in tff_play._kind_words(True),
+              "'yard = off' turns off a shipped kind-word (built-ins are editable)")
     finally:
         tff_play.set_vocab_dir(None)
 
