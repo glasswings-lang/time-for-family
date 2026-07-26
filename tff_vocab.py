@@ -135,6 +135,67 @@ def kind_words(vocab_dir, seed=True):
     return merged
 
 
+# --------------------------------------------------------------------------
+# Verb words: the built-in words for each action the text layer performs,
+# grouped by the canonical action tff_play dispatches on. This is the ONE home
+# for what used to be ~18 scattered frozensets in tff_play -- the foundation the
+# scoped parser (P4) resolves against. tff_play derives its `_*_VERBS` sets and
+# `_KNOWN_VERB_TOKENS` from these, so the words live in one inspectable place.
+# (Player-added SYNONYMS still layer on via park_words/actions.txt; making these
+# built-in words themselves editable/removable in a file is a later step -- see
+# the ledger in docs/design/every-word-in-a-file.md.)
+VERB_GROUPS = {
+    "look": ("look", "l", "examine", "inspect", "x", "see"),
+    "move": ("move", "put", "send"),
+    "go": ("go", "goto", "enter", "visit"),
+    "leave": ("leave", "exit"),
+    "care": ("care", "cares", "caring", "feed", "feeds", "feeding",
+             "tend", "tends", "tending", "clean", "cleans",
+             "pet", "pets", "petting", "hold", "holds", "holding",
+             "fill", "fills", "filling", "refill", "refills", "refilling",
+             "topup", "water", "waters"),
+    "adopt": ("adopt", "adopts", "adopting"),
+    "dig": ("dig", "digs", "digging"),
+    "build": ("build", "builds", "building"),
+    "breed": ("breed", "breeds", "breeding"),
+    "rename": ("rename", "renames"),
+    "expand": ("expand", "enlarge", "grow"),
+    "list": ("list", "lists", "show", "shows", "showing"),
+    "convert": ("convert", "converts", "retype", "retypes"),
+    "change": ("change", "changes", "turn", "turns", "switch", "switches"),
+    "edit": ("edit", "edits", "tweak", "tweaks", "adjust", "adjusts",
+             "modify", "modifies", "alter", "alters", "update", "updates",
+             "fix", "fixes", "revise", "revises", "redo"),
+    "autobreed": ("autobreed", "auto-breed", "autobreeding"),
+    "tidy": ("tidy", "tidies", "tidied", "untangle", "untangles"),
+    "help": ("help", "commands", "?", "what"),
+}
+
+# The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only
+# (affection); 'refill'/'fill'/'feed'/'clean'/'water' = room meters only;
+# everything else in the care group ('care'/'tend') = both. These are the two
+# cross-cutting subsets of VERB_GROUPS["care"].
+AFFECTION_CARE_WORDS = ("pet", "pets", "petting", "hold", "holds", "holding")
+METER_CARE_WORDS = ("fill", "fills", "filling", "refill", "refills",
+                    "refilling", "topup", "water", "waters",
+                    "feed", "feeds", "feeding", "clean", "cleans")
+
+# Standalone verb tokens with no inflections/synonyms, recognised directly
+# (they map to their own one-word command).
+EXTRA_VERB_TOKENS = ("reset", "reload", "refresh", "rooms", "overview",
+                     "species", "meters", "animals", "adoptable", "accepts")
+
+
+def all_verb_tokens():
+    """Every verb token the game understands out of the box -- every word in
+    every group, plus the standalone tokens. tff_play's `_KNOWN_VERB_TOKENS`
+    derives from this."""
+    out = set(EXTRA_VERB_TOKENS)
+    for words in VERB_GROUPS.values():
+        out.update(words)
+    return out
+
+
 def resolve_kind(phrase, kind_map, whole_only=False):
     """Resolve `phrase` to a room-type via `kind_map` (from kind_words()).
 
