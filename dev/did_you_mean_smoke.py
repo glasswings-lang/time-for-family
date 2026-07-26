@@ -43,15 +43,28 @@ def check(ok, label):
 
 
 def build_park(save):
-    """A park with two indoor rooms (so a room miss has options) and a pair."""
+    """A park with two indoor rooms (so a room miss has options) and a pair.
+
+    The adopted pair get random starter names, and the creature did-you-mean
+    case below types a one-letter typo of one of them. With random names that
+    typo occasionally landed closer to the OTHER cat (or ambiguous between the
+    two), so 'yes' resolved to the wrong creature and the check failed ~1 run in
+    12 on otherwise-good code. Rename them to fixed, distinctive names so the
+    typo is unambiguously nearest its own creature -- deterministic, without
+    weakening what the test asserts."""
     for _ in range(14):
         t.command(save, "dig 100")
     t.command(save, "build indoor")
     t.command(save, "build indoor")
     t.command(save, "adopt cat")
     state = json.loads(pathlib.Path(save).read_text(encoding="utf-8"))
-    names = [c["name"] for r in state["rooms"] for c in r["creatures"]]
-    return names
+    born = [c["name"] for r in state["rooms"] for c in r["creatures"]]
+    # Distinctive, well-separated names (no two within a couple of edits of each
+    # other, so a one-letter typo can only point back at its own).
+    fixed = ["Pebblewishy", "Thornberryco", "Marigoldino", "Bramblewickon"]
+    for old, new in zip(born, fixed):
+        t.command(save, f"rename {old} to {new}")
+    return fixed[:len(born)]
 
 
 def main():
