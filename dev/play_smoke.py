@@ -1074,6 +1074,24 @@ def main():
           and tff_play._known_verb_tokens_now() == tff_play._KNOWN_VERB_TOKENS,
           "with no 'off' lines, every built-in verb is still recognised")
 
+    # --- number words editable / translatable in park_words/numbers.txt ---
+    _nv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_nv)
+    try:
+        tff_play._number_words()  # seed numbers.txt
+        nf = _nv / "numbers.txt"
+        nf.write_text(nf.read_text(encoding="utf-8") + "\ndozen = 12\nten = off\n",
+                      encoding="utf-8")
+        nums = tff_play._number_words()
+        check(nums.get("dozen") == 12,
+              "hand-added 'dozen = 12' loads as a number word")
+        check("ten" not in nums,
+              "'ten = off' turns off a shipped number word")
+        check(tff_play._peel_count(["dozen", "cats"]) == (12, ["cats"]),
+              "a taught number word is read as a count ('dozen cats' -> 12)")
+    finally:
+        tff_play.set_vocab_dir(None)
+
     # --- catalogs: 'what kinds exist' (species / room types / meters) ---
     # 'species'/'animals' now browse the adoptable list BY FIRST LETTER (it
     # scales as species multiply); it leads with what you keep, then a line per
