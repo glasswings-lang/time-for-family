@@ -367,6 +367,11 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
         "one.",
 
+    # An emote -- a purr, a smile, a yawn. Changes nothing; answered warmly
+    # rather than with "I don't know that word".
+    "emote_ack": "*{emote}* — the park is warmer for it.",
+    "emote_ack_here": "*{emote}* — {room_name} feels cosier for it.",
+
     # 'You are here' -- stepping into / out of rooms, and saying where you are.
     "here_entered": "You step into {room_name}.",
     "here_entered_park": "You head out into the park.",
@@ -873,6 +878,9 @@ _ANNOUNCEMENT_DOCS = {
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
+    "emote_ack": "{emote} = the word the player typed (purr, smile, ...)",
+    "emote_ack_here":
+        "{emote} = the word typed; {room_name} = the room they're standing in",
     "here_entered": "{room_name} = the room stepped into",
     "here_entered_park": "(no placeholders)",
     "dig_not_in_park": "(no placeholders)",

@@ -8525,6 +8525,24 @@ def _run_command(save_path, text, who=""):
                 listed = list_group(save_path, _closing, who)
                 if "couldn't find" not in listed.lower():
                     return listed
+            # An EMOTE ('purr', 'smile') is a feeling, not a move and not a word
+            # to teach. A purr after tending the park met "I don't know the word
+            # 'purr'" -- cold in a game that's all about warmth. Answer kindly
+            # and change nothing. Words live in park_words/emotes.txt.
+            if _closing in tff_vocab.emote_words(_vocab_dir()):
+                try:
+                    _st = _load(save_path)
+                    _hk, _hp = _here_kind(_st, who)
+                    if _hk == "room" and _hp:
+                        return _say("emote_ack_here",
+                                    "*{emote}* — {room_name} feels cosier for "
+                                    "it.", emote=_closing,
+                                    room_name=_hp.get("name", "here"))
+                except Exception:
+                    pass
+                return _say("emote_ack",
+                            "*{emote}* — the park is warmer for it.",
+                            emote=_closing)
             # A bare PLACE NAME is a move, not an unknown word: in a MUD you type
             # where you want to be. 'the front yard' answered "I don't know the
             # word 'the'" -- and naming a room is exactly how you answer a "which
@@ -8538,6 +8556,22 @@ def _run_command(save_path, text, who=""):
                 _k, _v = tff_parse.resolve_reference({"head": _closing}, _sc)
                 if _k in ("room", "place"):
                     return go_to_room(save_path, _closing, who)
+                # '<room type> <number>' ('aviary 8', 'outdoor 1') is how people
+                # name a room even when that exact one is gone. Route it to the
+                # place handler, which asks "did you mean ...?" with the rooms
+                # they DO have -- far better than "I don't know 'aviary'".
+                _w = _closing.split()
+                if (len(_w) > 1 and any(c.isdigit() for c in _closing)
+                        and tff_vocab.resolve_kind(_w[0], _kind_words(True),
+                                                   whole_only=True)):
+                    return go_to_room(save_path, _closing, who)
+            except (_DidYouMean, _Ambiguous):
+                # These are ANSWERS, not failures -- command() catches them and
+                # turns them into a question the player can say 'yes' to. A bare
+                # `except Exception` here swallowed them and dropped the player
+                # back to "I don't know that word", which is the exact dead end
+                # this shortcut exists to remove.
+                raise
             except Exception:
                 pass                      # never let this shortcut break a turn
             return _ask_learn_verb(save_path, verb, rest, text, who)

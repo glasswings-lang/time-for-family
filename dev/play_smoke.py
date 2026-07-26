@@ -1045,6 +1045,17 @@ def main():
     r = fy("out")
     check("i don't know" not in r.lower(),
           "'out' steps back to the park (not an unknown word)", r[:90])
+    # An emote is a feeling, not a word to teach.
+    r = fy("purr")
+    check("i don't know" not in r.lower() and "purr" in r.lower(),
+          "'purr' gets a warm reply, not 'I don't know that word'", r[:90])
+    # '<room type> <number>' that doesn't exist guides to the rooms you DO have
+    # -- and the suggestion must survive as an answerable did-you-mean.
+    r = fy("outdoor 99")
+    check("i don't know" not in r.lower()
+          and ("did you mean" in r.lower() or "no room called" in r.lower()),
+          "'outdoor 99' guides to your outdoor rooms (never 'I don't know')",
+          r[:90])
     # A modder can turn a colliding built-in OFF in the editable file.
     _kv = pathlib.Path(tempfile.mkdtemp())
     tff_play.set_vocab_dir(_kv)

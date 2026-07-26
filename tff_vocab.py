@@ -213,6 +213,70 @@ def verb_word_map():
 
 
 # --------------------------------------------------------------------------
+# Emote words: things a player DOES that aren't moves -- a purr after tending
+# the park, a smile, a yawn. They change nothing; they deserve a warm little
+# reply rather than "I don't know the word 'purr'", which is what a park full of
+# feeling got before. Seeds park_words/emotes.txt (add your own, turn one off).
+EMOTE_WORDS = (
+    "purr", "purrs", "purring", "smile", "smiles", "smiling",
+    "laugh", "laughs", "laughing", "giggle", "giggles", "giggling",
+    "sigh", "sighs", "sighing", "yawn", "yawns", "yawning",
+    "hum", "hums", "humming", "sing", "sings", "singing",
+    "dance", "dances", "dancing", "wave", "waves", "waving",
+    "grin", "grins", "grinning", "blush", "blushes", "blushing",
+    "stretch", "stretches", "stretching", "wiggle", "wiggles", "wiggling",
+    "flop", "flops", "flopping", "snooze", "snoozes", "snoozing",
+    "bounce", "bounces", "bouncing", "squeak", "squeaks", "squeaking",
+    "chirp", "chirps", "chirping", "beam", "beams", "beaming",
+)
+
+
+def _emotes_seed():
+    lines = [
+        "# Emote words -- things you DO that aren't moves (a purr, a smile).",
+        "# They change nothing in the park; they just get a warm little reply.",
+        "#",
+        "#   twirl           (add your own -- one word per line)",
+        "#   yawn = off      (turn a shipped one off)",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    lines += list(EMOTE_WORDS)
+    lines += ["#", "# --- Your own emotes go below ---", "#   e.g.   twirl", ""]
+    return "\n".join(lines)
+
+
+def emote_words(vocab_dir, seed=True):
+    """The emote word set: built-ins plus any bare words added in
+    park_words/emotes.txt, minus any turned off with 'word = off'. Bare lines
+    (no '=') are additions; read fresh each call."""
+    path = Path(vocab_dir) / "emotes.txt"
+    if seed:
+        seed_file(path, _emotes_seed())
+    words = set(EMOTE_WORDS)
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return words
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = line.split("=", 1)
+            w, t = w.strip().lower(), t.strip().lower()
+            if w and t in OFF_TARGETS:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    return words
+
+
+# --------------------------------------------------------------------------
 # Parser grammar words (used by tff_parse -- the scoped parser core). Defaults
 # in code for now; these are the "little words" the spine doc flagged as the
 # missing MUD piece, and are the natural next thing to file-back.
