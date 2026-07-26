@@ -110,7 +110,10 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
   not on the `_*_VERBS` frozensets (those are derived, kept for the ratchet test).
 - **`dev/vocab_surfacing_smoke.py` is a RATCHET** on player words trapped in
   code. Its `MAX_TODO` may only go DOWN. Surfacing a set means moving it to
-  `SURFACED` and lowering the number. Currently **11**.
+  `SURFACED` and lowering the number. Currently **4** — and what's left is
+  grammar FRAMES (`_KIND_MARKERS`, `_ROOM_QUALIFIERS`, `_LIVING_FRONT/_MID`),
+  not word choices, so moving them is a design judgement, not a straight
+  surfacing.
 - **Never let a structural word be taught as a verb.** Articles/joining words are
   the scaffolding of every command; `_unteachable` refuses them on write and
   filters them on read. A real park had `the` learned as a verb, dormant until
