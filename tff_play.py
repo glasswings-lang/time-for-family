@@ -46,6 +46,7 @@ from tff_engine import (
     plan_room_retype, apply_room_retype,
     taken_names, random_creature_name,
 )
+import tff_parse
 import tff_playlog
 import tff_vocab
 
@@ -8524,23 +8525,27 @@ def _run_command(save_path, text, who=""):
                     return listed
             return _ask_learn_verb(save_path, verb, rest, text, who)
 
-    if verb in _GO_VERBS:
+    # Dispatch on the canonical verb GROUP -- the parser's classification of the
+    # verb (tff_parse and tff_vocab share verb_word_map). `verb` is the resolved
+    # base word here, so this replaces the old per-frozenset membership tests.
+    _g = tff_vocab.verb_word_map().get(verb)
+    if _g == "go":
         return go_to_room(save_path, rest, who)
-    if verb in _LEAVE_VERBS:
+    if _g == "leave":
         return leave_room(save_path, who)
-    if verb in _LOOK_VERBS:
+    if _g == "look":
         # 'around' is NOT stripped here -- look() reads it as 'the whole park'
         # (vs a bare 'look', which now shows the room you're standing in).
         return look(save_path, _strip_lead(rest, ("at", "the", "in")), who)
-    if verb in _ADOPT_VERBS:
+    if _g == "adopt":
         return adopt(save_path, _strip_lead(rest, ("a", "an", "the", "some")),
                      who)
-    if verb in _DIG_VERBS:
+    if _g == "dig":
         return dig(save_path, _first_int(rest, default=1), who)
-    if verb in _BUILD_VERBS:
+    if _g == "build":
         rtype, name = _parse_build(rest)
         return build(save_path, rtype, name, who)
-    if verb in _MOVE_VERBS:
+    if _g == "move":
         creature, dest = _parse_move(rest)
         if dest is None:
             # 'move Finny' / 'move all from den' -- name a creature/group but
@@ -8565,15 +8570,15 @@ def _run_command(save_path, text, who=""):
                         "To move a creature, say: move <creature> to <room or "
                         "village>. For example: move Mittens to Cozy Room.")
         return move(save_path, creature, dest)
-    if verb in _CARE_VERBS:
+    if _g == "care":
         # Keep 'everyone' -- it's now a real collective target (care for all),
         # not filler to strip. 'for'/'the'/'in' are still just filler. The verb
         # picks the mode: pet=affection, refill/fill/feed/clean=meters, else both.
         return care(save_path, _strip_lead(rest, ("for", "the", "in")),
                     mode=_care_mode(verb), who=who)
-    if verb in _BREED_VERBS:
+    if _g == "breed":
         return breed(save_path, _strip_lead(rest, ("in", "the")))
-    if verb in _TIDY_VERBS:
+    if _g == "tidy":
         # 'tidy', 'tidy names', 'tidy up the names' -- all one thing. Anything
         # else after the verb is a different wish we haven't built, so say so
         # rather than silently renaming the park.
@@ -8583,16 +8588,25 @@ def _run_command(save_path, text, who=""):
                         "I can only tidy names so far — say 'tidy names' and "
                         "I'll give anyone sharing one a name of their own.")
         return tidy_names(save_path)
-    if verb in _RENAME_VERBS:
-        i = rest.lower().rfind(" to ")
-        if i == -1:
+    if _g == "rename":
+        # Two objects joined by a little word -- read by the scoped parser
+        # (tff_parse) rather than hand-rolled string surgery. It splits on the
+        # LAST separator, so a name containing 'to' still works.
+        _p = tff_parse.parse(text, verb_map=tff_vocab.verb_word_map(),
+                             number_words=_number_words())
+        if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_rename_syntax",
                         "Say: rename <creature or room> to <new name>.")
-        return rename(save_path, rest[:i].strip(), rest[i + 4:].strip())
-    if verb in _EXPAND_VERBS:
+        _old = _p["objects"][0]["raw"].strip()
+        _new = _p["objects"][1]["raw"].strip()
+        if not _old or not _new:
+            return _say("say_rename_syntax",
+                        "Say: rename <creature or room> to <new name>.")
+        return rename(save_path, _old, _new)
+    if _g == "expand":
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return expand(save_path, room_str, by=by, to=to)
-    if verb in _LIST_VERBS:
+    if _g == "list":
         return list_group(save_path, rest, who)
     # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.
     if verb == "accepts":
@@ -8603,26 +8617,29 @@ def _run_command(save_path, text, who=""):
         return list_group(save_path, "meters", who)
     if verb in ("rooms", "overview"):
         return _rooms_overview(save_path, _load(save_path), who)
-    if verb in _EDIT_VERBS:
+    if _g == "edit":
         return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
-    if verb in _CHANGE_VERBS and " into " not in rest.lower():
+    if _g == "change" and " into " not in rest.lower():
         # 'change its colours' / 'switch the grain bin's name' -> the editor.
         return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
-    if verb in _CONVERT_VERBS or verb in _CHANGE_VERBS:
-        low = rest.lower()
-        i = low.rfind(" into ")
-        sep = 6
-        if i == -1:
-            i, sep = low.rfind(" to "), 4
-        if i == -1:
+    if _g in ("convert", "change"):
+        # Same two-object shape as rename, via the scoped parser: 'convert the
+        # pond into a glade' -> objects ['the pond', 'glade'] (the article on the
+        # destination is peeled by the parser; a trailing 'room' still is here).
+        _p = tff_parse.parse(text, verb_map=tff_vocab.verb_word_map(),
+                             number_words=_number_words())
+        if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_convert_syntax",
                         "Say: convert <room> to <room type>.")
-        room_name = rest[:i].strip()
-        new_type = _strip_lead(rest[i + sep:].strip(), ("a", "an", "the"))
+        room_name = _p["objects"][0]["raw"].strip()
+        new_type = _p["objects"][1]["head"].strip()
         if new_type.lower().endswith(" room"):
             new_type = new_type[:-5].strip()
+        if not room_name or not new_type:
+            return _say("say_convert_syntax",
+                        "Say: convert <room> to <room type>.")
         return convert(save_path, room_name, new_type)
-    if verb in _AUTOBREED_VERBS:
+    if _g == "autobreed":
         low = rest.lower()
         return autobreed(save_path,
                          not any(w in low for w in ("off", "stop", "disable", "no")))
@@ -8630,7 +8647,7 @@ def _run_command(save_path, text, who=""):
         return reset(save_path, "confirm" in rest.lower())
     if verb in ("reload", "refresh"):
         return reload_content()
-    if verb in _HELP_VERBS:
+    if _g == "help":
         return _help_text()
     return _say("not_understood", "I didn't understand '{text}'. {hint} Say "
                 "'help' for the full list.", text=text, hint=_actions_hint())
