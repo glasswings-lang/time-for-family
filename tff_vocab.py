@@ -196,6 +196,45 @@ def all_verb_tokens():
     return out
 
 
+def verb_word_map():
+    """word -> canonical action group (the tff_play dispatch key). Built from
+    VERB_GROUPS; the standalone tokens map to themselves. The scoped parser
+    (tff_parse) classifies the first word against this."""
+    out = {}
+    for group, words in VERB_GROUPS.items():
+        for w in words:
+            out[w] = group
+    for w in EXTRA_VERB_TOKENS:
+        out[w] = w
+    return out
+
+
+# --------------------------------------------------------------------------
+# Parser grammar words (used by tff_parse -- the scoped parser core). Defaults
+# in code for now; these are the "little words" the spine doc flagged as the
+# missing MUD piece, and are the natural next thing to file-back.
+
+# Verbs of the shape "<verb> A <sep> B" -- they take TWO objects joined by a
+# separator (move Mittens TO Indoor 1; convert the pond INTO a glade; rename X
+# TO Y). Every other verb takes a single object (or none).
+TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename"))
+
+# The little words that JOIN two objects in a two-object command.
+OBJECT_SEPARATORS = frozenset(("to", "into", "onto"))
+
+# Leading noise stripped from the front of an object phrase: articles,
+# common leading prepositions, and possessives. ("the front yard" -> "front
+# yard"; "for the cats" -> "cats"; "into a glade" -> "glade".) This is the union
+# of the words the old ad-hoc _strip_lead sites peeled; the scoped parser uses
+# one list, and a name always wins over these downstream (see resolve rules).
+LEADING_NOISE = frozenset((
+    "the", "a", "an", "some",
+    "to", "into", "onto", "in", "on", "at", "of", "for", "with",
+    "from", "over", "toward", "towards", "inside", "up",
+    "my", "our", "their", "its", "his", "her",
+))
+
+
 # --------------------------------------------------------------------------
 # Number words: a word -> the count it means. Seeds park_words/numbers.txt as
 # editable lines so counts can be translated ('trois = 3'), added to ('dozen =
