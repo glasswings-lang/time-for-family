@@ -1048,6 +1048,32 @@ def main():
     finally:
         tff_play.set_vocab_dir(None)
 
+    # --- built-in verbs are editable in park_words/actions.txt: turn a shipped
+    #     verb OFF (so it can be removed / renamed / translated), and a taught
+    #     replacement works in its place. Isolated vocab dir; restored after. ---
+    _vv = pathlib.Path(tempfile.mkdtemp())
+    tff_play.set_vocab_dir(_vv)
+    try:
+        tff_play._load_vocab_actions()  # seed actions.txt
+        avf = _vv / "actions.txt"
+        avf.write_text(avf.read_text(encoding="utf-8")
+                       + "\ndig = off\nexcavate = dig\n", encoding="utf-8")
+        check("dig" not in tff_play._known_verb_tokens_now(),
+              "'dig = off' removes 'dig' from the typed-verb set")
+        r = do("dig 3")
+        check("dug" not in r.lower() and "did you mean 'dig'" not in r.lower(),
+              "'dig = off': typing 'dig' no longer digs and isn't suggested back",
+              r[:80])
+        r = do("excavate 3")
+        check("dug" in r.lower(),
+              "a taught replacement ('excavate = dig') digs in its place", r[:80])
+    finally:
+        tff_play.set_vocab_dir(None)
+    # And with nothing turned off, the full built-in set is intact (no drift).
+    check("dig" in tff_play._known_verb_tokens_now()
+          and tff_play._known_verb_tokens_now() == tff_play._KNOWN_VERB_TOKENS,
+          "with no 'off' lines, every built-in verb is still recognised")
+
     # --- catalogs: 'what kinds exist' (species / room types / meters) ---
     # 'species'/'animals' now browse the adoptable list BY FIRST LETTER (it
     # scales as species multiply); it leads with what you keep, then a line per
