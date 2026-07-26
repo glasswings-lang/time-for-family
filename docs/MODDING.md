@@ -237,24 +237,76 @@ words**, no code. Each file seeds itself with a helpful header the first
 time it's used, so you're never staring at a blank. (In a Hearthkin setup
 it lives at `~/.hearthkin/park_words/`; standalone, it's beside the game.)
 
-- **`groups.txt`** — your names for KINDS of creatures. `the oldies =
-  elders`, `lads = males`, `wee bairns = babies`. Left side is anything you
-  like; right side is a group the game knows (babies / adults / elders /
-  males / females / lonely / content / happy / beloved / paired / single).
-  The file opens with a full **cheat-sheet of every built-in group word**
-  (generated from the game, so it can't go stale) — plus your species, room
-  types, and the "everyone" words. Then `care for the oldies`, `list the wee
-  bairns`, `move lads to Indoor 1` all work. Matches with or without "the".
+Most files take `your word = something the game knows`, one per line. Three
+things work almost everywhere:
+
+- **Add** a word — `boops = pet`, `hutch = outdoor`, `dozen = 12`.
+- **Turn one off** — `word = off` removes a word the game ships with, for when
+  it gets in the way (see "yard" below).
+- **Translate** — turn the English word off and add your own:
+  `examine = off`, then `regarder = look`.
+
+Lines starting with `#` are ignored; changes take effect next turn (or after
+`reload`). Delete a file and it re-seeds itself with fresh, commented defaults.
+
+### The words you type to DO things
+
+- **`actions.txt`** — **every verb the game answers to**, as editable lines
+  (`examine = look`, `pet = care`, …), grouped by action. Add your own
+  (`boops = pet`), turn one off (`x = off`), or translate the lot. Turning a
+  word off never breaks the action — the other words still reach it, and you
+  can always give it a name of your own.
+- **`emotes.txt`** — things you DO that aren't moves: `purr`, `smile`, `yawn`.
+  They change nothing in the park; they just get a warm little reply. One word
+  per line; add your own, or `yawn = off`.
+- **`answers.txt`** — your yes/no words (`mhm = yes`, `nuh uh = no`). These are
+  what answer a "did you mean…?" question.
+- **`session_words.txt`** — words that mean done / cancel / skip / back inside
+  a step-by-step walkthrough.
+- **`paging.txt`** — words for "show me more" (`next`, `back`, `all`).
+
+### The words for WHAT and WHERE
+
+- **`room_types.txt`** — your names for KINDS of room (`hutch = outdoor`,
+  `pool = aquatic`). Ships every built-in word as an editable line. **A room's
+  own name always wins over these:** if you name a room *the front yard*, that
+  phrase means that one room, even though `yard` is an outdoor word — a bare
+  `yard` on its own is what means "an outdoor room". If a shipped word still
+  gets in your way, `yard = off`.
 - **`rooms.txt`** — your nicknames for rooms. `the cottage = Indoor 1`,
   `nursery = 4` (a real name OR just its number). Or teach one in-game:
   `remember Indoor 1 as the cottage`.
-- **`everyone.txt`** — words that mean the WHOLE park (`care for the gang`
-  tends everyone everywhere). Add your own; delete ones you don't want.
-- **`actions.txt`** — extra verbs/synonyms for the care action (stroke,
-  scoop, …).
+- **`places.txt`** — your words for the village / den / park
+  (`the meadow = village`, `the crib = den`).
+- **`creatures/<species>.txt`** — nicknames per species, one per line
+  (`kitty`, `kitties`). The filename says which species.
+- **`meters.txt`** — your names for a room's meters (`grub = food`).
 
-Lines starting with `#` are ignored; one entry per line; changes take
-effect next turn.
+### The words for WHO (groups and filters)
+
+- **`groups.txt`** — your names for KINDS of creature. `the oldies = elders`,
+  `lads = males`, `wee bairns = babies`. The file opens with a **cheat-sheet of
+  every built-in group word**, generated from the game so it can't go stale.
+  Then `care for the oldies`, `list the wee bairns` both work, with or
+  without "the".
+- **`describing.txt`** — the filter words themselves: life stage (baby / adult
+  / elder), sex, mood, and bond.
+- **`everyone.txt`** — words meaning the WHOLE park (`care for the gang`).
+- **`everywhere.txt`** — words meaning every room.
+- **`grouping.txt`** — the "all / every / each" determiners.
+- **`newcomers.txt`** — words for newly arrived creatures.
+
+### The little words
+
+- **`numbers.txt`** — number words (`three`, `few`, `several`), translatable;
+  add your own (`dozen = 12`). Plain digits always work regardless.
+- **`politeness.txt`** — words peeled off and ignored (`please`, `thanks`).
+- **`spellings.txt`** — your common slips, mended automatically (`fro = for`).
+- **`phrasings.txt`** / **`questions.txt`** — whole phrasings rewritten to a
+  command (`where are the babies` → a look).
+- **`living.txt`** — the trigger words for `let mice live in the mouse house`.
+- **`create.txt`** — the words that start making a new critter or room.
+- **`views.txt`** — words that switch what a `look` shows.
 
 ## Renaming creatures and growing your name list
 
