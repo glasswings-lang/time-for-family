@@ -1109,10 +1109,12 @@ _DEFAULT_BOND_WORDS = {
 # Number words the count prefix understands ('two cats', 'a few hens').
 # 'couple' is deliberately absent -- it's a count only in 'a couple OF ...'
 # (handled in _peel_count); bare 'couple(s)' is a bond word above.
-_WORD_NUMBERS = {
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "few": 3, "several": 4,
-}
+def _number_words():
+    """Word -> count, from tff_vocab merged with the editable numbers.txt
+    (translate them, add your own, turn one off). Read fresh each call so a
+    hand-edit lands next turn. Plain digits are handled directly by the callers;
+    this is the WORDS for counts."""
+    return tff_vocab.number_words(_vocab_dir())
 
 
 def _peel_count(tokens):
@@ -1125,8 +1127,9 @@ def _peel_count(tokens):
     first = tokens[0].lower().strip(".,")
     if first.isdigit():
         return max(1, int(first)), tokens[1:]
-    if first in _WORD_NUMBERS:
-        return _WORD_NUMBERS[first], tokens[1:]
+    _nums = _number_words()
+    if first in _nums:
+        return _nums[first], tokens[1:]
     if first == "couple" and len(tokens) > 1 and tokens[1].lower() == "of":
         return 2, tokens[2:]
     return None, tokens
@@ -1156,7 +1159,7 @@ def _is_group_vocab_token(tok):
     t = tok.lower().strip(".,")
     return (
         t in _load_grouping_words()[1] or t in _sexw() or t in _stagew()
-        or t in _moodw() or t in _bondw() or t in _WORD_NUMBERS
+        or t in _moodw() or t in _bondw() or t in _number_words()
         or t in _species_sex_words()
         or _as_room_type(t) is not None
         or _resolve_species(t) is not None

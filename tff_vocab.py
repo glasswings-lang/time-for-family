@@ -196,6 +196,53 @@ def all_verb_tokens():
     return out
 
 
+# --------------------------------------------------------------------------
+# Number words: a word -> the count it means. Seeds park_words/numbers.txt as
+# editable lines so counts can be translated ('trois = 3'), added to ('dozen =
+# 12'), or turned off. Was hard-coded as tff_play._WORD_NUMBERS.
+NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "few": 3, "several": 4,
+}
+
+
+def _numbers_seed():
+    lines = [
+        "# Number words -- YOUR words for counts. Hand-edit / translate freely.",
+        "#   trois = 3       (add your own word, another language, ...)",
+        "#   ten = off       (turn a shipped one off)",
+        "#",
+        "# Lines starting with # are ignored. One 'word = number' per line.",
+        "# (Plain digits like '3' always work; these are the WORDS for them.)",
+        "#",
+        "# --- The words the game ships with (change / translate / turn off) ---",
+    ]
+    for word, n in sorted(NUMBER_WORDS.items(), key=lambda kv: (kv[1], kv[0])):
+        lines.append(f"{word} = {n}")
+    lines += ["#", "# --- Your own number words go below ---",
+              "#   e.g.   dozen = 12", ""]
+    return "\n".join(lines)
+
+
+def number_words(vocab_dir, seed=True):
+    """Merged number-word map: built-in NUMBER_WORDS overlaid with the editable
+    park_words/numbers.txt (add / translate / turn off). Non-integer overrides
+    are skipped. Read fresh each call so a hand-edit lands next turn."""
+    path = Path(vocab_dir) / "numbers.txt"
+    if seed:
+        seed_file(path, _numbers_seed())
+    overrides, removed = parse_map_file(path)
+    merged = dict(NUMBER_WORDS)
+    for w, t in overrides.items():
+        try:
+            merged[w] = int(t)
+        except (TypeError, ValueError):
+            continue
+    for w in removed:
+        merged.pop(w, None)
+    return merged
+
+
 def resolve_kind(phrase, kind_map, whole_only=False):
     """Resolve `phrase` to a room-type via `kind_map` (from kind_words()).
 
