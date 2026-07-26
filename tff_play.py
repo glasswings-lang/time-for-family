@@ -667,14 +667,14 @@ def _partial_matches(items, key):
 # drift apart. Affection words a kin naturally emotes (*feeds*, *holds*,
 # *cuddles*, *snuggles*, *nuzzles*) all resolve to `care`, so a relational kin's
 # park emotes land as real moves without it having to leave its own voice.
-_LOOK_VERBS = frozenset(("look", "l", "examine", "inspect", "x", "see"))
-_MOVE_VERBS = frozenset(("move", "put", "send"))
+_LOOK_VERBS = frozenset(tff_vocab.VERB_GROUPS["look"])
+_MOVE_VERBS = frozenset(tff_vocab.VERB_GROUPS["move"])
 # 'you are here' navigation: step INTO a room (_GO), back OUT to the park
 # (_LEAVE). These are your standing spot, remembered per player -- they carry
 # NO creatures (that's 'move'). 'go to'/'enter'/'visit'/'head to' also route
 # here via the phrasing rewrites (which used to alias them to 'look').
-_GO_VERBS = frozenset(("go", "goto", "enter", "visit"))
-_LEAVE_VERBS = frozenset(("leave", "exit"))
+_GO_VERBS = frozenset(tff_vocab.VERB_GROUPS["go"])
+_LEAVE_VERBS = frozenset(tff_vocab.VERB_GROUPS["leave"])
 # Whole-line 'where do I stand' questions -- answered with your current room.
 _WHERE_QUERIES = frozenset((
     "where am i", "where am i?", "where are we", "where do i stand",
@@ -715,24 +715,13 @@ def is_look(text):
 # are NOT hard-coded -- they ship as editable lines in the vocabulary file
 # (see _DEFAULT_CARE_SYNONYM_FORMS / _VOCAB_TEMPLATE) so an operator can change,
 # delete, or extend them without touching code.
-_CARE_VERBS = frozenset((
-    "care", "cares", "caring", "feed", "feeds", "feeding",
-    "tend", "tends", "tending", "clean", "cleans",
-    "pet", "pets", "petting", "hold", "holds", "holding",
-    "fill", "fills", "filling", "refill", "refills", "refilling",
-    "topup", "water", "waters",
-))
+_CARE_VERBS = frozenset(tff_vocab.VERB_GROUPS["care"])
 # The care VERB decides WHAT you touch. 'pet'/'hold' = creatures only;
 # 'refill'/'fill'/'top up'/'feed'/'clean'/'water' = meters only; everything else
 # ('care'/'tend') = both. So 'refill all' tops up meters and 'pet everyone'
 # gives affection, each doing just its own side.
-_AFFECTION_CARE_VERBS = frozenset((
-    "pet", "pets", "petting", "hold", "holds", "holding",
-))
-_METER_CARE_VERBS = frozenset((
-    "fill", "fills", "filling", "refill", "refills", "refilling", "topup",
-    "water", "waters", "feed", "feeds", "feeding", "clean", "cleans",
-))
+_AFFECTION_CARE_VERBS = frozenset(tff_vocab.AFFECTION_CARE_WORDS)
+_METER_CARE_VERBS = frozenset(tff_vocab.METER_CARE_WORDS)
 
 
 def _care_mode(verb):
@@ -842,43 +831,35 @@ def _reply_is_nonaction(reply_lower):
 # add their own ('rehome = adopt', 'take-in = adopt'). See _DEFAULT_ADOPT_
 # SYNONYM_FORMS / _ACTIONS_TEMPLATE. The "welcome someone new" object phrase is
 # likewise an editable list (park_words/newcomers.txt), not a frozen set.
-_ADOPT_VERBS = frozenset(("adopt", "adopts", "adopting"))
-_DIG_VERBS = frozenset(("dig", "digs", "digging"))
-_BUILD_VERBS = frozenset(("build", "builds", "building"))
-_BREED_VERBS = frozenset(("breed", "breeds", "breeding"))
-_RENAME_VERBS = frozenset(("rename", "renames"))
-_EXPAND_VERBS = frozenset(("expand", "enlarge", "grow"))
+# All derived from tff_vocab.VERB_GROUPS -- the single source (see there). The
+# comments that explained each set live with the words in tff_vocab now.
+_ADOPT_VERBS = frozenset(tff_vocab.VERB_GROUPS["adopt"])
+_DIG_VERBS = frozenset(tff_vocab.VERB_GROUPS["dig"])
+_BUILD_VERBS = frozenset(tff_vocab.VERB_GROUPS["build"])
+_BREED_VERBS = frozenset(tff_vocab.VERB_GROUPS["breed"])
+_RENAME_VERBS = frozenset(tff_vocab.VERB_GROUPS["rename"])
+_EXPAND_VERBS = frozenset(tff_vocab.VERB_GROUPS["expand"])
 # 'list' / 'show me the ...' -- round up a GROUP and describe it, rather than
 # treating the words as one thing to look at (which failed as "I don't see X").
-_LIST_VERBS = frozenset(("list", "lists", "show", "shows", "showing"))
-_CONVERT_VERBS = frozenset(("convert", "converts", "retype", "retypes"))
+_LIST_VERBS = frozenset(tff_vocab.VERB_GROUPS["list"])
+_CONVERT_VERBS = frozenset(tff_vocab.VERB_GROUPS["convert"])
 # Editing a critter or room you already made. Lots of words mean this, and
-# people don't all reach for the same one -- so accept a generous set.
-_EDIT_VERBS = frozenset(("edit", "edits", "tweak", "tweaks", "adjust", "adjusts",
-                         "modify", "modifies", "alter", "alters", "update",
-                         "updates", "fix", "fixes", "revise", "revises", "redo"))
+# people don't all reach for the same one -- so it's a generous set.
+_EDIT_VERBS = frozenset(tff_vocab.VERB_GROUPS["edit"])
 # Ambiguous verbs that can mean EITHER edit OR convert: 'change/turn X into Y'
 # retypes a room; 'change X' (no 'into') opens the editor. Routed by the
 # ' into ' separator at dispatch time, so 'change its colours' edits but
 # 'change the pond into a glade' converts.
-_CHANGE_VERBS = frozenset(("change", "changes", "turn", "turns", "switch",
-                           "switches"))
-_AUTOBREED_VERBS = frozenset(("autobreed", "auto-breed", "autobreeding"))
+_CHANGE_VERBS = frozenset(tff_vocab.VERB_GROUPS["change"])
+_AUTOBREED_VERBS = frozenset(tff_vocab.VERB_GROUPS["autobreed"])
 # Give everyone their own name back. Deliberately NOT in _EDIT_VERBS: 'fix'
 # there means "open the editor for this critter", and this takes no target.
-_TIDY_VERBS = frozenset(("tidy", "tidies", "tidied", "untangle", "untangles"))
-_HELP_VERBS = frozenset(("help", "commands", "?", "what"))
+_TIDY_VERBS = frozenset(tff_vocab.VERB_GROUPS["tidy"])
+_HELP_VERBS = frozenset(tff_vocab.VERB_GROUPS["help"])
 
-# Every verb token command() understands. A learned alias is only accepted if
-# it points at one of these.
-_KNOWN_VERB_TOKENS = (
-    _LOOK_VERBS | _MOVE_VERBS | _CARE_VERBS | _ADOPT_VERBS | _DIG_VERBS
-    | _BUILD_VERBS | _BREED_VERBS | _RENAME_VERBS | _EXPAND_VERBS
-    | _CONVERT_VERBS | _CHANGE_VERBS | _EDIT_VERBS | _AUTOBREED_VERBS
-    | _HELP_VERBS | _LIST_VERBS | _TIDY_VERBS | _GO_VERBS | _LEAVE_VERBS
-    | frozenset(("reset", "reload", "refresh", "rooms", "overview",
-                 "species", "meters", "animals", "adoptable", "accepts"))
-)
+# Every verb token command() understands (built-ins + standalone tokens). A
+# learned alias is only accepted if it points at one of these.
+_KNOWN_VERB_TOKENS = frozenset(tff_vocab.all_verb_tokens())
 
 # Default creature-nicknames, by species. These are NOT hard-coded meanings --
 # they seed the editable per-species creatures file (see the vocabulary section
