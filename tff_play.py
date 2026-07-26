@@ -677,21 +677,27 @@ _MOVE_VERBS = frozenset(tff_vocab.VERB_GROUPS["move"])
 _GO_VERBS = frozenset(tff_vocab.VERB_GROUPS["go"])
 _LEAVE_VERBS = frozenset(tff_vocab.VERB_GROUPS["leave"])
 # Whole-line 'where do I stand' questions -- answered with your current room.
-_WHERE_QUERIES = frozenset((
-    "where am i", "where am i?", "where are we", "where do i stand",
-    "which room am i in", "which room am i in?", "what room am i in",
-    "where's this", "whereami",
-))
+_WHERE_QUERIES = frozenset(
+    w for w, t in tff_vocab.LOOKING_WORDS.items() if t == "whereami")
+
+
+def _looking_words(target):
+    """The live set of looking words meaning `target` ('park' / 'here' /
+    'whereami'), built-ins merged with the editable park_words/looking.txt.
+    Read fresh each call so a hand-edit lands on the next line typed."""
+    merged = tff_vocab.looking_words(_vocab_dir())
+    return {w for w, t in merged.items() if t == target}
 # 'look <word>' words that force the WHOLE-PARK overview even when you're
 # standing in a room, and words that force your CURRENT room. Bare 'look' shows
 # your room when you're in one, the overview when you're in the park.
-_PARK_VIEW_WORDS = frozenset((
-    "park", "around", "everywhere", "everything", "overview", "about",
-    "the whole thing",
-))
-_HERE_VIEW_WORDS = frozenset((
-    "here", "this", "current", "my", "where i am", "this one",
-))
+# Derived from tff_vocab.LOOKING_WORDS, which seeds the editable
+# park_words/looking.txt (add a word, 'word = off', translate). Kept as names
+# for the vocab ratchet; the live reads go through _looking_words() below so a
+# hand-edit lands next turn.
+_PARK_VIEW_WORDS = frozenset(
+    w for w, t in tff_vocab.LOOKING_WORDS.items() if t == "park")
+_HERE_VIEW_WORDS = frozenset(
+    w for w, t in tff_vocab.LOOKING_WORDS.items() if t == "here")
 
 
 def is_look(text):
@@ -1033,13 +1039,13 @@ _DEFAULT_PHRASING_REWRITES = (
 # feature behind a stale file the player never edited. Players can still ADD
 # their own movement synonyms ('wander to = go'); only these built-ins are
 # pinned.
-_MOVE_IN_PHRASES = frozenset((
-    "go to", "goto", "go into", "go in", "enter", "visit",
-    "head to", "head into", "walk to", "step into",
-))
-_MOVE_OUT_PHRASES = frozenset((
-    "go out", "step out", "head out", "back to the park", "back out",
-))
+# Derived from tff_vocab.GOING_PHRASES, which seeds the editable
+# park_words/going.txt. Kept as names for the vocab ratchet; the live read is
+# inside _force_movement so a hand-edit lands next turn.
+_MOVE_IN_PHRASES = frozenset(
+    p for p, t in tff_vocab.GOING_PHRASES.items() if t == "in")
+_MOVE_OUT_PHRASES = frozenset(
+    p for p, t in tff_vocab.GOING_PHRASES.items() if t == "out")
 
 # 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
 # whole park -- rewritten to the stage word 'babies' so they scope like a group.
@@ -3197,19 +3203,24 @@ def _load_phrasing_rewrites():
                 verb.strip() + " ")
 
     def _force_movement(pairs):
-        """Pin the built-in movement phrases to navigation (they used to mean
-        'look'), and make sure they're all present even if the file lacks some.
-        Longer phrases compile first so 'go into' beats 'go to'/'go in'."""
+        """Pin the movement phrases to navigation (they used to mean 'look'),
+        and make sure they're all present even if the file lacks some. The
+        phrases come from the editable park_words/going.txt (merged over the
+        built-ins), so a player can add 'wander to' or turn 'visit' off. Longer
+        phrases compile first so 'go into' beats 'go to'/'go in'."""
+        _going = tff_vocab.going_phrases(_vocab_dir())
+        _in = {p for p, t in _going.items() if t == "in"}
+        _out = {p for p, t in _going.items() if t == "out"}
         by_phrase = {}
         for phrase, verb in pairs:
-            if phrase in _MOVE_IN_PHRASES:
+            if phrase in _in:
                 verb = "go"
-            elif phrase in _MOVE_OUT_PHRASES:
+            elif phrase in _out:
                 verb = "leave"
             by_phrase[phrase] = verb
-        for phrase in _MOVE_IN_PHRASES:
+        for phrase in _in:
             by_phrase.setdefault(phrase, "go")
-        for phrase in _MOVE_OUT_PHRASES:
+        for phrase in _out:
             by_phrase.setdefault(phrase, "leave")
         ordered = sorted(by_phrase.items(), key=lambda pv: -len(pv[0]))
         return [_compile(p, v) for p, v in ordered]
@@ -3820,9 +3831,9 @@ def look(save_path, focus="", who=""):
     # 'look whole park' still mean the overview, as they always did.
     _flow = _strip_lead(focus.lower(), ("the", "whole", "at")).strip()
     _flow = re.sub(r"\s+(?:room|area)$", "", _flow).strip()
-    if focus and _flow in _PARK_VIEW_WORDS:
+    if focus and _flow in _looking_words("park"):
         focus = ""                                   # explicit whole-park
-    elif focus and _flow in _HERE_VIEW_WORDS:
+    elif focus and _flow in _looking_words("here"):
         _kind, _place = _here_kind(state, who)
         if _kind == "room":
             return _describe_room(_place)
@@ -6544,9 +6555,28 @@ _DEFAULT_CREATION_WORDS = {
 # is deliberately NOT a lead -- it's the plain build-a-room verb; a room type is
 # only INVENTED when a 'new / kind of / type of' marker is present, so
 # 'build aquatic' stays plain building while 'build a new room' opens the wizard.
-_CREATION_LEADS = ("make", "create", "add", "invent", "design",
-                   "let's make", "lets make", "let's create", "lets create",
-                   "let's add", "lets add")
+# The words that BEGIN a make live in tff_vocab.CREATION_LEAD_WORDS and are
+# seeded into park_words/create.txt as 'word = start' lines (that file already
+# holds the NOUN of what you're making, so one file covers the whole idea).
+# Everything reads them live through _creation_leads() below.
+def _creation_leads():
+    """The live set of words that BEGIN making something ('make', 'invent',
+    "let's create"), built-ins merged with any 'word = start' lines the player
+    added to park_words/create.txt. Read fresh so a hand-edit lands next turn."""
+    out = set(tff_vocab.CREATION_LEAD_WORDS)
+    for word, tgt in _load_create_words(include_starts=True).items():
+        if tgt == "start":
+            out.add(word)
+    return out
+
+
+def _creation_lead_alt(*extra):
+    """The live creation leads as a regex alternation, longest first (so
+    "let's make" is peeled before "make"). Used everywhere a lead is stripped
+    off the front of a line, so a lead the player added is peeled too -- three
+    places used to carry their own hard-coded copy of this list."""
+    words = _creation_leads() | set(extra)
+    return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
 _KIND_MARKERS = (" new ", " kind of ", " type of ", " sort of ")
 
 
@@ -6735,20 +6765,28 @@ _CREATE_TEMPLATE = (
     "#\n"
     "# Each line is:   yourword = animal      (starts the make-a-critter Qs)\n"
     "#            or:  yourword = room        (starts the make-a-room Qs)\n"
+    "#            or:  yourword = start       (a word that BEGINS a make)\n"
     "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
     "#\n"
     "# --- The words that already work (here for reference; add more below) ---\n"
     + "".join(f"{w} = {t}\n" for w, t in _DEFAULT_CREATION_WORDS.items())
     + "#\n"
+    "# --- Words that BEGIN a make ('make a pond', \"let's invent an owl\") ---\n"
+    "# Turn one off with:  design = off\n"
+    + "".join(f"{w} = start\n" for w in tff_vocab.CREATION_LEAD_WORDS)
+    + "#\n"
     "# --- Your own words go below ---\n"
     "#   e.g.   pond = room\n"
     "#          beastie = animal\n"
+    "#          dream up = start\n"
 )
 
 
-def _load_create_words():
+def _load_create_words(include_starts=False):
     """Read park_words/create.txt (seed on first access): 'word = animal|room'
-    per line. Extends/overrides the built-in creation nouns. Read fresh."""
+    per line. Extends/overrides the built-in creation nouns. Read fresh.
+    `include_starts` also returns the 'word = start' lines (the words that BEGIN
+    a make) -- kept out of the default result so the noun lookup stays nouns."""
     path = _vocab_create_path()
     _seed_file(path, _CREATE_TEMPLATE)
     out = {}
@@ -6762,7 +6800,8 @@ def _load_create_words():
             continue
         word, tgt = line.split("=", 1)
         word, tgt = word.strip().lower(), tgt.strip().lower()
-        if word and tgt in ("animal", "room"):
+        _ok = ("animal", "room", "start") if include_starts else ("animal", "room")
+        if word and tgt in _ok:
             out[word] = tgt
     return out
 
@@ -6786,7 +6825,7 @@ def _creation_intent(text):
             target = words[noun]
             break
     has_lead = any(low.lstrip().startswith(v) or (" " + v + " ") in low
-                   for v in _CREATION_LEADS)
+                   for v in _creation_leads())
     has_kind = any(k in low for k in _KIND_MARKERS)
     if not target:
         # 'invent/design an owl' -- a make-verb + a bare noun that isn't one of
@@ -6805,10 +6844,13 @@ def _is_bare_make(text):
     unknown-word dump. Guarded so 'make everyone happy' (lead + real content)
     isn't hijacked -- only fires when nothing but filler follows the lead."""
     low = text.strip().lower()
-    if not any(low.startswith(v) for v in _CREATION_LEADS):
+    _leads = _creation_leads()
+    if not any(low.startswith(v) for v in _leads):
         return False
-    rest = re.sub(r"^\s*(?:please\s+|let's\s+|lets\s+)?"
-                  r"(?:make|create|add|invent|design)\s*", "", low)
+    # Peel whichever lead was actually used -- built from the live word list, so
+    # a lead the player added ('dream up = start') is peeled too.
+    rest = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt() + r")\s*",
+                  "", low)
     rest = re.sub(r"\b(?:a|an|the|some|new|another|one|something|me|kind of|"
                   r"type of|sort of)\b", " ", rest)
     return not rest.strip()
@@ -6825,8 +6867,8 @@ def _extract_creation_seed(text):
     glimmer room' -> 'glimmer'). Strips make-leads, articles, kind-markers, and
     every creation noun. Empty when the player only said 'make a new room'."""
     low = text.strip().lower()
-    low = re.sub(r"^\s*(please\s+|let's\s+|lets\s+)?"
-                 r"(make|create|add|invent|design|build)\s+", "", low)
+    low = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt("build")
+                 + r")\s+", "", low)
     low = re.sub(r"\b(a|an|the|some|new|another|me|kind of|type of|sort of)\b",
                  " ", low)
     for noun in _creation_words():
@@ -6840,8 +6882,8 @@ def _extract_seed_name(text):
     front ('invent an owl' -> 'owl'). Empty when they only said 'make a new
     species' -- then we just ask. Guards against obvious non-names."""
     low = text.strip().lower()
-    low = re.sub(r"^\s*(please\s+|let's\s+|lets\s+)?"
-                 r"(make|create|add|invent|design)\s+", "", low)
+    low = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt() + r")\s+",
+                 "", low)
     low = re.sub(r"\b(a|an|the|some|new|another|kind of|type of)\b", " ", low)
     for noun in ("critters", "creatures", "species", "animals",
                  "critter", "creature", "animal"):
@@ -8471,7 +8513,7 @@ def _run_command(save_path, text, who=""):
 
     # 'where am I' -> your current room. A whole-line question, answered before
     # the verb parse (otherwise 'where' routes into a look via the phrasings).
-    if re.sub(r"[?!.]+$", "", text.strip().lower()) in _WHERE_QUERIES:
+    if re.sub(r"[?!.]+$", "", text.strip().lower()) in _looking_words("whereami"):
         return where_am_i(save_path, who)
 
     # 'let mice live in the mouse house' -- widen a room's guest list so a

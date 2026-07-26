@@ -56,6 +56,10 @@ SURFACED = {
     "_RENAME_VERBS", "_EXPAND_VERBS", "_LIST_VERBS", "_CONVERT_VERBS",
     "_EDIT_VERBS", "_CHANGE_VERBS", "_AUTOBREED_VERBS", "_TIDY_VERBS",
     "_HELP_VERBS",
+    # looking / going / creation leads -- surfaced 2026-07-26 into
+    # park_words/looking.txt, going.txt, and create.txt ('word = start').
+    "_PARK_VIEW_WORDS", "_HERE_VIEW_WORDS", "_WHERE_QUERIES",
+    "_MOVE_IN_PHRASES", "_MOVE_OUT_PHRASES",
     "_DEFAULT_EVERYONE_WORDS", "_DEFAULT_NEWCOMER_WORDS",
     "_DEFAULT_EVERYWHERE_WORDS", "_DEFAULT_LIVING_WORDS",
     "_DEFAULT_PHRASING_REWRITES", "_DEFAULT_COLLECTIVE_DETERMINERS",
@@ -67,6 +71,11 @@ SURFACED = {
 }
 
 TODO_SURFACE = {
+    # looking / going / creation-lead words -- SURFACED 2026-07-26 into
+    # park_words/looking.txt, going.txt, and 'word = start' lines in create.txt.
+    # (_PARK_VIEW_WORDS, _HERE_VIEW_WORDS, _WHERE_QUERIES, _MOVE_IN_PHRASES,
+    #  _MOVE_OUT_PHRASES are now derived from tff_vocab; the creation leads
+    #  live there outright.)
     # places (village/den/park) -- SURFACED 2026-07-25 into park_words/places.txt
     # via _load_place_words; the frozensets are gone. The bug that started this.
     # the core action verbs -- SURFACED 2026-07-25. The words live in
@@ -74,11 +83,13 @@ TODO_SURFACE = {
     # editable lines ('examine = look'), where they can be added to, turned off
     # ('x = off') or translated. The frozensets below are now derived from that
     # single source, so they hold no words of their own. "The scandal" is over.
-    # views, queries, phrasing frames, room qualifiers
-    "_PARK_VIEW_WORDS", "_HERE_VIEW_WORDS", "_WHERE_QUERIES",
-    "_CREATION_LEADS", "_KIND_MARKERS", "_MOVE_IN_PHRASES",
-    "_MOVE_OUT_PHRASES", "_ROOM_QUALIFIERS", "_LIVING_FRONT", "_LIVING_MID",
-    "_NONACTION_STEMS",
+    # grammar frames -- the SHAPE around a surfaced word list, not words a
+    # player picks. Judgement call before moving these; some belong to the
+    # parser (tff_vocab.LEADING_NOISE) rather than a park_words file.
+    "_KIND_MARKERS",        # ' new ', ' kind of ', ' type of '
+    "_ROOM_QUALIFIERS",     # leading 'the indoor room ' peeled off a room name
+    "_LIVING_FRONT",        # 'let/allow/permit' frame around living.txt
+    "_LIVING_MID",          # 'live/belong/stay' frame around living.txt
 }
 
 INTERNAL = {
@@ -86,6 +97,13 @@ INTERNAL = {
     "_KNOWN_VERB_TOKENS",
     # derived from the surfaced view vocabulary
     "_VALID_VIEW_TARGETS",
+    # NOT player words at all: these match the game's OWN replies ("I don't
+    # know", "did you mean") so it can tell a refusal from something that
+    # actually happened. Nobody types them, so surfacing them would be
+    # meaningless. (They ARE coupled to the shipped wording -- reword those
+    # lines heavily in announcements.txt and the detection could stop matching.
+    # A real fragility, but a different problem from words trapped in code.)
+    "_NONACTION_STEMS",
 }
 
 # The ratchet -- a hardcoded LITERAL, not len(TODO_SURFACE) (that would let the
@@ -93,8 +111,12 @@ INTERNAL = {
 # one each time you surface a set; a change that RAISES it fails on purpose, so
 # a new hardcoded frozenset can't slip in registered-as-todo without a reviewer
 # seeing this number go up. Started at 34; places surfaced -> 31; the 20 core
-# action-verb sets surfaced (tff_vocab.VERB_GROUPS + editable actions.txt) -> 11.
-MAX_TODO = 11
+# action-verb sets surfaced (tff_vocab.VERB_GROUPS + editable actions.txt) -> 11;
+# looking/going/creation-lead words surfaced and _NONACTION_STEMS reclassified as
+# INTERNAL (it matches the game's own replies, not player input) -> 4.
+# What's left is grammar FRAMES, not word choices -- moving those is a design
+# judgement, not a straight surfacing.
+MAX_TODO = 4
 
 _fail = []
 
