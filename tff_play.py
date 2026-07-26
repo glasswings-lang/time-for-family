@@ -1594,23 +1594,27 @@ _DEFAULT_TIDY_SYNONYM_FORMS = (
 )
 
 def _actions_builtin_reference():
-    """A comment block for actions.txt listing the verbs the game ships with
-    (their built-in words), and documenting how to turn one OFF. So the file
-    SHOWS what exists -- not just the synonyms you add -- and a shipped word can
-    be removed or renamed ('x = off', then 'examine = look'). Making the built-in
-    list itself fully file-defined comes with the parser rebuild (P4); today the
-    file adds words and turns them off on top of the built-ins."""
+    """The built-in verb words written into actions.txt as REAL, editable lines
+    (one 'word = action' per line), the same treatment room_types.txt gives kind
+    words. So every word the game answers to is visible and changeable in plain
+    text: add your own, turn one off ('x = off'), or translate one (turn the
+    English word off and add yours). Grouped by action, with the action's own
+    name first so the file reads as a list of what the park can do."""
     lines = [
         "#",
-        "# --- The verbs the game ships with (here so you can see them) ---",
-        "# Add your own word for any of these above (yourword = the verb).",
-        "# Turn a shipped word OFF with:   theword = off",
-        "#   e.g.  x = off        (stop 'x' meaning look)",
-        "#         examine = off  then  regarder = look   (rename/translate it)",
+        "# =====================================================================",
+        "# THE VERBS THE GAME SHIPS WITH -- real lines, yours to change.",
+        "#   Turn one off:      x = off",
+        "#   Translate one:     examine = off   then   regarder = look",
+        "#   Add your own:      boops = pet",
+        "# (Turning one off never breaks the action -- the other words still",
+        "#  reach it, and you can always give it a new word of your own.)",
         "#",
     ]
     for group, words in tff_vocab.VERB_GROUPS.items():
-        lines.append(f"#   {group:<10} <- " + ", ".join(words))
+        lines.append(f"# -- {group} --")
+        for w in words:
+            lines.append(f"{w} = {group}")
     return "\n".join(lines) + "\n"
 
 
@@ -8492,7 +8496,13 @@ def _run_command(save_path, text, who=""):
     # the player turned OFF in actions.txt counts as unknown here (so it can be
     # renamed), but a turned-off word is still a valid alias TARGET below.
     if verb not in _known_verb_tokens_now():
-        learned = _effective_aliases()["verbs"].get(verb)
+        # A word the player turned OFF stays off: don't let the alias map revive
+        # it. The built-in words are seeded into actions.txt as real lines
+        # ('dig = dig'), so without this an identity line would hand a
+        # turned-off word straight back. An off word is still a valid alias
+        # TARGET, so 'excavate = dig' keeps working after 'dig = off'.
+        learned = (None if verb in _disabled_verbs()
+                   else _effective_aliases()["verbs"].get(verb))
         if learned in _KNOWN_VERB_TOKENS:
             verb = learned
         elif verb in _AFFIRM or len(verb) < 2:

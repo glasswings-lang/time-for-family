@@ -47,6 +47,15 @@ _PAT = re.compile(
 #              grammar frame around a surfaced set). Exempt, with a reason.
 
 SURFACED = {
+    # the core action verbs -- derived from tff_vocab.VERB_GROUPS, seeded into
+    # park_words/actions.txt as real editable lines (add / 'word = off' /
+    # translate). Surfaced 2026-07-25.
+    "_LOOK_VERBS", "_MOVE_VERBS", "_GO_VERBS", "_LEAVE_VERBS",
+    "_CARE_VERBS", "_AFFECTION_CARE_VERBS", "_METER_CARE_VERBS",
+    "_ADOPT_VERBS", "_DIG_VERBS", "_BUILD_VERBS", "_BREED_VERBS",
+    "_RENAME_VERBS", "_EXPAND_VERBS", "_LIST_VERBS", "_CONVERT_VERBS",
+    "_EDIT_VERBS", "_CHANGE_VERBS", "_AUTOBREED_VERBS", "_TIDY_VERBS",
+    "_HELP_VERBS",
     "_DEFAULT_EVERYONE_WORDS", "_DEFAULT_NEWCOMER_WORDS",
     "_DEFAULT_EVERYWHERE_WORDS", "_DEFAULT_LIVING_WORDS",
     "_DEFAULT_PHRASING_REWRITES", "_DEFAULT_COLLECTIVE_DETERMINERS",
@@ -58,16 +67,13 @@ SURFACED = {
 }
 
 TODO_SURFACE = {
-    # the core action verbs -- the words the kid actually types to DO things,
-    # and the LEAST editable thing in the game. this is the scandal.
-    "_LOOK_VERBS", "_MOVE_VERBS", "_GO_VERBS", "_LEAVE_VERBS",
-    "_CARE_VERBS", "_AFFECTION_CARE_VERBS", "_METER_CARE_VERBS",
-    "_ADOPT_VERBS", "_DIG_VERBS", "_BUILD_VERBS", "_BREED_VERBS",
-    "_RENAME_VERBS", "_EXPAND_VERBS", "_LIST_VERBS", "_CONVERT_VERBS",
-    "_EDIT_VERBS", "_CHANGE_VERBS", "_AUTOBREED_VERBS", "_TIDY_VERBS",
-    "_HELP_VERBS",
     # places (village/den/park) -- SURFACED 2026-07-25 into park_words/places.txt
     # via _load_place_words; the frozensets are gone. The bug that started this.
+    # the core action verbs -- SURFACED 2026-07-25. The words live in
+    # tff_vocab.VERB_GROUPS and are seeded into park_words/actions.txt as real
+    # editable lines ('examine = look'), where they can be added to, turned off
+    # ('x = off') or translated. The frozensets below are now derived from that
+    # single source, so they hold no words of their own. "The scandal" is over.
     # views, queries, phrasing frames, room qualifiers
     "_PARK_VIEW_WORDS", "_HERE_VIEW_WORDS", "_WHERE_QUERIES",
     "_CREATION_LEADS", "_KIND_MARKERS", "_MOVE_IN_PHRASES",
@@ -86,8 +92,9 @@ INTERNAL = {
 # backlog grow freely). This is the current count of trapped sets. Lower it by
 # one each time you surface a set; a change that RAISES it fails on purpose, so
 # a new hardcoded frozenset can't slip in registered-as-todo without a reviewer
-# seeing this number go up. Started at 34; places surfaced -> 31.
-MAX_TODO = 31
+# seeing this number go up. Started at 34; places surfaced -> 31; the 20 core
+# action-verb sets surfaced (tff_vocab.VERB_GROUPS + editable actions.txt) -> 11.
+MAX_TODO = 11
 
 _fail = []
 
