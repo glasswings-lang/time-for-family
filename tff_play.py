@@ -1314,7 +1314,7 @@ def known_verbs():
     aliases. Park mode calls this to decide which of a kin's *action-emotes*
     are real moves (so *feeds luna* routes to the game, *smiles* is left as
     feeling)."""
-    return set(_KNOWN_VERB_TOKENS) | set(_effective_aliases().get("verbs", {}))
+    return set(_known_verb_tokens_now()) | set(_effective_aliases().get("verbs", {}))
 
 
 def known_targets(save_path):
@@ -1589,6 +1589,27 @@ _DEFAULT_TIDY_SYNONYM_FORMS = (
     "declutter", "declutters", "decluttering",
 )
 
+def _actions_builtin_reference():
+    """A comment block for actions.txt listing the verbs the game ships with
+    (their built-in words), and documenting how to turn one OFF. So the file
+    SHOWS what exists -- not just the synonyms you add -- and a shipped word can
+    be removed or renamed ('x = off', then 'examine = look'). Making the built-in
+    list itself fully file-defined comes with the parser rebuild (P4); today the
+    file adds words and turns them off on top of the built-ins."""
+    lines = [
+        "#",
+        "# --- The verbs the game ships with (here so you can see them) ---",
+        "# Add your own word for any of these above (yourword = the verb).",
+        "# Turn a shipped word OFF with:   theword = off",
+        "#   e.g.  x = off        (stop 'x' meaning look)",
+        "#         examine = off  then  regarder = look   (rename/translate it)",
+        "#",
+    ]
+    for group, words in tff_vocab.VERB_GROUPS.items():
+        lines.append(f"#   {group:<10} <- " + ", ".join(words))
+    return "\n".join(lines) + "\n"
+
+
 _ACTIONS_TEMPLATE = (
     "# Park actions -- your word list for THINGS A KIN DOES. Hand-edit freely.\n"
     "#\n"
@@ -1610,6 +1631,7 @@ _ACTIONS_TEMPLATE = (
     "# the extras a fresh name from their species' pool. These are just other\n"
     "# ways to ask for it.\n"
     + "".join(f"{w} = tidy\n" for w in _DEFAULT_TIDY_SYNONYM_FORMS)
+    + _actions_builtin_reference()
     + "#\n"
     "# --- Your own action words go below ---\n"
     "#   e.g.   boops = pet\n"
@@ -2347,6 +2369,40 @@ def _load_vocab_actions():
     return out
 
 
+def _disabled_verbs():
+    """Verb WORDS the player has turned off in park_words/actions.txt with a
+    'word = off' line -- so a shipped verb can be removed, or renamed by turning
+    the built-in word off and adding your own ('x = off', 'examine = look').
+    Read fresh each turn; empty by default. Only the left-hand WORD is disabled
+    as something-you-type; the same word can still be an alias TARGET (so
+    'excavate = dig' keeps working even after 'dig = off')."""
+    path = _vocab_actions_path()
+    _seed_file(path, _ACTIONS_TEMPLATE)
+    off = set()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return off
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = word.strip().lower()
+        if word and target.strip().lower() in tff_vocab.OFF_TARGETS:
+            off.add(word)
+    return off
+
+
+def _known_verb_tokens_now():
+    """The built-in verb tokens a TYPED word is matched against, minus any the
+    player turned off in actions.txt. (Alias targets still use the full set --
+    see _disabled_verbs -- so a turned-off word can be re-reached under a new
+    name.)"""
+    off = _disabled_verbs()
+    return (_KNOWN_VERB_TOKENS - off) if off else _KNOWN_VERB_TOKENS
+
+
 def _seed_creatures(cdir):
     """Seed one nickname file per default species (creatures/<species>.txt) if
     that file is missing -- so each species is self-contained, no headers."""
@@ -2589,7 +2645,12 @@ def _set_pending(save_path, pending, who=""):
 
 
 def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
-    guess = difflib.get_close_matches(token, _VERB_SUGGESTIONS, n=1, cutoff=0.72)
+    # Never suggest a verb the player turned OFF -- otherwise 'dig = off' then a
+    # typed 'dig' would offer "did you mean 'dig'?" and looping 'yes' back onto
+    # the word they just disabled (exactly the did-you-mean loop we forbid).
+    off = _disabled_verbs()
+    pool = [v for v in _VERB_SUGGESTIONS if v not in off]
+    guess = difflib.get_close_matches(token, pool, n=1, cutoff=0.72)
     suggest = guess[0] if guess else None
     _set_pending(save_path, {"kind": "verb", "token": token, "rest": rest,
                              "orig": orig_text, "suggest": suggest}, who)
@@ -2601,7 +2662,7 @@ def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     return _say("dym_verb_list",
                 "I don't know the word '{token}' yet. I can: {options}. Tell me "
                 "which one you mean and I'll remember it for next time.",
-                token=token, options=", ".join(_VERB_SUGGESTIONS))
+                token=token, options=", ".join(pool))
 
 
 def _ask_learn_species(save_path, token, orig_text, who=""):
@@ -8421,8 +8482,10 @@ def _run_command(save_path, text, who=""):
             return answered
         _set_pending(save_path, None, who)  # not an answer -- treat as a fresh command
 
-    # Unknown verb: use a word we've already learned, or ask to learn it.
-    if verb not in _KNOWN_VERB_TOKENS:
+    # Unknown verb: use a word we've already learned, or ask to learn it. A verb
+    # the player turned OFF in actions.txt counts as unknown here (so it can be
+    # renamed), but a turned-off word is still a valid alias TARGET below.
+    if verb not in _known_verb_tokens_now():
         learned = _effective_aliases()["verbs"].get(verb)
         if learned in _KNOWN_VERB_TOKENS:
             verb = learned
