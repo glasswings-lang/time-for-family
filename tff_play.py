@@ -2964,17 +2964,19 @@ def _resolve_room(state, name):
                 m = re.search(r"(\d+)\s*$", room.get("name", ""))
                 if m and m.group(1) == tkey:
                     return room
-    # 1. exact name (case-insensitive) or exact id -- article-agnostic, so a
-    #    room whose real name is 'the front yard' also answers to 'front yard'
-    #    (go_to_room strips the leading article before we ever get here). A real
-    #    name ALWAYS wins over the kind-word branch below, so a name that happens
-    #    to contain a type word ('the front YARD', 'the mouse HOUSE') is never
-    #    mistaken for "every outdoor / indoor room".
-    nk = _name_key(name)
-    for room in rooms:
-        rn = room.get("name", "")
-        if rn.lower() == key or _name_key(rn) == nk or room.get("id") == name:
-            return room
+    # 1. the NAME (or id), via the scoped parser's one resolver -- article-
+    #    agnostic, so a room really called 'the front yard' also answers to
+    #    'front yard'. tff_parse.resolve_reference owns the precedence rule (a
+    #    real name always beats a type word buried inside it), so the dispatcher
+    #    and the parser can't drift on what a phrase means. Two rooms sharing a
+    #    name-key come back as 'ambiguous' -> ask which, never guess.
+    _scope = {"rooms": rooms, "creatures": [], "places": {},
+              "kind_words": _kind_words(True)}
+    _kind, _val = tff_parse.resolve_reference({"head": name}, _scope)
+    if _kind == "room":
+        return _val
+    if _kind == "ambiguous":
+        raise _Ambiguous("room", _val)
     # 1b. a bare number means the room with that number: '4' -> Glade 4,
     #     'care for 2' -> Indoor 2. Rooms are numbered, so typing the number
     #     is the obvious shortcut.
