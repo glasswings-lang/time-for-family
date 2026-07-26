@@ -148,7 +148,10 @@ VERB_GROUPS = {
     "look": ("look", "l", "examine", "inspect", "x", "see"),
     "move": ("move", "put", "send"),
     "go": ("go", "goto", "enter", "visit"),
-    "leave": ("leave", "exit"),
+    # 'out' / 'back' / 'outside' are what people actually type to step back out
+    # to the park (they were only recognised as walkthrough-escape words, so
+    # outside a walkthrough a bare 'out' dead-ended on "I don't know 'out'").
+    "leave": ("leave", "exit", "out", "back", "outside"),
     "care": ("care", "cares", "caring", "feed", "feeds", "feeding",
              "tend", "tends", "tending", "clean", "cleans",
              "pet", "pets", "petting", "hold", "holds", "holding",

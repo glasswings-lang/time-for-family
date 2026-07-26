@@ -1035,6 +1035,16 @@ def main():
     r = fy("the front yard")   # answer the disambig
     check("front yard" in r.lower() and "which room did you mean" not in r.lower(),
           "answering 'the front yard' resolves the ask (no loop)", r[:90])
+    # A bare place NAME with no verb is a move (how you type in a MUD), not an
+    # unknown word -- 'the front yard' used to dead-end on "I don't know 'the'".
+    fy("leave")
+    r = fy("the front yard")
+    check("front yard" in r.lower() and "i don't know" not in r.lower(),
+          "a bare room name with no verb walks you there", r[:90])
+    # ...and the natural words for stepping back out work outside a walkthrough.
+    r = fy("out")
+    check("i don't know" not in r.lower(),
+          "'out' steps back to the park (not an unknown word)", r[:90])
     # A modder can turn a colliding built-in OFF in the editable file.
     _kv = pathlib.Path(tempfile.mkdtemp())
     tff_play.set_vocab_dir(_kv)
