@@ -98,6 +98,29 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 
 ## The parser conventions (the text layer)
 
+- **`tff_vocab.py` owns the WORDS; `tff_parse.py` owns the SHAPE.** Verb words,
+  room-type ("kind") words, number words and emotes live in `tff_vocab` and are
+  seeded into `park_words/*.txt` as **real editable lines** (add a word,
+  `word = off` to remove one, translate by turning the English word off and
+  adding your own). `tff_parse` reads a line into verb + object phrases and
+  resolves a referent by ONE precedence: **room name > place > creature > kind
+  word**. A room's own name always beats a type word buried inside it — that's
+  why `the front yard` is a room, not "every outdoor room".
+- **Dispatch keys on the canonical verb GROUP** (`tff_vocab.verb_word_map()`),
+  not on the `_*_VERBS` frozensets (those are derived, kept for the ratchet test).
+- **`dev/vocab_surfacing_smoke.py` is a RATCHET** on player words trapped in
+  code. Its `MAX_TODO` may only go DOWN. Surfacing a set means moving it to
+  `SURFACED` and lowering the number. Currently **11**.
+- **Never let a structural word be taught as a verb.** Articles/joining words are
+  the scaffolding of every command; `_unteachable` refuses them on write and
+  filters them on read. A real park had `the` learned as a verb, dormant until
+  its target became a verb token — then every command starting with "the" would
+  have fired it. **When you add a new verb token, check `user_data/aliases.json`
+  for old learned aliases that would suddenly activate.**
+- **Don't swallow `_DidYouMean` / `_Ambiguous` in a `try/except Exception`.**
+  They're answers, not failures — `command()` turns them into a question the
+  player can say 'yes' to. Re-raise them explicitly in any defensive handler.
+
 - **Every player-visible string in `tff_play` must be plain-text editable.** Load via `_say(ann_key, default, **kw)` — the parameterized twin of `_ask_prompt`, with a code-side fallback so a blanked/absent line is never empty. Register the key in `DEFAULT_ANNOUNCEMENTS` in `tff_announcements.py`. Don't ship a new hard-coded prompt string.
 - **Every did-you-mean must RAISE `_DidYouMean`, not return the sentence.** Returning a sentence turns the suggestion into a question you can't answer — Rozaya followed one such instruction literally and looped six times in one session. `_resolve_retry` splices the picked name back into the original line and re-runs.
 - **Any answerable did-you-mean must contain "yes" AND `yes` must resolve it.** Pinned by `did_you_mean_smoke.py`. Wording is freely rewordable in announcements.txt; the invariant is what the smoke enforces.
