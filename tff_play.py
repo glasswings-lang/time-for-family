@@ -1535,9 +1535,26 @@ def _write_aliases(data):
         pass
 
 
+def _unteachable(token):
+    """True for a word that must NEVER be learned as a verb or species, however
+    a player answers a 'tell me which one you mean' prompt.
+
+    Structural words -- articles and joining words ('the', 'to', 'a') -- are the
+    scaffolding every other command is built from. A real park had 'the' taught
+    as a verb (from a loop where the game asked what the unknown word 'the'
+    meant), which lay dormant only because the action it pointed at wasn't a verb
+    yet; the day it became one, EVERY command starting with 'the' would have run
+    it. Cheap to refuse, very expensive to debug. Applied on read as well as on
+    write, so an already-poisoned alias file is neutralised without an edit."""
+    t = (token or "").strip().lower()
+    return (not t) or t in tff_vocab.LEADING_NOISE
+
+
 def _learn_alias(kind, token, canonical):
     token = (token or "").strip().lower()
     if not token or not canonical:
+        return
+    if kind == "verbs" and _unteachable(token):
         return
     data = _load_aliases()
     data.setdefault(kind, {})[token] = canonical
@@ -2563,8 +2580,13 @@ def _effective_aliases():
     base = _load_aliases()
     va = _load_vocab_actions()
     vc = _load_vocab_creatures()
+    # Drop any structural word that was taught as a verb in an older session
+    # (see _unteachable) -- filtering on READ means a poisoned aliases.json can
+    # never fire, without rewriting the player's file behind their back.
+    _verbs = {**va.get("verbs", {}), **base.get("verbs", {})}
+    _verbs = {w: t for w, t in _verbs.items() if not _unteachable(w)}
     return {
-        "verbs": {**va.get("verbs", {}), **base.get("verbs", {})},
+        "verbs": _verbs,
         "species": {**vc, **va.get("species", {}), **base.get("species", {})},
     }
 

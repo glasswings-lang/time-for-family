@@ -1045,6 +1045,18 @@ def main():
     r = fy("out")
     check("i don't know" not in r.lower(),
           "'out' steps back to the park (not an unknown word)", r[:90])
+    # A structural word must never be learnable as a verb. A real park had 'the'
+    # taught as a verb (from a loop where the game asked what the unknown word
+    # 'the' meant); it lay dormant only because its target wasn't a verb yet,
+    # and would have made EVERY command starting with 'the' run that action.
+    # Refused on write AND filtered on read, so old poisoned data can't fire.
+    tff_play._learn_alias("verbs", "the", "look")
+    check(tff_play._effective_aliases()["verbs"].get("the") is None,
+          "a structural word ('the') can never be taught as a verb")
+    r = fy("the front yard")
+    check("front yard" in r.lower(),
+          "...so 'the <room>' still means that room, not a learned action",
+          r[:90])
     # An emote is a feeling, not a word to teach.
     r = fy("purr")
     check("i don't know" not in r.lower() and "purr" in r.lower(),
