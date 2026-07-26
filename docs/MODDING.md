@@ -278,6 +278,11 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   `remember Indoor 1 as the cottage`.
 - **`places.txt`** — your words for the village / den / park
   (`the meadow = village`, `the crib = den`).
+- **`looking.txt`** — what a plain `look` shows, and how you ask where you are:
+  `word = park` (the whole park), `= here` (just this room), or `= whereami`
+  (the question "where am I?"). Translate freely — `partout = park`.
+- **`going.txt`** — the phrases for moving: `phrase = in` (stepping into
+  somewhere) or `= out` (back to the park). Add `wander to = in` if you like.
 - **`creatures/<species>.txt`** — nicknames per species, one per line
   (`kitty`, `kitties`). The filename says which species.
 - **`meters.txt`** — your names for a room's meters (`grub = food`).
@@ -305,7 +310,9 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 - **`phrasings.txt`** / **`questions.txt`** — whole phrasings rewritten to a
   command (`where are the babies` → a look).
 - **`living.txt`** — the trigger words for `let mice live in the mouse house`.
-- **`create.txt`** — the words that start making a new critter or room.
+- **`create.txt`** — making things. `word = animal` / `= room` says WHAT you're
+  making (`beastie = animal`); `word = start` is a word that BEGINS a make
+  (`dream up = start`, so "dream up a new critter" works).
 - **`views.txt`** — words that switch what a `look` shows.
 
 ## Renaming creatures and growing your name list

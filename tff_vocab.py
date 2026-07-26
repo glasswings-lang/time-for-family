@@ -277,6 +277,119 @@ def emote_words(vocab_dir, seed=True):
 
 
 # --------------------------------------------------------------------------
+# Looking words: what a bare 'look' should SHOW. 'park' = the whole park even
+# when you're standing in a room; 'here' = the room you're in; 'whereami' = the
+# whole-line question "where am I". Seeds park_words/looking.txt.
+LOOKING_WORDS = {
+    "park": "park", "around": "park", "everywhere": "park",
+    "everything": "park", "overview": "park", "about": "park",
+    "the whole thing": "park",
+    "here": "here", "this": "here", "current": "here", "my": "here",
+    "where i am": "here", "this one": "here",
+    "where am i": "whereami", "where are we": "whereami",
+    "where do i stand": "whereami", "which room am i in": "whereami",
+    "what room am i in": "whereami", "where's this": "whereami",
+    "whereami": "whereami",
+}
+
+# Going phrases: the multi-word ways of saying you're moving between places.
+# 'in' = stepping into somewhere, 'out' = back out to the park. Seeds
+# park_words/going.txt. (The single-word verbs -- go / enter / leave -- live in
+# VERB_GROUPS and actions.txt; these are the PHRASES built around them.)
+GOING_PHRASES = {
+    "go to": "in", "goto": "in", "go into": "in", "go in": "in",
+    "enter": "in", "visit": "in", "head to": "in", "head into": "in",
+    "walk to": "in", "step into": "in",
+    "go out": "out", "step out": "out", "head out": "out",
+    "back to the park": "out", "back out": "out",
+}
+
+# The words that BEGIN making something new ("make a pond", "let's invent an
+# owl"). The noun that says WHAT you're making lives in create.txt already; these
+# are seeded into the same file as 'word = start', so one file holds the whole
+# idea of making things.
+CREATION_LEAD_WORDS = (
+    "make", "create", "add", "invent", "design",
+    "let's make", "lets make", "let's create", "lets create",
+    "let's add", "lets add",
+)
+
+
+def _looking_seed():
+    lines = [
+        "# Looking words -- what a plain 'look' SHOWS you, and how you ask",
+        "# where you are. Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   your word = park | here | whereami",
+        "#   park      -- the whole park, even while you're stood in a room",
+        "#   here      -- just the room you're standing in",
+        "#   whereami  -- the whole question 'where am I?'",
+        "#",
+        "#   partout = park      (add your own, any language)",
+        "#   about = off         (turn a shipped one off)",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for target in ("park", "here", "whereami"):
+        for word in sorted(w for w, t in LOOKING_WORDS.items() if t == target):
+            lines.append(f"{word} = {target}")
+    lines += ["#", "# --- Your own looking words go below ---", ""]
+    return "\n".join(lines)
+
+
+def _going_seed():
+    lines = [
+        "# Going phrases -- the ways you say you're moving somewhere.",
+        "# Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   your phrase = in | out",
+        "#   in   -- stepping INTO a room / the village / the den",
+        "#   out  -- stepping back OUT to the park",
+        "#",
+        "#   wander to = in       (add your own, any length)",
+        "#   visit = off          (turn a shipped one off)",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The phrases the game ships with ---",
+    ]
+    for target in ("in", "out"):
+        for ph in sorted(p for p, t in GOING_PHRASES.items() if t == target):
+            lines.append(f"{ph} = {target}")
+    lines += ["#", "# --- Your own going phrases go below ---", ""]
+    return "\n".join(lines)
+
+
+def _merged(builtin, path, valid, seed_text, seed=True):
+    """Built-in map overlaid with an editable file: a line adds or changes a
+    word, 'word = off' removes one, and only the listed target values count."""
+    if seed:
+        seed_file(path, seed_text)
+    overrides, removed = parse_map_file(path)
+    merged = dict(builtin)
+    for w, t in overrides.items():
+        if t in valid:
+            merged[w] = t
+    for w in removed:
+        merged.pop(w, None)
+    return merged
+
+
+def looking_words(vocab_dir, seed=True):
+    """Merged looking-word map (word -> park | here | whereami)."""
+    return _merged(LOOKING_WORDS, Path(vocab_dir) / "looking.txt",
+                   ("park", "here", "whereami"), _looking_seed(), seed)
+
+
+def going_phrases(vocab_dir, seed=True):
+    """Merged going-phrase map (phrase -> in | out)."""
+    return _merged(GOING_PHRASES, Path(vocab_dir) / "going.txt",
+                   ("in", "out"), _going_seed(), seed)
+
+
+# --------------------------------------------------------------------------
 # Parser grammar words (used by tff_parse -- the scoped parser core). Defaults
 # in code for now; these are the "little words" the spine doc flagged as the
 # missing MUD piece, and are the natural next thing to file-back.
