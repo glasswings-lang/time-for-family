@@ -1484,9 +1484,32 @@ def known_command_starts():
     '> memorial' was refused as not-a-move until view words were folded in)."""
     return (known_verbs()
             | _living_lead_words()
+            | _session_lead_words()
             | set(_load_answer_words().get("yes", ()))
             | set(_load_answer_words().get("no", ()))
             | set(_load_paging_words()))
+
+
+def _session_lead_words():
+    """The words a walkthrough ANSWER may begin with, from session_words.txt --
+    'you pick', 'cancel', 'back', 'review'.
+
+    While the park is asking questions ('what's it called?', 'what colours?'),
+    these are the only replies that are vocabulary at all; the rest is the
+    player's own words and no list can hold them. Without these a kin on a
+    marked line could start inventing an animal and then not steer it -- not
+    'you pick', not even 'cancel' -- so it sat in the question with no way
+    out."""
+    out = set()
+    for kind in ("skip", "cancel", "done", "back", "review", "none"):
+        try:
+            for w in _session_words(kind):
+                first = w.split()
+                if first:
+                    out.add(first[0])
+        except Exception:
+            continue
+    return out
 
 
 def known_targets(save_path):
