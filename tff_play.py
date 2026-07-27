@@ -6320,12 +6320,22 @@ def _rooms_overview(save_path, state, who=""):
     if not rooms:
         return _say("rooms_overview_none",
                     "No rooms yet. Dig for materials, then 'build indoor'.")
-    # Track who's short on affection so a quick scan can't hide neglect: the
-    # compact view lists counts only, so without this a lonely creature is
-    # invisible until you 'look at' each room one by one. LONELY_BELOW matches
-    # the 'lonely' mood word (_mood_word) so the flag and the word always agree.
-    LONELY_BELOW = 0.3
-    lonely_total = 0
+    # Two DIFFERENT questions, deliberately kept apart -- they were one number
+    # once, and conflating them is what made a roomful of family read as
+    # "6 feeling lonely" in the survey while 'look at' the same room called
+    # five of the six content.
+    #
+    #   "feeling lonely" asks what the mood word asks -- is anyone they KNOW
+    #   here with them -- so the survey and 'look at <room>' can never disagree
+    #   about who is lonely. It goes through _mood_word for exactly that reason:
+    #   one rule, one place, no second threshold to drift.
+    #
+    #   "could use some attention" (the footer) is about the care meters, and
+    #   that's all it's ever been -- it's what stops a quick scan hiding a room
+    #   nobody has topped up. Care ebbing is harmless and expected, so it is NOT
+    #   loneliness and must not be worded as it.
+    ATTENTION_BELOW = 0.3
+    attention_total = 0
     lowest = None   # (name, pct) of the least-loved creature living in a room
     rows = []
     for r in rooms:
@@ -6361,13 +6371,14 @@ def _rooms_overview(save_path, state, who=""):
         n_lonely = 0
         for c in cs:
             aff = c.get("affection", 0.5)
-            if aff < LONELY_BELOW:
+            if _mood_word(c, r) == "lonely":
                 n_lonely += 1
+            if aff < ATTENTION_BELOW:
+                attention_total += 1
             pct_c = round(aff * 100)
             if lowest is None or pct_c < lowest[1]:
                 lowest = (c.get("name", "someone"), pct_c)
         if n_lonely:
-            lonely_total += n_lonely
             line += _say("rooms_overview_room_lonely",
                          " - {lonely} feeling lonely", lonely=n_lonely)
         rows.append(line)
@@ -6389,12 +6400,12 @@ def _rooms_overview(save_path, state, who=""):
     elif d:
         foot.append(_say("rooms_overview_den_many",
                          "  - {place} - {count} growing up", place=_dn, count=d))
-    if lonely_total and lowest is not None:
+    if attention_total and lowest is not None:
         foot.append(_say(
             "rooms_overview_attention",
             "{total} across the park could use some attention - lowest is "
             "{name} at {pct}%.",
-            total=lonely_total, name=lowest[0], pct=lowest[1]))
+            total=attention_total, name=lowest[0], pct=lowest[1]))
     expecting = state.get("expecting", [])
     if expecting:
         _ne = len(expecting)
