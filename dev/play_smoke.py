@@ -1850,6 +1850,31 @@ def main():
               r[:200])
         dpl("leave")
 
+    # --- the two vocabulary questions, and why they must stay different -----
+    # known_verbs answers "is this emote an ACTION?" for park mode, so it has
+    # to stay narrow: a feeling is not a failed move, and a word that only ever
+    # turns up mid-sentence must never make '*everyone gathers*' run something.
+    # known_command_starts answers the wider "could this line be a command?"
+    # for a caller holding a line the player already MARKED as one (hearthkin's
+    # '> '). Both read the editable files rather than lists of their own, so a
+    # word a player adds to answers.txt / paging.txt / living.txt reaches the
+    # right one of them without a code edit.
+    _kv, _kc = tff_play.known_verbs(), tff_play.known_command_starts()
+    check(_kv < _kc, "known_command_starts is strictly wider than known_verbs")
+    for _w in ("let", "yes", "no", "more"):
+        check(_w in _kc,
+              f"a kin can answer / let-live with '{_w}' on a marked line")
+    # The narrow list must NOT gain these. 'everyone' and 'live' are the ones
+    # that bite: they lead perfectly ordinary emotes.
+    for _w in ("everyone", "sure", "right", "continue", "live", "can"):
+        check(_w not in _kv,
+              f"'{_w}' stays OUT of the emote router (a feeling is not a move)")
+    # File-driven, not a list in code: a trigger a player adds contributes its
+    # own lead word, and a middle word never becomes one.
+    check("let" in tff_play._living_lead_words()
+          and "live" not in tff_play._living_lead_words(),
+          "let-live leads come from living.txt, minus the joining words")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")
