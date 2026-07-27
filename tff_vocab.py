@@ -171,6 +171,10 @@ VERB_GROUPS = {
              "fix", "fixes", "revise", "revises", "redo"),
     "autobreed": ("autobreed", "auto-breed", "autobreeding"),
     "tidy": ("tidy", "tidies", "tidied", "untangle", "untangles"),
+    # Giving a dug-up thing to a creature. A gift is permanent and remembers
+    # who it came from, so this is care that doesn't drain away.
+    "give": ("give", "gives", "giving", "gift", "gifts", "hand", "hands",
+             "offer", "offers"),
     "help": ("help", "commands", "?", "what"),
 }
 
@@ -186,7 +190,8 @@ METER_CARE_WORDS = ("fill", "fills", "filling", "refill", "refills",
 # Standalone verb tokens with no inflections/synonyms, recognised directly
 # (they map to their own one-word command).
 EXTRA_VERB_TOKENS = ("reset", "reload", "refresh", "rooms", "overview",
-                     "species", "meters", "animals", "adoptable", "accepts")
+                     "species", "meters", "animals", "adoptable", "accepts",
+                     "things", "inventory", "stuff")
 
 
 def all_verb_tokens():
@@ -397,7 +402,7 @@ def going_phrases(vocab_dir, seed=True):
 # Verbs of the shape "<verb> A <sep> B" -- they take TWO objects joined by a
 # separator (move Mittens TO Indoor 1; convert the pond INTO a glade; rename X
 # TO Y). Every other verb takes a single object (or none).
-TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename"))
+TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename", "give"))
 
 # The little words that JOIN two objects in a two-object command.
 OBJECT_SEPARATORS = frozenset(("to", "into", "onto"))

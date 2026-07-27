@@ -1090,6 +1090,43 @@ def main():
     # The words are the player's: closeness lines come from an editable pool.
     check(hasattr(tff_engine, "CLOSENESS_LINES") and tff_engine.CLOSENESS_LINES,
           "closeness lines load from the editable closeness.txt pool")
+
+    # --- giving: the dug-up things finally do something --------------------
+    # Objects and treasures stacked up in the inventory and were spent on
+    # nothing -- only raw materials were, on rooms -- while every one of them
+    # is obviously a thing you'd give an animal. A gift is permanent: it
+    # belongs to that creature and remembers who it came from.
+    for _ in range(30):
+        fy("dig 40")
+    _stock = tff_engine.giftable_items(tff_play._load(fy_save))
+    if _stock:
+        _thing = sorted(_stock)[0]
+        _before = _stock[_thing][0]
+        r = fy("things")
+        check(_thing in r.lower() or _thing in r,
+              "'things' lists what you could give away", r[:80])
+        r = fy(f"give the {_thing} to Pal1")
+        check("pal1" in r.lower() and "theirs now" in r.lower(),
+              f"'give the {_thing} to Pal1' hands it over", r[:100])
+        _after = tff_engine.giftable_items(tff_play._load(fy_save)).get(
+            _thing, (0, ""))[0]
+        check(_after == _before - 1, "giving spends one from the inventory")
+        r = fy("look at Pal1")
+        check(_thing in r.lower() and "gift" in r.lower(),
+              "the gift shows on the creature, with who gave it", r[:140])
+        # It must SURVIVE -- a gift that evaporated would be the same trap as
+        # affection decaying overnight.
+        _cat = next(c for rm in tff_play._load(fy_save)["rooms"]
+                    for c in rm["creatures"] if c["name"] == "Pal1")
+        check(any(g.get("from") == "Wren"
+                  for g in tff_engine.gifts_of(_cat)),
+              "the gift permanently records who gave it")
+        r = fy("give a spaceship to Pal1")
+        check("haven't got" in r.lower(),
+              "giving something you don't have says so kindly", r[:80])
+        r = fy("give")
+        check("give <thing>" in r.lower() or "say:" in r.lower(),
+              "a bare 'give' explains the shape instead of erroring", r[:80])
     # A structural word must never be learnable as a verb. A real park had 'the'
     # taught as a verb (from a loop where the game asked what the unknown word
     # 'the' meant); it lay dormant only because its target wasn't a verb yet,
