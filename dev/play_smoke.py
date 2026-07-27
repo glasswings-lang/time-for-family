@@ -1072,6 +1072,24 @@ def main():
     check("lonely" in _line3.lower(),
           "a creature with nobody it knows IS still described as lonely",
           _line3)
+    # A bond that exists but is never mentioned isn't visible to the player.
+    # The room notes ONE closeness (never one per pair -- that would bury the
+    # room and flood a screen reader), and the single-creature view says who
+    # they have with them, aggregated into one line.
+    check(any("Pal1" in l and "Pal2" in l for l in r.splitlines()),
+          "the room view notices a pair who belong together", r[-90:])
+    check(sum(1 for l in r.splitlines()
+              if "Pal1" in l and "Pal2" in l) == 1,
+          "...exactly ONE closeness line, however many pairs are in the room")
+    r2 = fy("look at Pal1")
+    check("pal2" in r2.lower() and "partner" in r2.lower(),
+          "'look at <creature>' names their partner", r2[:110])
+    r3 = fy("look at Pal3")
+    check("here with them" not in r3.lower(),
+          "a creature with nobody gets no company line", r3[:110])
+    # The words are the player's: closeness lines come from an editable pool.
+    check(hasattr(tff_engine, "CLOSENESS_LINES") and tff_engine.CLOSENESS_LINES,
+          "closeness lines load from the editable closeness.txt pool")
     # A structural word must never be learnable as a verb. A real park had 'the'
     # taught as a verb (from a loop where the game asked what the unknown word
     # 'the' meant); it lay dormant only because its target wasn't a verb yet,

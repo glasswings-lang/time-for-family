@@ -367,6 +367,11 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
         "one.",
 
+    # Who a creature has with them, on the single-creature view. One line,
+    # aggregated, however many companions -- a line each would flood a screen
+    # reader in a big room.
+    "company_here": "Here with them: {who}.",
+
     # An emote -- a purr, a smile, a yawn. Changes nothing; answered warmly
     # rather than with "I don't know that word".
     "emote_ack": "*{emote}* — the park is warmer for it.",
@@ -878,6 +883,9 @@ _ANNOUNCEMENT_DOCS = {
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
+    "company_here":
+        "{who} = who is here with them (partner / friends / family), already "
+        "joined into one readable list",
     "emote_ack": "{emote} = the word the player typed (purr, smile, ...)",
     "emote_ack_here":
         "{emote} = the word typed; {room_name} = the room they're standing in",

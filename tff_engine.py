@@ -232,6 +232,24 @@ DEFAULT_TREASURES = [
 # Default ambient lines shipped if assets/text/ambient.txt doesn't
 # exist. Neutral, calm, generic — modders will replace these with
 # voice that fits their save.
+# Closeness lines -- how the park notices two creatures who belong together.
+# {name} and {other} are filled in with the pair. These are the words that make
+# a friendship visible; without them the bond exists but is never mentioned.
+# Written to be true of ANY two close creatures, since the same pool covers
+# partners, friends and family.
+DEFAULT_CLOSENESS = [
+    "{name} and {other} have found the same sunny spot.",
+    "{name} is curled up next to {other}.",
+    "{name} and {other} keep close.",
+    "{other} settles down beside {name}.",
+    "{name} and {other} are dozing near each other.",
+    "Wherever {name} is, {other} isn't far.",
+    "{name} and {other} have their heads together over something.",
+    "{other} shuffles over to sit with {name}.",
+    "{name} and {other} share a quiet moment.",
+    "{name} leans against {other}.",
+]
+
 DEFAULT_AMBIENT = [
     "A quiet afternoon.",
     "Soft sounds from the rooms.",
@@ -262,6 +280,9 @@ TREASURES = [{"name": n, "description": d} for n, d in DEFAULT_TREASURES]
 # stretches when nothing else is happening. Populated from
 # assets/text/ambient.txt by load_text_assets().
 AMBIENT_MOMENTS = list(DEFAULT_AMBIENT)
+# Closeness pool -- lines that notice two creatures who belong together.
+# Populated from assets/text/closeness.txt by load_text_assets().
+CLOSENESS_LINES = list(DEFAULT_CLOSENESS)
 
 # Loaded from user_data/types/species/*.json on startup (seeded from the
 # shipped assets/types/species/ on first run). Each entry holds the
@@ -824,6 +845,20 @@ _TEXT_FILE_HEADERS = {
         "Lines starting with # are ignored. Empty lines are skipped.\n"
         "Save the file and restart Time for Family to pick up changes."
     ),
+    "closeness.txt": (
+        "Closeness — how the park notices two creatures who belong\n"
+        "together. One line per entry.\n"
+        "\n"
+        "Use {name} and {other} where the two creatures go:\n"
+        "    {name} is curled up next to {other}.\n"
+        "\n"
+        "The same lines cover partners, friends, parents, children and\n"
+        "siblings, so write them so they'd be true of any two creatures\n"
+        "who are close. A line with no {name} or {other} is fine too.\n"
+        "\n"
+        "Lines starting with # are ignored. Empty lines are skipped.\n"
+        "Say 'reload' in the game (or restart) to pick up changes."
+    ),
     "ambient.txt": (
         "Ambient observations — short, neutral one-liners the game says\n"
         "during quiet stretches when nothing else is happening. One per\n"
@@ -1051,6 +1086,7 @@ def ensure_text_assets():
         ("objects.txt", DEFAULT_OBJECTS),
         ("treasures.txt", DEFAULT_TREASURES),
         ("ambient.txt", DEFAULT_AMBIENT),
+        ("closeness.txt", DEFAULT_CLOSENESS),
     ]
     for fname, defaults in park_files:
         path = TEXT_DIR / fname
@@ -1130,6 +1166,7 @@ def load_text_assets():
     OBJECTS[:] = _read_named_lines(TEXT_DIR / "objects.txt", DEFAULT_OBJECTS)
     TREASURES[:] = _read_named_lines(TEXT_DIR / "treasures.txt", DEFAULT_TREASURES)
     AMBIENT_MOMENTS[:] = _read_lines(TEXT_DIR / "ambient.txt", DEFAULT_AMBIENT)
+    CLOSENESS_LINES[:] = _read_lines(TEXT_DIR / "closeness.txt", DEFAULT_CLOSENESS)
 
     # Configurable announcement templates (assets/text/announcements.txt).
     # Loads after ensure_text_assets() seeds the file on first run.

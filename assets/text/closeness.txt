@@ -1,0 +1,23 @@
+# Closeness — how the park notices two creatures who belong
+# together. One line per entry.
+# 
+# Use {name} and {other} where the two creatures go:
+#     {name} is curled up next to {other}.
+# 
+# The same lines cover partners, friends, parents, children and
+# siblings, so write them so they'd be true of any two creatures
+# who are close. A line with no {name} or {other} is fine too.
+# 
+# Lines starting with # are ignored. Empty lines are skipped.
+# Say 'reload' in the game (or restart) to pick up changes.
+
+{name} and {other} have found the same sunny spot.
+{name} is curled up next to {other}.
+{name} and {other} keep close.
+{other} settles down beside {name}.
+{name} and {other} are dozing near each other.
+Wherever {name} is, {other} isn't far.
+{name} and {other} have their heads together over something.
+{other} shuffles over to sit with {name}.
+{name} and {other} share a quiet moment.
+{name} leans against {other}.
