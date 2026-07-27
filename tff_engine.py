@@ -2614,13 +2614,7 @@ def den_homecoming_pass(state, now=None):
             result["young_to_village"].append(
                 (cat.get("name", "?"), cat.get("species", "cat")))
         else:
-            remembered.append({
-                "name": cat.get("name", "?"),
-                "species": cat.get("species", "cat"),
-                "left_at": now,
-                "age_seconds_at_leaving": cat_age_seconds(cat),
-                "reason": "grown",
-            })
+            remembered.append(memorial_entry(cat, now, reason="grown"))
             result["young_to_wild"].append(
                 (cat.get("name", "?"), cat.get("species", "cat")))
 
@@ -2974,18 +2968,18 @@ def wild_emigration_pass(state, elapsed_seconds=None):
                     del progress[key]
         state.get("last_breed_per_pair", {}).pop(pair_id, None)
 
+    # Which room each creature was in when they left, so the memorial can
+    # record who they were close to at the end (the room list is mutated as
+    # they go, so this has to be captured before the walk).
+    _leaving_room = {}
+
     def remember(cat):
         """Append a memorial entry. Each emigrant gets a small permanent
         record so they're not just deleted — the cozy ethos requires
         that creatures who 'leave for the wild' read as having had a
         life worth noting, not as having been removed.
         """
-        remembered.append({
-            "name": cat.get("name", "?"),
-            "species": cat.get("species", "cat"),
-            "left_at": now,
-            "age_seconds_at_leaving": cat_age_seconds(cat),
-        })
+        remembered.append(memorial_entry(cat, now, room=_leaving_room.get(id(cat))))
 
     # Walk room creatures first. Retirees with an emigration-blocking
     # disability get sanctuary-moved. Settled retirees stay where they
@@ -2995,6 +2989,7 @@ def wild_emigration_pass(state, elapsed_seconds=None):
         for cat in list(room["creatures"]):
             if not is_too_old_to_breed(cat):
                 continue
+            _leaving_room[id(cat)] = room
             if is_settled(cat):
                 continue  # decided to stay; no roll, no move
             disability = cat.get("disability") or ""
@@ -4581,6 +4576,40 @@ def raise_bond(cat, keeper, amount):
     key = _bond_key(keeper)
     bonds[key] = min(1.0, float(bonds.get(key, 0.0)) + float(amount))
     return bonds[key]
+
+
+def memorial_entry(cat, now, reason=None, room=None):
+    """The permanent record of someone who left for the wild.
+
+    It used to keep a name, a species and an age -- so the moment a creature
+    left, they fell out of the family tree entirely and the park could never
+    say who they had been to anyone. A creature who was loved and then left is
+    exactly the one worth remembering properly, so the record now carries who
+    they belonged to: the gifts they were given (and who gave them), the
+    keepers who had a bond with them, and who they were close to at the end.
+
+    This is where loss belongs in a cozy game -- earned by having loved them,
+    not inflicted for being asleep."""
+    entry = {
+        "name": cat.get("name", "?"),
+        "species": cat.get("species", "cat"),
+        "left_at": now,
+        "age_seconds_at_leaving": cat_age_seconds(cat),
+    }
+    if reason:
+        entry["reason"] = reason
+    gifts = gifts_of(cat)
+    if gifts:
+        entry["gifts"] = [{"item": g.get("item", ""), "from": g.get("from", "")}
+                          for g in gifts]
+    bonds = {k: v for k, v in bonds_of(cat).items() if v > 0}
+    if bonds:
+        entry["bonds"] = bonds
+    if room is not None:
+        near = [c.get("name", "?") for c in companions_present(cat, room)]
+        if near:
+            entry["close_to"] = near[:6]
+    return entry
 
 
 # ----- giving things to creatures ---------------------------------------- #
