@@ -161,6 +161,71 @@ def _mood_word_for(a, company=False):
     return "content" if company else "lonely"
 
 
+def _relation_to(cat, other):
+    """What `other` is to `cat`, in a word a player would use. Checked in the
+    order a person would say it -- your partner is your partner even if you're
+    also somehow family."""
+    if cat.get("pair_id") and other.get("pair_id") == cat.get("pair_id"):
+        return "partner"
+    if other.get("id") in tff_engine.friends_of(cat):
+        return "friend"
+    mine_parent = cat.get("parent_pair_id")
+    if mine_parent and other.get("pair_id") == mine_parent:
+        return "parent"
+    if cat.get("pair_id") and other.get("parent_pair_id") == cat.get("pair_id"):
+        return "child"
+    if mine_parent and other.get("parent_pair_id") == mine_parent:
+        return "sibling"
+    return "close to"
+
+
+def _closeness_line(cat, other):
+    """One line noticing that two creatures belong together, from the editable
+    closeness.txt pool. Returns '' if the pool is empty."""
+    pool = list(getattr(tff_engine, "CLOSENESS_LINES", []) or [])
+    if not pool:
+        return ""
+    line = random.choice(pool)
+    try:
+        return line.format(name=cat.get("name", "?"), other=other.get("name", "?"))
+    except (KeyError, IndexError, ValueError):
+        return line
+
+
+def _company_summary(cat, room):
+    """Who this creature has here, as one plain sentence -- 'Her partner Winsty,
+    her friends Pip and Bramble, and two of her family are here.' Empty string
+    when nobody they know is present. Aggregated into ONE line on purpose: a
+    line per companion would flood a screen reader in a big room."""
+    companions = tff_engine.companions_present(cat, room)
+    if not companions:
+        return ""
+    by_rel = {}
+    for other in companions:
+        by_rel.setdefault(_relation_to(cat, other), []).append(
+            other.get("name", "?"))
+    parts = []
+    for rel, label_one, label_many in (
+            ("partner", "partner", "partners"),
+            ("friend", "friend", "friends"),
+            ("parent", "parent", "parents"),
+            ("child", "little one", "little ones"),
+            ("sibling", "sibling", "siblings"),
+            ("close to", "companion", "companions")):
+        names = by_rel.get(rel)
+        if not names:
+            continue
+        if len(names) > _ROLL_CALL_MAX:
+            parts.append(f"{len(names)} {label_many}")
+        else:
+            parts.append(f"{label_one if len(names) == 1 else label_many} "
+                         + _join_readable(names))
+    if not parts:
+        return ""
+    return _say("company_here", "Here with them: {who}.",
+                who=_join_readable(parts))
+
+
 def _mood_word(cat, room=None):
     """The mood word for a creature. Pass `room` (the room dict they're in) so
     company can be taken into account; without it this falls back to the
@@ -430,7 +495,29 @@ def _describe_room(room, heading=True):
         parts = [f"{_meter_label(rtype, k)} {_meter_word(v)}"
                  for k, v in meters.items()]
         lines.append("  Care: " + ", ".join(parts) + ".")
+    # One closeness line: something true about two creatures in here who belong
+    # together. ONE, however big the room -- a line per pair would bury the room
+    # and flood a screen reader. Words come from the editable closeness.txt.
+    _close = _room_closeness_line(room)
+    if _close:
+        lines.append("  " + _close)
     return "\n".join(lines)
+
+
+def _room_closeness_line(room):
+    """Pick one pair of close creatures in `room` and say something true about
+    them. Samples a few creatures rather than scanning every one, so a
+    thousand-creature room costs the same as a small one. '' when nobody in
+    here has anyone."""
+    creatures = room.get("creatures", []) if room else []
+    if len(creatures) < 2:
+        return ""
+    for _ in range(6):                     # a few tries, then give up quietly
+        cat = random.choice(creatures)
+        companions = tff_engine.companions_present(cat, room)
+        if companions:
+            return _closeness_line(cat, random.choice(companions))
+    return ""
 
 
 def _actions_hint():
@@ -3967,8 +4054,13 @@ def look(save_path, focus="", who=""):
             # GUI shows (precise age, maturity countdown, elder / retired-from-
             # breeding, beloved) -- the detail that was lost moving to text.
             # tag=False here so the compact breed tag doesn't double up with it.
-            return (f"{_describe_creature(cat, tag=False)}.{persona_line}\n"
-                    f"  Lives in: {place}.{tff_engine._status_line_for(cat)}")
+            _room = where if isinstance(where, dict) else None
+            _company = _company_summary(cat, _room)
+            _company_line = f"\n  {_company}" if _company else ""
+            return (f"{_describe_creature(cat, tag=False, room=_room)}."
+                    f"{persona_line}\n"
+                    f"  Lives in: {place}.{tff_engine._status_line_for(cat)}"
+                    f"{_company_line}")
         # A GROUP word mistyped ('look mail glimmers') -> fix the word. This
         # comes BEFORE the room guess on purpose: 'glimmers' is close enough
         # to the room 'the glimmer pond' that the room guess won, and being
