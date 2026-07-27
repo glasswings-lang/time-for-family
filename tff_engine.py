@@ -4518,6 +4518,71 @@ def do_dig(state):
     return {"kind": "nothing"}
 
 
+# ----- bonds: what a creature is to a particular keeper ------------------ #
+# One number was doing two different jobs. "Has anyone tended this one lately?"
+# should ebb -- it's about the present. "Am I someone to you?" should never ebb
+# -- it's history. `affection` behaved like the first (empty in six hours) while
+# being WORDED like the second ("beloved" / "lonely"), which is why a park you
+# left overnight greeted you with a wall of neglect.
+#
+# So they're separate now:
+#   affection  -- CARE. Shared by every keeper, ebbs, drives breeding. Upkeep,
+#                 like a water bowl. Not an emotion.
+#   bonds      -- the RELATIONSHIP, per keeper, PERMANENT. Only ever goes up.
+#                 Built by giving, by tending, by time. Nothing you love ever
+#                 un-loves you, and a kin who visited once has met that creature
+#                 forever.
+#
+# Shown as words, never a percentage: a number invites completion, a word
+# invites noticing.
+BOND_TIERS = (
+    (0.90, "beloved"),
+    (0.55, "connected"),
+    (0.20, "warming"),
+    (0.02, "met"),
+)
+BOND_STRANGER = "stranger"
+
+# What each kind of moment is worth. Giving is the big one -- it's a deliberate
+# act with a thing you went and found, and it's remembered forever.
+BOND_PER_GIFT = 0.25
+BOND_PER_CARE = 0.04
+
+
+def bonds_of(cat):
+    b = cat.get("bonds")
+    return dict(b) if isinstance(b, dict) else {}
+
+
+def bond_with(cat, keeper):
+    """How much this creature knows `keeper`, 0..1. An unnamed keeper (solo
+    play with no name passed) uses one shared slot, so nothing is lost."""
+    return float(bonds_of(cat).get(_bond_key(keeper), 0.0))
+
+
+def _bond_key(keeper):
+    return (keeper or "").strip().lower() or "_you"
+
+
+def bond_word(value):
+    """The tier word for a bond value. Words, never numbers."""
+    for floor, word in BOND_TIERS:
+        if value >= floor:
+            return word
+    return BOND_STRANGER
+
+
+def raise_bond(cat, keeper, amount):
+    """Deepen a keeper's bond with this creature. Monotonic on purpose: there is
+    no path in the game that lowers a bond, so being away can never undo one."""
+    if amount <= 0:
+        return bond_with(cat, keeper)
+    bonds = cat.setdefault("bonds", {})
+    key = _bond_key(keeper)
+    bonds[key] = min(1.0, float(bonds.get(key, 0.0)) + float(amount))
+    return bonds[key]
+
+
 # ----- giving things to creatures ---------------------------------------- #
 # The objects and treasures dug out of the park -- a scratching post, a felt
 # mouse, a woven friendship bracelet -- were stacking up in the inventory and
@@ -4582,6 +4647,9 @@ def give_item(state, item_name, cat, keeper="", now=None):
             "at": float(now if now is not None else time.time()),
             "description": desc}
     cat.setdefault("gifts", []).append(gift)
+    # A gift is the strongest thing you can do for a bond, and unlike care it
+    # never fades: they know it came from you, and they always will.
+    raise_bond(cat, keeper, BOND_PER_GIFT)
     return gift, None
 
 
