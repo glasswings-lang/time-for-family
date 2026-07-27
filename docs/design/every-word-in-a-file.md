@@ -206,10 +206,29 @@ State: ⬜ not started · 🔨 in progress · ✅ landed (committed, suite green
 | P4b — cutover to the scoped parser | ✅ | `f74cf85`, `8fec3ff`, `e25e3e9` | Verb dispatch now one group lookup (was ~17 frozenset tests); rename/convert/change read the parser's structured objects (was `rfind` string surgery); room lookup resolves through `tff_parse.resolve_reference` (the precedence rule lives in ONE place). Real-park stuck-log replay: dead ends 4 → 2 (bare place name now walks you there; `out`/`back`/`outside` leave). Whole suite green. |
 | P5 — dead ends, verb surfacing, docs | ✅ | `9708fda`, `6f85393`, `6fbb609`, `0ea0ba7` | Both remaining dead ends fixed (emotes → `emotes.txt` + warm reply; `<type> <number>` guides). Verbs seeded into `actions.txt` as REAL editable lines → `vocab_surfacing_smoke` backlog **31 → 11**. `docs/MODDING.md` documents all 23 word files. Plus the structural-word alias fix (see below). |
 
-**The arc is complete.** Real-park stuck-log replay: **34 work / 26 guide / 0 dead**
-(was 4 dead at the start of P5, and the front yard was unreachable before any of
-this). All 25 smokes green.
-| P5 — cleanup + MODDING.md | ⬜ | — | Delete dead heuristics; document word files. |
+| P6 — the six remaining word sets | ✅ | `43eaf4a`, `32f3cd0` | Looking words (`looking.txt`: whole-park / this-room / where-am-I), going phrases (`going.txt`), and the creation leads (into `create.txt` as `word = start`). Three places that each carried their own hard-coded copy of the creation leads now share `_creation_lead_alt()`. Backlog **11 → 4**. |
+
+**The arc is COMPLETE — nothing is half-done.** Real-park stuck-log replay:
+**34 work / 26 guide / 0 dead** (was 4 dead at the start of P5, and the front
+yard was unreachable before any of this). All 25 smokes green.
+
+**What is deliberately left, and why (not debt):**
+
+- **The last 4 in the ratchet** — `_ROOM_QUALIFIERS`, `_KIND_MARKERS`,
+  `_LIVING_FRONT`, `_LIVING_MID`. Each has exactly one call site and each is a
+  grammar FRAME, not a word choice: prefix-strip shapes, "a *kind of*" markers,
+  and the scaffolding of "**let** mice **live in** the mouse house". The two
+  living ones already merge with the player's `living.txt`
+  (`front = set(_LIVING_FRONT) | living`), so they can be extended today, just
+  not removed. Moving them is a design judgement about grammar, not a
+  surfacing job — don't move them just to lower the number.
+- **Creature / group resolution still uses `_resolve_creature`** rather than
+  `tff_parse.resolve_reference` (rooms do go through it). Considered and
+  declined: that function returns `(creature, location)` and carries a
+  forgiving cascade (exact → substring → partial, across rooms/village/den)
+  that the shared resolver doesn't model. Routing it through would be churn
+  with real regression risk on a working, shipped path, for no player-visible
+  gain. Revisit only if a genuine precedence bug shows up in creature lookup.
 
 **What P1 actually landed (2026-07-25):**
 - New module `tff_vocab.py`: uniform seed/parse helpers + `KIND_WORDS` (the room-
@@ -232,6 +251,14 @@ this). All 25 smokes green.
   announcement_drift.
 
 **Live scratch (update as you work — the exact next action):**
+
+- 2026-07-26: **DONE. No next action.** Verified from a clean start: all 25
+  smokes green, real-park stuck replay 34/26/0. The six remaining word sets
+  landed (`43eaf4a`), backlog 11 → 4, and the four that remain are grammar
+  frames left on purpose (see above). Everything from P0 to P6 is committed
+  locally and **nothing has been pushed** — that's Rozaya's call. If you are a
+  later session: there is no unfinished work in this arc. Don't re-open it to
+  lower the ratchet number; read the "deliberately left" note first.
 
 - 2026-07-25 (later): P2a `bbd1ce5` + flake fix `b2ce6b2` + P2b `a8197d9` + P3
   `bd04100` all landed, whole suite green. **P1–P3 are a coherent, testable unit**
