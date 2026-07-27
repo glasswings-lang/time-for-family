@@ -80,18 +80,60 @@ def _ensure_content():
         _content_loaded = True
 
 
+# The park as loaded for the command currently running, and nothing longer.
+# command() empties this on the way in and on the way out, so no turn can ever
+# see a park older than itself, and a heartbeat's changes land on the next
+# command exactly as they always did.
+_LOADED = {}
+_LOAD_DEPTH = 0
+
+
 def _load(save_path):
     """Load the save at `save_path`, advancing real time so the world stays
-    alive between turns. Returns the state dict."""
+    alive between turns. Returns the state dict -- the SAME one for the rest of
+    this command.
+
+    This is the hot spot of the whole text layer: it parses the save and walks
+    every creature in it. The six per-player pending-state checks (is this
+    player mid-edit? mid-walkthrough? owed a did-you-mean?) each called it just
+    to read one small field, so an ordinary command loaded the entire park six
+    times. Measured on a real 2,271-creature park: about 92% of the time of a
+    command that did nothing at all, which is why 'where am I' cost the same as
+    tending every cat in the park.
+
+    Sharing one object is also the more correct thing. Six loads meant six
+    separate copies of the world, and any change made to one that didn't
+    happen to be the copy that got saved was quietly dropped.
+
+    Only ever caches INSIDE a command. Called from anywhere else -- a test, a
+    helper reaching in, a caller that isn't taking a turn -- it reads fresh
+    every time, exactly as it always did. A cache with no turn around it has
+    nothing to bound it, and would hand back a park that stopped being true the
+    moment someone else's move landed."""
+    key = str(save_path)
+    if _LOAD_DEPTH > 0:
+        cached = _LOADED.get(key)
+        if cached is not None:
+            return cached
     _ensure_content()
     tff_engine.STATE_FILE = Path(save_path)
     state = load_state()
     apply_elapsed_time(state)
+    if _LOAD_DEPTH > 0:
+        _LOADED[key] = state
     return state
 
 
 def _save(state):
     save_state(state)
+    # Point the cache at what's now on disk, so a later read in the same
+    # command sees the save that just happened. Only inside a command, for the
+    # same reason _load only reads it there.
+    if _LOAD_DEPTH > 0:
+        try:
+            _LOADED[str(tff_engine.STATE_FILE)] = state
+        except Exception:
+            pass
 
 
 def reload_content():
@@ -6901,6 +6943,10 @@ def reset(save_path, confirmed):
     tff_engine.STATE_FILE = Path(save_path)
     kept = _backup_before_reset(save_path)
     save_state(new_state())
+    # This one writes past _save, so the cache would still be holding the park
+    # we just wiped -- drop it, or the rest of this turn reads a world that no
+    # longer exists.
+    _LOADED.clear()
     if kept:
         return _say(
             "reset_done_kept",
@@ -8849,7 +8895,27 @@ def command(save_path, text, who=""):
     Callers all have a name already (the server's `who`, the console's player
     name, GameHost's kin name). Passing none keeps the old single-session
     behaviour, so a solo player is unaffected.
+
+    Also the boundary of the one-load-per-command cache (see _load): the park
+    is read once here and shared for the whole turn, then dropped. Depth-counted
+    because a did-you-mean answer re-runs the original line through here, and an
+    inner run must not throw away the outer one's park mid-turn.
     """
+    global _LOAD_DEPTH
+    _LOAD_DEPTH += 1
+    if _LOAD_DEPTH == 1:
+        _LOADED.clear()
+    try:
+        return _command_body(save_path, text, who)
+    finally:
+        _LOAD_DEPTH -= 1
+        if _LOAD_DEPTH == 0:
+            _LOADED.clear()
+
+
+def _command_body(save_path, text, who=""):
+    """One command, start to finish. Split out so command() can bound the
+    load cache around it without indenting the whole body under a try."""
     text = (text or "").strip()
     # Note who leaves for the wild WHILE this command runs (time advances on
     # load, so creatures can grow up and set off between turns). Snapshot the
