@@ -1463,6 +1463,32 @@ def known_verbs():
             | set(_load_view_words()))
 
 
+def known_command_starts():
+    """Every word a typed COMMAND may begin with -- the wider twin of
+    known_verbs(), for a caller that already knows the player MEANT a command.
+
+    The two answer different questions on purpose, and the difference is the
+    point. known_verbs() asks 'is this emote an ACTION?' and must stay narrow:
+    park mode leaves feeling alone, so a word that only ever shows up mid-
+    sentence must never turn '*everyone gathers*' into a move. This one asks
+    'could this line be a command?', which is all a caller needs when the
+    player has already marked it as one (hearthkin's '> ' line) and the check
+    is only guarding against a stray marker in quoted text.
+
+    Everything extra comes from the SAME editable files the parser reads --
+    answers.txt (yes / no, for a 'did you mean?'), paging.txt (more / next),
+    and the lead words of living.txt -- so a word a player adds to any of them
+    works on the '> ' line the same day, with no code edit. That is the whole
+    reason it reads the files instead of holding a list of its own: a second
+    list is a second thing to drift, and this one drifted once already (a
+    '> memorial' was refused as not-a-move until view words were folded in)."""
+    return (known_verbs()
+            | _living_lead_words()
+            | set(_load_answer_words().get("yes", ()))
+            | set(_load_answer_words().get("no", ()))
+            | set(_load_paging_words()))
+
+
 def known_targets(save_path):
     """Every name a park emote might act ON right now: this park's creatures and
     rooms, 'village', and all species names + nicknames. Park mode uses this to
@@ -4625,6 +4651,18 @@ def _living_token_set():
     for w in _load_living_words():
         toks.update(w.split())
     return toks
+
+
+def _living_lead_words():
+    """The words a 'let mice live here' line may BEGIN with, from living.txt.
+
+    The first word of each trigger phrase, minus the middle/joining words --
+    so 'let' counts and 'live' doesn't, because 'live' only ever turns up after
+    the species ('mice live in the mouse house'). A trigger a player ADDS ('may
+    live in') contributes its own lead the same way, which is why this reads the
+    file rather than naming the four English words we happen to ship."""
+    mid = set(_LIVING_MID)
+    return {w.split()[0] for w in _load_living_words() if w.split()} - mid
 
 
 def _letlive_split(low):
