@@ -30,6 +30,17 @@ DEFAULT_ANNOUNCEMENTS = {
     # Welcome and time controls
     "welcome_home": "Welcome home.",
     "new_game_started": "Park reset. Welcome home.",
+    "reset_confirm":
+        "This will WIPE your whole park - every creature, room, and item - and "
+        "start over empty. I'll keep a copy of the old park first, so it isn't "
+        "gone for good. If you're sure, say: reset confirm.",
+    "reset_done_kept":
+        "Your park has been reset - it's empty now. The old park is saved next "
+        "to it as '{backup}', so nothing is lost. Say 'adopt <species>' to "
+        "begin again.",
+    "reset_done":
+        "Your park has been reset - it's empty now. Say 'adopt <species>' to "
+        "begin again.",
     "time_paused": "Time paused.",
     "time_resumed": "Time resumed.",
     "sounds_muted": "Sounds muted.",
@@ -1016,6 +1027,15 @@ _ANNOUNCEMENT_DOCS = {
     "edit_bad_value": "{thing} = what's changing; {hint} = what to try",
     "welcome_home": "(no placeholders)",
     "new_game_started": "(no placeholders)",
+    "reset_confirm": "(no placeholders) -- what you're asked before a wipe. "
+                     "Reset is the only thing here that playing on can't "
+                     "undo, so this is the last word before it happens.",
+    "reset_done_kept": "{backup} = the filename the old park was copied to, "
+                       "sitting next to the save. Say WHERE it is: a copy "
+                       "nobody can find is no comfort at all.",
+    "reset_done": "(no placeholders) -- the wipe happened but no copy could be "
+                  "made (a brand-new park with nothing in it yet, or the copy "
+                  "failed). A backup problem never stops the reset.",
     "time_paused": "(no placeholders)",
     "time_resumed": "(no placeholders)",
     "sounds_muted": "(no placeholders)",

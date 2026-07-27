@@ -1880,6 +1880,34 @@ def main():
           and "live" not in tff_play._living_lead_words(),
           "let-live leads come from living.txt, minus the joining words")
 
+    # --- reset keeps a copy of the park it wiped ---------------------------
+    # Reset is the ONE command here that can't be undone by playing on. The
+    # whole game promises nothing is lost by not being perfect, and a wipe with
+    # no copy breaks that promise in the place it would hurt most. It is also
+    # reachable by a kin in a single line ('reset confirm'), and on a shared
+    # park the creatures it takes aren't its own.
+    _rd = pathlib.Path(tempfile.mkdtemp(prefix="tff_reset_smoke_"))
+    _rs = str(_rd / "rp.json")
+    tff_play.command(_rs, "dig 20", who="R")
+    tff_play.command(_rs, "build indoor", who="R")
+    _before = pathlib.Path(_rs).read_text(encoding="utf-8")
+    _rr = tff_play.command(_rs, "reset confirm", who="R")
+    _baks = sorted(_rd.glob("rp.json.before-reset-*.bak"))
+    check(bool(_baks), "reset keeps a copy of the park it wiped", _rr[:90])
+    if _baks:
+        check(_baks[0].read_text(encoding="utf-8") == _before,
+              "...the copy is the park exactly as it stood")
+        check(_baks[0].name in _rr,
+              "...and the reply says where the copy is", _rr[:120])
+    # Asking without confirming must still change nothing at all.
+    _rs2 = str(_rd / "rp2.json")
+    tff_play.command(_rs2, "dig 20", who="R")
+    _b2 = pathlib.Path(_rs2).read_text(encoding="utf-8")
+    tff_play.command(_rs2, "reset", who="R")
+    check(pathlib.Path(_rs2).read_text(encoding="utf-8") == _b2
+          and not list(_rd.glob("rp2.json.before-reset-*.bak")),
+          "an unconfirmed reset wipes nothing and makes no copy")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")

@@ -24,6 +24,7 @@ import difflib
 import json
 import random
 import re
+import shutil
 import time
 from pathlib import Path
 
@@ -6859,17 +6860,57 @@ def autobreed(save_path, on):
             "'breed <room>'.")
 
 
+def _backup_before_reset(save_path):
+    """Copy the park aside before a wipe. Returns the copy's filename, or "" if
+    there was nothing to copy.
+
+    Best-effort on purpose: a backup that fails must never stop a player doing
+    what they asked, so a copy problem costs the copy, not the reset. Stamped
+    with the time rather than one fixed name because a second reset would
+    otherwise overwrite the first copy -- and the OLDER one is usually the park
+    worth having back."""
+    src = Path(save_path)
+    try:
+        if not src.exists():
+            return ""
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        dst = src.with_name("%s.before-reset-%s.bak" % (src.name, stamp))
+        shutil.copy2(str(src), str(dst))
+        return dst.name
+    except OSError:
+        return ""
+
+
 def reset(save_path, confirmed):
-    """Wipe the park and start over empty. Requires confirmation."""
+    """Wipe the park and start over empty. Requires confirmation, and keeps a
+    copy of what it wiped.
+
+    Reset is the one command in the game that playing on can't undo. Everything
+    else is additive or reversible, and the whole design promises that nothing
+    is lost by not being perfect -- a wipe with no copy breaks that promise in
+    the place it would hurt most. It's reachable in a single line ('reset
+    confirm'), including by a kin, and on a shared park the creatures it takes
+    aren't that kin's own."""
     if not confirmed:
-        return ("This will WIPE your whole park - every creature, room, and "
-                "item - and start over empty. If you're sure, say: "
-                "reset confirm.")
+        return _say(
+            "reset_confirm",
+            "This will WIPE your whole park - every creature, room, and item - "
+            "and start over empty. I'll keep a copy of the old park first, so "
+            "it isn't gone for good. If you're sure, say: reset confirm.")
     _ensure_content()
     tff_engine.STATE_FILE = Path(save_path)
+    kept = _backup_before_reset(save_path)
     save_state(new_state())
-    return ("Your park has been reset - it's empty now. Say 'adopt <species>' "
-            "to begin again.")
+    if kept:
+        return _say(
+            "reset_done_kept",
+            "Your park has been reset - it's empty now. The old park is saved "
+            "next to it as '{backup}', so nothing is lost. Say "
+            "'adopt <species>' to begin again.", backup=kept)
+    return _say(
+        "reset_done",
+        "Your park has been reset - it's empty now. Say 'adopt <species>' "
+        "to begin again.")
 
 
 # ----- the text-adventure front door ------------------------------------ #
