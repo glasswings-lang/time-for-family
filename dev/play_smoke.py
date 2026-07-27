@@ -1880,6 +1880,17 @@ def main():
           and "live" not in tff_play._living_lead_words(),
           "let-live leads come from living.txt, minus the joining words")
 
+    # --- the way OUT of a walkthrough is the player's word too --------------
+    # These were the one walkthrough word list still in code, next to cancel /
+    # back / review which all live in session_words.txt. Whole-line match only:
+    # a description can legitimately start with 'look', and a first-word match
+    # ate exactly that once ('look' became a room's NAME).
+    check("look" in tff_play._session_words("leave"),
+          "the walkthrough's leave words come from session_words.txt")
+    check(tff_play._breaks_out_of_walkthrough("Look.")
+          and not tff_play._breaks_out_of_walkthrough("look at those ears"),
+          "a bare 'look' leaves; a description starting 'look' does not")
+
     # --- reset keeps a copy of the park it wiped ---------------------------
     # Reset is the ONE command here that can't be undone by playing on. The
     # whole game promises nothing is lost by not being perfect, and a wipe with
