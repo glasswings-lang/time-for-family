@@ -1096,6 +1096,21 @@ def main():
     # The words are the player's: closeness lines come from an editable pool.
     check(hasattr(tff_engine, "CLOSENESS_LINES") and tff_engine.CLOSENESS_LINES,
           "closeness lines load from the editable closeness.txt pool")
+    # ...and the SURVEY has to answer it the same way. It asked the older
+    # question -- affection alone -- so the same room read as "3 feeling
+    # lonely" in 'list rooms' while 'look at' it called two of the three
+    # content. The survey is what a keeper reads every turn, so the wrong
+    # count is the one that gets acted on: it sends them to pet a room that
+    # was already content, which is precisely what company was added to stop.
+    _survey = fy("list rooms")
+    _fyrow = next((l for l in _survey.splitlines()
+                   if "front yard" in l.lower()), "")
+    check("1 feeling lonely" in _fyrow,
+          "the survey counts only the genuinely alone, as the room view does",
+          _fyrow)
+    check("3 feeling lonely" not in _fyrow,
+          "...so a roomful of family is never reported lonely in the survey",
+          _fyrow)
 
     # --- giving: the dug-up things finally do something --------------------
     # Objects and treasures stacked up in the inventory and were spent on
