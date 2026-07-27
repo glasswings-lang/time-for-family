@@ -1544,7 +1544,7 @@ def _session_lead_words():
     'you pick', not even 'cancel' -- so it sat in the question with no way
     out."""
     out = set()
-    for kind in ("skip", "cancel", "done", "back", "review", "none"):
+    for kind in ("skip", "cancel", "done", "back", "review", "none", "leave"):
         try:
             for w in _session_words(kind):
                 first = w.split()
@@ -2400,6 +2400,8 @@ def _session_template():
         "#   back    -> undo my last answer, ask me that one again",
         "#   review  -> show me everything you've got so far",
         "#   none    -> 'they don't have any' (e.g. no disabilities)",
+        "#   leave   -> not an answer at all -- drop the questions and run",
+        "#              this as an ordinary command instead",
         "#",
         "# Lines starting with # are ignored. Works next turn -- no restart.",
         "#",
@@ -2416,6 +2418,12 @@ def _session_template():
     lines += ["%s = review" % w for w in sorted(_DEFAULT_SPECIES_REVIEW_WORDS)]
     lines += ["#", "# --- none ---"]
     lines += ["%s = none" % w for w in sorted(_DEFAULT_SPECIES_NONE_WORDS)]
+    lines += ["#", "# --- leave ---",
+              "#   Matched only when the WHOLE line is one of these. A",
+              "#   description can start with 'look', so a first-word match",
+              "#   would eat it; a bare 'look' can't be mistaken for an answer.",
+              "#   Don't add a word someone might genuinely answer WITH."]
+    lines += ["%s = leave" % w for w in sorted(_DEFAULT_WALKTHROUGH_BREAKOUT)]
     lines += ["#", "# --- your own words go below ---", ""]
     return "\n".join(lines)
 
@@ -2444,7 +2452,8 @@ def _top_up_session_file():
     present = set()
     for _w, v in (_read_word_map(path) or []):
         present.add(v)
-    missing = [k for k in ("skip", "cancel", "done", "back", "review", "none")
+    missing = [k for k in ("skip", "cancel", "done", "back", "review", "none",
+                           "leave")
                if k not in present]
     if not missing:
         return
@@ -2455,6 +2464,7 @@ def _top_up_session_file():
         "skip": "'you pick for me' on this question",
         "cancel": "back out of the whole walkthrough",
         "done": "finished editing, that's all",
+        "leave": "not an answer -- drop the questions, run this instead",
     }
     add = ["", "#", "# --- added by a newer version of the game ---"]
     for kind in missing:
@@ -2479,6 +2489,7 @@ def _session_words(kind):
             "cancel": set(_DEFAULT_SPECIES_ABORT_WORDS),
             "done": set(_DEFAULT_EDIT_DONE_WORDS),
             "back": set(_DEFAULT_SPECIES_BACK_WORDS),
+            "leave": set(_DEFAULT_WALKTHROUGH_BREAKOUT),
             "review": set(_DEFAULT_SPECIES_REVIEW_WORDS),
             "none": set(_DEFAULT_SPECIES_NONE_WORDS),
         }
@@ -8845,7 +8856,11 @@ def _departure_note(save_path, before_count):
 # first-word match hijacked those. A bare 'look' is unambiguous. 'back' is
 # excluded on purpose -- inside a walkthrough it means "redo the last
 # question", not "leave".
-_WALKTHROUGH_BREAKOUT = frozenset((
+# Seeds the '= leave' half of session_words.txt; the file wins thereafter, so
+# a player can add their own way of saying "no, get me out of here" (and a
+# translator can swap the lot) without a code edit -- the same deal as every
+# other word a player types.
+_DEFAULT_WALKTHROUGH_BREAKOUT = frozenset((
     "look", "where", "where am i", "help",
     "rooms", "park", "home", "out",
 ))
@@ -8853,9 +8868,16 @@ _WALKTHROUGH_BREAKOUT = frozenset((
 
 def _breaks_out_of_walkthrough(text):
     """True if `text` is a bare navigation/orient command a player would type to
-    get OUT of a walkthrough, rather than an answer to its current question."""
+    get OUT of a walkthrough, rather than an answer to its current question.
+
+    Read from session_words.txt so it sits with its siblings (cancel / back /
+    review) instead of being the one walkthrough word list trapped in code."""
     low = re.sub(r"\s+", " ", (text or "").strip().lower()).strip(" .,!?")
-    return low in _WALKTHROUGH_BREAKOUT
+    try:
+        words = _session_words("leave")
+    except Exception:
+        words = _DEFAULT_WALKTHROUGH_BREAKOUT
+    return low in (words or _DEFAULT_WALKTHROUGH_BREAKOUT)
 
 
 def _left_walkthrough(save_path, text, who=""):
