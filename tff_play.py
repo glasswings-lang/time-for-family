@@ -279,10 +279,15 @@ def _describe_creature(cat, tag=True, room=None):
     # Show affection as a number, not just the mood word: it makes progress
     # legible (so a carer knows to keep going) and gives the lonely ones a
     # visible signal that pulls attention back to whoever's lowest.
+    # This percentage is CARE -- shared upkeep that ebbs, like a water bowl.
+    # It is deliberately no longer called affection: one number used to do both
+    # jobs, and wearing the language of love while behaving like a chore is
+    # what made a park left overnight read as a wall of neglect. The
+    # RELATIONSHIP is the bond, per keeper, permanent, and shown as a word.
     pct = round(cat.get("affection", 0.5) * 100)
     base = (f"{name} - a {_mood_word(cat, room)} {_stage_word(cat)} "
             f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase}), "
-            f"affection {pct}%")
+            f"care {pct}%")
     return base + (_breed_tag(cat) if tag else "")
 
 
@@ -433,25 +438,28 @@ def _pet_reactions_phrase(cared):
 _BELOVED_AFFECTION = 0.9
 
 
-def _affection_note(cat, before):
-    """A short, warm progress signal for a single pet so a carer SEES the bond
-    climb toward 100% rather than petting into a void. Calls out the moment a
-    creature crosses into 'beloved'."""
-    after = cat.get("affection", 0.5)
-    pct = round(after * 100)
+def _affection_note(cat, before_bond, who=""):
+    """A short, warm note after a single pet -- about the BOND, in words.
+
+    It used to report affection as a percentage climbing toward 100%, but that
+    number is care: shared, and empty again in six hours, so the progress it
+    showed was a treadmill. The bond is what actually grew, it belongs to this
+    keeper, and it never goes back down -- so that's what gets said, and no
+    number, because a number invites completing it and a word invites noticing."""
     name = cat.get("name", "They")
-    # Crossing into beloved is the milestone — celebrate it outright.
-    if after >= _BELOVED_AFFECTION and before < _BELOVED_AFFECTION:
-        return f" {name} is beloved now — affection {pct}%!"
-    if after >= 1.0:
-        return f" {name}'s affection is brimming at 100%."
-    # Otherwise report the mood plainly: 'now content' when this pet lifted them
-    # into a new tier, 'still lonely' when it didn't. Either way, the number —
-    # so a carer sees who's climbed and who still needs more.
-    mood = _mood_word_for(after)
-    if _mood_word_for(after) != _mood_word_for(before):
-        return f" {name} is {mood} now — affection {pct}%."
-    return f" {name} is still {mood} — affection {pct}%."
+    after_bond = tff_engine.bond_with(cat, who)
+    now_word = tff_engine.bond_word(after_bond)
+    was_word = tff_engine.bond_word(before_bond)
+    if now_word != was_word:
+        if now_word == "beloved":
+            return _say("bond_now_beloved",
+                        " {name} is beloved to you now.", name=name)
+        return _say("bond_deepened",
+                    " You and {name} are {word} now.", name=name, word=now_word)
+    if now_word == tff_engine.BOND_STRANGER:
+        return _say("bond_first_touch", " {name} is getting to know you.",
+                    name=name)
+    return ""
 
 
 def _beloved_callout(cared, before_map):
@@ -3056,12 +3064,18 @@ def _resolve_pending(save_path, pend, text, who=""):
     return _finish(sid, orig_rerun) if sid else None
 
 
-def _pet_any(state, cat, where, amount=_PET_AFFECTION):
+def _pet_any(state, cat, where, amount=_PET_AFFECTION, who=""):
     """Give one creature affection whether it lives in a room, the village
     (sanctuary), or the den. Room creatures go through the engine's pet_cat
     (so the lookup / clamp stays in one place); village and den creatures have
     no room to be found in, so their affection is bumped directly with the
-    same clamp. Everyone, wherever they live, deserves comfort."""
+    same clamp. Everyone, wherever they live, deserves comfort.
+
+    Two things happen, and they are different: affection is CARE (shared,
+    ebbs), while the bond with `who` is the RELATIONSHIP (theirs alone, and
+    permanent). Tending someone deepens what you are to them, and that part
+    never drains away again."""
+    tff_engine.raise_bond(cat, who, tff_engine.BOND_PER_CARE)
     if where == "village":
         return pet_village_cat(state, cat["id"], amount=amount)
     if where == "den":
@@ -3069,7 +3083,7 @@ def _pet_any(state, cat, where, amount=_PET_AFFECTION):
     return pet_cat(state, where["id"], cat["id"], amount=amount)
 
 
-def _care_species_group(state, sid):
+def _care_species_group(state, sid, who=""):
     """Care for every creature of one species, wherever it lives ('care for the
     bunnies' -> every rabbit gets attention, village included)."""
     targets = [(c, room) for room in state.get("rooms", [])
@@ -3083,7 +3097,7 @@ def _care_species_group(state, sid):
         return f"You don't have any {_species_word_plural(sid)} to care for right now."
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in targets}
     for c, where in targets:
-        _pet_any(state, c, where, amount=_MASS_CARE_AFFECTION)
+        _pet_any(state, c, where, amount=_MASS_CARE_AFFECTION, who=who)
     _save(state)
     cared = [c for c, _ in targets]
     reactions = _pet_reactions_phrase(cared)
@@ -4079,6 +4093,13 @@ def look(save_path, focus="", who=""):
             _company_line = f"\n  {_company}" if _company else ""
             _gifts = _gifts_summary(cat)
             _company_line += f"\n  {_gifts}" if _gifts else ""
+            # What this creature is to YOU -- permanent, per keeper, in words.
+            _bw = tff_engine.bond_word(tff_engine.bond_with(cat, who))
+            if _bw != tff_engine.BOND_STRANGER:
+                _company_line += "\n  " + _say("bond_line",
+                                               "You and {name}: {word}.",
+                                               name=cat.get("name", "?"),
+                                               word=_bw)
             return (f"{_describe_creature(cat, tag=False, room=_room)}."
                     f"{persona_line}\n"
                     f"  Lives in: {place}.{tff_engine._status_line_for(cat)}"
@@ -4982,7 +5003,7 @@ def _move_refusal(cat, reason):
     return f"Couldn't move {cat['name']} ({reason})."
 
 
-def _care_group(state, group, mode="both"):
+def _care_group(state, group, mode="both", who=""):
     """Care for a resolved collective group -- 'all the cats', 'everyone in
     Indoor 1', 'everyone'. `mode` follows the verb: "both" refills the spanned
     rooms' meters (when the group isn't species-filtered) AND pets everyone;
@@ -5008,7 +5029,7 @@ def _care_group(state, group, mode="both"):
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in pairs}
     cared = []
     for c, loc in pairs:
-        _pet_any(state, c, loc, amount=_MASS_CARE_AFFECTION)
+        _pet_any(state, c, loc, amount=_MASS_CARE_AFFECTION, who=who)
         cared.append(c)
     _save(state)
     reactions = _pet_reactions_phrase(cared)
@@ -5296,7 +5317,7 @@ def _care_den(state, save_path, mode, who=""):
                     place=_cap(_den_name(state)))
     before = {c.get("id"): c.get("affection", 0.5) for c in den}
     for c in den:
-        _pet_any(state, c, "den")
+        _pet_any(state, c, "den", who=who)
     _save(state)
     return _say("care_den_done", "In {place}: {reactions}.{beloved}",
                 place=_den_name(state), reactions=_pet_reactions_phrase(den),
@@ -5398,15 +5419,16 @@ def care(save_path, room, mode="both", who=""):
     if group is not None:
         if group.get("error"):
             return group["error"]
-        return _care_group(state, group, mode=mode)
+        return _care_group(state, group, mode=mode, who=who)
     target = _resolve_room(state, room)
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
         cat, where = _resolve_creature(state, room)
         if cat is not None:
             before_aff = cat.get("affection", 0.5)
+            before_bond = tff_engine.bond_with(cat, who)
             was_lonely = before_aff < 0.3
-            _pet_any(state, cat, where)
+            _pet_any(state, cat, where, who=who)
             _save(state)
             reaction = _ensure_period(_pet_reaction(cat))
             beat = " They'd clearly been craving the company." if was_lonely else ""
@@ -5419,11 +5441,11 @@ def care(save_path, room, mode="both", who=""):
                 f"{cat['name']} settles under your hand.{beat}"
             # Show the affection climb so the carer sees it working (and gets
             # the payoff when it reaches beloved) -- village/den included.
-            return f"{body}{place_beat}{_affection_note(cat, before_aff)}"
+            return f"{body}{place_beat}{_affection_note(cat, before_bond, who)}"
         # Maybe they named a whole species ('care for the bunnies' -> rabbits).
         sid = _resolve_species(room)
         if sid is not None:
-            return _care_species_group(state, sid)
+            return _care_species_group(state, sid, who=who)
         # A meter-word typo ('refill the meaters', 'top up the fud') -> suggest
         # the nearest meter, not the confusing list of animals. Only when the
         # verb is about meters (refill / care / tend), never for a bare 'pet'.

@@ -367,6 +367,14 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
         "one.",
 
+    # The bond -- what a creature is to ONE keeper. Permanent, only ever grows,
+    # and always said in words rather than a percentage: a number invites
+    # completing it, a word invites noticing.
+    "bond_now_beloved": " {name} is beloved to you now.",
+    "bond_deepened": " You and {name} are {word} now.",
+    "bond_first_touch": " {name} is getting to know you.",
+    "bond_line": "You and {name}: {word}.",
+
     # Giving a dug-up thing to a creature. A gift is permanent, belongs to that
     # creature, and remembers who gave it.
     "give_given": "You give {name} the {thing}. {desc} It's theirs now.",
@@ -903,6 +911,10 @@ _ANNOUNCEMENT_DOCS = {
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
+    "bond_now_beloved": "{name} = the creature",
+    "bond_deepened": "{name} = the creature; {word} = the new bond word",
+    "bond_first_touch": "{name} = the creature",
+    "bond_line": "{name} = the creature; {word} = the bond word for this keeper",
     "give_given":
         "{name} = the creature; {thing} = what was given; {desc} = that "
         "thing's own description (may be empty)",

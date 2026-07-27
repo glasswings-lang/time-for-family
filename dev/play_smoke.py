@@ -13,6 +13,7 @@ Never touches the real state.json (uses a temp save). Exit 0 = clean.
 import pathlib
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 _failures = []
@@ -491,11 +492,15 @@ def main():
 
     r = do("care for Pebble")
     # The single-creature care reaction names the creature (from the editable
-    # pet-response pool) AND now shows the affection climb, so a carer SEES it
-    # working instead of petting into a void.
-    check("pebble" in r.lower() and "no room or creature" not in r.lower()
-          and "affection" in r.lower(),
-          "'care for Pebble' -> pets one creature + shows affection", r[:80])
+    # pet-response pool) and reports the BOND in words. It used to show an
+    # affection percentage, but that number is care -- shared, and empty again
+    # in six hours -- so the progress it showed was a treadmill. The bond is
+    # what actually grew, it belongs to this keeper, and it never goes back
+    # down.
+    check("pebble" in r.lower() and "no room or creature" not in r.lower(),
+          "'care for Pebble' -> pets one creature", r[:80])
+    check("%" not in r,
+          "...and reports it in words, not a percentage", r[:80])
 
     # Petting a VILLAGE creature reaches beloved/100% and SAYS so — the fix for
     # 'pet and pet and never see it get 100' (village affection doesn't decay,
@@ -507,11 +512,12 @@ def main():
     seen_beloved = False
     for _ in range(4):
         r = do(f"care for {vname}")
-        if "beloved" in r.lower() or "100%" in r.lower():
+        if any(w in r.lower() for w in ("met", "warming", "connected",
+                                        "beloved", "getting to know")):
             seen_beloved = True
             break
     check(seen_beloved,
-          "petting a village creature climbs to beloved/100% in the reply", r[:80])
+          "petting a village creature deepens the bond, said in words", r[:80])
 
     # --- 'did you mean?' for the words that used to fall through to the
     # confusing 'my animals are ...' list: meter typos, creature-name typos
@@ -1127,6 +1133,39 @@ def main():
         r = fy("give")
         check("give <thing>" in r.lower() or "say:" in r.lower(),
               "a bare 'give' explains the shape instead of erroring", r[:80])
+
+        # --- bond vs care: the two jobs one number used to do ---------------
+        # Care is shared upkeep and ebbs. The bond is what a creature is to ONE
+        # keeper: permanent, monotonic, and said in words. Being away could
+        # empty the old affection meter overnight and make a park read as a
+        # wall of neglect; a bond can never be lost that way.
+        _cat = next(c for rm in tff_play._load(fy_save)["rooms"]
+                    for c in rm["creatures"] if c["name"] == "Pal1")
+        _b_before = tff_engine.bond_with(_cat, "Wren")
+        check(_b_before > 0, "giving a gift builds the giver's bond")
+        check(tff_engine.bond_with(_cat, "Rain") == 0,
+              "...and only THEIR bond -- another keeper is still a stranger")
+        r = fy("look at Pal1")
+        _bond_line = next((l for l in r.splitlines()
+                           if l.strip().lower().startswith("you and")), "")
+        check(_bond_line and "%" not in _bond_line,
+              "the bond is shown as a word, never a percentage", _bond_line)
+        # Care ebbs; the bond does not.
+        _st = tff_play._load(fy_save)
+        _c = next(c for rm in _st["rooms"] for c in rm["creatures"]
+                  if c["name"] == "Pal1")
+        _c["affection"] = 1.0
+        _bond_snapshot = tff_engine.bond_with(_c, "Wren")
+        _st["last_tick"] = time.time() - 24 * 3600      # a day away
+        tff_play._save(_st)
+        _st2 = tff_play._load(fy_save)
+        _c2 = next(c for rm in _st2["rooms"] for c in rm["creatures"]
+                   if c["name"] == "Pal1")
+        check(_c2.get("affection", 1.0) < 1.0, "care ebbs while you're away")
+        check(tff_engine.bond_with(_c2, "Wren") >= _bond_snapshot,
+              "the bond does NOT ebb -- nothing you love ever un-loves you")
+        check(tff_engine.gifts_of(_c2),
+              "and the gift is still theirs after the absence")
     # A structural word must never be learnable as a verb. A real park had 'the'
     # taught as a verb (from a loop where the game asked what the unknown word
     # 'the' meant); it lay dormant only because its target wasn't a verb yet,
