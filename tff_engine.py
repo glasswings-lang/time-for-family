@@ -4518,6 +4518,73 @@ def do_dig(state):
     return {"kind": "nothing"}
 
 
+# ----- giving things to creatures ---------------------------------------- #
+# The objects and treasures dug out of the park -- a scratching post, a felt
+# mouse, a woven friendship bracelet -- were stacking up in the inventory and
+# doing nothing at all; only the plain materials were ever spent, on building
+# rooms. Every one of them is obviously a thing you'd give an animal, so now
+# you can. A gift is PERMANENT: it doesn't decay, it belongs to that creature,
+# and it remembers who it came from. That's the point -- it's the opposite of a
+# meter draining overnight.
+
+def giftable_items(state):
+    """Every giftable thing in the inventory, as {name: (count, description)}.
+    Objects and treasures only: the raw materials (sticks, moss) are what rooms
+    are built from, and handing a creature a pebble isn't a gift."""
+    inv = state.get("inventory", {}) or {}
+    out = {}
+    for section in ("objects", "treasures"):
+        for name, slot in (inv.get(section) or {}).items():
+            if isinstance(slot, dict):
+                count, desc = int(slot.get("count", 0)), slot.get("description", "")
+            else:
+                count, desc = int(slot or 0), ""
+            if count > 0:
+                out[name] = (count, desc)
+    return out
+
+
+def gifts_of(cat):
+    """The gifts this creature has been given, oldest first. Always a list."""
+    g = cat.get("gifts")
+    return list(g) if isinstance(g, list) else []
+
+
+def give_item(state, item_name, cat, keeper="", now=None):
+    """Give one `item_name` from the inventory to `cat`.
+
+    Returns (gift_dict, None) on success, or (None, reason) where reason is a
+    short machine-readable string ('no_such_item' / 'none_left') the caller
+    turns into words. Decrements the stack; records the gift on the creature
+    with who gave it, so the park can always say where it came from."""
+    stock = giftable_items(state)
+    key = None
+    for name in stock:
+        if name.lower() == (item_name or "").strip().lower():
+            key = name
+            break
+    if key is None:
+        return None, "no_such_item"
+    count, desc = stock[key]
+    if count <= 0:
+        return None, "none_left"
+    inv = state.setdefault("inventory", {})
+    for section in ("objects", "treasures"):
+        slot = (inv.get(section) or {}).get(key)
+        if slot is None:
+            continue
+        if isinstance(slot, dict):
+            slot["count"] = max(0, int(slot.get("count", 0)) - 1)
+        else:
+            inv[section][key] = max(0, int(slot or 0) - 1)
+        break
+    gift = {"item": key, "from": (keeper or "").strip(),
+            "at": float(now if now is not None else time.time()),
+            "description": desc}
+    cat.setdefault("gifts", []).append(gift)
+    return gift, None
+
+
 def _migrate_collectibles(raw):
     """Coerce an objects/treasures inventory section to the dict-of-stacks
     shape: ``{name: {"count": N, "description": "..."}}``. Tolerant of:

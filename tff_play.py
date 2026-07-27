@@ -192,6 +192,24 @@ def _closeness_line(cat, other):
         return line
 
 
+def _gifts_summary(cat):
+    """This creature's gifts, as one line, naming who each came from where we
+    know. Aggregated (never a line each) and capped, so a much-loved creature
+    doesn't bury the view or flood a screen reader."""
+    gifts = tff_engine.gifts_of(cat)
+    if not gifts:
+        return ""
+    parts = []
+    for g in gifts[-_ROLL_CALL_MAX:]:
+        item = g.get("item", "something")
+        giver = (g.get("from") or "").strip()
+        parts.append(f"{item} from {giver}" if giver else item)
+    extra = len(gifts) - len(parts)
+    if extra > 0:
+        parts.append(f"and {extra} more")
+    return _say("gifts_held", "Gifts: {gifts}.", gifts=_join_readable(parts))
+
+
 def _company_summary(cat, room):
     """Who this creature has here, as one plain sentence -- 'Her partner Winsty,
     her friends Pip and Bramble, and two of her family are here.' Empty string
@@ -557,6 +575,8 @@ def _help_text():
         "      mood (lonely), species, and room: 'all the lonely adult cats'\n"
         "  breed <room>                      - try to breed the pairs there\n"
         "      also a group: 'breed the cats', 'breed all' (every room at once)\n"
+        "  things                            - what you've dug up that you could give\n"
+        "  give <thing> to <creature>        - a gift is theirs for good\n"
         "  rename <creature> to <name>       - give a creature a new name\n"
         "  tidy names                        - anyone sharing a name gets their own\n"
         "  expand <room> [by N / to N]       - add slots at once (expand indoor 1 by 8)\n"
@@ -4057,6 +4077,8 @@ def look(save_path, focus="", who=""):
             _room = where if isinstance(where, dict) else None
             _company = _company_summary(cat, _room)
             _company_line = f"\n  {_company}" if _company else ""
+            _gifts = _gifts_summary(cat)
+            _company_line += f"\n  {_gifts}" if _gifts else ""
             return (f"{_describe_creature(cat, tag=False, room=_room)}."
                     f"{persona_line}\n"
                     f"  Lives in: {place}.{tff_engine._status_line_for(cat)}"
@@ -5917,6 +5939,96 @@ def _fresh_name_for(state, cat, taken):
         if _name_taken(state, candidate, kind="creature") is None:
             return candidate
     return None
+
+
+def give(save_path, item_phrase, creature_phrase, who=""):
+    """'give the toy mouse to Bonny' -- hand a dug-up thing to a creature.
+
+    The objects and treasures in the inventory were never spent on anything;
+    only raw materials were, on rooms. Every one of them is a thing you'd give
+    an animal, so this is what they're for. A gift is permanent, belongs to that
+    creature, and remembers who it came from -- care that doesn't drain away."""
+    state = _load(save_path)
+    item_phrase = _strip_lead((item_phrase or "").strip(),
+                              ("a", "an", "the", "some", "my", "our"))
+    creature_phrase = _strip_lead((creature_phrase or "").strip(),
+                                  ("to", "a", "an", "the"))
+    stock = tff_engine.giftable_items(state)
+    if not item_phrase or not creature_phrase:
+        return _say("say_give_syntax",
+                    "Say: give <thing> to <creature>. For example: give the "
+                    "toy mouse to Mittens. Say 'things' to see what you have.")
+    if not stock:
+        return _say("give_nothing_to_give",
+                    "You haven't got anything to give yet -- dig in the park "
+                    "and see what turns up.")
+    # Which thing? Exact first, then a forgiving partial, then ask.
+    key = _resolve_gift_item(item_phrase, stock)   # raises _DidYouMean / _Ambiguous
+    if key is None:
+        return _say("give_no_such_thing",
+                    "You haven't got {thing} to give. You have: {things}.",
+                    thing=item_phrase, things=_join_readable(sorted(stock)))
+    cat, where = _resolve_creature(state, creature_phrase)  # may raise
+    if cat is None:
+        if _near_creatures(state, creature_phrase):
+            return _did_you_mean_creature(state, creature_phrase)  # raises
+        return _say("give_no_such_creature",
+                    "There's no one here called '{name}'.",
+                    name=creature_phrase)
+    gift, err = tff_engine.give_item(state, key, cat, keeper=who)
+    if err == "none_left":
+        return _say("give_none_left",
+                    "You've no {thing} left to give.", thing=key)
+    if err:
+        return _say("give_no_such_thing",
+                    "You haven't got {thing} to give. You have: {things}.",
+                    thing=item_phrase, things=_join_readable(sorted(stock)))
+    _save(state)
+    left = tff_engine.giftable_items(state).get(key, (0, ""))[0]
+    return _say("give_given",
+                "You give {name} the {thing}. {desc} It's theirs now.",
+                name=cat.get("name", "?"), thing=key,
+                desc=(gift.get("description") or "").strip()).strip() + (
+        "" if left else _say("give_last_one",
+                             " That was your last {thing}.", thing=key))
+
+
+def _resolve_gift_item(phrase, stock):
+    """Find which giftable thing the player means. Exact name, then a phrase
+    containing/contained by one name. Several equally good matches ask which."""
+    low = (phrase or "").strip().lower()
+    for name in stock:
+        if name.lower() == low:
+            return name
+    hits = [n for n in stock if low in n.lower() or n.lower() in low]
+    hits = list(dict.fromkeys(hits))
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) > 1:
+        raise _Ambiguous("thing", hits)
+    near = difflib.get_close_matches(low, list(stock), n=3, cutoff=0.6)
+    if near:
+        raise _DidYouMean(
+            _say("dym_gift",
+                 "You haven't got '{token}'. Did you mean {options}? Say yes, "
+                 "or name the one you mean.",
+                 token=phrase, options=_join_readable(near)),
+            miss=phrase, options=near)
+    return None
+
+
+def things(save_path):
+    """'things' -- what you have that can be given away."""
+    state = _load(save_path)
+    stock = tff_engine.giftable_items(state)
+    if not stock:
+        return _say("give_nothing_to_give",
+                    "You haven't got anything to give yet -- dig in the park "
+                    "and see what turns up.")
+    rows = [f"  - {name} ({count}) - {desc}" if desc else f"  - {name} ({count})"
+            for name, (count, desc) in sorted(stock.items())]
+    return _say("things_title",
+                "Things you could give someone:") + "\n" + "\n".join(rows)
 
 
 def tidy_names(save_path):
@@ -8808,6 +8920,20 @@ def _run_command(save_path, text, who=""):
                     mode=_care_mode(verb), who=who)
     if _g == "breed":
         return breed(save_path, _strip_lead(rest, ("in", "the")))
+    if _g == "give":
+        # Two objects joined by a little word, read by the scoped parser:
+        # 'give the toy mouse to Bonny'.
+        _p = tff_parse.parse(text, verb_map=tff_vocab.verb_word_map(),
+                             number_words=_number_words())
+        if _p["separator"] is None or len(_p["objects"]) != 2:
+            return _say("say_give_syntax",
+                        "Say: give <thing> to <creature>. For example: give "
+                        "the toy mouse to Mittens. Say 'things' to see what "
+                        "you have.")
+        return give(save_path, _p["objects"][0]["raw"],
+                    _p["objects"][1]["raw"], who)
+    if verb in ("things", "inventory", "stuff"):
+        return things(save_path)
     if _g == "tidy":
         # 'tidy', 'tidy names', 'tidy up the names' -- all one thing. Anything
         # else after the verb is a different wish we haven't built, so say so

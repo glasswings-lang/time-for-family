@@ -367,6 +367,26 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
         "one.",
 
+    # Giving a dug-up thing to a creature. A gift is permanent, belongs to that
+    # creature, and remembers who gave it.
+    "give_given": "You give {name} the {thing}. {desc} It's theirs now.",
+    "give_last_one": " That was your last {thing}.",
+    "say_give_syntax":
+        "Say: give <thing> to <creature>. For example: give the toy mouse to "
+        "Mittens. Say 'things' to see what you have.",
+    "give_nothing_to_give":
+        "You haven't got anything to give yet — dig in the park and see what "
+        "turns up.",
+    "give_no_such_thing":
+        "You haven't got {thing} to give. You have: {things}.",
+    "give_none_left": "You've no {thing} left to give.",
+    "give_no_such_creature": "There's no one here called '{name}'.",
+    "dym_gift":
+        "You haven't got '{token}'. Did you mean {options}? Say yes, or name "
+        "the one you mean.",
+    "things_title": "Things you could give someone:",
+    "gifts_held": "Gifts: {gifts}.",
+
     # Who a creature has with them, on the single-creature view. One line,
     # aggregated, however many companions -- a line each would flood a screen
     # reader in a big room.
@@ -883,6 +903,20 @@ _ANNOUNCEMENT_DOCS = {
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
+    "give_given":
+        "{name} = the creature; {thing} = what was given; {desc} = that "
+        "thing's own description (may be empty)",
+    "give_last_one": "{thing} = what was given (appended when none are left)",
+    "say_give_syntax": "(no placeholders)",
+    "give_nothing_to_give": "(no placeholders)",
+    "give_no_such_thing":
+        "{thing} = what they asked for; {things} = what they actually have",
+    "give_none_left": "{thing} = the thing they've run out of",
+    "give_no_such_creature": "{name} = the name they typed",
+    "dym_gift": "{token} = what they typed; {options} = the near matches",
+    "things_title": "(no placeholders)",
+    "gifts_held":
+        "{gifts} = the creature's gifts, already joined into one readable list",
     "company_here":
         "{who} = who is here with them (partner / friends / family), already "
         "joined into one readable list",
