@@ -1864,6 +1864,11 @@ def main():
     for _w in ("let", "yes", "no", "more"):
         check(_w in _kc,
               f"a kin can answer / let-live with '{_w}' on a marked line")
+    # Walkthrough steering, from session_words.txt. 'cancel' is the one that
+    # matters most: without it a kin that started making an animal on a marked
+    # line had no way out of the question at all.
+    for _w in ("you", "cancel", "back", "review", "skip"):
+        check(_w in _kc, f"a kin can steer a walkthrough with '{_w}'")
     # The narrow list must NOT gain these. 'everyone' and 'live' are the ones
     # that bite: they lead perfectly ordinary emotes.
     for _w in ("everyone", "sure", "right", "continue", "live", "can"):
