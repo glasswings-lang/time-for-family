@@ -3911,6 +3911,38 @@ def _loaded_species_list():
     return ", ".join(names)
 
 
+def _memorial_note(entry):
+    """What this creature was to anyone, for their memorial line -- the gift
+    they were given and who gave it, and who they were close to at the end.
+
+    This is where loss belongs in a cozy game: earned by having loved them,
+    not inflicted for being away. Entries written before the memorial carried
+    any of this simply have nothing to add, and get their plain line.
+
+    One short clause, never a paragraph: the memorial can run to thousands of
+    names, and a screen reader has to get through it."""
+    bits = []
+    gifts = entry.get("gifts") or []
+    if gifts:
+        g = gifts[-1]
+        item, giver = g.get("item", ""), (g.get("from") or "").strip()
+        if item and giver:
+            bits.append(_say("memorial_gift",
+                             "who you gave the {thing} to", thing=item)
+                        if giver.lower() in ("", "_you")
+                        else f"who {giver} gave the {item} to")
+        elif item:
+            bits.append(f"who was given the {item}")
+    close = entry.get("close_to") or []
+    if close:
+        bits.append(_say("memorial_close",
+                         "who was never far from {who}",
+                         who=_join_readable(close[:2])))
+    if not bits:
+        return ""
+    return " — " + _join_readable(bits)
+
+
 def _memorial_view(state):
     """The 'in memory' roster -- creatures who grew up and headed off to the
     wild (the game references them; this lets a player look at them). Newest
@@ -3923,7 +3955,7 @@ def _memorial_view(state):
     for r in list(reversed(rem))[:30]:
         name = r.get("name", "?")
         sp = _species_word(r.get("species", "cat"))
-        lines.append(f"  - {name} the {sp}")
+        lines.append(f"  - {name} the {sp}{_memorial_note(r)}")
     if len(rem) > 30:
         lines.append(f"  ...and {len(rem) - 30} more before them.")
     return "\n".join(lines)

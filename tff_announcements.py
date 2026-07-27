@@ -367,6 +367,10 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room_name} doesn't accept {word_pl}. Try a room that does, or build "
         "one.",
 
+    # The memorial: who someone belonged to, remembered after they leave.
+    "memorial_gift": "who you gave the {thing} to",
+    "memorial_close": "who was never far from {who}",
+
     # The bond -- what a creature is to ONE keeper. Permanent, only ever grows,
     # and always said in words rather than a percentage: a number invites
     # completing it, a word invites noticing.
@@ -911,6 +915,8 @@ _ANNOUNCEMENT_DOCS = {
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
+    "memorial_gift": "{thing} = the gift they were given",
+    "memorial_close": "{who} = who they were close to, already joined",
     "bond_now_beloved": "{name} = the creature",
     "bond_deepened": "{name} = the creature; {word} = the new bond word",
     "bond_first_touch": "{name} = the creature",

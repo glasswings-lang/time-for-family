@@ -1166,6 +1166,34 @@ def main():
               "the bond does NOT ebb -- nothing you love ever un-loves you")
         check(tff_engine.gifts_of(_c2),
               "and the gift is still theirs after the absence")
+
+        # --- the memorial remembers who they belonged to -------------------
+        # It used to keep a name, a species and an age, so the moment someone
+        # left they fell out of the family tree entirely and the park could
+        # never say who they had been to anyone.
+        _st3 = tff_play._load(fy_save)
+        _room3 = next(r_ for r_ in _st3["rooms"] if r_["id"] == "fy_smoke")
+        _gone = next(c for c in _room3["creatures"] if c["name"] == "Pal1")
+        _entry = tff_engine.memorial_entry(_gone, 0, reason="grown",
+                                           room=_room3)
+        check(_entry.get("gifts") and _entry["gifts"][0].get("from") == "Wren",
+              "a memorial entry records the gift and who gave it")
+        check(_entry.get("bonds"),
+              "...and which keepers had a bond with them")
+        check(any("Pal2" in n for n in _entry.get("close_to", [])),
+              "...and who they were close to at the end")
+        # It reads as a sentence, and an old plain entry still renders.
+        _st3["remembered"] = [
+            dict(_entry, name="Mossy"),
+            {"name": "Older", "species": "dog", "left_at": 0,
+             "age_seconds_at_leaving": 10},
+        ]
+        tff_play._save(_st3)
+        r = fy("look memorial")
+        check("mossy" in r.lower() and "gave" in r.lower(),
+              "the memorial says who someone belonged to", r[:150])
+        check(any(l.strip().endswith("the dog") for l in r.splitlines()),
+              "an entry from before this still gets its plain line", r[:150])
     # A structural word must never be learnable as a verb. A real park had 'the'
     # taught as a verb (from a loop where the game asked what the unknown word
     # 'the' meant); it lay dormant only because its target wasn't a verb yet,
