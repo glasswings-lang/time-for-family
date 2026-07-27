@@ -1046,6 +1046,32 @@ def main():
     r = fy("out")
     check("i don't know" not in r.lower(),
           "'out' steps back to the park (not an unknown word)", r[:90])
+
+    # --- 'lonely' means ALONE, not merely unpetted -------------------------
+    # It used to be a pure function of affection, which decays to nothing in
+    # six hours -- so a creature lying beside its lifelong partner, in a room
+    # full of its own family, was described as lonely because the player went
+    # to sleep. Company (a partner, friend, parent, child or sibling in the
+    # room) now answers loneliness; the player's affection is what lifts a
+    # creature ABOVE content, not what rescues it from despair.
+    _st = tff_play._load(fy_save)
+    _fyr = next(r_ for r_ in _st["rooms"] if r_["id"] == "fy_smoke")
+    def _pal(i, **kw):
+        c = {"id": f"pal{i}", "name": f"Pal{i}", "species": "dog", "sex": "F",
+             "affection": 0.0, "age_seconds": 9999, "pair_id": None,
+             "parent_pair_id": None, "colors": [], "description": "x",
+             "mature_at": 0}
+        c.update(kw); return c
+    _fyr["creatures"] = [_pal(1, pair_id="pp"), _pal(2, pair_id="pp"), _pal(3)]
+    tff_play._save(_st)
+    r = fy("look at the front yard")
+    _line1 = next((l for l in r.splitlines() if "Pal1" in l), "")
+    _line3 = next((l for l in r.splitlines() if "Pal3" in l), "")
+    check("lonely" not in _line1.lower(),
+          "a creature beside its partner is NOT described as lonely", _line1)
+    check("lonely" in _line3.lower(),
+          "a creature with nobody it knows IS still described as lonely",
+          _line3)
     # A structural word must never be learnable as a verb. A real park had 'the'
     # taught as a verb (from a loop where the game asked what the unknown word
     # 'the' meant); it lay dormant only because its target wasn't a verb yet,

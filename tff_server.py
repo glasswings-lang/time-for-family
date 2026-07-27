@@ -279,6 +279,7 @@ def tick_world(state, now, timescale=1.0):
         for c in room.get("creatures", []):
             c["affection"] = max(0.0, c.get("affection", 0.5) - aff_dec)
     _safe(lambda: E.progress_pairing(state, delta))
+    _safe(lambda: E.progress_friendships(state, delta))
     # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
     # rate is unchanged; the world just no longer needs the app open to advance).
     if state.get("auto_breeding", True):

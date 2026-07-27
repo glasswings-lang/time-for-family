@@ -79,6 +79,23 @@ DEFAULT_SETTINGS = {
     # case a save still has the key (load_state ignores unknown
     # SETTINGS keys, so old saves don't break).
     "pair_formation_seconds": 1800,    # 30 minutes together before bonding
+    # Friendship — the bond that ISN'T breeding. Any two creatures sharing a
+    # room grow a friendship just by being together: any age, any sex, related
+    # or not, already partnered or not. A creature can have several, unlike the
+    # one partner. Friends are why a park feels like a community rather than a
+    # pedigree, and they're what makes "lonely" mean alone rather than merely
+    # unpetted.
+    "friendship_formation_seconds": 5400,  # 1.5h together before it's a friendship
+    # How many friends one creature can hold. Small on purpose: you don't
+    # befriend a whole room, you have a few. (Three knots tied tight.)
+    "max_friends": 3,
+    # How many candidate pairings each room considers per tick. Friendship is
+    # open to everyone, so checking every possible pair would be O(n^2) — a
+    # 996-creature room is ~495,000 combinations per tick, which would melt the
+    # save and the server. Instead each tick samples a handful of hopefuls, so
+    # the cost stays flat however big the room grows. Bonds still form steadily;
+    # they just aren't computed exhaustively.
+    "friendship_samples_per_room": 12,
     # Global fallback for the per-species "rest between litters" duration.
     # The active value is read from spec["breed_cooldown_seconds"] in the
     # species editor's Advanced section; this is what species_breed_cooldown_seconds
@@ -1813,6 +1830,10 @@ def apply_elapsed_time(state):
     # pairs effectively never form. progress_pairing returns newly
     # formed pairs so we can announce them on relaunch.
     _safe("_offline_pairs", progress_pairing, state, elapsed)
+    # Friendships grow during the away period too, for the same reason pairs
+    # do — a park you close between sessions should still have animals who
+    # got to know each other while you were gone.
+    _safe("_offline_friends", progress_friendships, state, elapsed)
     # Auto-breeding catch-up runs after pair formation so any newly
     # formed pair gets a chance to breed during the same offline
     # window. No-op when AUTO_BREEDING is off — matches live behaviour.
@@ -3457,6 +3478,9 @@ def life_stage_transitions_pass(state):
     """
     new_elders = []
     new_retirees = []
+    # Which room each creature is standing in, filled as we walk below, so the
+    # settling check can ask whether anyone they know is here with them.
+    _room_of = {}
     new_settled = []
 
     def check(cat):
@@ -3476,14 +3500,31 @@ def life_stage_transitions_pass(state):
         # decay or grow), but a creature moved to the village while
         # already settled keeps the stamp; the check below silently
         # no-ops for already-settled cats.
-        if (not cat.get("settled")
-                and float(cat.get("affection", 0.0)) >= SETTLED_AFFECTION):
-            cat["settled"] = True
-            new_settled.append((cat.get("name", "?"), species))
+        # Two ways to decide this is home, and settling is ONE-WAY: nothing
+        # here ever un-settles a creature, so an existing park can gain this
+        # without anyone who already belongs suddenly being up for the wild.
+        #   1. Your keeper loves you (affection at the beloved bar) -- the
+        #      original rule, unchanged.
+        #   2. There is someone here for you: a partner, a friend, a parent,
+        #      a child, a sibling, in the room with you. This is the honest
+        #      one. A creature stays because it has people, not only because
+        #      the player petted it enough times -- and it means caring for
+        #      your animals no longer quietly commits them to the park for
+        #      life as the only way they ever settle.
+        if not cat.get("settled"):
+            if float(cat.get("affection", 0.0)) >= SETTLED_AFFECTION:
+                cat["settled"] = True
+                new_settled.append((cat.get("name", "?"), species))
+            elif has_company(cat, _room_of.get(id(cat))):
+                cat["settled"] = True
+                new_settled.append((cat.get("name", "?"), species))
 
     for room in state.get("rooms", []):
         for cat in room.get("creatures", []):
+            _room_of[id(cat)] = room     # so check() can ask "anyone here?"
             check(cat)
+    # Village creatures: no room, so company isn't consulted -- the village is
+    # a permanent sanctuary and nobody there is up for the wild anyway.
     for cat in state.get("village", []):
         check(cat)
 
@@ -3980,6 +4021,118 @@ def closest_growing_pair(state, room_id):
         return None
     remaining, cat_a, cat_b = best
     return (cat_a, cat_b, remaining)
+
+
+def friends_of(cat):
+    """The ids this creature counts as friends. Always a list; friendships are
+    symmetric (both sides carry the other's id)."""
+    f = cat.get("friends")
+    return list(f) if isinstance(f, list) else []
+
+
+def are_friends(a, b):
+    return b.get("id") in friends_of(a)
+
+
+def companions_present(cat, room):
+    """Everyone in `room` this creature actually knows: their partner, their
+    friends, their parents, their children, their siblings. This is what
+    'company' means — the answer to "is there anyone here for me?" Family is
+    included because it is genuinely someone, even before a friendship forms.
+    Returns a list of creature dicts (never includes `cat` itself)."""
+    if room is None:
+        return []
+    mine_pair = cat.get("pair_id")
+    mine_parent = cat.get("parent_pair_id")
+    friends = set(friends_of(cat))
+    out = []
+    for other in room.get("creatures", []):
+        if other is cat or other.get("id") == cat.get("id"):
+            continue
+        oid = other.get("id")
+        if oid in friends:
+            out.append(other); continue
+        # partner
+        if mine_pair and other.get("pair_id") == mine_pair:
+            out.append(other); continue
+        # sibling (same parents)
+        if mine_parent and other.get("parent_pair_id") == mine_parent:
+            out.append(other); continue
+        # parent of mine / child of mine
+        if mine_parent and other.get("pair_id") == mine_parent:
+            out.append(other); continue
+        if cat.get("pair_id") and other.get("parent_pair_id") == cat.get("pair_id"):
+            out.append(other); continue
+    return out
+
+
+def has_company(cat, room):
+    """True when at least one creature they know is in the room with them."""
+    return bool(companions_present(cat, room))
+
+
+def _befriend(a, b, limit):
+    """Record a symmetric friendship, respecting the per-creature cap. Returns
+    True if it was actually made."""
+    fa, fb = friends_of(a), friends_of(b)
+    if b.get("id") in fa or len(fa) >= limit or len(fb) >= limit:
+        return False
+    fa.append(b["id"]); fb.append(a["id"])
+    a["friends"], b["friends"] = fa, fb
+    return True
+
+
+def progress_friendships(state, delta_seconds):
+    """Grow friendships between creatures sharing a room.
+
+    Deliberately unlike pairing: no sex rule, no maturity rule, no
+    relatedness rule, and being partnered doesn't stop you. Anyone can befriend
+    anyone they spend time with.
+
+    SAMPLED rather than exhaustive — see friendship_samples_per_room. Every
+    tick each room draws a few random hopefuls (creatures with room for another
+    friend) and advances just those timers, so a 1000-creature room costs the
+    same as a 10-creature one. Returns [(name_a, name_b, room_name), ...] for
+    friendships formed this tick."""
+    if delta_seconds <= 0:
+        return []
+    limit = max(0, int(SETTINGS.get("max_friends", 3) or 0))
+    if limit <= 0:
+        return []
+    need = float(SETTINGS.get("friendship_formation_seconds", 5400) or 5400)
+    samples = max(1, int(SETTINGS.get("friendship_samples_per_room", 12) or 12))
+    progress = state.setdefault("friend_progress", {})
+    formed = []
+    seen_keys = set()
+
+    for room in state.get("rooms", []):
+        pool = [c for c in room.get("creatures", [])
+                if len(friends_of(c)) < limit and c.get("id")]
+        if len(pool) < 2:
+            continue
+        by_id = {c["id"]: c for c in pool}
+        for _ in range(min(samples, len(pool))):
+            a = random.choice(pool)
+            b = random.choice(pool)
+            if a is b or a["id"] == b["id"] or are_friends(a, b):
+                continue
+            key = pair_key(a["id"], b["id"])
+            seen_keys.add(key)
+            progress[key] = progress.get(key, 0.0) + delta_seconds
+            if progress[key] >= need:
+                # Re-read both from the room in case the cap filled this tick.
+                ca, cb = by_id.get(a["id"]), by_id.get(b["id"])
+                if ca is not None and cb is not None and _befriend(ca, cb, limit):
+                    formed.append((ca.get("name", "?"), cb.get("name", "?"),
+                                   room.get("name", "")))
+                progress.pop(key, None)
+
+    # Keep the save small: a half-grown friendship that stopped being sampled
+    # (they moved apart, or one filled up) shouldn't linger forever.
+    if len(progress) > 4000:
+        for k in [k for k in progress if k not in seen_keys][:2000]:
+            progress.pop(k, None)
+    return formed
 
 
 def progress_pairing(state, delta_seconds):
