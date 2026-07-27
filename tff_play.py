@@ -140,20 +140,33 @@ def _sex_word(cat, species_id):
     return spec.get("sex_label_male", "male")
 
 
-def _mood_word_for(a):
+def _mood_word_for(a, company=False):
     """The mood tier for a raw affection value. Shared so the pet reply can
-    compare the mood BEFORE a pet against the mood after."""
+    compare the mood BEFORE a pet against the mood after.
+
+    `company` is whether someone they know is here with them -- a partner, a
+    friend, a parent, a child, a sibling. It only affects the BOTTOM tier, and
+    that is the whole point: 'lonely' used to mean nothing but "the player
+    hasn't petted this one recently", so a dog lying beside its lifelong
+    partner in a yard full of its own family was reported as lonely because you
+    went to sleep. Loneliness is about being alone. A creature with someone
+    here is 'content' at worst -- your affection is what lifts them ABOVE
+    content, not what rescues them from despair."""
     if a >= 0.9:
         return "beloved"
     if a >= 0.6:
         return "happy"
     if a >= 0.3:
         return "content"
-    return "lonely"
+    return "content" if company else "lonely"
 
 
-def _mood_word(cat):
-    return _mood_word_for(cat.get("affection", 0.5))
+def _mood_word(cat, room=None):
+    """The mood word for a creature. Pass `room` (the room dict they're in) so
+    company can be taken into account; without it this falls back to the
+    affection-only reading, which is right for the village and the den."""
+    company = tff_engine.has_company(cat, room) if room is not None else False
+    return _mood_word_for(cat.get("affection", 0.5), company=company)
 
 
 def _an(word):
@@ -175,7 +188,7 @@ def _breed_tag(cat):
     return ""
 
 
-def _describe_creature(cat, tag=True):
+def _describe_creature(cat, tag=True, room=None):
     sid = cat.get("species", "cat")
     name = cat.get("name", "(unnamed)")
     age = format_age_for_list(cat_age_seconds(cat))
@@ -184,7 +197,7 @@ def _describe_creature(cat, tag=True):
     # legible (so a carer knows to keep going) and gives the lonely ones a
     # visible signal that pulls attention back to whoever's lowest.
     pct = round(cat.get("affection", 0.5) * 100)
-    base = (f"{name} - a {_mood_word(cat)} {_stage_word(cat)} "
+    base = (f"{name} - a {_mood_word(cat, room)} {_stage_word(cat)} "
             f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase}), "
             f"affection {pct}%")
     return base + (_breed_tag(cat) if tag else "")
@@ -404,7 +417,7 @@ def _describe_room(room, heading=True):
                      f"{len(creatures)} of {cap} slots filled:")
     if creatures:
         for c in creatures[:_ROOM_CREATURE_CAP]:
-            lines.append(f"  - {_describe_creature(c)}")
+            lines.append(f"  - {_describe_creature(c, room=room)}")
         extra = len(creatures) - _ROOM_CREATURE_CAP
         if extra > 0:
             lines.append(
@@ -1263,7 +1276,7 @@ def _bare_group_scope(raw):
     return None
 
 
-def _creature_matches(cat, filters):
+def _creature_matches(cat, filters, room=None):
     """True when `cat` satisfies every attribute in `filters` (a dict with any
     of 'sex', 'stage', 'mood', 'species')."""
     if "sex" in filters:
@@ -1272,7 +1285,7 @@ def _creature_matches(cat, filters):
             return False
     if "stage" in filters and _stage_word(cat) != filters["stage"]:
         return False
-    if "mood" in filters and _mood_word(cat) != filters["mood"]:
+    if "mood" in filters and _mood_word(cat, room) != filters["mood"]:
         return False
     if "species" in filters and cat.get("species") != filters["species"]:
         return False
@@ -3545,7 +3558,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
     if village_mode not in ("only", "den"):
         for room in src_rooms:
             for c in room.get("creatures", []):
-                if _creature_matches(c, filters):
+                if _creature_matches(c, filters, room=room):
                     pairs.append((c, room))
     # Village creatures join when the scope is the whole park (and the caller
     # allows it, e.g. move) or when the village was named explicitly.

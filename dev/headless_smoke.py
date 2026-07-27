@@ -329,6 +329,69 @@ def main():
         tff.SPECIES_DATA.clear()
         tff.SPECIES_DATA.update(saved_species)
 
+    # --- Friendship: the bond that isn't breeding -------------------------
+    # Creatures keep each other company. Before this, "lonely" meant nothing
+    # but "the player hasn't petted this one recently", so an animal lying
+    # beside its lifelong partner in a room full of its own family was
+    # reported as lonely because the player went to sleep.
+    print("\nFriendship and company:")
+    st = {"rooms": [{"id": "r1", "name": "Test Room", "type": "indoor",
+                     "slot_count": 20, "allowed_species": ["cat"],
+                     "meters": {}, "meter_last_refilled": {}, "creatures": []}],
+          "village": [], "den": [], "remembered": []}
+    def _mk(i, **kw):
+        c = {"id": f"c{i}", "name": f"Cat{i}", "species": "cat", "sex": "F",
+             "affection": 0.0, "age_seconds": 9999, "pair_id": None,
+             "parent_pair_id": None, "colors": [], "description": "x",
+             "mature_at": 0}
+        c.update(kw); return c
+    room = st["rooms"][0]
+    a, b = _mk(1, pair_id="p1"), _mk(2, pair_id="p1")      # partners
+    sib1, sib2 = _mk(3, parent_pair_id="p9"), _mk(4, parent_pair_id="p9")
+    solo = _mk(5)
+    room["creatures"] = [a, b, sib1, sib2, solo]
+
+    check(tff.has_company(a, room), "a partner in the room counts as company")
+    check(tff.has_company(sib1, room), "a sibling in the room counts as company")
+    check(not tff.has_company(solo, room),
+          "a creature with nobody it knows is genuinely alone")
+    check(any(c is b for c in tff.companions_present(a, room)),
+          "companions_present names the actual partner")
+
+    # Friendships form from time shared, for anyone -- no sex, maturity or
+    # relatedness rule, unlike pairing.
+    lone_a, lone_b = _mk(6), _mk(7)
+    st2 = {"rooms": [dict(room, creatures=[lone_a, lone_b])], "village": [],
+           "den": [], "remembered": []}
+    need = tff.SETTINGS["friendship_formation_seconds"]
+    for _ in range(40):
+        tff.progress_friendships(st2, need)
+        if tff.friends_of(lone_a):
+            break
+    check(tff.are_friends(lone_a, lone_b) and tff.are_friends(lone_b, lone_a),
+          "two unrelated creatures sharing a room become friends, symmetrically")
+    check(tff.has_company(lone_a, st2["rooms"][0]),
+          "...and a friend then counts as company")
+
+    # The cap holds, so nobody befriends a whole room.
+    cap = tff.SETTINGS["max_friends"]
+    many = [_mk(100 + i) for i in range(12)]
+    st3 = {"rooms": [dict(room, creatures=many)], "village": [], "den": [],
+           "remembered": []}
+    for _ in range(200):
+        tff.progress_friendships(st3, need)
+    check(max(len(tff.friends_of(c)) for c in many) <= cap,
+          f"no creature holds more than {cap} friends")
+
+    # Settling never reverses: an already-settled creature stays settled, so
+    # adding this to a live park can't put anyone back up for the wild.
+    settled_alone = _mk(200, settled=True)
+    st4 = {"rooms": [dict(room, creatures=[settled_alone])], "village": [],
+           "den": [], "remembered": []}
+    tff.life_stage_transitions_pass(st4)
+    check(settled_alone.get("settled") is True,
+          "a settled creature with no company stays settled (never un-settles)")
+
     # --- Summary ---
     print("\n" + "=" * 48)
     if _failures:
