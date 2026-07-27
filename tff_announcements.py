@@ -368,6 +368,15 @@ DEFAULT_ANNOUNCEMENTS = {
         "one.",
 
     # The memorial: who someone belonged to, remembered after they leave.
+    "memorial_title":
+        "In memory -- grown up and off to live wild, with fondness:",
+    "memorial_title_search": "In memory -- matching '{query}'",
+    "memorial_empty":
+        "No one's headed off to the wild yet -- everyone who's ever lived here "
+        "is still here.",
+    "memorial_no_match":
+        "No one in the memorial matches '{query}'. Say 'memorial' on its own "
+        "to look through everyone.",
     "memorial_gift": "who you gave the {thing} to",
     "memorial_close": "who was never far from {who}",
 
@@ -915,6 +924,10 @@ _ANNOUNCEMENT_DOCS = {
     "move_room_species_wrong":
         "{room_name} = the target room; {word_pl} = species plural",
     # 'You are here' placeholders
+    "memorial_title": "(no placeholders)",
+    "memorial_title_search": "{query} = what they searched for",
+    "memorial_empty": "(no placeholders)",
+    "memorial_no_match": "{query} = what they searched for",
     "memorial_gift": "{thing} = the gift they were given",
     "memorial_close": "{who} = who they were close to, already joined",
     "bond_now_beloved": "{name} = the creature",

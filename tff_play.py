@@ -3911,6 +3911,25 @@ def _loaded_species_list():
     return ", ".join(names)
 
 
+def _view_remainder(phrase):
+    """Whatever follows a view word, as a search term: 'memorial Bramble' ->
+    'Bramble'. The view word itself may be any of the player's own words for
+    that view (park_words/views.txt), so it's matched rather than assumed."""
+    words = (phrase or "").strip().split()
+    if not words:
+        return ""
+    views = _load_view_words()
+    # Drop leading words for as long as they're view words / filler.
+    i = 0
+    while i < len(words):
+        w = words[i].lower().strip(".,!?")
+        if w in views or w in ("the", "all", "for", "of", "in", "at", "look"):
+            i += 1
+            continue
+        break
+    return " ".join(words[i:]).strip(" .,!?")
+
+
 def _memorial_note(entry):
     """What this creature was to anyone, for their memorial line -- the gift
     they were given and who gave it, and who they were close to at the end.
@@ -3943,22 +3962,51 @@ def _memorial_note(entry):
     return " — " + _join_readable(bits)
 
 
-def _memorial_view(state):
+def _memorial_view(state, save_path=None, who="", query=""):
     """The 'in memory' roster -- creatures who grew up and headed off to the
-    wild (the game references them; this lets a player look at them). Newest
-    first, capped so a long-lived park doesn't wall-of-text the reader."""
+    wild. Newest first.
+
+    PAGINATED, like every other long list: it used to cap at 30 and say "and N
+    more before them", which in a park with thousands of names meant everyone
+    but the most recent thirty was unreachable -- and now that an entry can say
+    who someone belonged to, those were exactly the ones worth reaching.
+
+    `query` searches by name (and by who they were close to, so 'memorial
+    Bramble' finds the ones who were never far from Bramble)."""
     rem = state.get("remembered", [])
     if not rem:
-        return ("No one's headed off to the wild yet -- everyone who's ever "
-                "lived here is still here.")
-    lines = ["In memory -- grown up and off to live wild, with fondness:"]
-    for r in list(reversed(rem))[:30]:
+        return _say("memorial_empty",
+                    "No one's headed off to the wild yet -- everyone who's "
+                    "ever lived here is still here.")
+    q = (query or "").strip().lower()
+    entries = list(reversed(rem))
+    if q:
+        entries = [r for r in entries
+                   if q in (r.get("name", "") or "").lower()
+                   or any(q in (n or "").lower()
+                          for n in (r.get("close_to") or []))
+                   or any(q in (g.get("item", "") or "").lower()
+                          or q in (g.get("from", "") or "").lower()
+                          for g in (r.get("gifts") or []))]
+        if not entries:
+            return _say("memorial_no_match",
+                        "No one in the memorial matches '{query}'. Say "
+                        "'memorial' on its own to look through everyone.",
+                        query=query)
+    rows = []
+    for r in entries:
         name = r.get("name", "?")
         sp = _species_word(r.get("species", "cat"))
-        lines.append(f"  - {name} the {sp}{_memorial_note(r)}")
-    if len(rem) > 30:
-        lines.append(f"  ...and {len(rem) - 30} more before them.")
-    return "\n".join(lines)
+        note = _memorial_note(r)
+        rows.append(f"  - {name} the {sp}{note}")
+    title = (_say("memorial_title_search",
+                  "In memory -- matching '{query}'", query=query) if q
+             else _say("memorial_title",
+                       "In memory -- grown up and off to live wild, with "
+                       "fondness:"))
+    if save_path is None:                 # callers that can't page (GUI paths)
+        return title + chr(10) + chr(10).join(rows[:30])
+    return _paginate(save_path, who, title, rows)
 
 
 def _expecting_view(state):
@@ -4024,7 +4072,16 @@ def look(save_path, focus="", who=""):
     # source of truth for these words.
     _bare_focus = _strip_lead(focus.lower(), ("the", "all", "my")).strip()
     _bare_focus = re.sub(r"\s+(?:ones?|guys|pairs?)$", "", _bare_focus).strip()
-    _view = _load_view_words().get(_bare_focus) if focus else None
+    _vwords = _load_view_words()
+    _view = _vwords.get(_bare_focus) if focus else None
+    # A view word followed by something to search for -- 'memorial Bramble'.
+    # Only the memorial searches today, so only it takes a remainder; the other
+    # views still require the whole phrase to be the view word.
+    _view_query = ""
+    if _view is None and focus:
+        _f0 = _bare_focus.split()[0] if _bare_focus.split() else ""
+        if _vwords.get(_f0) == "memorial":
+            _view, _view_query = "memorial", _view_remainder(_bare_focus)
     if _view == "rooms":
         return _rooms_overview(save_path, state, who)
     if _view == "meters":
@@ -4046,7 +4103,8 @@ def look(save_path, focus="", who=""):
     if _view == "room_types":
         return _room_types_catalog(state)
     if _view == "memorial":
-        return _memorial_view(state)
+        return _memorial_view(state, save_path, who,
+                              _view_query or _view_remainder(focus))
     if _view == "expecting":
         return _expecting_view(state)
 
@@ -6612,7 +6670,7 @@ def list_group(save_path, phrase, who=""):
     _lb0 = _lb.split(None, 1)[0] if _lb else ""
     _view = _views.get(_lb) or _views.get(_lb0)
     if _view == "memorial":
-        return _memorial_view(state)
+        return _memorial_view(state, save_path, who, _view_remainder(_lb))
     if _view == "expecting":
         return _expecting_view(state)
     if _view == "species":
@@ -8870,6 +8928,16 @@ def _run_command(save_path, text, who=""):
                 listed = list_group(save_path, _closing, who)
                 if "couldn't find" not in listed.lower():
                     return listed
+            # A bare VIEW word ('memorial', 'expecting', or whichever word the
+            # player put in views.txt), optionally with something after it to
+            # search for: 'memorial Bramble'. These read as commands on their
+            # own -- you shouldn't have to remember to say 'look' first -- and
+            # looking is read-only, so routing here can't cost anything.
+            _vw = _load_view_words()
+            _first = (_closing.split() or [""])[0]
+            if _first in _vw or _strip_lead(_closing, ("the",)).split()[:1] \
+                    and _strip_lead(_closing, ("the",)).split()[0] in _vw:
+                return look(save_path, _strip_lead(_closing, ("the",)), who)
             # An EMOTE ('purr', 'smile') is a feeling, not a move and not a word
             # to teach. A purr after tending the park met "I don't know the word
             # 'purr'" -- cold in a game that's all about warmth. Answer kindly

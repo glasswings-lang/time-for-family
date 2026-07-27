@@ -1194,6 +1194,35 @@ def main():
               "the memorial says who someone belonged to", r[:150])
         check(any(l.strip().endswith("the dog") for l in r.splitlines()),
               "an entry from before this still gets its plain line", r[:150])
+
+        # The memorial can run to thousands of names. It used to cap at 30 and
+        # drop the rest, so everyone but the most recent thirty was unreachable
+        # -- and those were the ones now worth reaching. It paginates like every
+        # other long list, and can be searched.
+        _st4 = tff_play._load(fy_save)
+        _st4["remembered"] = (
+            [{"name": f"Ghost{i}", "species": "dog", "left_at": 0,
+              "age_seconds_at_leaving": 10} for i in range(60)]
+            + [dict(_entry, name="Mossy", close_to=["Bramble"])])
+        tff_play._save(_st4)
+        r = fy("memorial")
+        check("showing" in r.lower(),
+              "a long memorial paginates instead of capping", r[:90])
+        check("more before them" not in r.lower(),
+              "...so nobody is dropped off the end", r[:90])
+        r2 = fy("next")
+        check("showing" in r2.lower() and r2 != r,
+              "'next' turns the memorial page", r2[:90])
+        r = fy("memorial Mossy")
+        check("mossy" in r.lower() and "ghost" not in r.lower(),
+              "searching the memorial by name finds just them", r[:90])
+        r = fy("memorial Bramble")
+        check("mossy" in r.lower(),
+              "...and searching by who they were close to finds them too",
+              r[:90])
+        r = fy("memorial Zzzznope")
+        check("no one in the memorial matches" in r.lower(),
+              "a search with no match says so kindly", r[:90])
     # A structural word must never be learnable as a verb. A real park had 'the'
     # taught as a verb (from a loop where the game asked what the unknown word
     # 'the' meant); it lay dormant only because its target wasn't a verb yet,
