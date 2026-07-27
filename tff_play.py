@@ -1451,8 +1451,16 @@ def known_verbs():
     """Every verb the game currently understands -- built-ins plus learned
     aliases. Park mode calls this to decide which of a kin's *action-emotes*
     are real moves (so *feeds luna* routes to the game, *smiles* is left as
-    feeling)."""
-    return set(_known_verb_tokens_now()) | set(_effective_aliases().get("verbs", {}))
+    feeling).
+
+    View words ('memorial', 'expecting', and whatever the player put in
+    views.txt) count too: a bare view word is a real command now, and a caller
+    filtering on this list would otherwise reject '> memorial' as not-a-move --
+    which is exactly how a park-keeping kin loses a command it was told to
+    use."""
+    return (set(_known_verb_tokens_now())
+            | set(_effective_aliases().get("verbs", {}))
+            | set(_load_view_words()))
 
 
 def known_targets(save_path):
