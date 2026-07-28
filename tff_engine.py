@@ -1140,6 +1140,144 @@ def _backfill_recipe_commons():
             f.write(it + "\n")
 
 
+# ---- keeping shipped word lists in step with parks that already exist ----
+#
+# A player's text file is THEIRS. The game seeds it once and never writes over
+# it, because overwriting would eat their edits. The price of that rule is that
+# a park made a year ago never hears about a word, a treasure or a name the
+# game has started shipping since: Moss's park had ten treasures while the
+# game shipped twenty-four, and there was no way to find that out from inside
+# the game.
+#
+# So we remember what we last SHIPPED -- a baseline, kept under text/_shipped/
+# -- and top a file up with the entries that are new since then. An entry the
+# player DELETED was in the baseline, so it is never "new" and never creeps
+# back. An entry they REWORDED keeps their wording, because entries are matched
+# by their key (the word or name on the left), not by the whole line.
+#
+# The cautious branch is load-bearing, exactly as it is for announcements: with
+# no baseline -- the first run after this landed, or a player who deleted
+# theirs -- NOTHING is added and the baseline is simply recorded. Without proof
+# of what a file started from, staying out of the way beats being helpful.
+SHIPPED_BASELINE_DIRNAME = "_shipped"
+
+SHIPPED_TOP_UP_NOTE = ("Added to the game after this file was written. Yours "
+                       "to keep, reword, or delete.")
+
+
+def entry_key(line):
+    """The identity of one line in a player-editable list.
+
+        old key | Doesn't seem to fit anything    ->  'old key'
+        welcome = adopt                           ->  'welcome'
+        Marigold                                  ->  'marigold'
+
+    Keying on the left-hand part is what lets someone reword a description, or
+    switch a word off with 'word = off', without the game deciding their entry
+    is missing and adding the shipped one back alongside it.
+    """
+    text = (line or "").strip()
+    for sep in ("|", "="):
+        if sep in text:
+            text = text.split(sep, 1)[0]
+            break
+    return text.strip().lower()
+
+
+def _entry_lines(text):
+    """The real entries in a file's text -- comments and blank lines dropped."""
+    return [ln.strip() for ln in (text or "").splitlines()
+            if ln.strip() and not ln.strip().startswith("#")]
+
+
+def shipped_baseline_path(live_path):
+    """Where the record of what-we-last-shipped for `live_path` lives."""
+    live_path = Path(live_path)
+    try:
+        rel = live_path.relative_to(TEXT_DIR)
+    except ValueError:
+        return live_path.with_name(live_path.name + ".shipped")
+    return TEXT_DIR / SHIPPED_BASELINE_DIRNAME / rel
+
+
+def top_up_text_file(live_path, shipped_text, note=None):
+    """Append entries the game has started shipping since `live_path` was
+    written, and record what it ships now. Returns the lines added -- empty
+    when there's nothing new, and empty on the first run for a given file.
+
+    Never rewrites a line, never reorders, never removes. The only thing it
+    does to an existing file is add to the end, under a comment saying why.
+    """
+    live_path = Path(live_path)
+    if not live_path.exists():
+        return []
+    shipped = _entry_lines(shipped_text)
+    base_path = shipped_baseline_path(live_path)
+    added = []
+    try:
+        had_baseline = base_path.exists()
+        if had_baseline:
+            known = {entry_key(ln) for ln
+                     in _entry_lines(base_path.read_text(encoding="utf-8"))}
+            mine = {entry_key(ln) for ln
+                    in _entry_lines(live_path.read_text(encoding="utf-8"))}
+            seen = set()
+            for line in shipped:
+                key = entry_key(line)
+                if key and key not in known and key not in mine \
+                        and key not in seen:
+                    seen.add(key)
+                    added.append(line)
+            if added:
+                with open(live_path, "a", encoding="utf-8") as f:
+                    f.write("\n# " + (note or SHIPPED_TOP_UP_NOTE) + "\n")
+                    for line in added:
+                        f.write(line + "\n")
+    except OSError:
+        return []
+    try:
+        base_path.parent.mkdir(parents=True, exist_ok=True)
+        base_path.write_text("\n".join(shipped) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return added
+
+
+def _shipped_text_targets():
+    """Every park-wide pool and species pool the game ships, as paths relative
+    to the text directory. Species pools are found by walking the shipped tree,
+    so a species added later is covered without touching this list."""
+    rels = ["items_common.txt", "items_uncommon.txt", "objects.txt",
+            "treasures.txt", "ambient.txt", "closeness.txt",
+            "names_common_female.txt", "names_common_male.txt"]
+    species_dir = ASSETS_TEXT_DIR / "species"
+    if species_dir.exists():
+        for sp in sorted(p for p in species_dir.iterdir() if p.is_dir()):
+            for pool in sorted(sp.glob("*.txt")):
+                rels.append("species/%s/%s" % (sp.name, pool.name))
+    return rels
+
+
+def top_up_shipped_text():
+    """Let every shipped word list reach parks that already exist. The shipped
+    copy is the read-only one under assets/; the player's is under user_data/.
+    Returns {relative path: [lines added]} for whatever changed."""
+    changed = {}
+    if not ASSETS_TEXT_DIR.exists():
+        return changed
+    for rel in _shipped_text_targets():
+        src, live = ASSETS_TEXT_DIR / rel, TEXT_DIR / rel
+        if not src.exists() or not live.exists():
+            continue
+        try:
+            added = top_up_text_file(live, src.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        if added:
+            changed[rel] = added
+    return changed
+
+
 def ensure_text_assets():
     TEXT_DIR.mkdir(parents=True, exist_ok=True)
     _migrate_flat_text_files()
@@ -1193,6 +1331,13 @@ def load_text_assets():
     Park-wide pools live in module-level ITEMS_COMMON, OBJECTS, etc.
     """
     ensure_text_assets()
+    # Anything the game has started shipping since these files were written
+    # gets offered to them here, before they're read. See top_up_text_file:
+    # additions only, never a rewrite, and never on the first run.
+    try:
+        top_up_shipped_text()
+    except Exception:
+        pass                      # a top-up must never stop the park loading
 
     # Per-species pools
     for species in SPECIES_DATA.values():

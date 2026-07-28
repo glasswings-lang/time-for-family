@@ -78,6 +78,15 @@ def _ensure_content():
         # can reword them in announcements.txt like any other game line.
         load_announcements(tff_engine.TEXT_DIR)
         _content_loaded = True
+        # Every word file gets looked at once here, not the first time some
+        # command happens to read it. Otherwise a file nobody touched this run
+        # records its baseline LATER -- after we'd already shipped an addition
+        # -- and that addition is recorded as "always been there" and never
+        # offered. The snapshot has to be taken for all of them at once.
+        try:
+            _seed_all_word_files()
+        except Exception:
+            pass                  # word files must never stop the park loading
 
 
 # The park as loaded for the command currently running, and nothing longer.
@@ -186,6 +195,8 @@ def reload_content():
     file edited outside the game (or by hand) isn't seen until this runs.
     Saves are unaffected (they're re-read on every command anyway)."""
     global _content_loaded
+    _TOPPED_UP.clear()      # `reload` re-offers shipped additions, no restart
+    tff_vocab.forget_top_ups()
     tff_engine.ensure_user_data_dir()
     tff_engine.load_types()
     tff_engine.load_text_assets()
@@ -2619,14 +2630,42 @@ def set_vocab_dir(path):
     _VOCAB_DIR_OVERRIDE = Path(path) if path else None
 
 
+# Word files already checked for shipped additions this run. These files are
+# read on nearly every turn, so the check must happen once per run and not once
+# per read -- reading actions.txt from disk per candidate name is exactly the
+# kind of thing that made 'tidy names' take two minutes. Cleared by
+# reload_content, so `reload` re-checks without a restart.
+_TOPPED_UP = set()
+
+
 def _seed_file(path, content):
-    """Write `content` to `path` if it doesn't exist yet. Best-effort: a seed
-    failure never breaks a turn (the loaders fall back to code defaults)."""
+    """Write `content` to `path` if it doesn't exist yet, and -- once per run --
+    offer an existing file any word the game has started shipping since that
+    file was written.
+
+    Seeding alone meant a park made a year ago never heard about a new verb, a
+    new group word or a new spelling: the file existed, so it was left alone
+    forever. tff_engine.top_up_text_file only ever APPENDS, keeps a word the
+    player reworded, and never brings back one they deleted or switched off
+    with 'word = off'.
+
+    Best-effort throughout: a seed or top-up failure never breaks a turn (the
+    loaders fall back to the code defaults)."""
     try:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
     except OSError:
+        return
+    key = str(path)
+    if key in _TOPPED_UP:
+        return
+    _TOPPED_UP.add(key)
+    try:
+        # A file we just wrote has no baseline, so this records one and adds
+        # nothing -- which is what we want: it already IS what we ship.
+        tff_engine.top_up_text_file(path, content)
+    except Exception:
         pass
 
 
@@ -2898,17 +2937,49 @@ def vocab_path():
     return str(_vocab_dir())
 
 
-def vocab_files():
-    """(label, path) for every editable word-list file, for a UI picker. Seeds
-    the always-there files, then lists Actions, Everyone, and one entry per known
-    species' nickname file (which may not exist yet -- it's created when the UI
-    saves to it). tff owns the layout; a UI just edits the files it's handed."""
-    _ensure_content()
+def my_words(which=""):
+    """'words' -- where your own words live, and how to add one.
+
+    Getting stuck used to mean asking somebody who can read code, which is the
+    wrong shape entirely: nearly every word the game answers to is a line in a
+    plain text file the player owns. They just had no way to ASK where. Short
+    by default -- the folder, the tip that matters most, and a couple of files
+    -- because a list of twenty paths is its own kind of stuck. 'words all'
+    when you want the lot."""
+    files = vocab_files()
+    folder = str(_vocab_dir())
+    if not which or _name_key(which) not in ("all", "everything", "every"):
+        return _say(
+            "words_where",
+            "Your words live in plain text files here:\n  {folder}\n"
+            "Edit any of them and it works on your very next line -- no "
+            "restart.\n\nThe two most useful:\n  actions.txt -- your word for "
+            "a thing the game does ('fuss = pet')\n  looking.txt -- your ways "
+            "of asking what's around you\n\nOr don't edit anything: type your "
+            "word at me, and when I don't know it I'll ask what it means and "
+            "remember your answer.\n\nSay 'words all' for the full list of "
+            "{n} files.", folder=folder, n=len(files))
+    lines = [_say("words_all_head",
+                  "Every word file you own, in {folder}:", folder=folder)]
+    for label, path in files:
+        lines.append("  - %s\n      %s" % (label, Path(path).name))
+    return "\n".join(lines)
+
+
+def _seed_all_word_files():
+    """Create any word file that isn't there yet, and offer every one of them
+    the words the game has started shipping since it was written.
+
+    Called once as content loads (see _ensure_content), rather than leaving
+    each file to be seeded whenever some command first reads it -- a file only
+    read on the rare turn would otherwise take its baseline snapshot far too
+    late, and quietly miss everything shipped in between."""
     _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
     _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
     _seed_file(_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE)
     _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
+    _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
     _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
     _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
@@ -2924,7 +2995,29 @@ def vocab_files():
     _seed_file(_vocab_spellings_path(), _spellings_template())
     _seed_file(_vocab_views_path(), _views_template())
     _seed_file(_vocab_phrasings_path(), _phrasings_template())
+    _seed_file(_vocab_paging_path(), _PAGING_TEMPLATE)
     _seed_creatures(_vocab_creatures_dir())
+    # tff_vocab owns the WORDS (kinds, numbers, emotes, looking, going) and
+    # seeds its own files. Give those the same top-up rather than leaving a
+    # second class of word file that never hears about anything. Reading each
+    # one is what seeds it, so this touches them all deliberately.
+    tff_vocab.TOP_UP = tff_engine.top_up_text_file
+    _vd = _vocab_dir()
+    for _reader in (tff_vocab.kind_words, tff_vocab.emote_words,
+                    tff_vocab.looking_words, tff_vocab.going_phrases,
+                    tff_vocab.number_words):
+        try:
+            _reader(_vd)
+        except Exception:
+            pass
+
+
+def vocab_files():
+    """(label, path) for every editable word-list file, for a UI picker. Seeds
+    the always-there files, then lists Actions, Everyone, and one entry per known
+    species' nickname file (which may not exist yet -- it's created when the UI
+    saves to it). tff owns the layout; a UI just edits the files it's handed."""
+    _ensure_content()          # which seeds + tops up every word file
     out = [
         ("Actions — what a kin does (pet, feed…)", str(_vocab_actions_path())),
         ("Everyone — words that care for all", str(_vocab_everyone_path())),
