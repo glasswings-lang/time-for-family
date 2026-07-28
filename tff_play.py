@@ -378,6 +378,26 @@ def _breed_tag(cat):
     return ""
 
 
+def _fuss_phrase(pct):
+    """How the ebbing attention number is said out loud.
+
+    It used to read "care 0%", and that is a sentence about the KEEPER. Rozaya
+    read it exactly as written -- "it says care is 0 percent for them, but
+    that's not true, I care about them a lot, I pet them and stuff" -- and it
+    is hard to think of a crueller thing for a park to say to someone who
+    loves its animals and cannot have real pets.
+
+    The number is how recently they've been fussed over. It ebbs by design, it
+    is meant to be topped up, and it says nothing whatever about how much
+    anyone cares. So it's worded as what it is. The thing that really does
+    measure the keeper -- the bond -- never goes down at all (see
+    tff_engine.raise_bond: monotonic on purpose), and being away can't touch
+    it."""
+    if pct <= 0:
+        return _say("fuss_none", "due a cuddle")
+    return _say("fuss_some", "cuddles {pct}%", pct=pct)
+
+
 def _describe_creature(cat, tag=True, room=None):
     sid = cat.get("species", "cat")
     name = cat.get("name", "(unnamed)")
@@ -394,7 +414,7 @@ def _describe_creature(cat, tag=True, room=None):
     pct = round(cat.get("affection", 0.5) * 100)
     base = (f"{name} - a {_mood_word(cat, room)} {_stage_word(cat)} "
             f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase}), "
-            f"care {pct}%")
+            + _fuss_phrase(pct))
     return base + (_breed_tag(cat) if tag else "")
 
 
@@ -515,12 +535,17 @@ _ROLL_CALL_MAX = 6
 # `list` is a deliberate enumeration, so it can show more names than a care
 # reply before it caps and tallies the rest -- but still bounded, not 9 KB.
 _LIST_ROLL_CALL_MAX = 15
-# The NARRATIVE room view ('look at Indoor 2') names this many residents, then
-# points at the paged 'list <room>' for the rest. A packed room (hundreds of
-# creatures) otherwise handed the speech synth a wall in one breath and crashed
-# it -- the same unbounded-list class that had already been fixed for the
-# village but missed for rooms and the den.
-_ROOM_CREATURE_CAP = 12
+# How many residents a room view will name one by one. Up to here, being told
+# who's actually in the room is the warm part and it reads as a sentence. Past
+# it, the room is summarised instead (see _room_at_a_glance) and `list <room>`
+# is the roll call -- twelve dense lines handed to a screen reader in one breath
+# is a wall of noise, and looking at a room is the thing you do most.
+_ROOM_CREATURE_CAP = 5
+
+# Care below this reads as "could use some attention". One rule, one place --
+# the park overview and the at-a-glance room view must not drift apart on what
+# counts as needing you.
+ATTENTION_BELOW = 0.3
 
 
 def _pet_reactions_phrase(cared):
@@ -605,6 +630,57 @@ def _meter_label(room_type, key):
     return key.title()
 
 
+def _room_at_a_glance(room):
+    """A crowded room in a couple of lines instead of a roll call.
+
+    A room view used to read out a dozen residents in full -- name, age, care
+    percentage, breeding status, each -- every time you looked. Rozaya's little
+    one put it plainly: "it makes NVDA read lots at once so it goes roar." A
+    screen reader handed twelve dense lines in one breath is a wall of noise,
+    and looking at a room is the thing you do most.
+
+    So: a small room still names everyone (a handful of animals reads as a
+    sentence, and that's the warm part). A crowded one says who lives here, how
+    they're doing, and who most needs you -- and points at `list`, which was
+    always the roll call and pages properly. Same idiom as bulk care: small
+    groups keep their personality, big ones get a warm summary."""
+    creatures = room.get("creatures", [])
+    out = []
+    tally = {}
+    for c in creatures:
+        sid = c.get("species", "cat")
+        tally[sid] = tally.get(sid, 0) + 1
+    bits = []
+    for sid, n in sorted(tally.items(), key=lambda kv: -kv[1]):
+        word = _species_word(sid) if n == 1 else _species_word_plural(sid)
+        bits.append(f"{n} {word}")
+    out.append(_say("room_glance_who", "{who} live here.",
+                    who=_join_readable(bits)))
+    # How they're doing, as a word rather than a column of percentages. Care
+    # ebbing is expected and harmless, so a room that's drifted low must not be
+    # read out as a tally of everyone you've failed -- "994 could use some
+    # attention" is a wall of guilt for something the game promises never to
+    # punish. When it's most of the room, it's one warm nudge and one name.
+    low = [c for c in creatures if c.get("affection", 0.5) < ATTENTION_BELOW]
+    lowest = (min(low, key=lambda c: c.get("affection", 0.5))
+              if low else None)
+    name = lowest.get("name", "someone") if lowest else ""
+    if not low:
+        out.append(_say("room_glance_all_well", "Everyone here is content."))
+    elif len(low) == 1:
+        out.append(_say("room_glance_needs_one",
+                        "{name} could use some attention.", name=name))
+    elif len(low) * 2 >= len(creatures):
+        out.append(_say("room_glance_needs_many",
+                        "A bit of fuss wouldn't go amiss in here — {name} "
+                        "most of all.", name=name))
+    else:
+        out.append(_say("room_glance_needs",
+                        "{n} could use some attention — {name} most of all.",
+                        n=len(low), name=name))
+    return out
+
+
 def _describe_room(room, heading=True):
     rtype = room.get("type", "indoor")
     creatures = room.get("creatures", [])
@@ -614,13 +690,11 @@ def _describe_room(room, heading=True):
         lines.append(f"{room['name']} ({_an(rtype)} {rtype} room) - "
                      f"{len(creatures)} of {cap} slots filled:")
     if creatures:
-        for c in creatures[:_ROOM_CREATURE_CAP]:
-            lines.append(f"  - {_describe_creature(c, room=room)}")
-        extra = len(creatures) - _ROOM_CREATURE_CAP
-        if extra > 0:
-            lines.append(
-                f"  ...and {extra} more - say 'list {room['name']}' to go "
-                "through them a page at a time.")
+        if len(creatures) <= _ROOM_CREATURE_CAP:
+            for c in creatures:
+                lines.append(f"  - {_describe_creature(c, room=room)}")
+        else:
+            lines.extend("  " + ln for ln in _room_at_a_glance(room))
     else:
         lines.append("  (empty)")
     meters = room.get("meters", {})
@@ -634,6 +708,13 @@ def _describe_room(room, heading=True):
     _close = _room_closeness_line(room)
     if _close:
         lines.append("  " + _close)
+    # The way to the full roll call goes LAST. A screen reader reads in order,
+    # so what you might act on shouldn't sit in the middle of the description.
+    if len(creatures) > _ROOM_CREATURE_CAP:
+        lines.append("  " + _say(
+            "room_glance_more",
+            "Say 'list {room}' to meet them a page at a time.",
+            room=room.get("name", "the room")))
     return "\n".join(lines)
 
 
@@ -1139,6 +1220,23 @@ _DEFAULT_NEWCOMER_WORDS = (
 _DEFAULT_EVERYWHERE_WORDS = (
     "everywhere", "all rooms", "every room", "all the rooms", "each room",
     "all of them", "the whole park", "park wide", "all",
+)
+
+# Compass words. This IS a text adventure, so of course somebody types 'e' --
+# and every one of these used to dead-end, with 'east' offered as a WORD TO
+# TEACH AS A VERB, which is the trap that already bit this park once.
+#
+# The park has no compass. It's named places, and pretending otherwise would
+# mean inventing a map that doesn't exist. So a direction isn't a move: it's
+# taken as "I want to go somewhere", and answered with where you can actually
+# go from here -- which is the same thing an exits list is for. These SEED
+# park_words/directions.txt and the file wins thereafter, so a park that DOES
+# want to call its rooms north and south can just delete these lines.
+_DEFAULT_DIRECTION_WORDS = (
+    "n", "s", "e", "w", "ne", "nw", "se", "sw", "u", "d",
+    "north", "south", "east", "west",
+    "northeast", "northwest", "southeast", "southwest",
+    "up", "down", "in", "inside", "forward", "back", "left", "right",
 )
 
 # Trigger words for the "let mice live in the mouse house" command -- widening a
@@ -1992,6 +2090,21 @@ _EVERYWHERE_TEMPLATE = (
     + "".join(f"{w}\n" for w in _DEFAULT_EVERYWHERE_WORDS)
 )
 
+_DIRECTIONS_TEMPLATE = (
+    "# Compass words -- 'e', 'north', 'up', 'in'.\n"
+    "#\n"
+    "# The park isn't laid out on a compass. It's places with names, so a\n"
+    "# direction can't walk you anywhere. Typing one gets you the list of\n"
+    "# where you CAN go from where you're standing, instead of a dead end.\n"
+    "#\n"
+    "# One word per line. Lines starting with # are ignored. Delete any you'd\n"
+    "# rather use for something else -- if you name a room 'north', take the\n"
+    "# word out of here and the room wins.\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_DIRECTION_WORDS)
+)
+
 _LIVING_TEMPLATE = (
     "# 'Let live' words -- one of these, plus a species and a room, WIDENS that\n"
     "# room's guest list so the species is welcome there. It brings NO animals\n"
@@ -2194,6 +2307,10 @@ def _vocab_newcomers_path():
 
 def _vocab_everywhere_path():
     return _vocab_dir() / "everywhere.txt"
+
+
+def _vocab_directions_path():
+    return _vocab_dir() / "directions.txt"
 
 
 def _vocab_living_path():
@@ -2821,6 +2938,20 @@ def _is_everyone_word(word):
     """True if `word` is a collective 'everyone' term (care hits all rooms)."""
     w = (word or "").strip().lower()
     return bool(w) and w in _load_everyone_words()
+
+
+def _load_direction_words():
+    """Read directions.txt (seed on first access) -> the set of compass words.
+    Read fresh each call, so an edit lands on the very next command."""
+    path = _vocab_directions_path()
+    _seed_file(path, _DIRECTIONS_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_DIRECTION_WORDS)
+    out = {w for w in (l.strip().lower() for l in raw.splitlines())
+           if w and not w.startswith("#")}
+    return out or set(_DEFAULT_DIRECTION_WORDS)
 
 
 def _load_everywhere_words():
@@ -5691,6 +5822,36 @@ def _care_den(state, save_path, mode, who=""):
                 beloved=_beloved_callout(den, before))
 
 
+def _care_village(state, save_path, mode, who=""):
+    """Pet the ones living in the village. Like the den it has no meters --
+    it's a sanctuary, nothing there ebbs -- so a 'refill' gently says so.
+
+    This existed as an intention and not as code: both the standing-in-the-
+    village path and the named 'pet village' path set room = "village" and fell
+    through, where nothing downstream knew the word. It reached the creature
+    matcher, which fuzzed 'village' onto three animals called Trilla, Silane
+    and Prilla and asked which was meant. Straight out of the play log, twice.
+    """
+    folk = state.get("village", [])
+    if mode == "meters":
+        return _say("care_village_no_meters",
+                    "{place} has no care meters -- nothing there runs down. "
+                    "Try 'pet' to give them some fuss.",
+                    place=_cap(_village_name(state)))
+    if not folk:
+        return _say("care_village_empty",
+                    "{place} is empty just now -- no one there to pet.",
+                    place=_cap(_village_name(state)))
+    before = {c.get("id"): c.get("affection", 0.5) for c in folk}
+    for c in folk:
+        _pet_any(state, c, "village", who=who)
+    _save(state)
+    return _say("care_village_done", "In {place}: {reactions}.{beloved}",
+                place=_village_name(state),
+                reactions=_pet_reactions_phrase(folk),
+                beloved=_beloved_callout(folk, before))
+
+
 def care(save_path, room, mode="both", who=""):
     """Tend the place you're standing in. `mode` is chosen by the VERB used:
       * "both"      (care / tend)  -- refill the room's meters AND pet everyone.
@@ -5710,7 +5871,7 @@ def care(save_path, room, mode="both", who=""):
         if kind == "room":
             room = place["name"]        # fall through -> tend this room
         elif kind == "village":
-            room = "village"            # fall through -> care for the village
+            return _care_village(state, save_path, mode, who)
         elif kind == "den":
             return _care_den(state, save_path, mode, who)
         else:                           # out in the park -> gentle redirect
@@ -5730,7 +5891,7 @@ def care(save_path, room, mode="both", who=""):
         # romm') would trip room did-you-mean early and break the real one.
         _pk = _place_kind_only(state, room)
         if _pk == "village":
-            room = "village"                # -> village care, as here-care does
+            return _care_village(state, save_path, mode, who)
         elif _pk == "den":
             return _care_den(state, save_path, mode, who)
         elif _pk == "park":
@@ -6726,7 +6887,6 @@ def _rooms_overview(save_path, state, who=""):
     #   that's all it's ever been -- it's what stops a quick scan hiding a room
     #   nobody has topped up. Care ebbing is harmless and expected, so it is NOT
     #   loneliness and must not be worded as it.
-    ATTENTION_BELOW = 0.3
     attention_total = 0
     lowest = None   # (name, pct) of the least-loved creature living in a room
     rows = []
@@ -7106,7 +7266,10 @@ def list_group(save_path, phrase, who=""):
         # 'look at <room>' caps and points here), so every creature stays
         # reachable via 'next'/'all' without ever flooding the synth.
         cap = int(room.get("slot_count", len(cs)))
-        rows = [f"  - {_describe_creature(c)}" for c in cs]
+        # Pass the room, or every one of them reads as 'lonely' -- the mood
+        # word only knows someone has company if it's told where they are, and
+        # a glimmer in a pond with 993 of its own family is not lonely.
+        rows = [f"  - {_describe_creature(c, room=room)}" for c in cs]
         return _paginate(save_path, who,
                          f"{room['name']} - {len(cs)} of {cap}", rows)
     group = _resolve_collective(state, p, include_village=True)
@@ -7129,11 +7292,13 @@ def list_group(save_path, phrase, who=""):
         # them. In a park that's been played for a while, that's most of it.
         rows = []
         for cat, loc in pairs:
+            in_room = loc if isinstance(loc, dict) else None
             place = (_village_name(state) if loc == "village"
                      else _den_name(state) if loc == "den"
                      else loc.get("name", "a room") if isinstance(loc, dict)
                      else str(loc))
-            rows.append(f"  - {_describe_creature(cat)} - in {place}")
+            rows.append("  - %s - in %s"
+                        % (_describe_creature(cat, room=in_room), place))
         return _paginate(save_path, who,
                          "%s%s" % (label[:1].upper(), label[1:]), rows)
     if group is not None and "error" in group:
@@ -7179,6 +7344,84 @@ def convert(save_path, room, new_type):
     return msg
 
 
+def _swap_here_for_room(save_path, rest, who=""):
+    """Replace a standalone 'here' in a command's tail with the room you're in.
+
+    'breed here' answered "there's no room called 'here'", which reads as a
+    typo you could fix. The word means something -- it's just that only `look`
+    knew it. Doing the swap once, before dispatch, teaches it to every verb
+    that takes a room at once."""
+    words = (rest or "").split()
+    if not words:
+        return rest
+    here_words = _looking_words("here")
+    if not any(w.strip(" .,!?").lower() in here_words for w in words):
+        return rest
+    state = _load(save_path)
+    room = _here_room(state, who)
+    if room is None or not room.get("name"):
+        return None                       # word used, but you're nowhere yet
+    # A room genuinely called 'Here' wins, same rule as the compass words.
+    keys = {_name_key(r.get("name")) for r in state.get("rooms", [])}
+    out = []
+    for w in words:
+        bare = w.strip(" .,!?").lower()
+        if bare in here_words and _name_key(bare) not in keys:
+            out.append(room["name"])
+        else:
+            out.append(w)
+    return " ".join(out)
+
+
+def _means_a_direction(save_path, phrase):
+    """True when `phrase` is a compass word AND nothing here is called that.
+
+    A real place always wins. Somebody who names a room North means the room,
+    and having to edit a word file first to be allowed to walk into their own
+    room would be a silly thing to ask of anyone."""
+    word = (phrase or "").strip().lower().strip(" .,!?")
+    if word not in _load_direction_words():
+        return False
+    state = _load(save_path)
+    key = _name_key(word)
+    if any(_name_key(r.get("name")) == key for r in state.get("rooms", [])):
+        return False
+    return key not in (_name_key(_village_name(state)),
+                       _name_key(_den_name(state)))
+
+
+def where_can_i_go(save_path, word, who=""):
+    """Answer a compass word with where you can actually go from here.
+
+    A direction is a movement INTENT, and the honest reply to one in a park
+    with no compass is the thing a text adventure has always printed at the
+    bottom of a room: the exits. Never a dead end, and never an offer to learn
+    'east' as a verb -- a structural word taught as a verb lies dormant until
+    its token becomes real, and then fires on every line that starts with it.
+    """
+    state = _load(save_path)
+    here = _here_room(state, who)
+    names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
+    if here is not None:
+        names = [n for n in names if n != here.get("name")]
+    places = names + [_village_name(state), _den_name(state)]
+    if not places:
+        return _say("direction_nowhere",
+                    "There's nowhere to go yet — the park is still empty. "
+                    "Try 'dig 50' out here, then 'build' somewhere.")
+    where = _cap_and_tally(places, "place")
+    if here is not None:
+        return _say("direction_from_room",
+                    "There's no compass here — the park is places with names. "
+                    "You're in {here}. Say 'leave' to step back out, or 'go "
+                    "to' one of: {places}.",
+                    here=here.get("name", "a room"), places=where)
+    return _say("direction_from_park",
+                "There's no compass here — the park is places with names. "
+                "From out here you can go to: {places}. Say 'rooms' to hear "
+                "them all.", places=where)
+
+
 def autobreed_status(save_path):
     """Say which way auto-breeding is set, without changing it."""
     state = _load(save_path)
@@ -7190,6 +7433,7 @@ def autobreed_status(save_path):
     return _say("autobreed_status_off",
                 "Auto-breeding is OFF — nobody will have babies unless you "
                 "say 'breed <room>'. Say 'autobreed on' if you'd like them to.")
+
 
 def autobreed(save_path, on):
     """Turn auto-breeding on or off for this park."""
@@ -9388,6 +9632,17 @@ def _run_command(save_path, text, who=""):
     # Unknown verb: use a word we've already learned, or ask to learn it. A verb
     # the player turned OFF in actions.txt counts as unknown here (so it can be
     # renamed), but a turned-off word is still a valid alias TARGET below.
+    # A bare compass word. Checked here, after every real command has had its
+    # go, so a room or creature actually named 'North' still wins.
+    if _means_a_direction(save_path, text):
+        return where_can_i_go(save_path, text, who)
+
+    # A bare 'here' -- show the place you're standing in. 'look here' already
+    # worked; the word on its own didn't, which is the shorter thing to type
+    # and the one that got typed.
+    if (text or "").strip().lower().strip(" .,!?") in _looking_words("here"):
+        return look(save_path, "here", who)
+
     if verb not in _known_verb_tokens_now():
         # A word the player turned OFF stays off: don't let the alias map revive
         # it. The built-in words are seeded into actions.txt as real lines
@@ -9492,8 +9747,28 @@ def _run_command(save_path, text, who=""):
     # Dispatch on the canonical verb GROUP -- the parser's classification of the
     # verb (tff_parse and tff_vocab share verb_word_map). `verb` is the resolved
     # base word here, so this replaces the old per-frozenset membership tests.
+    # 'breed here', 'expand here', 'list here' -- swap a standalone 'here' for
+    # the room you're standing in, once, before dispatch. Every verb that takes
+    # a room gets it at no cost, instead of each one learning the word. Only
+    # when you ARE somewhere, and never over a room genuinely called Here.
+    _swapped = _swap_here_for_room(save_path, rest, who)
+    if _swapped is None:
+        # They said 'here' while standing out in the park. "There's no room
+        # called 'here'" reads as a typo; the truth is they haven't stepped
+        # into anywhere yet, and that's a different thing to be told.
+        return _say("here_but_nowhere",
+                    "You're out in the park, so 'here' isn't anywhere yet. "
+                    "Step into a room first -- 'go to <room>' -- and then "
+                    "'here' means that room. Say 'rooms' to hear them.")
+    rest = _swapped
+
     _g = tff_vocab.verb_word_map().get(verb)
     if _g == "go":
+        # 'go east' is the same wish as a bare 'e', and deserves the same
+        # answer rather than "there's no room called 'east'" -- which reads as
+        # a typo you could fix, when there's nothing to fix.
+        if _means_a_direction(save_path, _strip_lead(rest, ("to", "the"))):
+            return where_can_i_go(save_path, rest, who)
         return go_to_room(save_path, rest, who)
     if _g == "leave":
         return leave_room(save_path, who)
@@ -9554,6 +9829,9 @@ def _run_command(save_path, text, who=""):
                         "you have.")
         return give(save_path, _p["objects"][0]["raw"],
                     _p["objects"][1]["raw"], who)
+    if verb in ("words", "wordlist", "vocabulary", "vocab"):
+        # Don't strip 'all' here -- it's the argument, not filler.
+        return my_words(_strip_lead(rest, ("my", "the", "for", "of")))
     if verb in ("things", "inventory", "stuff"):
         return things(save_path)
     if _g == "tidy":

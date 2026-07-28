@@ -754,6 +754,52 @@ DEFAULT_ANNOUNCEMENTS = {
     "edit_bad_value":
         "I didn't quite catch that for {thing}. {hint}",
 
+    # ---- how the ebbing attention number is said in a listing ----
+    # It is NOT a measure of the keeper. It's how recently this one has been
+    # fussed over, it ebbs on purpose, and it's meant to be topped up.
+    "fuss_none":
+        "due a cuddle",
+    "fuss_some":
+        "cuddles {pct}%",
+
+    # ---- 'words' -- where your own words live ----
+    "words_where":
+        "Your words live in plain text files here:\n  {folder}\n"
+        "Edit any of them and it works on your very next line -- no restart."
+        "\n\nThe two most useful:\n  actions.txt -- your word for a thing the "
+        "game does ('fuss = pet')\n  looking.txt -- your ways of asking what's "
+        "around you\n\nOr don't edit anything: type your word at me, and when "
+        "I don't know it I'll ask what it means and remember your answer."
+        "\n\nSay 'words all' for the full list of {n} files.",
+    "words_all_head":
+        "Every word file you own, in {folder}:",
+
+    # ---- 'here' used while standing out in the park ----
+    "here_but_nowhere":
+        "You're out in the park, so 'here' isn't anywhere yet. Step into a "
+        "room first -- 'go to <room>' -- and then 'here' means that room. Say "
+        "'rooms' to hear them.",
+
+    # ---- petting the ones who live in the village ----
+    "care_village_no_meters":
+        "{place} has no care meters -- nothing there runs down. Try 'pet' to "
+        "give them some fuss.",
+    "care_village_empty":
+        "{place} is empty just now -- no one there to pet.",
+    "care_village_done":
+        "In {place}: {reactions}.{beloved}",
+
+    # ---- somebody typed a compass word; the park has no compass ----
+    "direction_from_park":
+        "There's no compass here — the park is places with names. From out "
+        "here you can go to: {places}. Say 'rooms' to hear them all.",
+    "direction_from_room":
+        "There's no compass here — the park is places with names. You're in "
+        "{here}. Say 'leave' to step back out, or 'go to' one of: {places}.",
+    "direction_nowhere":
+        "There's nowhere to go yet — the park is still empty. Try 'dig 50' "
+        "out here, then 'build' somewhere.",
+
     # ---- asking which way auto-breeding is set ----
     "autobreed_status_on":
         "Auto-breeding is ON — pairs will have babies on their own over time, "
@@ -761,6 +807,20 @@ DEFAULT_ANNOUNCEMENTS = {
     "autobreed_status_off":
         "Auto-breeding is OFF — nobody will have babies unless you say "
         "'breed <room>'. Say 'autobreed on' if you'd like them to.",
+
+    # ---- a crowded room, in a couple of lines instead of a roll call ----
+    "room_glance_who":
+        "{who} live here.",
+    "room_glance_all_well":
+        "Everyone here is content.",
+    "room_glance_needs":
+        "{n} could use some attention — {name} most of all.",
+    "room_glance_needs_one":
+        "{name} could use some attention.",
+    "room_glance_needs_many":
+        "A bit of fuss wouldn't go amiss in here — {name} most of all.",
+    "room_glance_more":
+        "Say 'list {room}' to meet them a page at a time.",
 
     # ---- tidy names: giving everyone their own name back ----
     "tidy_names_none":
@@ -845,8 +905,27 @@ _ANNOUNCEMENT_DOCS = {
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
     "dym_group": "{token} = the word you typed; {options} = closest group word(s)",
+    "words_where": "{folder} = where the word files are; {n} = how many",
+    "words_all_head": "{folder} = where the word files are",
+    "here_but_nowhere": "(no placeholders)",
+    "care_village_no_meters": "{place} = the village's name",
+    "care_village_empty": "{place} = the village's name",
+    "care_village_done":
+        "{place} = the village's name; {reactions} = how they respond; "
+        "{beloved} = who just became beloved (may be empty)",
+    "direction_from_park": "{places} = where you can go from the park",
+    "direction_from_room": "{here} = the room you're in; {places} = the others",
+    "direction_nowhere": "(no placeholders)",
+    "fuss_none": "(no placeholders) — shown instead of a 0%",
+    "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
     "autobreed_status_on": "(no placeholders)",
     "autobreed_status_off": "(no placeholders)",
+    "room_glance_who": "{who} = the kinds and how many, e.g. '282 tribbles'",
+    "room_glance_all_well": "(no placeholders)",
+    "room_glance_needs": "{n} = how many need attention; {name} = the lowest",
+    "room_glance_needs_one": "{name} = the one who needs attention",
+    "room_glance_needs_many": "{name} = the one lowest of all",
+    "room_glance_more": "{room} = the room's name",
     "tidy_names_none": "(no placeholders)",
     "tidy_names_done": "{n} = how many were renamed; {word} = name/names",
     "tidy_names_done_partial":
