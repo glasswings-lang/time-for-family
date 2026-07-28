@@ -845,6 +845,78 @@ DEFAULT_ANNOUNCEMENTS = {
     "tidy_names_shadow":
         "{old} shared a name with the room {room}, so commands couldn't tell "
         "them apart — they're {new} now.",
+
+    # ---- lines that were reaching players from code only ----
+    # These all went through _say, so they LOOKED editable, but the key
+    # was never registered here -- so they never appeared in
+    # announcements.txt and fell back to the code default forever. The
+    # wording below is byte-identical to that default: nothing anyone
+    # reads changes, it just becomes theirs to reword.
+    "adopt_what":
+        "Adopt which animal? There are {n} kinds — name one like 'adopt cat', "
+        "or say 'animals' to hear them all (or 'animals c' for just the ones "
+        "starting with C).",
+    "breed_none_yet":
+        "There are no rooms to breed in yet -- dig for materials and build a "
+        "home first.",
+    "breed_which":
+        "Breed which room? Your rooms are: {options}. Try 'breed {first}', or "
+        "'breed all' to try every room at once.",
+    "build_which":
+        "Build which kind of room? You can build: {options}. Try 'build "
+        "indoor'.",
+    "edit_all_is_type":
+        "Changing every {kind} room at once means editing the {kind} TYPE -- "
+        "the template they're all built from, and every new one after. Say "
+        "'edit type {kind}' for that. To change just one, name it: {rooms}.",
+    "edit_no_room":
+        "I couldn't find a room called '{token}' to change. Your rooms are: "
+        "{options}.",
+    "edit_no_target":
+        "I couldn't find a critter or a room called '{token}'. Your critters: "
+        "{crit}. Your rooms: {rooms}.",
+    "edit_room_or_type":
+        "'{token}' is your room. Renaming just that one: 'rename {token} to "
+        "<new name>' -- or 'remember {token} as <name>' for a name only you "
+        "use. If you meant the {kind} room TYPE (the template -- it changes "
+        "every {kind} room you build from now on), say 'edit type {kind}'.",
+    "edit_type_confirm":
+        "There's no room called '{token}' in your park. There IS a {kind} room "
+        "TYPE -- the template every {kind} room is built from, so changing it "
+        "affects every one you build from now on. If that's what you meant, "
+        "say 'edit type {kind}'. Your rooms right now: {rooms}.",
+    "edit_which_kind":
+        "Did you mean the {name} room, or the {name} critter? Just say 'room' "
+        "or 'critter'.",
+    "expand_no_slots":
+        "{place} doesn't have slots to add -- it's home to everyone who's "
+        "settled there, and it never runs out of room. Rooms are the ones you "
+        "expand.",
+    "expand_none_yet":
+        "There are no rooms to expand yet -- dig for materials and build a "
+        "home first.",
+    "expand_which":
+        "Expand which room? Your rooms are: {options}. Try 'expand {first}' "
+        "(or 'expand {first} by 2' to add several slots).",
+    "nothing_to_finish":
+        "Okay -- never mind. Nothing was in progress. Say 'look' to see the "
+        "park, or 'help' for what I know.",
+    "room_edit_ask":
+        "Okay -- the {room}'s {thing}. What should it be now? (right now: "
+        "{current})",
+    "room_edit_bad":
+        "I didn't quite catch that for {thing}. {hint}",
+    "room_edit_done":
+        "All done with the {room} room. Set.",
+    "room_edit_menu":
+        "Editing the {room} template. You can change its: {options}. Say one "
+        "-- like 'name' -- or 'done'.",
+    "room_edit_saved":
+        "Lovely -- changed the {room}'s {thing}. Anything else? (Say another, "
+        "or 'done'.)",
+    "room_edit_unknown":
+        "I can change the room's: {options}. Which one? (Or say 'done'.)",
+
     "tidy_names_only":
         "I can only tidy names so far — say 'tidy names' and I'll give anyone "
         "sharing one a name of their own.",
@@ -938,6 +1010,28 @@ _ANNOUNCEMENT_DOCS = {
     "tidy_names_more": "{n} = how many more shared names there were",
     "tidy_names_shadow": "{old}, {new} = the creature's names; {room} = the room",
     "tidy_names_only": "(no placeholders)",
+
+    # ---- the twenty recovered above ----
+    "adopt_what": "{n}",
+    "breed_none_yet": "(no placeholders)",
+    "breed_which": "{first}; {options}",
+    "build_which": "{options}",
+    "edit_all_is_type": "{kind}; {rooms}",
+    "edit_no_room": "{options}; {token}",
+    "edit_no_target": "{crit}; {rooms}; {token}",
+    "edit_room_or_type": "{kind}; {token}",
+    "edit_type_confirm": "{kind}; {rooms}; {token}",
+    "edit_which_kind": "{name}",
+    "expand_no_slots": "{place}",
+    "expand_none_yet": "(no placeholders)",
+    "expand_which": "{first}; {options}",
+    "nothing_to_finish": "(no placeholders)",
+    "room_edit_ask": "{current}; {room}; {thing}",
+    "room_edit_bad": "{hint}; {thing}",
+    "room_edit_done": "{room}",
+    "room_edit_menu": "{options}; {room}",
+    "room_edit_saved": "{room}; {thing}",
+    "room_edit_unknown": "{options}",
     "miss_actions_hint": "(no placeholders)",
     "miss_creature_generic": "{token} = the word you typed",
     "miss_room_none_yet": "{token} = the word you typed",
