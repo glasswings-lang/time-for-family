@@ -227,6 +227,25 @@ DEFAULT_TREASURES = [
     ("wooden bird whistle", "Plays one clear note, a little out of tune."),
     ("moss-covered stone", "Heavier than it looks, soft to the touch."),
     ("old key", "Doesn't seem to fit anything around here."),
+    # A treasure's line isn't a description of what it looks like -- it's the
+    # one small fact that implies the person who lost it. That's why "doesn't
+    # seem to fit anything around here" carries further than "frosted green".
+    ("jar of buttons", "Sounds like rain when you tilt it."),
+    ("beeswax candle stub", "Still smells faintly of honey."),
+    ("bundle of letters", "Tied with garden twine. Nobody ever untied it."),
+    ("wind-up key", "There's no clock anywhere near here, and it still turns."),
+    ("child's spinning top", "Wobbles for a moment, then remembers how."),
+    ("wooden clothes peg", "Worn to the shape of a line it hung on for years."),
+    ("small horseshoe", "A pony's, not a horse's."),
+    ("carved wooden fox", "Someone sanded the tail smooth just by carrying it."),
+    ("pebble with a hole through it",
+     "The kind you keep, and never quite say why."),
+    ("clay bird ocarina", "One low note, like a wood pigeon two gardens over."),
+    ("pressed flower in wax paper", "Whatever it was, it was picked on purpose."),
+    ("rusted bicycle bell", "Still rings. Half a ring."),
+    ("empty seed packet",
+     "The corner's folded down, like it might be needed again."),
+    ("tarnished teaspoon", "Bent a little, from stirring something too thick."),
 ]
 
 # Default ambient lines shipped if assets/text/ambient.txt doesn't
