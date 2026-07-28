@@ -22,5 +22,11 @@ creature_park.json
 # there would leak the topic.
 docs/private/
 
+# Woven play transcripts (dev/weave_logs.py). These are real park logs with
+# real player names in them -- readable output, but the same private material
+# as user_data/. Regenerate any time; never commit.
+park_transcript.txt
+*_transcript.txt
+
 # Personal scratchpad for git commit messages (git commit -F msg.txt); never tracked
 msg.txt
