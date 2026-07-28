@@ -2045,6 +2045,69 @@ def main():
         tff_engine.NAMES_COMMON_F[:] = _oldF
         tff_engine.NAMES_COMMON_M[:] = _oldM
 
+    # --- a look reads the park once and writes it once ---------------------
+    # A plain 'look' wrote the whole save THREE times: once for the time that
+    # passed on load, then twice more for the page marker -- one write to drop
+    # the stale page, one to record the new one. On Rozaya's 1.83 MB park that
+    # was most of what looking cost. Counted rather than timed, so the check
+    # says what it means and doesn't wobble with the machine.
+    _kd = pathlib.Path(tempfile.mkdtemp(prefix="tff_look_smoke_"))
+    _ks = str(_kd / "kp.json")
+    for _ in range(6):
+        tff_play.command(_ks, "dig 60", who="L")
+        if "built" in tff_play.command(_ks, "build indoor", who="L").lower():
+            break
+    tff_play.command(_ks, "adopt cat", who="L")
+    # Enough rooms that the overview pages -- paging is what opens the page
+    # session, and the page session is what the extra writes were for.
+    _kst = tff_play._load(_ks)
+    _kseed = _kst["rooms"][0]
+    for _i in range(20):
+        _kr = dict(_kseed)
+        _kr["id"] = "lookroom_%d" % _i
+        _kr["name"] = "Lookroom %d" % _i
+        _kr["creatures"] = []
+        _kst["rooms"].append(_kr)
+    tff_play._save(_kst)
+
+    _writes = {"n": 0}
+    _real_save = tff_engine.save_state
+
+    def _counting_save(state):
+        _writes["n"] += 1
+        return _real_save(state)
+
+    try:
+        tff_engine.save_state = _counting_save
+        tff_play.save_state = _counting_save
+        r = tff_play.command(_ks, "look", who="L")
+        check("showing 1-" in r, "the look-smoke park is big enough to page",
+              r.splitlines()[0][:60])
+        _writes["n"] = 0
+        tff_play.command(_ks, "look", who="L")
+        check(_writes["n"] == 1,
+              "a 'look' writes the park once, not once per page marker",
+              "wrote %d times" % _writes["n"])
+    finally:
+        tff_engine.save_state = _real_save
+        tff_play.save_state = _real_save
+
+    # ...and the room-level company index has to give the OLD walk's answer for
+    # every resident, or 'lonely' quietly starts meaning something else.
+    _kst = tff_play._load(_ks)
+    _kroom = next((r for r in _kst["rooms"] if r.get("creatures")), None)
+    if _kroom is None:
+        check(False, "look-smoke park has a room with residents in it")
+    else:
+        _kidx = tff_engine.room_company_index(_kroom)
+        _kbad = [c.get("name") for c in _kroom["creatures"]
+                 if not (tff_engine.has_company(c, _kroom, _kidx)
+                         == tff_engine.has_company(c, _kroom)
+                         == bool(tff_engine.companions_present(c, _kroom)))]
+        check(not _kbad,
+              "company read off the room index matches the old creature walk",
+              "disagreed on: %s" % (_kbad[:4],))
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")
