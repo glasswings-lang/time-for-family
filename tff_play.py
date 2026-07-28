@@ -4701,21 +4701,29 @@ def _move_group(state, save_path, group, destination):
 
 
 def _summarize_group_move(moved, skipped, dest_label):
-    """Turn the moved / couldn't-move lists into one plain-English sentence."""
+    """Turn the moved / couldn't-move lists into one plain-English sentence.
+
+    Every name list here goes through _cap_and_tally: 'move all elders to the
+    village' in a packed park named two hundred creatures in one breath, which
+    is a wall in the transcript and a wall in NVDA's mouth. Same rule as bulk
+    care -- a few names for flavour, then a warm count."""
     if not moved and not skipped:
         return f"No one needed moving -- they're already in {dest_label}."
     parts = []
     if moved:
-        parts.append(f"Moved {_join_readable(moved)} to {dest_label}.")
+        parts.append(
+            f"Moved {_cap_and_tally(moved, 'creature')} to {dest_label}.")
     full = [n for n, r in skipped if r == "dest_full"]
     wrong = [n for n, r in skipped if r == "species"]
     other = [n for n, r in skipped if r not in ("dest_full", "species")]
     if full:
-        parts.append(f"No room for {_join_readable(full)} -- {dest_label} is full.")
+        parts.append(f"No room for {_cap_and_tally(full, 'creature')} -- "
+                     f"{dest_label} is full.")
     if wrong:
-        parts.append(f"{dest_label} doesn't accept {_join_readable(wrong)}.")
+        parts.append(f"{dest_label} doesn't accept "
+                     f"{_cap_and_tally(wrong, 'creature')}.")
     if other:
-        parts.append(f"Couldn't move {_join_readable(other)}.")
+        parts.append(f"Couldn't move {_cap_and_tally(other, 'creature')}.")
     return " ".join(parts)
 
 
@@ -5856,7 +5864,10 @@ def _cap_and_tally(names, noun):
     ('room' -> '3 more rooms')."""
     if len(names) <= _ROLL_CALL_MAX:
         return _join_readable(names)
-    shown = _join_readable(names[:_ROLL_CALL_MAX])
+    # Plain commas for the named few: _join_readable would put an 'and' before
+    # the last one, and the tally adds its own -- 'Bonny, and Milo, and 56 more'
+    # reads like a stumble out loud.
+    shown = ", ".join(names[:_ROLL_CALL_MAX])
     extra = len(names) - _ROLL_CALL_MAX
     plural = noun if extra == 1 else noun + "s"
     return f"{shown}, and {extra} more {plural}"
@@ -6158,21 +6169,111 @@ def rename(save_path, creature, new_name):
     return f"Renamed {old} to {new_name}."
 
 
-def _fresh_name_for(state, cat, taken):
+# How many rolls to spend looking for a name nobody's wearing before widening
+# to the shared common pool. This used to wrap random_creature_name, which
+# spends 24 rolls of its OWN inside every call -- so one creature could cost
+# 960 minted names, and a species whose pool was already used up paid that
+# price in full before admitting it had nothing.
+_FRESH_NAME_TRIES = 24
+
+
+def _reserved_name_keys():
+    """Words a creature may not be renamed to: the group and describing words
+    commands lean on ('everyone', 'elder', 'she'). Gathered ONCE per tidy --
+    reading them per candidate meant a stat() of describing.txt tens of
+    thousands of times in a single command."""
+    keys = set()
+    for words in (_sexw(), _stagew(), _moodw(), _bondw()):
+        keys.update(words)
+    keys.update(("everyone", "all", "every"))
+    return keys
+
+
+def _tidy_sweep(state):
+    """The scratch pad a whole tidy shares: the things that are the same for
+    every name we try, worked out once instead of once per candidate.
+
+    `dry` remembers which (species, sex) pools have already come back empty, so
+    762 creatures of a species with 32 names don't each rediscover that from
+    scratch. `words` remembers whether a candidate collides with a species or
+    room-type word -- that answer costs a re-read of park_words/actions.txt,
+    which is right for one command and ruinous thirty thousand times inside
+    one. `common` holds the shared-pool names still going spare, worked out
+    once and drawn from thereafter: "which of these are free?" is the same
+    question for every creature in the sweep, and the honest answer to it is
+    one pass over the file, not one pass per creature. Held for this sweep
+    only, the same bound _load caches the park by."""
+    return {
+        "rooms": {_name_key(r.get("name"))
+                  for r in state.get("rooms", []) if r.get("name")},
+        "reserved": _reserved_name_keys(),
+        "dry": set(),
+        "words": {},
+        "common": {},
+    }
+
+
+def _fresh_name_for(state, cat, taken, sweep=None):
     """A name nobody in this park is using, drawn from the creature's OWN
-    species pool so a glimmer stays glimmer-ish. Falls back to the engine's
-    own generator rules; gives up and returns None rather than hand out
-    something that would collide all over again."""
+    species pool so a glimmer stays glimmer-ish. Falls back to the shared
+    common names; gives up and returns None rather than hand out something
+    that would collide all over again.
+
+    `taken` carries every name in use, so the check is a set lookup -- the old
+    per-candidate walk of all 2,273 creatures was the same answer at two
+    thousand times the price."""
     species = cat.get("species", "cat")
     sex = cat.get("sex", "F")
-    for _ in range(40):
-        candidate = (random_creature_name(species, sex, avoid=taken) or "").strip()
-        if not candidate:
-            continue
-        if _name_key(candidate) in taken:
-            continue
-        if _name_taken(state, candidate, kind="creature") is None:
+    if sweep is None:
+        sweep = _tidy_sweep(state)
+    if (species, sex) in sweep["dry"]:
+        return None
+    room_keys, reserved = sweep["rooms"], sweep["reserved"]
+    words = sweep["words"]
+
+    def unclaimed(name):
+        """The cheap half: pure set lookups, safe to run over a whole file."""
+        key = _name_key(name)
+        return bool(key) and not (key in taken or key in room_keys
+                                  or key in reserved)
+
+    def free(name):
+        """The whole check. The second half asks whether the word is a species
+        or room-type word, and that costs a re-read of park_words/actions.txt
+        -- so it's asked about a name we're about to HAND OUT, never about
+        every name in the pool. Filtering 63,000 names through this took two
+        minutes; through `unclaimed` it's a tenth of a second."""
+        if not unclaimed(name):
+            return False
+        key = _name_key(name)
+        ok = words.get(key)
+        if ok is None:
+            ok = _resolve_species(key) is None and _as_room_type(key) is None
+            words[key] = ok
+        return ok
+
+    for _ in range(_FRESH_NAME_TRIES):
+        candidate = (tff_engine._mint_creature_name(species, sex) or "").strip()
+        if candidate and free(candidate):
             return candidate
+    # The species' own pool has nothing new left. Widen to the shared common
+    # names before giving up -- a real name beats leaving a duplicate standing.
+    # The spare ones are gathered once per sweep and drawn from, shuffled so
+    # a big list doesn't hand out its names in alphabetical order.
+    bag = sweep["common"].get(sex)
+    if bag is None:
+        pool = (tff_engine.NAMES_COMMON_F if sex == "F"
+                else tff_engine.NAMES_COMMON_M)
+        bag = [n for n in (pool or ()) if unclaimed(n)]
+        random.shuffle(bag)
+        sweep["common"][sex] = bag
+    while bag:
+        # Re-check on the way out: the bag was filled before the names handed
+        # out since then were taken.
+        name = bag.pop()
+        if free(name):
+            return name
+    sweep["dry"].add((species, sex))
     return None
 
 
@@ -6287,8 +6388,9 @@ def tidy_names(save_path):
         groups.setdefault(_name_key(cat.get("name")), []).append(cat)
 
     renamed = []          # (old, new)
-    shared = []           # (name, how_many)
+    shared = []           # (name, how_many, how_many_got_a_new_one)
     shadowed = []         # (old, new, room)
+    sweep = _tidy_sweep(state)   # worked out once, not once per candidate name
     for key, members in groups.items():
         if not key:
             continue
@@ -6296,43 +6398,72 @@ def tidy_names(save_path):
         # Sharing a name: keep the first, rename the rest. Wearing a ROOM's
         # name: nobody may keep it, or the ambiguity survives the tidy-up.
         needing = members if clashes_room else members[1:]
-        if len(members) > 1 and not clashes_room:
-            shared.append((members[0].get("name"), len(members)))
+        fixed = 0
         for cat in needing:
             old = cat.get("name")
-            new = _fresh_name_for(state, cat, taken)
+            new = _fresh_name_for(state, cat, taken, sweep)
             if not new:
                 continue
-            taken.discard(_name_key(old))
+            # The old name is NOT released. In the ordinary case it's a shared
+            # name and members[0] is still wearing it, so handing it back out
+            # would recreate the very duplicate we're here to undo.
             taken.add(_name_key(new))
             rename_creature(state, cat["id"], new)
             renamed.append((old, new))
+            fixed += 1
             if clashes_room:
                 shadowed.append((old, new, rooms[key]))
+        if len(members) > 1 and not clashes_room:
+            shared.append((members[0].get("name"), len(members), fixed))
 
+    # A species' name pool runs dry in a big park -- 286 tribbles drink it dry
+    # long before everyone has their own. _fresh_name_for gives up rather than
+    # hand out a fresh collision, so a group can come back only PARTLY sorted.
+    # Report what actually happened: saying "the rest have their own now" over
+    # thirty still-identical Wilburs is a lie the player can see through, and
+    # it sends them round the same command again and again.
+    left = sum(count - 1 - fixed for _n, count, fixed in shared)
     if not renamed:
+        if left or shared:
+            return _say("tidy_names_exhausted",
+                        "I couldn't find spare names for the {n} still sharing "
+                        "one — their species has run out. Adding more names to "
+                        "their names file would give me something to hand out.",
+                        n=left)
         return _say("tidy_names_none",
                     "Everyone already answers to their own name — nothing to "
                     "tidy.")
     _save(state)
 
+    done = [(n, c) for n, c, f in shared if f >= c - 1]
     parts = []
-    for name, count in sorted(shared, key=lambda x: -x[1])[:_ROLL_CALL_MAX]:
+    for name, count in sorted(done, key=lambda x: -x[1])[:_ROLL_CALL_MAX]:
         parts.append(_say("tidy_names_group",
                           "{count} were called {name} — one kept it, the rest "
                           "have their own now.", count=count, name=name))
-    extra = len(shared) - _ROLL_CALL_MAX
+    extra = len(done) - _ROLL_CALL_MAX
     if extra > 0:
         parts.append(_say("tidy_names_more",
                           "...and {n} more names that were being shared.",
                           n=extra))
-    for old, new, room in shadowed:
+    for old, new, room in shadowed[:_ROLL_CALL_MAX]:
         parts.append(_say("tidy_names_shadow",
                           "{old} shared a name with the room {room}, so "
                           "commands couldn't tell them apart — they're {new} "
                           "now.", old=old, new=new, room=room))
-    head = _say("tidy_names_done",
-                "Tidied {n} {word}. Everyone answers to their own name again.",
+    shadow_extra = len(shadowed) - _ROLL_CALL_MAX
+    if shadow_extra > 0:
+        parts.append(_say("tidy_names_shadow_more",
+                          "...and {n} more who were wearing a room's name.",
+                          n=shadow_extra))
+    if left:
+        parts.append(_say("tidy_names_left",
+                          "{n} are still sharing a name — their species has "
+                          "run out of spare names to give.", n=left))
+    head = _say("tidy_names_done" if not left else "tidy_names_done_partial",
+                "Tidied {n} {word}. Everyone answers to their own name again."
+                if not left else
+                "Tidied {n} {word} — as far as their names files reached.",
                 n=len(renamed),
                 word="name" if len(renamed) == 1 else "names")
     return head + "\n" + "\n".join("  - " + p for p in parts)
