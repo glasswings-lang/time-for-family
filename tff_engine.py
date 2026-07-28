@@ -3579,6 +3579,20 @@ def life_stage_transitions_pass(state):
     # settling check can ask whether anyone they know is here with them.
     _room_of = {}
     new_settled = []
+    # One company index per room, shared by everyone standing in it. Settling
+    # doesn't move anyone or change who's related to whom, so an index built
+    # for the first creature is still true for the last.
+    _company_index = {}
+
+    def _company_index_for(room):
+        if room is None:
+            return None
+        key = id(room)
+        idx = _company_index.get(key)
+        if idx is None:
+            idx = room_company_index(room)
+            _company_index[key] = idx
+        return idx
 
     def check(cat):
         species = cat.get("species", "cat")
@@ -3612,7 +3626,8 @@ def life_stage_transitions_pass(state):
             if float(cat.get("affection", 0.0)) >= SETTLED_AFFECTION:
                 cat["settled"] = True
                 new_settled.append((cat.get("name", "?"), species))
-            elif has_company(cat, _room_of.get(id(cat))):
+            elif has_company(cat, _room_of.get(id(cat)),
+                             _company_index_for(_room_of.get(id(cat)))):
                 cat["settled"] = True
                 new_settled.append((cat.get("name", "?"), species))
 
@@ -4163,9 +4178,60 @@ def companions_present(cat, room):
     return out
 
 
-def has_company(cat, room):
-    """True when at least one creature they know is in the room with them."""
-    return bool(companions_present(cat, room))
+def room_company_index(room):
+    """The room grouped the way company is decided: who's here, which pairs
+    are represented, and which parent-pairs. Built once for a room and asked
+    many times -- see has_company."""
+    ids, by_pair, by_parent = set(), {}, {}
+    for other in (room or {}).get("creatures", []):
+        oid = other.get("id")
+        if oid:
+            ids.add(oid)
+        pair = other.get("pair_id")
+        if pair:
+            by_pair[pair] = by_pair.get(pair, 0) + 1
+        parent = other.get("parent_pair_id")
+        if parent:
+            by_parent[parent] = by_parent.get(parent, 0) + 1
+    return {"ids": ids, "pair": by_pair, "parent": by_parent}
+
+
+def has_company(cat, room, index=None):
+    """True when at least one creature they know is in the room with them.
+
+    Same five relationships as companions_present, asked of a room-level index
+    instead of by walking the room. The settling pass asks this for every
+    creature in every room, so walking made it every-creature-times-every-
+    creature: on a park with a 286-strong bin and a thousand glimmers in one
+    glade it was two thirds of the cost of a plain 'look'. Pass `index` when
+    asking about many creatures in the same room; leave it out for a one-off
+    and it costs what the walk used to.
+
+    The counts include `cat` itself, which is why the two "someone LIKE me"
+    checks want more than one and the two "someone RELATED to me" checks want
+    any at all -- a creature's own pair is never also its parents' pair.
+    """
+    if room is None:
+        return False
+    if index is None:
+        index = room_company_index(room)
+    my_id = cat.get("id")
+    ids = index["ids"]
+    for fid in friends_of(cat):
+        if fid != my_id and fid in ids:
+            return True
+    by_pair, by_parent = index["pair"], index["parent"]
+    mine_pair = cat.get("pair_id")
+    mine_parent = cat.get("parent_pair_id")
+    if mine_pair and by_pair.get(mine_pair, 0) > 1:
+        return True                       # partner
+    if mine_parent and by_parent.get(mine_parent, 0) > 1:
+        return True                       # sibling
+    if mine_parent and by_pair.get(mine_parent, 0) > 0:
+        return True                       # a parent of mine
+    if mine_pair and by_parent.get(mine_pair, 0) > 0:
+        return True                       # a child of mine
+    return False
 
 
 def _befriend(a, b, limit):

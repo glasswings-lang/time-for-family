@@ -125,6 +125,7 @@ def _load(save_path):
 
 
 def _save(state):
+    _DEFERRED.pop(str(tff_engine.STATE_FILE), None)   # a real save covers it
     save_state(state)
     # Point the cache at what's now on disk, so a later read in the same
     # command sees the save that just happened. Only inside a command, for the
@@ -134,6 +135,49 @@ def _save(state):
             _LOADED[str(tff_engine.STATE_FILE)] = state
         except Exception:
             pass
+
+
+# Parks with bookkeeping still to write out, {path: state}.
+_DEFERRED = {}
+
+
+def _save_later(state):
+    """Write this at the END of the turn instead of right now.
+
+    For bookkeeping only: the time that passed on load, and the per-player
+    bookmarks (which page you're on, which walkthrough is open). Every one of
+    those wrote the WHOLE park -- a plain 'look' at a 2,273-creature park wrote
+    1.83 MB three times, and two of those were a page marker: one to drop the
+    stale page, one to record the new one.
+
+    Safe because inside a command the park is a single shared object (see
+    _load), so one write at the end stores exactly what the separate writes
+    stored -- and because a real _save clears the pending mark, a command that
+    genuinely changes something still writes once, when it does it. Outside a
+    command there's no turn to wait for, so it saves straight away as before."""
+    if _LOAD_DEPTH > 0:
+        _DEFERRED[str(tff_engine.STATE_FILE)] = state
+    else:
+        _save(state)
+
+
+def _flush_deferred_saves():
+    """Write anything left pending. Called once as a turn ends. A failure here
+    must never swallow the reply the player is waiting on -- a lost page marker
+    costs them one 'next'."""
+    if not _DEFERRED:
+        return
+    was = tff_engine.STATE_FILE
+    try:
+        while _DEFERRED:
+            path, state = _DEFERRED.popitem()
+            try:
+                tff_engine.STATE_FILE = Path(path)
+                save_state(state)
+            except Exception:
+                pass
+    finally:
+        tff_engine.STATE_FILE = was
 
 
 def reload_content():
@@ -287,11 +331,20 @@ def _company_summary(cat, room):
                 who=_join_readable(parts))
 
 
-def _mood_word(cat, room=None):
+def _mood_word(cat, room=None, index=None):
     """The mood word for a creature. Pass `room` (the room dict they're in) so
     company can be taken into account; without it this falls back to the
-    affection-only reading, which is right for the village and the den."""
-    company = tff_engine.has_company(cat, room) if room is not None else False
+    affection-only reading, which is right for the village and the den.
+
+    `index` is that room's company index (tff_engine.room_company_index). Pass
+    it whenever you're asking about MANY creatures in the same room -- the park
+    overview counts the lonely ones in every room, and without an index that
+    walked the room once per resident. On a park with 2,273 creatures it was
+    most of the cost of a plain 'look'."""
+    if room is None:
+        company = False
+    else:
+        company = tff_engine.has_company(cat, room, index)
     return _mood_word_for(cat.get("affection", 0.5), company=company)
 
 
@@ -4146,7 +4199,7 @@ def look(save_path, focus="", who=""):
     creature name, or 'village' to zoom in. Reading-only -- it never changes
     anything except letting time pass."""
     state = _load(save_path)
-    _save(state)  # persist the time that passed on load
+    _save_later(state)  # persist the time that passed on load, once, at the end
     focus = (focus or "").strip()
 
     # 'You are here': a bare 'look' shows the room you're standing in; an
@@ -6615,9 +6668,10 @@ def _rooms_overview(save_path, state, who=""):
             name=r.get("name"), type=r.get("type", "room"),
             filled=len(cs), cap=cap, residents=residents)
         n_lonely = 0
+        _idx = tff_engine.room_company_index(r)   # once for the room, not per resident
         for c in cs:
             aff = c.get("affection", 0.5)
-            if _mood_word(c, r) == "lonely":
+            if _mood_word(c, r, _idx) == "lonely":
                 n_lonely += 1
             if aff < ATTENTION_BELOW:
                 attention_total += 1
@@ -7873,7 +7927,7 @@ def set_player_state(save_path, field, value, who=""):
         state[field] = pending
     else:
         state.pop(field, None)
-    _save(state)
+    _save_later(state)
 
 
 def _get_edit_session(save_path, who=""):
@@ -9063,6 +9117,7 @@ def command(save_path, text, who=""):
     finally:
         _LOAD_DEPTH -= 1
         if _LOAD_DEPTH == 0:
+            _flush_deferred_saves()
             _LOADED.clear()
 
 
