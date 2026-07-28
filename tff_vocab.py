@@ -217,7 +217,13 @@ METER_CARE_WORDS = ("fill", "fills", "filling", "refill", "refills",
 # (they map to their own one-word command).
 EXTRA_VERB_TOKENS = ("reset", "reload", "refresh", "rooms", "overview",
                      "species", "meters", "animals", "adoptable", "accepts",
-                     "things", "inventory", "stuff")
+                     "things", "inventory", "stuff",
+                     # 'words' -- where your own word files are, and how to add
+                     # to them. Nearly every word the game answers to is a line
+                     # in a file the player owns; there was just no way to ASK
+                     # where, so getting stuck meant finding someone who reads
+                     # code.
+                     "words", "wordlist", "vocabulary", "vocab")
 
 
 def all_verb_tokens():
@@ -321,6 +327,15 @@ LOOKING_WORDS = {
     "where do i stand": "whereami", "which room am i in": "whereami",
     "what room am i in": "whereami", "where's this": "whereami",
     "whereami": "whereami",
+    # A bare "where" is the commonest way anyone asks, and it dead-ended --
+    # straight from the play log, along with several near misses. These are
+    # WHOLE-LINE matches only, so "where are the babies" is untouched.
+    "where": "whereami", "where now": "whereami", "where am i now": "whereami",
+    "where are we now": "whereami", "whereabouts": "whereami",
+    "where is this": "whereami", "what room is this": "whereami",
+    "which room is this": "whereami", "what room": "whereami",
+    "am i anywhere": "whereami", "location": "whereami",
+    "where am i again": "whereami", "remind me where i am": "whereami",
 }
 
 # Going phrases: the multi-word ways of saying you're moving between places.

@@ -149,7 +149,13 @@ def main():
     # state, so this assertion must leave no trace.
     _snap = tff_engine.load_state()
     r = do("pet village")
-    check("cared for everyone in the village" in r.lower(),
+    # Pinned on WHAT HAPPENED, not on the sentence: village care goes through
+    # _care_village now (same shape as the den's), so the old exact phrasing
+    # would fail a working fix. The invariant is that it tends the village and
+    # never fuzzes 'village' onto a creature whose name looks a bit like it.
+    check(villager.lower() in r.lower()
+          and "did you mean" not in r.lower()
+          and "couldn't find" not in r.lower(),
           "'pet village' (named place) tends the village, not creature-fuzz",
           r[:100])
     tff_engine.save_state(_snap)
@@ -2045,6 +2051,224 @@ def main():
         tff_engine.NAMES_COMMON_F[:] = _oldF
         tff_engine.NAMES_COMMON_M[:] = _oldM
 
+    # --- you can ask where your own words live -----------------------------
+    # Nearly every word the game answers to is a line in a text file the player
+    # owns -- but there was no way to ASK where, so getting stuck meant finding
+    # somebody who reads code. "those gotta be in a text file so i don't gotta
+    # come back here every time i get stuck."
+    r = do("words")
+    check("park_words" in r and "don't know the word" not in r.lower(),
+          "'words' says where your word files are", r[:90])
+    check("actions.txt" in r,
+          "...and names the one you'd reach for first", r[:120])
+    check("i'll ask what it means" in r.lower(),
+          "...and says you can just type a word and be asked, no file needed",
+          r[:200])
+    _short = len(r)
+    r = do("words all")
+    check("actions.txt" in r and len(r) > _short,
+          "'words all' lists every one of them", r[:90])
+    for _w in ("vocabulary", "wordlist"):
+        check("park_words" in do(_w), "'%s' finds it too" % _w)
+
+    # --- the other ways of asking where you are ----------------------------
+    # 'where am I' worked; a bare 'where' -- the commonest way anyone asks --
+    # dead-ended, along with 'location', 'whereabouts', 'what room is this'.
+    # All from the play log.
+    _wd2 = pathlib.Path(tempfile.mkdtemp(prefix="tff_where_smoke_"))
+    _ws2 = str(_wd2 / "wp.json")
+    for _ in range(6):
+        tff_play.command(_ws2, "dig 60", who="W")
+        if "built" in tff_play.command(_ws2, "build indoor", who="W").lower():
+            break
+    tff_play.command(_ws2, "adopt cat", who="W")
+    tff_play.command(_ws2, "go to Indoor 1", who="W")
+    for _q in ("where", "where now", "location", "whereabouts",
+               "what room is this", "where am i"):
+        r = tff_play.command(_ws2, _q, who="W")
+        check("indoor 1" in r.lower() and "don't know the word" not in r.lower(),
+              "'%s' answers with the room you're in" % _q, r[:90])
+
+    # 'here' means somewhere, and only `look` knew it. 'breed here' answered
+    # "there's no room called 'here'", which reads as a typo you could fix.
+    r = tff_play.command(_ws2, "here", who="W")
+    check("indoor 1" in r.lower(), "a bare 'here' shows the room you're in",
+          r[:90])
+    for _c in ("list here", "care here", "expand here by 2"):
+        r = tff_play.command(_ws2, _c, who="W")
+        check("no room called" not in r.lower(),
+              "'%s' knows where here is" % _c, r[:90])
+    # ...and out in the park, 'here' isn't a typo -- it's just not anywhere yet.
+    tff_play.command(_ws2, "leave", who="W")
+    r = tff_play.command(_ws2, "breed here", who="W")
+    check("no room called" not in r.lower() and "isn't anywhere yet" in r.lower(),
+          "'here' out in the park says you're not anywhere, not 'no such room'",
+          r[:110])
+    tff_play.command(_ws2, "go to Indoor 1", who="W")
+
+    # --- the village is a place you can tend -------------------------------
+    # 'pet village' fuzzed onto three creatures called Trilla, Silane and
+    # Prilla and asked which was meant. Both village paths set room="village"
+    # and fell through to code that had never heard the word.
+    _vst = tff_play._load(_ws2)
+    _vst.setdefault("village", []).append(
+        dict(_vst["rooms"][0]["creatures"][0], id="villager_1",
+             name="Villagerkin"))
+    tff_play._save(_vst)
+    for _c in ("pet village", "care for the village"):
+        r = tff_play.command(_ws2, _c, who="W")
+        check("did you mean" not in r.lower() and "couldn't find" not in r.lower(),
+              "'%s' tends the village instead of guessing a creature" % _c,
+              r[:110])
+    r = tff_play.command(_ws2, "refill the village", who="W")
+    check("no care meters" in r.lower(),
+          "...and a refill there says plainly that nothing runs down", r[:110])
+
+    # --- a compass word is answered, not refused ---------------------------
+    # This is a text adventure, so of course somebody types 'e'. Every compass
+    # word used to dead-end, and 'east' was offered as a word to TEACH AS A
+    # VERB -- the exact dormant-alias trap that has already bitten a real park.
+    # The park has no compass and isn't getting one; a direction is read as
+    # "I want to go somewhere" and answered with where you can actually go.
+    _cd = pathlib.Path(tempfile.mkdtemp(prefix="tff_compass_smoke_"))
+    _cs = str(_cd / "cp.json")
+    for _ in range(6):
+        tff_play.command(_cs, "dig 60", who="C")
+        if "built" in tff_play.command(_cs, "build indoor", who="C").lower():
+            break
+    for _w in ("e", "east", "n", "up", "in", "go east", "go to the north"):
+        r = tff_play.command(_cs, _w, who="C")
+        check("don't know the word" not in r.lower()
+              and "didn't catch a command" not in r.lower()
+              and "no room called" not in r.lower(),
+              "'%s' is answered, not refused" % _w, r[:110])
+        check("indoor 1" in r.lower(),
+              "...and says where you CAN go", r[:110])
+    # A room really named after a direction must still win.
+    tff_play.command(_cs, "rename Indoor 1 to North", who="C")
+    r = tff_play.command(_cs, "go to North", who="C")
+    check("no compass" not in r.lower(),
+          "a room actually named North still beats the compass word", r[:110])
+
+    # --- a park never grows behind your back -------------------------------
+    # Auto-breeding defaulted to ON for a park nobody had told either way, and
+    # the server heartbeat runs day and night. A real park reached 994 animals
+    # in one room that way, over six days, while its keeper believed the whole
+    # time that it "came turned off" -- and there was no command to ask, only
+    # to set. Both halves of that are checked here.
+    _ad = pathlib.Path(tempfile.mkdtemp(prefix="tff_autobreed_smoke_"))
+    _as = str(_ad / "ap.json")
+    r = tff_play.command(_as, "look", who="A")          # makes the park
+    _ast = tff_play._load(_as)
+    check(_ast.get("auto_breeding") is False,
+          "a brand-new park says, in writing, that auto-breeding is off",
+          repr(_ast.get("auto_breeding", "(absent)")))
+    check(tff_engine.auto_breed_offline_catchup(_ast, 999999) == ([], []),
+          "...and breeds nothing while it's off")
+    _ast.pop("auto_breeding", None)
+    check(tff_engine.auto_breed_offline_catchup(_ast, 999999) == ([], []),
+          "...absent means off, not 'yes please'")
+
+    r = tff_play.command(_as, "autobreed", who="A")
+    check("off" in r.lower() and "on" not in r.lower().split("say")[0],
+          "bare 'autobreed' ASKS instead of setting it", r[:120])
+    tff_play.command(_as, "autobreed on", who="A")
+    r = tff_play.command(_as, "autobreed", who="A")
+    check("is on" in r.lower(), "...and says so once it's on", r[:120])
+    _ast = tff_play._load(_as)
+    check(_ast.get("auto_breeding") is True,
+          "...without the asking having changed anything by accident")
+    tff_play.command(_as, "autobreed off", who="A")
+    r = tff_play.command(_as, "autobreed", who="A")
+    check("is off" in r.lower(), "...and says so again once it's off", r[:120])
+
+    # --- a crowded room is a glance, not a roll call -----------------------
+    # "it makes NVDA read lots at once so it goes roar." Looking at a room read
+    # out twelve residents in full -- name, age, care percentage, breeding
+    # status each -- and looking at a room is the thing you do most. A small
+    # room still names everyone (that's the warm part); a crowded one says who
+    # lives here, how they are, and points at `list`.
+    _gd = pathlib.Path(tempfile.mkdtemp(prefix="tff_glance_smoke_"))
+    _gs = str(_gd / "gp.json")
+    for _ in range(6):
+        tff_play.command(_gs, "dig 60", who="G")
+        if "built" in tff_play.command(_gs, "build indoor", who="G").lower():
+            break
+    tff_play.command(_gs, "adopt cat", who="G")
+    _small = tff_play.command(_gs, "look Indoor 1", who="G")
+    check(_small.count("\n  - ") == 2,
+          "a small room still names everyone in it",
+          "%d named" % _small.count("\n  - "))
+
+    _gst = tff_play._load(_gs)
+    _groom = _gst["rooms"][0]
+    _gseed = dict(_groom["creatures"][0])
+    _groom["slot_count"] = 400
+    for _i in range(300):
+        _gc = dict(_gseed)
+        _gc["id"] = "glance_%d" % _i
+        _gc["name"] = "Glancecat%d" % _i
+        _groom["creatures"].append(_gc)
+    tff_play._save(_gst)
+    _big = tff_play.command(_gs, "look Indoor 1", who="G")
+    check("\n  - " not in _big,
+          "a 300-creature room doesn't roll-call a single resident",
+          _big[:160])
+    check(len(_big) < 400,
+          "...and the whole room reads in a few short lines",
+          "%d characters" % len(_big))
+    check("302 cats live here" in _big,
+          "...it says who lives there", _big[:160])
+    check(_big.rstrip().splitlines()[-1].strip().startswith("Say 'list"),
+          "...and the way to the full roll call comes LAST, where a screen "
+          "reader reaches it after the description",
+          _big.rstrip().splitlines()[-1][:80])
+    # Care ebbing is expected and must never be read out as a tally of everyone
+    # you've failed -- the game promises not to punish it.
+    for _gc in _groom["creatures"]:
+        _gc["affection"] = 0.05
+    tff_play._save(_gst)
+    _sad = tff_play.command(_gs, "look Indoor 1", who="G")
+    check("302 could use" not in _sad and "301 could use" not in _sad,
+          "a room that's drifted low isn't read out as a count of everyone "
+          "you've failed", _sad[:200])
+    # The roll call still exists, on request.
+    _listed = tff_play.command(_gs, "list Indoor 1", who="G")
+    check(_listed.count("\n  - ") > 5,
+          "'list' is still the full roll call, a page at a time",
+          "%d named" % _listed.count("\n  - "))
+
+    # --- the ebbing number is never worded as how much YOU care ------------
+    # It read "care 0%", which is a sentence about the keeper, not the animal.
+    # Moss read it exactly as written: "it says care is 0 percent for them,
+    # but that's not true, I care about them a lot, I pet them and stuff."
+    _gst = tff_play._load(_gs)
+    for _gc in _gst["rooms"][0]["creatures"]:
+        _gc["affection"] = 0.0
+    tff_play._save(_gst)
+    _listed = tff_play.command(_gs, "list Indoor 1", who="G")
+    check("care 0%" not in _listed and "care 0 %" not in _listed,
+          "someone who hasn't been fussed lately is never listed as "
+          "'care 0%'", _listed[:200])
+    check("due a cuddle" in _listed,
+          "...it says what it actually is — they're due a cuddle",
+          _listed[:200])
+    # The paged list has to pass the ROOM through, or the mood word can't know
+    # anyone has company and everybody reads as lonely. (Freshly adopted cats
+    # genuinely know nobody yet -- pairing and friendships take time -- so this
+    # gives them a partner first and checks the wording follows.)
+    _gst = tff_play._load(_gs)
+    _pair = _gst["rooms"][0]["creatures"][:2]
+    for _gc in _pair:
+        _gc["pair_id"] = "smoke_pair_1"
+    tff_play._save(_gst)
+    _listed = tff_play.command(_gs, "list Indoor 1", who="G")
+    _first = [ln for ln in _listed.splitlines()
+              if _pair[0].get("name", "?") in ln]
+    check(_first and " lonely " not in _first[0],
+          "someone listed beside their partner isn't called lonely",
+          (_first or [""])[0][:120])
+
     # --- a look reads the park once and writes it once ---------------------
     # A plain 'look' wrote the whole save THREE times: once for the time that
     # passed on load, then twice more for the page marker -- one write to drop
@@ -2107,38 +2331,6 @@ def main():
         check(not _kbad,
               "company read off the room index matches the old creature walk",
               "disagreed on: %s" % (_kbad[:4],))
-
-    # --- a park never grows behind your back -------------------------------
-    # Auto-breeding defaulted to ON for a park nobody had told either way, and
-    # the server heartbeat runs day and night. A real park reached 994 animals
-    # in one room that way, over six days, while its keeper believed the whole
-    # time that it "came turned off" -- and there was no command to ask, only
-    # to set. Both halves of that are checked here.
-    _ad = pathlib.Path(tempfile.mkdtemp(prefix="tff_autobreed_smoke_"))
-    _as = str(_ad / "ap.json")
-    r = tff_play.command(_as, "look", who="A")          # makes the park
-    _ast = tff_play._load(_as)
-    check(_ast.get("auto_breeding") is False,
-          "a brand-new park says, in writing, that auto-breeding is off",
-          repr(_ast.get("auto_breeding", "(absent)")))
-    check(tff_engine.auto_breed_offline_catchup(_ast, 999999) == ([], []),
-          "...and breeds nothing while it's off")
-    _ast.pop("auto_breeding", None)
-    check(tff_engine.auto_breed_offline_catchup(_ast, 999999) == ([], []),
-          "...absent means off, not 'yes please'")
-
-    r = tff_play.command(_as, "autobreed", who="A")
-    check("off" in r.lower() and "on" not in r.lower().split("say")[0],
-          "bare 'autobreed' ASKS instead of setting it", r[:120])
-    tff_play.command(_as, "autobreed on", who="A")
-    r = tff_play.command(_as, "autobreed", who="A")
-    check("is on" in r.lower(), "...and says so once it's on", r[:120])
-    _ast = tff_play._load(_as)
-    check(_ast.get("auto_breeding") is True,
-          "...without the asking having changed anything by accident")
-    tff_play.command(_as, "autobreed off", who="A")
-    r = tff_play.command(_as, "autobreed", who="A")
-    check("is off" in r.lower(), "...and says so again once it's off", r[:120])
 
     print("\n" + "=" * 48)
     if _failures:
