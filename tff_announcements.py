@@ -759,6 +759,17 @@ DEFAULT_ANNOUNCEMENTS = {
         "Everyone already answers to their own name — nothing to tidy.",
     "tidy_names_done":
         "Tidied {n} {word}. Everyone answers to their own name again.",
+    "tidy_names_done_partial":
+        "Tidied {n} {word} — as far as their names files reached.",
+    "tidy_names_left":
+        "{n} are still sharing a name — their species has run out of spare "
+        "names to give.",
+    "tidy_names_exhausted":
+        "I couldn't find spare names for the {n} still sharing one — their "
+        "species has run out. Adding more names to their names file would give "
+        "me something to hand out.",
+    "tidy_names_shadow_more":
+        "...and {n} more who were wearing a room's name.",
     "tidy_names_group":
         "{count} were called {name} — one kept it, the rest have their own now.",
     "tidy_names_more":
@@ -828,6 +839,12 @@ _ANNOUNCEMENT_DOCS = {
     "dym_group": "{token} = the word you typed; {options} = closest group word(s)",
     "tidy_names_none": "(no placeholders)",
     "tidy_names_done": "{n} = how many were renamed; {word} = name/names",
+    "tidy_names_done_partial":
+        "{n} = how many were renamed; {word} = name/names. Used instead of "
+        "tidy_names_done when some were left sharing.",
+    "tidy_names_left": "{n} = how many are still sharing a name",
+    "tidy_names_exhausted": "{n} = how many are still sharing a name",
+    "tidy_names_shadow_more": "{n} = how many more wore a room's name",
     "tidy_names_group": "{count} = how many shared it; {name} = the shared name",
     "tidy_names_more": "{n} = how many more shared names there were",
     "tidy_names_shadow": "{old}, {new} = the creature's names; {room} = the room",

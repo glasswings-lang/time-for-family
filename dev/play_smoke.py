@@ -11,6 +11,7 @@ Never touches the real state.json (uses a temp save). Exit 0 = clean.
 """
 
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -1918,6 +1919,131 @@ def main():
     check(pathlib.Path(_rs2).read_text(encoding="utf-8") == _b2
           and not list(_rd.glob("rp2.json.before-reset-*.bak")),
           "an unconfirmed reset wipes nothing and makes no copy")
+
+    # --- a bulk reply is never a wall of names -----------------------------
+    # 'move all elders to the village' on the real park answered with two
+    # hundred names in one sentence -- 1.9 KB in the transcript, one breath in
+    # NVDA. Every other bulk reply already caps and tallies (_cap_and_tally);
+    # the group-move summary was the one that missed it.
+    _wd = pathlib.Path(tempfile.mkdtemp(prefix="tff_wall_smoke_"))
+    _ws = str(_wd / "wp.json")
+    for _ in range(6):                  # digging is random; keep at it
+        tff_play.command(_ws, "dig 60", who="W")
+        if "built" in tff_play.command(_ws, "build indoor", who="W").lower():
+            break
+    tff_play.command(_ws, "adopt cat", who="W")
+    _wst = tff_play._load(_ws)
+    _wroom = _wst["rooms"][0]
+    _wseed = dict(_wroom["creatures"][0])
+    _wroom["slot_count"] = max(_wroom.get("slot_count", 0), 80)
+    for _i in range(60):
+        _wc = dict(_wseed)
+        _wc["id"] = "wall_%d" % _i
+        _wc["name"] = "Wallcat"          # all sharing one name, on purpose
+        _wroom["creatures"].append(_wc)
+    tff_play._save(_wst)
+    r = tff_play.command(_ws, "move everyone to the village", who="W")
+    check(len(r) < 400 and "more creature" in r.lower(),
+          "a 60-creature move names a few and tallies the rest, not a wall",
+          r[:200])
+
+    # --- tidy names tells the truth about what it couldn't do --------------
+    # A species' name pool runs dry in a big park, so _fresh_name_for gives up
+    # rather than hand out a fresh collision. The report still announced every
+    # group as sorted ("31 were called Wilbur -- the rest have their own now")
+    # while renaming six, which sent the player round the same command again.
+    _orig_fresh = tff_play._fresh_name_for
+    _budget = {"left": 3}
+
+    def _stingy(state, cat, taken, *a, **k):
+        if _budget["left"] <= 0:
+            return None
+        _budget["left"] -= 1
+        return _orig_fresh(state, cat, taken, *a, **k)
+
+    try:
+        tff_play._fresh_name_for = _stingy
+        r = tff_play.command(_ws, "tidy names", who="W")
+        check("have their own now" not in r.lower()
+              and "still sharing" in r.lower(),
+              "a part-finished tidy says who's still sharing, doesn't claim "
+              "the group is sorted", r[:200])
+        # Nothing free at all: don't fall through to "nothing to tidy".
+        tff_play._fresh_name_for = lambda *a, **k: None
+        r = tff_play.command(_ws, "tidy names", who="W")
+        check("run out" in r.lower() and "nothing to tidy" not in r.lower(),
+              "a tidy with no spare names says so, not 'nothing to tidy'",
+              r[:200])
+    finally:
+        tff_play._fresh_name_for = _orig_fresh
+
+    # --- and it has to come back before the console gives up ---------------
+    # tff_client waits 20 seconds for a reply. On the real 2,273-creature park
+    # 'tidy names' took 38, so the work landed and the player was told the park
+    # couldn't be reached -- twice, with no way to tell it had actually run.
+    # A bulk command that can't answer in time is a broken command.
+    _td = pathlib.Path(tempfile.mkdtemp(prefix="tff_tidytime_smoke_"))
+    _ts = str(_td / "tp.json")
+    for _ in range(6):
+        tff_play.command(_ts, "dig 60", who="T")
+        if "built" in tff_play.command(_ts, "build indoor", who="T").lower():
+            break
+    tff_play.command(_ts, "adopt cat", who="T")
+    _tst = tff_play._load(_ts)
+    _troom = _tst["rooms"][0]
+    _tseed = dict(_troom["creatures"][0])
+    _troom["slot_count"] = 1200
+    for _i in range(900):
+        _tc = dict(_tseed)
+        _tc["id"] = "crowd_%d" % _i
+        _tc["name"] = "Crowdcat%d" % (_i % 8)   # 8 names over 900 creatures
+        _troom["creatures"].append(_tc)
+    tff_play._save(_tst)
+    _t0 = time.time()
+    r = tff_play.command(_ts, "tidy names", who="T")
+    _elapsed = time.time() - _t0
+    check(_elapsed < 8.0,
+          "'tidy names' over 900 creatures answers well inside the console's "
+          "20s wait", "took %.1fs" % _elapsed)
+    # The cat pool genuinely can't yield 400 unique names, so some sharing is
+    # left over -- the invariant is that the number the reply OWNS UP to is the
+    # number actually still shared. That's the check the old report failed.
+    _tst = tff_play._load(_ts)
+    _tnames = [tff_play._name_key(c.get("name"))
+               for c in tff_engine.all_creatures(_tst)]
+    _really_left = len(_tnames) - len(set(_tnames))
+    _claimed = re.search(r"(\d+) are still sharing", r)
+    _claimed = int(_claimed.group(1)) if _claimed else 0
+    check(_claimed == _really_left,
+          "...and the count it owns up to is the number really still sharing",
+          "said %d, actually %d" % (_claimed, _really_left))
+
+    # The shared common pool is meant to be topped up -- its own header invites
+    # dropping the public-domain SSA baby-name list straight in, which is tens
+    # of thousands of lines. The sweep has to gather the spare ones with the
+    # CHEAP checks; running the one that re-reads park_words over every name in
+    # a 63,000-line pool took two and a half minutes for the same answer.
+    _oldF = list(tff_engine.NAMES_COMMON_F)
+    _oldM = list(tff_engine.NAMES_COMMON_M)
+    try:
+        _big = ["Smokename%d" % _i for _i in range(40000)]
+        tff_engine.NAMES_COMMON_F[:] = _big      # mutate the shelf, never rebind
+        tff_engine.NAMES_COMMON_M[:] = _big
+        _t0 = time.time()
+        tff_play.command(_ts, "tidy names", who="T")
+        _elapsed = time.time() - _t0
+        check(_elapsed < 8.0,
+              "...and stays quick when the shared pool is a 40,000-name list",
+              "took %.1fs" % _elapsed)
+        _tst = tff_play._load(_ts)
+        _tn = [tff_play._name_key(c.get("name"))
+               for c in tff_engine.all_creatures(_tst)]
+        check(len(set(_tn)) == len(_tn),
+              "...and with names to spare, everyone ends up with their own",
+              "%d names, %d distinct" % (len(_tn), len(set(_tn))))
+    finally:
+        tff_engine.NAMES_COMMON_F[:] = _oldF
+        tff_engine.NAMES_COMMON_M[:] = _oldM
 
     print("\n" + "=" * 48)
     if _failures:

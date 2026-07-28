@@ -308,11 +308,58 @@ def random_cat_name(sex):
     return random_creature_name("cat", sex)
 
 
+# Trained Markov chains, keyed by the corpus CONTENT. Keying on the words
+# themselves means an edited names file trains a fresh chain all by itself --
+# there's no reload hook that can forget to clear this, and no stale chain can
+# outlive the pool it came from. Bounded so a park with many species can't grow
+# it without end.
+_MARKOV_CACHE = {}
+_MARKOV_CACHE_MAX = 64
+
+
+def _markov_chain_for(corpus):
+    """The trained chain for `corpus` -- (transitions, starts, corpus_set).
+
+    Training is O(every character in the pool) and used to run on every single
+    name minted. That was fine at the birth of one kitten and ruinous the
+    moment something asked for names in bulk: 'tidy names' on a 2,273-creature
+    park trained the chain 750,000 times and took 38 seconds, past the 20s the
+    console waits before it says it couldn't reach the park. Train once, reuse.
+    """
+    try:
+        key = tuple(corpus)
+    except TypeError:
+        key = None
+    if key is not None:
+        hit = _MARKOV_CACHE.get(key)
+        if hit is not None:
+            return hit
+    transitions = {}
+    starts = []
+    for raw in corpus:
+        name = (raw or "").strip()
+        # Two-char minimum so the second-order chain has at least one
+        # seed pair to work from. Single-letter or empty entries skipped.
+        if len(name) < 2:
+            continue
+        starts.append(name[:2])
+        padded = name + " "
+        for i in range(len(padded) - 2):
+            k = padded[i:i + 2]
+            nxt = padded[i + 2]
+            transitions.setdefault(k, []).append(nxt)
+    entry = (transitions, starts, frozenset(corpus))
+    if key is not None:
+        if len(_MARKOV_CACHE) >= _MARKOV_CACHE_MAX:
+            _MARKOV_CACHE.clear()
+        _MARKOV_CACHE[key] = entry
+    return entry
+
+
 def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
     """Generate a single creature name in the style of `corpus` using a
-    second-order character Markov chain. Trains afresh per call (cheap
-    for 20-40 short names; cached up the stack would be premature
-    optimisation given how rarely creature names are minted).
+    second-order character Markov chain. The chain itself is trained once per
+    corpus and kept (see _markov_chain_for).
 
     Returns a generated name on success, or None if the corpus is too
     thin / the chain wandered into a dead end. Caller is expected to
@@ -325,20 +372,7 @@ def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
     """
     if not corpus:
         return None
-    transitions = {}
-    starts = []
-    for raw in corpus:
-        name = (raw or "").strip()
-        # Two-char minimum so the second-order chain has at least one
-        # seed pair to work from. Single-letter or empty entries skipped.
-        if len(name) < 2:
-            continue
-        starts.append(name[:2])
-        padded = name + " "
-        for i in range(len(padded) - 2):
-            key = padded[i:i + 2]
-            nxt = padded[i + 2]
-            transitions.setdefault(key, []).append(nxt)
+    transitions, starts, corpus_set = _markov_chain_for(corpus)
     if not starts or not transitions:
         return None
     for _ in range(max_tries):
@@ -364,7 +398,7 @@ def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
         candidate = candidate[0].upper() + candidate[1:]
         if len(candidate) < min_len:
             continue
-        if candidate in corpus:
+        if candidate in corpus_set:
             continue
         return candidate
     return None
@@ -392,6 +426,8 @@ def taken_names(state):
 # How hard to try for a name nobody has yet, before widening to the shared
 # common pool and finally accepting a repeat.
 _NAME_TRIES = 24
+# Random picks from the shared common pool to try before filtering all of it.
+_COMMON_TRIES = 12
 
 
 def random_creature_name(species_id, sex, avoid=()):
@@ -413,6 +449,16 @@ def random_creature_name(species_id, sex, avoid=()):
             if name and name.strip().lower() not in avoid:
                 return name
         pool = NAMES_COMMON_F if sex == "F" else NAMES_COMMON_M
+        # Try a handful of plain random picks before filtering the whole pool.
+        # A big common list is mostly unused -- with 63,000 names and 2,300
+        # creatures a random pick is free about 96% of the time, so one name
+        # costs one or two comparisons instead of sixty-three thousand. The
+        # full filter still runs when those picks collide, which is what
+        # happens as the pool genuinely fills up, so the answer never changes.
+        for _ in range(_COMMON_TRIES):
+            name = random.choice(pool) if pool else None
+            if name and name.strip().lower() not in avoid:
+                return name
         fresh = [n for n in pool if n.strip().lower() not in avoid]
         if fresh:
             return random.choice(fresh)
