@@ -754,6 +754,14 @@ DEFAULT_ANNOUNCEMENTS = {
     "edit_bad_value":
         "I didn't quite catch that for {thing}. {hint}",
 
+    # ---- asking which way auto-breeding is set ----
+    "autobreed_status_on":
+        "Auto-breeding is ON — pairs will have babies on their own over time, "
+        "even while you're away. Say 'autobreed off' to stop that.",
+    "autobreed_status_off":
+        "Auto-breeding is OFF — nobody will have babies unless you say "
+        "'breed <room>'. Say 'autobreed on' if you'd like them to.",
+
     # ---- tidy names: giving everyone their own name back ----
     "tidy_names_none":
         "Everyone already answers to their own name — nothing to tidy.",
@@ -837,6 +845,8 @@ _ANNOUNCEMENT_DOCS = {
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
     "dym_group": "{token} = the word you typed; {options} = closest group word(s)",
+    "autobreed_status_on": "(no placeholders)",
+    "autobreed_status_off": "(no placeholders)",
     "tidy_names_none": "(no placeholders)",
     "tidy_names_done": "{n} = how many were renamed; {word} = name/names",
     "tidy_names_done_partial":

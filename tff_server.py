@@ -282,7 +282,10 @@ def tick_world(state, now, timescale=1.0):
     _safe(lambda: E.progress_friendships(state, delta))
     # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
     # rate is unchanged; the world just no longer needs the app open to advance).
-    if state.get("auto_breeding", True):
+    # Absent means OFF -- see the same rule in E.catch_up_auto_breeding. The
+    # heartbeat is the one that ran day and night, so this default mattered
+    # most here.
+    if state.get("auto_breeding", False):
         interval = max(60, int(E.SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
         acc = state.get("_hb_breed_acc", 0.0) + delta
         n = min(48, int(acc // interval))
