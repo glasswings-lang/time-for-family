@@ -7179,6 +7179,18 @@ def convert(save_path, room, new_type):
     return msg
 
 
+def autobreed_status(save_path):
+    """Say which way auto-breeding is set, without changing it."""
+    state = _load(save_path)
+    if state.get("auto_breeding", False):
+        return _say("autobreed_status_on",
+                    "Auto-breeding is ON — pairs will have babies on their "
+                    "own over time, even while you're away. Say 'autobreed "
+                    "off' to stop that.")
+    return _say("autobreed_status_off",
+                "Auto-breeding is OFF — nobody will have babies unless you "
+                "say 'breed <room>'. Say 'autobreed on' if you'd like them to.")
+
 def autobreed(save_path, on):
     """Turn auto-breeding on or off for this park."""
     state = _load(save_path)
@@ -9606,7 +9618,14 @@ def _run_command(save_path, text, who=""):
                         "Say: convert <room> to <room type>.")
         return convert(save_path, room_name, new_type)
     if _g == "autobreed":
-        low = rest.lower()
+        low = rest.strip().lower()
+        # Bare 'autobreed' ASKS. There was no way to find out which way this
+        # was set: you could turn it on, you could turn it off, and then you
+        # had to remember. A keeper spent six days believing a park that was
+        # quietly breeding around the clock "came turned off" -- a switch you
+        # can't read is a switch that lies to you.
+        if not low:
+            return autobreed_status(save_path)
         return autobreed(save_path,
                          not any(w in low for w in ("off", "stop", "disable", "no")))
     if verb == "reset":

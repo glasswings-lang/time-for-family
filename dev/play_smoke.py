@@ -2108,6 +2108,38 @@ def main():
               "company read off the room index matches the old creature walk",
               "disagreed on: %s" % (_kbad[:4],))
 
+    # --- a park never grows behind your back -------------------------------
+    # Auto-breeding defaulted to ON for a park nobody had told either way, and
+    # the server heartbeat runs day and night. A real park reached 994 animals
+    # in one room that way, over six days, while its keeper believed the whole
+    # time that it "came turned off" -- and there was no command to ask, only
+    # to set. Both halves of that are checked here.
+    _ad = pathlib.Path(tempfile.mkdtemp(prefix="tff_autobreed_smoke_"))
+    _as = str(_ad / "ap.json")
+    r = tff_play.command(_as, "look", who="A")          # makes the park
+    _ast = tff_play._load(_as)
+    check(_ast.get("auto_breeding") is False,
+          "a brand-new park says, in writing, that auto-breeding is off",
+          repr(_ast.get("auto_breeding", "(absent)")))
+    check(tff_engine.auto_breed_offline_catchup(_ast, 999999) == ([], []),
+          "...and breeds nothing while it's off")
+    _ast.pop("auto_breeding", None)
+    check(tff_engine.auto_breed_offline_catchup(_ast, 999999) == ([], []),
+          "...absent means off, not 'yes please'")
+
+    r = tff_play.command(_as, "autobreed", who="A")
+    check("off" in r.lower() and "on" not in r.lower().split("say")[0],
+          "bare 'autobreed' ASKS instead of setting it", r[:120])
+    tff_play.command(_as, "autobreed on", who="A")
+    r = tff_play.command(_as, "autobreed", who="A")
+    check("is on" in r.lower(), "...and says so once it's on", r[:120])
+    _ast = tff_play._load(_as)
+    check(_ast.get("auto_breeding") is True,
+          "...without the asking having changed anything by accident")
+    tff_play.command(_as, "autobreed off", who="A")
+    r = tff_play.command(_as, "autobreed", who="A")
+    check("is off" in r.lower(), "...and says so again once it's off", r[:120])
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")

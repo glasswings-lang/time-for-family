@@ -1664,6 +1664,9 @@ def new_state():
     return {
         "version": 1,
         "last_tick": time.time(),
+        # Written down rather than left absent, so a new park SAYS it's off
+        # instead of relying on anyone remembering what a missing key means.
+        "auto_breeding": False,
         "rooms": [],
         # Expecting records — pairs whose breeding succeeded but whose
         # babies haven't been born yet. Each record is a dict with
@@ -2850,7 +2853,13 @@ def auto_breed_offline_catchup(state, elapsed_seconds):
     and village_births is a list of new baby creature dicts. Caller
     surfaces these via "while you were away" announcements.
     """
-    if not state.get("auto_breeding", True) or elapsed_seconds <= 0:
+    # Absent means OFF. A park is only allowed to grow on its own if someone
+    # asked it to. This defaulted to True, and a park nobody had told either
+    # way bred in every room, around the clock, whether or not anyone was
+    # there -- one real park reached a thousand animals in a single room that
+    # way, and its keeper believed the whole time that it "came turned off".
+    # Nothing that fills a park behind someone's back gets to be the default.
+    if not state.get("auto_breeding", False) or elapsed_seconds <= 0:
         return [], []
     interval = max(60, int(SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
     n_intervals = min(168, int(elapsed_seconds // interval))
