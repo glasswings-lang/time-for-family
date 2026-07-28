@@ -76,9 +76,52 @@ What this means in practice:
   player customisations don't get clobbered by mod updates.
 - **Hand-editing while playing**: write to `user_data/` for changes
   you want active immediately, or to `assets/` if you intend it as a
-  new factory default. Editing `assets/` only affects what gets
-  copied in on a fresh `user_data/`; existing `user_data/` is not
-  touched after first launch.
+  new factory default. Editing `assets/` seeds a fresh `user_data/`,
+  and adds *new* entries to an existing one — see below.
+
+### New shipped entries reaching a park you've been playing for a year
+
+Your files are yours: the game seeds them once and never rewrites,
+reorders, or removes a line you have. The catch used to be that a park
+made a year ago never heard about a treasure, a word, or a name that
+got added since — the file already existed, so it was left alone
+forever.
+
+So the game now remembers what it last **shipped**, in
+`user_data/text/_shipped/` (one file mirroring each of yours). When a
+list gains a new entry, that entry is added to the end of your file
+under a comment saying where it came from:
+
+```
+# Added to the game after this file was written. Yours to keep, reword, or delete.
+jar of buttons | Sounds like rain when you tilt it.
+```
+
+The rules, all of which you can rely on:
+
+- **Only ever added to the end.** Nothing you wrote is rewritten,
+  reordered, or removed.
+- **Deleted stays deleted.** An entry you took out was in the shipped
+  record, so it's never "new" and never comes back.
+- **Your wording wins.** Entries are matched by the bit on the left —
+  the name in `name | description`, or the word in `word = meaning`.
+  Reword a description and the shipped version is not added alongside
+  it. `word = off` counts as an edit too, so a word you switched off
+  stays off.
+- **Nothing happens on the first run.** With no shipped record, the
+  game just writes one down and leaves your file alone. Without proof
+  of what your file started from, it stays out of the way.
+
+`_shipped/` is bookkeeping — you never need to open it. Deleting it is
+harmless: the game writes a fresh record and, having lost its proof,
+goes quiet again rather than re-adding anything.
+
+This covers `treasures.txt`, `objects.txt`, `items_common.txt`,
+`items_uncommon.txt`, `ambient.txt`, `closeness.txt`, the two
+`names_common_*.txt` pools, every species' six text files, and every
+file in `park_words/`. Announcements have their own, older version of
+the same idea (`announcements_baseline.txt`) — see *Customising the
+announcement messages*.
 
 ## Modding via the in-game menus
 

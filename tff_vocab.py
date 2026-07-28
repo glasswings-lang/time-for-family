@@ -47,15 +47,41 @@ def _strip_articles(key):
     return re.sub(r"^(?:the|a|an|some)\s+", "", (key or "").strip().lower()).strip()
 
 
+# Set by the text layer to tff_engine.top_up_text_file. Left None here so this
+# module keeps its no-dependencies rule -- it owns the WORDS, not the file
+# housekeeping. While it's None, seeding behaves exactly as it always did.
+TOP_UP = None
+_TOPPED_UP = set()
+
+
+def forget_top_ups():
+    """Let every file be offered shipped additions again -- called on reload."""
+    _TOPPED_UP.clear()
+
+
 def seed_file(path, content):
-    """Write `content` to `path` only if it doesn't exist yet. Best-effort: a
-    seed failure never breaks a turn (callers fall back to the code defaults)."""
+    """Write `content` to `path` only if it doesn't exist yet, then (once per
+    run, if a top-up hook is set) offer an existing file any word the game has
+    started shipping since it was written.
+
+    Best-effort: a seed or top-up failure never breaks a turn (callers fall
+    back to the code defaults)."""
     try:
         p = Path(path)
         if not p.exists():
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(content, encoding="utf-8")
     except OSError:
+        return
+    if TOP_UP is None:
+        return
+    key = str(path)
+    if key in _TOPPED_UP:
+        return
+    _TOPPED_UP.add(key)
+    try:
+        TOP_UP(p, content)
+    except Exception:
         pass
 
 
