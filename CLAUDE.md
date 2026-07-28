@@ -88,6 +88,7 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/question_forms_smoke.py` — the politeness-word / normalisation rules.
 - `dev/announcement_drift_smoke.py` — the four paths of the announcements top-up/refresh mechanism.
 - `dev/launcher_smoke.py` — `play.pyw` builds and each mode shows only its own fields.
+- `dev/announcement_registry_smoke.py` — a RATCHET on player-visible lines trapped in code. Every `_say` key must be shipped in `DEFAULT_ANNOUNCEMENTS` AND documented in `_ANNOUNCEMENT_DOCS`, or it never reaches `announcements.txt` and falls back to the code default forever — invisible from the outside. Must stay at 0.
 - `dev/text_top_up_smoke.py` — shipped list additions reaching an existing park: first run stays silent, a later addition arrives, a deleted entry never returns, a reworded one keeps the player's words, `word = off` stays off, and every word file snapshots on the FIRST load.
 
 **Two rules for the smokes:**
