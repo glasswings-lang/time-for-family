@@ -4014,6 +4014,19 @@ def _peel_room_name(state, tokens):
         nm = r.get("name") or ""
         if nm:
             by_key.setdefault(_name_key(nm), nm)
+    # The village and the den are places you can scope a group to, and 'here'
+    # resolves to one of their names when you're standing there -- so 'pet
+    # everyone here' in the village arrives as 'everyone <village name>' and
+    # has to peel the same way a room name does. Their own words come from
+    # park_words/places.txt, so a keeper's name for the village works too.
+    for nm in (_village_name(state), _den_name(state)):
+        if nm:
+            by_key.setdefault(_name_key(nm), nm)
+    for word, target in (_load_place_words() or {}).items():
+        if target == "village":
+            by_key.setdefault(_name_key(word), _village_name(state))
+        elif target == "den":
+            by_key.setdefault(_name_key(word), _den_name(state))
     if not by_key:
         return "", tokens
     for span in range(len(tokens), 0, -1):
@@ -6366,7 +6379,7 @@ def _breed_group(state, group):
     return " ".join(parts) if parts else "Nothing bred this time."
 
 
-def breed(save_path, room):
+def breed(save_path, room, who=""):
     """Try to breed. `room` can be a single room ('breed Indoor 1', 'breed 2',
     'breed room 6'), a species or group ('breed the cats', 'breed the bonded
     pairs'), or the whole park ('breed all' / 'breed everyone'). A group fans
@@ -6377,6 +6390,14 @@ def breed(save_path, room):
     # says "Breed." should be prompted for its object, the way 'adopt' already
     # asks "which animal?" -- not dead-ended. This was the exact wall a park-mode
     # kin hit: it narrated "Breed." and got a confusing empty-room error back.
+    if not (room or "").strip():
+        # Standing somewhere? Then a bare 'breed' means HERE. Every other verb
+        # already takes the room you're in without being told twice -- 'pet',
+        # 'look', 'care' -- so asking "breed which room?" of someone who is
+        # plainly stood in one reads as the game losing track of where they
+        # are. Falls through to the ordinary room resolution below, so
+        # everything that follows ('no pairs yet', 'too young') is unchanged.
+        room = _here_place_name(state, who)
     if not (room or "").strip():
         room_names = [r.get("name", "") for r in state.get("rooms", [])
                       if r.get("name")]
@@ -7488,8 +7509,8 @@ def _swap_here_for_room(save_path, rest, who=""):
     if not any(w.strip(" .,!?").lower() in here_words for w in words):
         return rest
     state = _load(save_path)
-    room = _here_room(state, who)
-    if room is None or not room.get("name"):
+    where = _here_place_name(state, who)
+    if not where:
         return None                       # word used, but you're nowhere yet
     # A room genuinely called 'Here' wins, same rule as the compass words.
     keys = {_name_key(r.get("name")) for r in state.get("rooms", [])}
@@ -7497,10 +7518,33 @@ def _swap_here_for_room(save_path, rest, who=""):
     for w in words:
         bare = w.strip(" .,!?").lower()
         if bare in here_words and _name_key(bare) not in keys:
-            out.append(room["name"])
+            out.append(where)
         else:
             out.append(w)
     return " ".join(out)
+
+
+def _here_place_name(state, who=""):
+    """What 'here' NAMES for this player -- a room's name, or the village's or
+    den's, or '' when they're out in the park.
+
+    The village and the den are places you can stand in ('go to the village'
+    works and says so), but they aren't rows in state['rooms'], so the room
+    lookup came back empty for them. The result was a park that agreed you
+    were in the village when you asked plainly, and denied it the moment you
+    said 'here': a bare 'here' listed the village, while 'look here' and 'pet
+    everyone here' both answered "you're out in the park, so 'here' isn't
+    anywhere yet." Two different ideas of where you were standing.
+    """
+    rid = _here_from_state(state, who)
+    if not rid:
+        return ""
+    if rid == "village":
+        return _village_name(state)
+    if rid == "den":
+        return _den_name(state)
+    room = find_room(state, rid)
+    return room.get("name", "") if room else ""
 
 
 def _means_a_direction(save_path, phrase):
@@ -9956,7 +10000,7 @@ def _run_command(save_path, text, who=""):
         return care(save_path, _strip_lead(rest, ("for", "the", "in")),
                     mode=_care_mode(verb), who=who)
     if _g == "breed":
-        return breed(save_path, _strip_lead(rest, ("in", "the")))
+        return breed(save_path, _strip_lead(rest, ("in", "the")), who)
     if _g == "give":
         # Two objects joined by a little word, read by the scoped parser:
         # 'give the toy mouse to Bonny'.

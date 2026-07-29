@@ -1,0 +1,124 @@
+"""where_you_stand_smoke - the game keeping track of where you are.
+
+Two bugs, one cause. The village and the den are places you can stand in --
+'go to the village' works and says so -- but they are not rows in
+state['rooms'], and the "which room am I in" lookup went through the room list.
+So the park agreed you were in the village when you asked plainly, and denied
+it the moment you said 'here':
+
+    > go to the village
+    You step into the village. ...
+    > here
+    The village - a safe home for those who live here ...
+    > pet everyone here
+    You're out in the park, so 'here' isn't anywhere yet.
+
+Two different ideas of where you were standing, one of them wrong.
+
+The same forgetfulness made a bare 'breed' ask "breed which room?" of someone
+plainly stood in one -- while 'pet', 'look' and 'care' all took the room they
+were in without being told twice.
+
+Verified to FAIL on the pre-change code.
+
+Run from project root:   python dev/where_you_stand_smoke.py
+Sandboxed. Exit 0 = clean.
+"""
+
+import pathlib
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
+
+import tff_engine as E  # noqa: E402
+import tff_play as t  # noqa: E402
+
+_failures = []
+
+
+def check(cond, label, sample=""):
+    if cond:
+        print(f"  PASS  {label}")
+    else:
+        print(f"  FAIL  {label}" + (f"  (got: {sample!r})" if sample else ""))
+        _failures.append(label)
+
+
+NOWHERE = "isn't anywhere yet"
+
+
+def main():
+    E.load_types()
+    E.load_text_assets()
+    E.load_announcements(E.TEXT_DIR)
+    save = str(pathlib.Path(tempfile.mkdtemp(prefix="tff_stand_")) / "p.json")
+    t.command(save, "look")
+
+    # Digging is random; keep going until the room is actually funded.
+    built = ""
+    for _ in range(12):
+        built = t.command(save, "build an indoor room called the nook")
+        if "couldn't" not in built.lower() and "need" not in built.lower():
+            break
+        t.command(save, "dig 300")
+    check("nook" in built.lower(), "test setup: the nook got built", built[:70])
+    t.command(save, "adopt cat into the nook")
+
+    # -- 1. 'here' means the village when you're in the village ---------------
+    print("\nstanding in the village")
+    step = t.command(save, "go to the village")
+    check("village" in step.lower(), "you can step into the village", step[:60])
+    for cmd in ("here", "look here", "pet everyone here", "pet all cats here"):
+        r = t.command(save, cmd)
+        check(NOWHERE not in r, f"{cmd!r} knows you're in the village", r[:70])
+    check("village" in t.command(save, "pet everyone here").lower(),
+          "and the reply names the village",
+          t.command(save, "pet everyone here")[:70])
+
+    # -- 2. the den too ------------------------------------------------------
+    print("\nstanding in the den")
+    t.command(save, "go to the den")
+    for cmd in ("look here", "pet everyone here"):
+        r = t.command(save, cmd)
+        check(NOWHERE not in r, f"{cmd!r} knows you're in the den", r[:70])
+
+    # -- 3. a room still behaves exactly as before ---------------------------
+    print("\nstanding in a room")
+    t.command(save, "go to the nook")
+    for cmd in ("look here", "pet everyone here", "pet all cats here"):
+        r = t.command(save, cmd)
+        check(NOWHERE not in r and "nook" in r.lower(),
+              f"{cmd!r} still means the nook", r[:70])
+
+    # -- 4. out in the park, 'here' is still honestly nowhere ----------------
+    print("\nout in the park")
+    t.command(save, "leave")
+    r = t.command(save, "look here")
+    check(NOWHERE in r, "'here' out in the park still says so plainly", r[:70])
+
+    # -- 5. a bare 'breed' uses the room you're standing in -------------------
+    print("\na bare 'breed'")
+    r = t.command(save, "breed")
+    check("which room" in r.lower(),
+          "out in the park it still asks which room", r[:70])
+    t.command(save, "go to the nook")
+    r = t.command(save, "breed")
+    check("which room" not in r.lower(),
+          "standing in a room it does NOT ask which room", r[:80])
+    check(r == t.command(save, "breed the nook"),
+          "and gives exactly what naming the room gives", r[:80])
+
+    print()
+    if _failures:
+        print(f"FAILED: {len(_failures)} check(s)")
+        sys.exit(1)
+    print("ALL PASS -- the game knows where you're standing.")
+
+
+if __name__ == "__main__":
+    main()
