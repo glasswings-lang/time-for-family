@@ -23,6 +23,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 def load_launcher():
     sys.path.insert(0, str(ROOT))
+    # Never touch the real player's user_data, and never put a window on their
+    # desktop -- see dev/_sandbox.py.
+    sys.path.insert(0, str(ROOT / "dev"))
+    import _sandbox
+    _sandbox.install()
     spec = importlib.util.spec_from_file_location(
         "tff_launcher_under_test", ROOT / "play.pyw")
     mod = importlib.util.module_from_spec(spec)
@@ -35,6 +40,8 @@ def main():
     print("Importing the launcher (play.pyw)...")
     ui = load_launcher()
 
+    import _sandbox
+    _sandbox.quiet_windows()
     app = ui.wx.App(False)
     failures = []
 

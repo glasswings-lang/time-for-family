@@ -29,8 +29,13 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+# Never touch the real player's user_data -- see dev/_sandbox.py.
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
 
 import wx
+_sandbox.quiet_windows()
 
 import tff_engine
 import tff_client
@@ -88,7 +93,18 @@ app = wx.App(False)
 # meant no window ever appeared and the app looked hung at launch.
 t0 = time.time()
 frame = tff_console.ConsoleFrame("smoke_park.json", name="smoke")
-frame.Show()
+# Off-screen and WITHOUT taking focus. This test has to really show a window
+# (that a window appears at all during a stall is the thing being checked), but
+# a plain Show() yanked the desktop focus away mid-run -- which for a screen
+# reader user means NVDA starts reading a test console over whatever they were
+# actually doing. Hit for real during a run of the suite. A test must never
+# take the screen away from the person running it.
+# ShowWithoutActivating is MSW/macOS; Show() is the GTK fallback.
+frame.SetPosition((-32000, -32000))
+if hasattr(frame, "ShowWithoutActivating"):
+    frame.ShowWithoutActivating()
+else:
+    frame.Show()
 construct = time.time() - t0
 check(construct < 1.0,
       f"window appears while the park stalls ({construct:.2f}s, must be < 1s)")
