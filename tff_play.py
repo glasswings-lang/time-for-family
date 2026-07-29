@@ -559,7 +559,14 @@ def _pet_reactions_phrase(cared):
         return _join_readable(_pet_reactions_for(cared))
     # Many: two flavour reactions, then a warm blanket over the rest.
     lead = _join_readable(_pet_reactions_for(cared[:2]))
-    return f"{lead}, and {n - 2} others settle in around you, content"
+    # No mood word on the end. "and 1555 others settle in around you,
+    # content" reads as a status report on 1555 animals -- a claim about
+    # every one of them, when what actually happened is that you tended them.
+    # The settling IS the warm part; the label was doing nothing but
+    # inviting the reader to check whether it was true.
+    return _say("care_others_settle",
+                "{lead}, and {n} others settle in around you",
+                lead=lead, n=n - 2)
 
 
 # The "beloved" tier — matches _mood_word. Affection is clamped at 1.0, and it
@@ -599,23 +606,70 @@ def _affection_note(cat, before_bond, who=""):
     return ""
 
 
+def _crossing_callout(crossed, one_key, many_key, one_dflt, many_dflt):
+    """Name the creatures that just crossed a line, or summarise past the
+    roll-call cap so a mass crossing doesn't rebuild the wall these callouts
+    exist to prevent. '' when nobody crossed.
+
+    Both callouts used to build their sentence with an f-string, which meant a
+    milestone the player reads constantly was one of the few lines they could
+    not reword."""
+    if not crossed:
+        return ""
+    if len(crossed) > _ROLL_CALL_MAX:
+        return _say(many_key, many_dflt, who=_join_readable(crossed[:2]),
+                    n=len(crossed) - 2)
+    return _say(one_key, one_dflt, who=_join_readable(crossed),
+                verb=("is" if len(crossed) == 1 else "are"))
+
+
 def _beloved_callout(cared, before_map):
     """Name any creatures that just crossed into 'beloved' during a bulk care,
     so a group care still surfaces a reachable milestone instead of a wall of
-    unchanging mood words. Empty string when none crossed this time."""
+    unchanging mood words."""
     crossed = [c.get("name", "one") for c in cared
                if c.get("affection", 0.5) >= _BELOVED_AFFECTION
                and before_map.get(c.get("id"), 0.5) < _BELOVED_AFFECTION]
-    if not crossed:
-        return ""
-    # Name a few; past the roll-call cap, summarise so a mass crossing doesn't
-    # rebuild the wall this whole change is meant to prevent.
-    if len(crossed) > _ROLL_CALL_MAX:
-        head = _join_readable(crossed[:2])
-        return f" {head} and {len(crossed) - 2} others are beloved now!"
-    who = _join_readable(crossed)
-    verb = "is" if len(crossed) == 1 else "are"
-    return f" {who} {verb} beloved now!"
+    return _crossing_callout(
+        crossed, "care_now_beloved", "care_now_beloved_many",
+        " {who} {verb} beloved now!",
+        " {who} and {n} others are beloved now!")
+
+
+def _content_callout(cared, before_map, room=None):
+    """Name any creatures that just stopped being lonely.
+
+    Crossing OUT of lonely is the milestone that was missing. Reaching
+    'beloved' got a callout and this didn't, so the one change a player most
+    wants to hear about -- someone is no longer lonely -- was reported only as
+    a mood word buried in a list, if it was visible at all. It's the same
+    shape of moment, and it deserves the same sentence.
+
+    Company counts, exactly as it does everywhere else: a creature with family
+    beside them was never lonely, so they can't stop being it."""
+    # Takes either a plain list of creatures or the (creature, location) pairs
+    # the bulk-care paths already hold. A group can span rooms, so company has
+    # to be asked per creature, in the room that creature is actually in --
+    # one shared room index would answer for the wrong room.
+    idx_cache = {}
+    crossed = []
+    for entry in cared:
+        c, loc = entry if isinstance(entry, tuple) else (entry, room)
+        company = False
+        if isinstance(loc, dict):
+            key = id(loc)
+            if key not in idx_cache:
+                idx_cache[key] = tff_engine.room_company_index(loc)
+            company = tff_engine.has_company(c, loc, idx_cache[key])
+        was = before_map.get(c.get("id"), 0.5)
+        if (_mood_word_for(was, company=company) == "lonely"
+                and _mood_word_for(c.get("affection", 0.5),
+                                   company=company) != "lonely"):
+            crossed.append(c.get("name", "one"))
+    return _crossing_callout(
+        crossed, "care_no_longer_lonely", "care_no_longer_lonely_many",
+        " {who} {verb} settled now.",
+        " {who} and {n} others are settled now.")
 
 
 def _meter_word(value):
@@ -3553,8 +3607,10 @@ def _care_species_group(state, sid, who=""):
         _pet_any(state, c, where, amount=_MASS_CARE_AFFECTION, who=who)
     _save(state)
     cared = [c for c, _ in targets]
+    pairs_for_mood = targets
     reactions = _pet_reactions_phrase(cared)
     return (f"Gave every {word} some love: {reactions}."
+            f"{_content_callout(pairs_for_mood, before_map)}"
             f"{_beloved_callout(cared, before_map)}")
 
 
@@ -5661,8 +5717,10 @@ def _care_group(state, group, mode="both", who=""):
         _pet_any(state, c, loc, amount=_MASS_CARE_AFFECTION, who=who)
         cared.append(c)
     _save(state)
+    pairs_for_mood = pairs
     reactions = _pet_reactions_phrase(cared)
     return (f"Cared for {group['label']}: {reactions}."
+            f"{_content_callout(pairs_for_mood, before_map)}"
             f"{_beloved_callout(cared, before_map)}")
 
 
@@ -5950,7 +6008,7 @@ def _care_den(state, save_path, mode, who=""):
     _save(state)
     return _say("care_den_done", "In {place}: {reactions}.{beloved}",
                 place=_den_name(state), reactions=_pet_reactions_phrase(den),
-                beloved=_beloved_callout(den, before))
+                beloved=_content_callout(den, before) + _beloved_callout(den, before))
 
 
 def _care_village(state, save_path, mode, who=""):
@@ -5980,7 +6038,7 @@ def _care_village(state, save_path, mode, who=""):
     return _say("care_village_done", "In {place}: {reactions}.{beloved}",
                 place=_village_name(state),
                 reactions=_pet_reactions_phrase(folk),
-                beloved=_beloved_callout(folk, before))
+                beloved=_content_callout(folk, before) + _beloved_callout(folk, before))
 
 
 def care(save_path, room, mode="both", who=""):
