@@ -26,6 +26,7 @@ import wx
 
 import tff_engine
 import tff_play
+import tff_vocab
 import tff_sound
 import tff_feed
 import tff_client
@@ -310,7 +311,11 @@ class ConsoleFrame(wx.Frame):
         self.input.ChangeValue("")
         if not text:
             return
-        if text.lower() in ("quit", "exit", "bye"):
+        # The same leaving words the terminal takes (park_words/leaving.txt).
+        # These were two separate hardcoded lists that disagreed -- 'bye' only
+        # worked here and 'q' only worked there, so which word closed the game
+        # depended on how you'd opened it.
+        if text.lower() in tff_vocab.leaving_words(tff_play._vocab_dir()):
             self.Close()
             return
         self._history.append(text)

@@ -202,6 +202,13 @@ VERB_GROUPS = {
     "give": ("give", "gives", "giving", "gift", "gifts", "hand", "hands",
              "offer", "offers"),
     "help": ("help", "commands", "?", "what"),
+    # Giving a room your OWN name for it ('remember Indoor 1 as the cottage').
+    # These have to be real verb tokens, not just words a branch tests for: an
+    # unknown word gets run through the learned-alias map first, and a real
+    # park had 'remember' taught as 'help' -- so the one command that says
+    # "say: remember <room> as <name>" answered by dumping the whole help text.
+    # A word the game names in its own instructions must be a word it knows.
+    "nickname": ("remember", "call", "nickname"),
 }
 
 # The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only
@@ -213,39 +220,70 @@ METER_CARE_WORDS = ("fill", "fills", "filling", "refill", "refills",
                     "refilling", "topup", "water", "waters",
                     "feed", "feeds", "feeding", "clean", "cleans")
 
-# Standalone verb tokens with no inflections/synonyms, recognised directly
-# (they map to their own one-word command).
-EXTRA_VERB_TOKENS = ("reset", "reload", "refresh", "rooms", "overview",
-                     "species", "meters", "animals", "adoptable", "accepts",
-                     "things", "inventory", "stuff",
-                     # 'words' -- where your own word files are, and how to add
-                     # to them. Nearly every word the game answers to is a line
-                     # in a file the player owns; there was just no way to ASK
-                     # where, so getting stuck meant finding someone who reads
-                     # code.
-                     "words", "wordlist", "vocabulary", "vocab")
+# The CATALOG + housekeeping verbs: 'show me what there is' and 'do a thing to
+# the game itself'. Same shape as VERB_GROUPS (group -> the words that reach
+# it), and seeded into park_words/actions.txt as real editable lines by the same
+# helper -- so 'rooms', 'species', 'things', 'words' can be added to, turned off
+# ('vocab = off') or translated exactly like 'look' and 'dig' can.
+#
+# These were a FLAT tuple until 2026-07-28, each word mapping to itself, with
+# tff_play dispatching on four inline copies of the word lists. Adding a synonym
+# already worked (the alias resolver accepts any known token as a target) and so
+# did turning one off -- but the words were never WRITTEN into actions.txt, so
+# there was no way to see them, and no way to translate one: translating means
+# turning the English word off, and you can't turn off a word you can't find.
+#
+# The group name must always also be one of its own words (the alias resolver
+# validates a right-hand side against the full token set).
+CATALOG_VERB_GROUPS = {
+    # what's in the park
+    "rooms": ("rooms", "overview"),
+    "species": ("species", "animals", "adoptable"),
+    "accepts": ("accepts",),
+    "meters": ("meters",),
+    # What you're carrying. 'treasures' belongs here: you go and DIG for
+    # treasures, so it's the obvious word for "show me what I found", and it
+    # dead-ended on "I don't know the word 'treasures'".
+    "things": ("things", "inventory", "stuff", "treasures", "treasure",
+               "items", "pockets", "bag", "what i have", "what i've got"),
+    # 'words' -- where your own word files are, and how to add to them. Nearly
+    # every word the game answers to is a line in a file the player owns; there
+    # was just no way to ASK where, so getting stuck meant finding someone who
+    # reads code.
+    "words": ("words", "wordlist", "vocabulary", "vocab"),
+    # housekeeping
+    "reload": ("reload", "refresh"),
+    "reset": ("reset",),
+}
+
+
+def all_verb_groups():
+    """Every group -> its words: the doing verbs and the catalog verbs together.
+    One place for anything that seeds or lists 'the verbs the game ships with'."""
+    out = dict(VERB_GROUPS)
+    out.update(CATALOG_VERB_GROUPS)
+    return out
 
 
 def all_verb_tokens():
     """Every verb token the game understands out of the box -- every word in
-    every group, plus the standalone tokens. tff_play's `_KNOWN_VERB_TOKENS`
+    every group, doing and catalog alike. tff_play's `_KNOWN_VERB_TOKENS`
     derives from this."""
-    out = set(EXTRA_VERB_TOKENS)
-    for words in VERB_GROUPS.values():
+    out = set()
+    for words in all_verb_groups().values():
         out.update(words)
     return out
 
 
 def verb_word_map():
     """word -> canonical action group (the tff_play dispatch key). Built from
-    VERB_GROUPS; the standalone tokens map to themselves. The scoped parser
-    (tff_parse) classifies the first word against this."""
+    both group tables, so 'overview' resolves to 'rooms' and 'vocab' to 'words'
+    the same way 'examine' resolves to 'look'. The scoped parser (tff_parse)
+    classifies the first word against this."""
     out = {}
-    for group, words in VERB_GROUPS.items():
+    for group, words in all_verb_groups().items():
         for w in words:
             out[w] = group
-    for w in EXTRA_VERB_TOKENS:
-        out[w] = w
     return out
 
 
@@ -466,8 +504,16 @@ LEADING_NOISE = frozenset((
 # editable lines so counts can be translated ('trois = 3'), added to ('dozen =
 # 12'), or turned off. Was hard-coded as tff_play._WORD_NUMBERS.
 NUMBER_WORDS = {
+    "zero": 0,
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "few": 3, "several": 4,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    # Up to a hundred so the duration parser can tell a WORD number from a typo
+    # off this one list ('two hours' gets the friendly "use digits" nudge, 'twa
+    # hours' gets a did-you-mean) instead of keeping a second copy of the same
+    # words in tff_engine.
+    "eleven": 11, "twelve": 12, "twenty": 20, "thirty": 30, "forty": 40,
+    "fifty": 50, "sixty": 60, "hundred": 100,
+    "few": 3, "several": 4,
 }
 
 
@@ -506,6 +552,578 @@ def number_words(vocab_dir, seed=True):
     for w in removed:
         merged.pop(w, None)
     return merged
+
+
+# --------------------------------------------------------------------------
+# Closeness words: what the game CALLS a keeper's bond with a creature. Shown as
+# words, never a percentage -- a number invites completion, a word invites
+# noticing -- which makes the choice of word the whole feature, and it was in
+# code. The thresholds stay a rule in tff_engine.BOND_TIERS; these are the
+# labels, keyed by the stable tier name.
+CLOSENESS_WORDS = {
+    "beloved": "beloved",
+    "connected": "connected",
+    "warming": "warming",
+    "met": "met",
+    "stranger": "stranger",
+}
+
+_CLOSENESS_CACHE = {"mtime": None, "data": None}
+
+
+def _closeness_seed():
+    L = [
+        "# Closeness words -- what the game CALLS how well an animal knows you.",
+        "# Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   stage = your word for it",
+        "# The stages go from just-met to closest:",
+        "#   stranger   -- hasn't met you yet",
+        "#   met        -- knows who you are",
+        "#   warming    -- getting comfortable with you",
+        "#   connected  -- properly knows you",
+        "#   beloved    -- the closest there is",
+        "#",
+        "#   beloved = adored        (change a word)",
+        "#   beloved = bien-aime     (or another language)",
+        "#",
+        "# You can't add stages or move the thresholds -- how fast a bond grows",
+        "# is a rule. What it's CALLED is yours.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for key, word in CLOSENESS_WORDS.items():
+        L.append(f"{key} = {word}")
+    L += ["#", ""]
+    return "\n".join(L)
+
+
+def closeness_words(vocab_dir, seed=True):
+    """{tier key: the word to print}. Unlike most files here the LEFT side is
+    the game's stage and the right is the player's word -- there's a fixed set
+    of stages, so 'stage = your word' reads more naturally than the reverse and
+    can't produce an unreachable line."""
+    path = Path(vocab_dir) / "how_close.txt"
+    if seed:
+        seed_file(path, _closeness_seed())
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return dict(CLOSENESS_WORDS)
+    if _CLOSENESS_CACHE["mtime"] == mtime and _CLOSENESS_CACHE["data"] is not None:
+        return _CLOSENESS_CACHE["data"]
+    overrides, _removed = parse_map_file(path)
+    merged = dict(CLOSENESS_WORDS)
+    for key, word in overrides.items():
+        if key in CLOSENESS_WORDS and word:
+            merged[key] = word
+    _CLOSENESS_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
+# --------------------------------------------------------------------------
+# Plurals: the words that don't just take an '-s'. Purely words the game PRINTS
+# BACK at you ("3 leaves", "all the baby cats"), which is exactly why they were
+# easy to leave in code -- nobody types them, so they never showed up as a
+# parser bug. They still get read aloud every turn.
+#
+# Two hardcoded tables used to cover this: tff_engine._IRREGULAR_PLURALS (item
+# names) and tff_play._STAGE_PLURALS (baby/adult/elder). Same idea, one file.
+IRREGULAR_PLURALS = {
+    # things you dig up
+    "leaf": "leaves", "fish": "fish", "moss": "moss",
+    # life stages, as used in 'all the baby cats'
+    "baby": "babies", "adult": "adults", "elder": "elders",
+}
+
+_PLURALS_CACHE = {"mtime": None, "data": None}
+
+
+def _plurals_seed():
+    L = [
+        "# Plurals -- the words that DON'T just take an '-s'. Hand-edit freely.",
+        "#",
+        "# Each line is:   one = more than one",
+        "#   leaf = leaves",
+        "#   fish = fish        (some words don't change at all)",
+        "#   mouse = mice       (add your own)",
+        "#   leaf = off         (go back to the plain '-s' rule)",
+        "#",
+        "# Anything not listed here gets the ordinary rule (+s, +es after s/sh/",
+        "# ch/x, y -> ies), so you only need a line for the awkward ones.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    for one, many in IRREGULAR_PLURALS.items():
+        L.append(f"{one} = {many}")
+    L += ["#", "# --- Your own plurals go below ---",
+          "#   e.g.   goose = geese", ""]
+    return "\n".join(L)
+
+
+def plural_words(vocab_dir, seed=True):
+    """{singular: plural} -- built-ins merged with park_words/plurals.txt.
+
+    mtime-cached, unlike most readers here: pluralize() runs once per item in
+    every listing, so a fresh read per call would be dozens of file reads a
+    turn. A hand-edit still lands as soon as the file's timestamp moves."""
+    path = Path(vocab_dir) / "plurals.txt"
+    if seed:
+        seed_file(path, _plurals_seed())
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return dict(IRREGULAR_PLURALS)
+    if _PLURALS_CACHE["mtime"] == mtime and _PLURALS_CACHE["data"] is not None:
+        return _PLURALS_CACHE["data"]
+    overrides, removed = parse_map_file(path)
+    merged = dict(IRREGULAR_PLURALS)
+    merged.update(overrides)
+    for w in removed:
+        merged.pop(w, None)
+    _PLURALS_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
+# --------------------------------------------------------------------------
+# Answer words: how you say YES and NO to a "did you mean X?".
+#
+# These were the LAST word class that was add-only. answers.txt existed and its
+# words worked, but the loader did `built_ins | your_file` -- a union -- so
+# `no = off` silently did nothing, and there was no way to free up an English
+# word to reuse it. Every other word file honours `off`; this one now does too.
+AFFIRM_WORDS = ("yes", "yep", "yeah", "yup", "y", "correct", "right", "sure",
+                "ok", "okay", "aye", "exactly")
+DENY_WORDS = ("no", "nope", "nah", "naw", "nay", "wrong", "nevermind",
+              "never mind", "not that", "not that one", "not it",
+              "no thanks", "nuh uh", "no way", "nada")
+
+# THE TRAP IN THIS FILE: 'no' is a legitimate right-hand side here ('nuh uh =
+# no'), and it is ALSO in OFF_TARGETS. Reading this file with the generic
+# off-list would read every single no-word line as "delete this word" and wipe
+# the entire no-list. So 'no' is excluded from the off-words for this file
+# only. 'no = off' still turns the word "no" off -- it's the TARGET 'no' that
+# can't mean off, not the word.
+ANSWER_OFF_TARGETS = frozenset(OFF_TARGETS - {"no"})
+
+
+def _answers_seed():
+    L = [
+        "# Answer words -- YOUR ways of saying YES and NO. Hand-edit freely.",
+        "#",
+        "# When the game asks 'did you mean X?', these are the words it takes.",
+        "#",
+        "# Each line is:   yourword = yes   |   yourword = no   |   word = off",
+        "#   mhm    = yes        (add your own)",
+        "#   nuh uh = no         (add your own)",
+        "#   aye    = off        (turn a shipped one off)",
+        "#",
+        "# To translate: turn the English word off and add yours --",
+        "#   yes = off     then     oui = yes",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    L += [f"{w} = yes" for w in AFFIRM_WORDS]
+    L += [f"{w} = no" for w in DENY_WORDS]
+    L += ["#", "# --- Your own yes/no words go below ---",
+          "#   e.g.   totally = yes", "#          no chance = no", ""]
+    return "\n".join(L)
+
+
+def answer_words(vocab_dir, seed=True):
+    """{'yes': {words}, 'no': {words}} -- built-ins merged with the player's
+    park_words/answers.txt, which may add, repoint, or turn a word OFF. Read
+    fresh each call so a hand-edit lands next turn."""
+    path = Path(vocab_dir) / "answers.txt"
+    if seed:
+        seed_file(path, _answers_seed())
+    out = {"yes": set(AFFIRM_WORDS), "no": set(DENY_WORDS)}
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, val = line.split("=", 1)
+        word, val = word.strip().lower(), val.strip().lower()
+        if not word:
+            continue
+        if val in ANSWER_OFF_TARGETS:
+            out["yes"].discard(word)
+            out["no"].discard(word)
+        elif val in ("yes", "no"):
+            # Repointing is allowed too: a word can move sides.
+            out["yes" if val == "no" else "no"].discard(word)
+            out[val].add(word)
+    return out
+
+
+# --------------------------------------------------------------------------
+# Field words: what you SAY to pick which part of a critter (or a room type) you
+# want to change -- 'edit the cat's colours', 'change the pond's slots'.
+#
+# {field key: (label, other words...)}. The FIRST word is the one the game
+# prints when it offers you the list; the rest are extra ways to say it. That
+# ordering is the whole trick: it means one file covers both "what may I type"
+# and "what do you call it back to me", instead of the two hand-kept lists that
+# used to live in tff_species_author (56 phrases) and tff_play (18 labels) and
+# had to agree with each other by luck.
+#
+# Seeded into park_words/critter_fields.txt and room_fields.txt.
+CRITTER_FIELD_WORDS = {
+    # 'description' is the species' own blurb; 'descriptions' is the pool of
+    # lines an individual creature gets. Two different things, confusingly
+    # close -- which is exactly why the words for them are worth owning.
+    "description": ("what they are", "what they look like", "about them",
+                    "about", "species description", "blurb"),
+    "descriptions": ("description", "describe", "profile"),
+    "colors": ("colours", "colors", "colour", "color", "colour list"),
+    "names": ("names", "name pool"),
+    "pet_responses": ("reactions", "cuddles", "reaction"),
+    "babies_word": ("babies word", "babies", "baby word"),
+    "care_action_label": ("care word", "care", "care action"),
+    "growth_pace": ("how they grow", "growth", "grow"),
+    "name_generation": ("name style", "names style"),
+    "litter_size": ("litter size", "litter", "how many babies"),
+    "affection_litter_bonus": ("love boost", "cuddle boost", "affection boost",
+                               "pet boost"),
+    "condition_litter_bonus": ("home boost", "comfort boost", "conditions",
+                               "good home"),
+    "compatible_room_types": ("where they live", "rooms", "which room",
+                              "move them"),
+    "twin_chance": ("twins", "twin chance", "twin"),
+    "disability_chance": ("disability chance",),
+    "disabilities": ("disabilities", "disability"),
+    "sex_words": ("boy/girl words", "sex words", "boy and girl words"),
+    "name": ("their name", "critter name", "rename"),
+}
+
+ROOM_FIELD_WORDS = {
+    "name": ("name", "room name", "rename"),
+    "description": ("description", "describe"),
+    "default_slots": ("slots", "size", "spaces", "how many"),
+    "treasure_cost": ("cost", "treasure", "treasure cost"),
+    "meters": ("what you look after", "care", "meters", "look after",
+               "care for"),
+}
+
+_FIELD_SETS = {
+    "critter": ("critter_fields.txt", CRITTER_FIELD_WORDS,
+                "a critter", "edit the cat's colours"),
+    "room": ("room_fields.txt", ROOM_FIELD_WORDS,
+             "a room type", "change the pond's slots"),
+}
+
+
+def _field_seed(groups, what, example):
+    L = [
+        f"# Field words -- what you SAY to pick which part of {what} you want",
+        f"# to change ('{example}'). Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   your words = the part of it you mean",
+        "#   coat colours = colors     (add another way to say it)",
+        "#   colour = off              (turn a shipped one off)",
+        "#",
+        "# The FIRST word listed for something is the one the game says back to",
+        "# you when it offers the list. Turn that one off and the next takes",
+        "# over -- so translating means turning the English words off and adding",
+        "# yours, and the menu follows.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for key, words in groups.items():
+        L.append(f"# -- {key.replace('_', ' ')} --")
+        for w in words:
+            L.append(f"{w} = {key}")
+    L += ["#", "# --- Your own field words go below ---", ""]
+    return "\n".join(L)
+
+
+def field_words(vocab_dir, which, seed=True):
+    """(typed, labels) for a field-word set.
+
+    typed  -- ordered {phrase: field key}; built-ins first (minus any turned
+              off), then whatever the file adds, so a longest-match caller gets
+              a stable order.
+    labels -- {field key: the phrase to PRINT}, i.e. the first surviving word
+              listed for that key.
+    """
+    fname, builtin, what, example = _FIELD_SETS[which]
+    path = Path(vocab_dir) / fname
+    if seed:
+        seed_file(path, _field_seed(builtin, what, example))
+    overrides, removed = parse_map_file(path)
+
+    typed = {}
+    for key, words in builtin.items():
+        for w in words:
+            if w not in removed:
+                typed[w] = key
+    for w, target in overrides.items():
+        if w not in removed:
+            typed[w] = target
+
+    labels = {}
+    for phrase, key in typed.items():
+        labels.setdefault(key, phrase)
+    return typed, labels
+
+
+def resolve_field(phrase, typed, labels, exact_only=False):
+    """Resolve a typed phrase to a field key, or None.
+
+    Exact label, then exact word, then (unless exact_only) the LONGEST word
+    contained in the phrase. Longest-wins rather than first-wins because 'care
+    words' must reach the care word, not the bare 'care' that happens to sit
+    inside it -- a rule beats an accident of dictionary order.
+
+    `exact_only` is for the FIRST pass, before the caller strips leading words.
+    Whatever the menu prints has to be typeable verbatim, so an exact hit must
+    win before stripping mangles it -- but substring matching that early is too
+    greedy: 'their name pool' would match the phrase 'their name' and land on
+    the critter's own name instead of its pool of names."""
+    p = (phrase or "").strip().lower().strip(" .,!?")
+    if not p:
+        return None
+    for key, lbl in labels.items():
+        if p == lbl:
+            return key
+    if p in typed:
+        return typed[p]
+    if exact_only:
+        return None
+    best = None
+    for word, key in typed.items():
+        if word and word in p and (best is None or len(word) > len(best[0])):
+            best = (word, key)
+    return best[1] if best else None
+
+
+# --------------------------------------------------------------------------
+# Leaving words: how you say you're done for now. Two hardcoded copies used to
+# disagree -- the console took 'bye' and the terminal took 'q', so which word
+# worked depended on which way you'd opened the game. Seeds
+# park_words/leaving.txt; both read the same file now.
+LEAVING_WORDS = ("quit", "exit", "q", "bye", "goodbye", "bye for now",
+                 "see you", "night", "done for now")
+
+
+def _leaving_seed():
+    L = [
+        "# Leaving words -- how you say you're done for now.",
+        "#",
+        "#   ciao            (add your own -- one per line)",
+        "#   q = off         (turn a shipped one off)",
+        "#",
+        "# Works in the console AND at a plain terminal -- they read this same",
+        "# file, so a word you add works whichever way you opened the game.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    L += list(LEAVING_WORDS)
+    L += ["#", "# --- Your own leaving words go below ---", ""]
+    return "\n".join(L)
+
+
+def leaving_words(vocab_dir, seed=True):
+    """The words that mean 'I'm done for now'. Bare lines add; 'word = off'
+    removes."""
+    path = Path(vocab_dir) / "leaving.txt"
+    if seed:
+        seed_file(path, _leaving_seed())
+    words = set(LEAVING_WORDS)
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return words
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = (x.strip().lower() for x in line.split("=", 1))
+            if w and t in OFF_TARGETS:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    return words
+
+
+# --------------------------------------------------------------------------
+# Picking words: how you choose one of the guesses the game just offered.
+# 1-BASED in the file on purpose -- 'first = 1' reads like a person talking;
+# the 0-based index the code wants is arithmetic, and arithmetic is a rule.
+PICKING_WORDS = {
+    "first": 1, "1st": 1, "the first": 1, "first one": 1, "the first one": 1,
+    "that one": 1, "that": 1, "this one": 1, "the one": 1, "top one": 1,
+    "second": 2, "2nd": 2, "the second": 2, "second one": 2,
+    "the second one": 2,
+    "third": 3, "3rd": 3, "the third": 3, "third one": 3,
+}
+
+
+def _picking_seed():
+    L = [
+        "# Picking words -- how you choose one of the guesses the game offers.",
+        "#",
+        "# When it says 'did you mean Bramble, Bracken or Briar?', these let you",
+        "# say 'the first one' instead of typing the name back.",
+        "#",
+        "# Each line is:   your words = which one (1, 2, 3 ...)",
+        "#   le premier = 1      (add your own, any language)",
+        "#   top one = off       (turn a shipped one off)",
+        "#",
+        "# Counting starts at 1 -- the first one offered is 1.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for word, n in sorted(PICKING_WORDS.items(), key=lambda kv: (kv[1], kv[0])):
+        L.append(f"{word} = {n}")
+    L += ["#", "# --- Your own picking words go below ---", ""]
+    return "\n".join(L)
+
+
+def picking_words(vocab_dir, seed=True):
+    """{phrase: 0-based index} -- the file speaks 1-based, callers want 0."""
+    path = Path(vocab_dir) / "picking.txt"
+    if seed:
+        seed_file(path, _picking_seed())
+    overrides, removed = parse_map_file(path)
+    merged = dict(PICKING_WORDS)
+    for w, t in overrides.items():
+        try:
+            n = int(t)
+        except (TypeError, ValueError):
+            continue
+        if n >= 1:
+            merged[w] = n
+    for w in removed:
+        merged.pop(w, None)
+    return {w: n - 1 for w, n in merged.items()}
+
+
+# --------------------------------------------------------------------------
+# Time-unit words: what you type for "how long should this take". The number of
+# seconds each unit is worth is a rule; the words are not. Seeds
+# park_words/time_words.txt as 'your word = second | minute | hour | day'.
+UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400}
+
+TIME_WORDS = {
+    "s": "second", "sec": "second", "secs": "second", "second": "second",
+    "seconds": "second",
+    "m": "minute", "min": "minute", "mins": "minute", "minute": "minute",
+    "minutes": "minute",
+    "h": "hour", "hr": "hour", "hrs": "hour", "hour": "hour", "hours": "hour",
+    "d": "day", "day": "day", "days": "day",
+}
+
+
+def _time_words_seed():
+    L = [
+        "# Time words -- what you type for 'how long should this take'.",
+        "# Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   your word = second | minute | hour | day",
+        "#   heure = hour        (add your own, any language)",
+        "#   hrs = off           (turn a shipped one off)",
+        "#",
+        "# How long each unit IS stays fixed -- an hour is an hour. What you",
+        "# CALL it is yours.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for unit in ("second", "minute", "hour", "day"):
+        for w in [w for w, u in TIME_WORDS.items() if u == unit]:
+            L.append(f"{w} = {unit}")
+    L += ["#", "# --- Your own time words go below ---", ""]
+    return "\n".join(L)
+
+
+def time_words(vocab_dir, seed=True):
+    """{word: seconds} -- the merged time-unit map."""
+    merged = _merged(TIME_WORDS, Path(vocab_dir) / "time_words.txt",
+                     tuple(UNIT_SECONDS), _time_words_seed(), seed)
+    return {w: UNIT_SECONDS[u] for w, u in merged.items() if u in UNIT_SECONDS}
+
+
+def read_pool(path, default_lines, header=""):
+    """A plain one-per-line pool file: seed it from `default_lines` if missing,
+    then the file wins. '#' lines and blanks are skipped.
+
+    The shape every species text pool already uses, lifted here so the
+    starter pools a BRAND NEW critter or room gets are editable the same way
+    the pools of an existing one are."""
+    body = ""
+    if header:
+        body += "".join(f"# {ln}\n" for ln in header.splitlines())
+    body += "".join(f"{ln}\n" for ln in default_lines)
+    seed_file(path, body)
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return list(default_lines)
+    out = [ln.strip() for ln in raw.splitlines()
+           if ln.strip() and not ln.strip().startswith("#")]
+    return out or list(default_lines)
+
+
+# --------------------------------------------------------------------------
+# Growth-pace words: what you SAY when the game asks how fast a new critter
+# grows up. The three speeds and what they do to the numbers are a rule; which
+# words reach them is not. Seeds park_words/growing.txt.
+PACE_WORDS = {
+    "fast": "fast", "quick": "fast", "quickly": "fast", "rapid": "fast",
+    "normal": "normal", "medium": "normal", "average": "normal",
+    "standard": "normal",
+    "slow": "slow", "slowly": "slow", "gradual": "slow",
+}
+
+
+def _growing_seed():
+    L = [
+        "# Growing-up words -- what you say when the game asks how fast a new",
+        "# animal grows up. Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   your word = fast | normal | slow",
+        "#   speedy = fast       (add your own)",
+        "#   rapid = off         (turn a shipped one off)",
+        "#",
+        "# There are only these three speeds -- how much each one changes the",
+        "# numbers is a rule. What you CALL them is yours.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for target in ("fast", "normal", "slow"):
+        for w in [w for w, t in PACE_WORDS.items() if t == target]:
+            L.append(f"{w} = {target}")
+    L += ["#", "# --- Your own growing-up words go below ---", ""]
+    return "\n".join(L)
+
+
+def pace_words(vocab_dir, seed=True):
+    """Merged growth-pace word map (word -> fast | normal | slow)."""
+    return _merged(PACE_WORDS, Path(vocab_dir) / "growing.txt",
+                   ("fast", "normal", "slow"), _growing_seed(), seed)
 
 
 def resolve_kind(phrase, kind_map, whole_only=False):

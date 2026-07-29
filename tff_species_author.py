@@ -98,11 +98,19 @@ _ROOM_TYPE_SYNONYMS = tff_vocab.KIND_WORDS
 # duration off the normal-pace defaults, so "fast" owls mature and age in half
 # the time and "slow" ones take twice as long — one dial the player actually
 # has intuition for, instead of seven raw seconds fields.
-_PACE_FACTORS = {
-    "fast": 0.5, "quick": 0.5, "quickly": 0.5, "rapid": 0.5,
-    "normal": 1.0, "medium": 1.0, "average": 1.0, "standard": 1.0,
-    "slow": 2.0, "slowly": 2.0, "gradual": 2.0,
-}
+#
+# The three speeds and what they do to the numbers -- a RULE. The WORDS that
+# reach them live in park_words/growing.txt (tff_vocab.PACE_WORDS).
+_PACE_SPEEDS = {"fast": 0.5, "normal": 1.0, "slow": 2.0}
+
+
+def _pace_factor(pace):
+    """How much to scale a life-stage duration for a spoken pace word."""
+    word = (pace or "").strip().lower()
+    speed = tff_vocab.pace_words(TEXT_DIR / "park_words").get(word)
+    return _PACE_SPEEDS.get(speed)
+
+
 _PACE_SCALED_KEYS = (
     "starter_age_min_seconds", "starter_age_max_seconds",
     "breeding_age_seconds", "elder_age_seconds",
@@ -112,8 +120,12 @@ _PACE_SCALED_KEYS = (
 # Safe fallbacks so a species always works the moment it's made, even when the
 # player skipped a question. Empty pools would leave new creatures with generic
 # placeholder names / no colour / no description at runtime — "not optional",
-# per the design. These are intentionally generic (they read fine on any
-# animal) and few; the kin or operator can add species-specific lines later.
+# per the design.
+#
+# These are the SEEDS for text/new_critter/*.txt -- same six filenames a real
+# species dir uses, so the starting words a brand-new animal gets are edited
+# exactly like the words of one that already exists. Change them there and
+# every critter you invent from then on starts from your words, not these.
 _FALLBACK_NAMES_F = [
     "Luna", "Daisy", "Willow", "Rosie", "Clover", "Poppy", "Hazel", "Maple",
 ]
@@ -137,6 +149,49 @@ _FALLBACK_PET_RESPONSES = [
 ]
 
 
+_NEW_CRITTER_POOLS = {
+    "names_female.txt": (_FALLBACK_NAMES_F, "Girl names a brand-new animal starts with."),
+    "names_male.txt": (_FALLBACK_NAMES_M, "Boy names a brand-new animal starts with."),
+    "colors.txt": (_FALLBACK_COLORS, "Colours a brand-new animal starts with."),
+    "descriptions.txt": (_FALLBACK_DESCRIPTIONS,
+                         "Descriptions a brand-new animal starts with. "
+                         "Written to read fine on any animal."),
+    "pet_responses.txt": (_FALLBACK_PET_RESPONSES,
+                          "What a brand-new animal does when you pet it. "
+                          "{name} is replaced with its name."),
+}
+
+
+def _new_critter_pool(fname):
+    """The starter pool a brand-new critter gets for one of its text files.
+
+    Lives in text/new_critter/<same filename a species dir uses>, so it's
+    edited exactly like the pools of an animal that already exists. Falls back
+    to the shipped lines if the file can't be read -- an empty pool would leave
+    new creatures nameless, and that is not optional."""
+    lines, header = _NEW_CRITTER_POOLS[fname]
+    header = chr(10).join((
+        header,
+        "One per line. Lines starting with # are ignored.",
+        "Every animal you invent from now on starts from these."))
+    return tff_vocab.read_pool(TEXT_DIR / "new_critter" / fname, lines, header)
+
+
+def seed_new_critter_pools():
+    """Write all five starter-pool files at once, on content load.
+
+    Not lazily, when something happens to need one: the name pools are only
+    read when the shared common pool is empty, so left alone they would never
+    appear -- and a file the player can't see is a file they can't edit, which
+    is the whole failure this is meant to fix. (Same reason word files snapshot
+    together in _seed_all_word_files.)"""
+    for fname in _NEW_CRITTER_POOLS:
+        try:
+            _new_critter_pool(fname)
+        except Exception:
+            pass
+
+
 def _starter_names(sex, count=40):
     """A starter name list for an animal made without any names of its own.
 
@@ -149,7 +204,8 @@ def _starter_names(sex, count=40):
     """
     pool = list(tff_engine.NAMES_COMMON_F if sex == "F" else tff_engine.NAMES_COMMON_M)
     if not pool:
-        return list(_FALLBACK_NAMES_F if sex == "F" else _FALLBACK_NAMES_M)
+        return _new_critter_pool(
+            "names_female.txt" if sex == "F" else "names_male.txt")
     return random.sample(pool, min(count, len(pool)))
 
 
@@ -312,7 +368,7 @@ def build_and_write_species(values):
 
     # Growth pace scales every life-stage duration off the defaults.
     pace = str(values.get("growth_pace", "")).strip().lower()
-    factor = _PACE_FACTORS.get(pace)
+    factor = _pace_factor(pace)
     if factor and factor != 1.0:
         for key in _PACE_SCALED_KEYS:
             spec[key] = max(1, int(round(spec[key] * factor)))
@@ -430,9 +486,9 @@ def build_and_write_species(values):
     text_pools = {
         "name_pool_f": _as_lines(values.get("names_female")) or _starter_names("F"),
         "name_pool_m": _as_lines(values.get("names_male")) or _starter_names("M"),
-        "colors": _as_lines(values.get("colors")) or list(_FALLBACK_COLORS),
-        "descriptions": _as_lines(values.get("descriptions")) or list(_FALLBACK_DESCRIPTIONS),
-        "pet_responses": _as_lines(values.get("pet_responses")) or list(_FALLBACK_PET_RESPONSES),
+        "colors": _as_lines(values.get("colors")) or _new_critter_pool("colors.txt"),
+        "descriptions": _as_lines(values.get("descriptions")) or _new_critter_pool("descriptions.txt"),
+        "pet_responses": _as_lines(values.get("pet_responses")) or _new_critter_pool("pet_responses.txt"),
         "disabilities": _as_lines(values.get("disabilities")),  # empty is fine
     }
 
@@ -453,32 +509,14 @@ def build_and_write_species(values):
 # value keys update_species understands. Friendly words on the left so the text
 # layer can offer them; each is a thing they CHOSE when they made the critter
 # (plus name style), so "you can change anything you picked" is the whole story.
-EDITABLE_FIELDS = {
-    "colours": "colors", "colors": "colors", "colour": "colors", "color": "colors",
-    "description": "descriptions", "describe": "descriptions", "profile": "descriptions",
-    "names": "names", "name pool": "names",
-    "reactions": "pet_responses", "cuddles": "pet_responses", "reaction": "pet_responses",
-    "babies word": "babies_word", "babies": "babies_word", "baby word": "babies_word",
-    "care word": "care_action_label", "care": "care_action_label", "care action": "care_action_label",
-    "growth": "growth_pace", "how they grow": "growth_pace", "grow": "growth_pace",
-    "name style": "name_generation", "names style": "name_generation",
-    "litter size": "litter_size", "litter": "litter_size", "how many babies": "litter_size",
-    "colour list": "colors",
-    "love boost": "affection_litter_bonus", "cuddle boost": "affection_litter_bonus",
-    "affection boost": "affection_litter_bonus", "pet boost": "affection_litter_bonus",
-    "home boost": "condition_litter_bonus", "comfort boost": "condition_litter_bonus",
-    "conditions": "condition_litter_bonus", "good home": "condition_litter_bonus",
-    "where they live": "compatible_room_types", "rooms": "compatible_room_types",
-    "which room": "compatible_room_types", "move them": "compatible_room_types",
-    "twins": "twin_chance", "twin chance": "twin_chance", "twin": "twin_chance",
-    "disability chance": "disability_chance",
-    "disabilities": "disabilities", "disability": "disabilities",
-    "sex words": "sex_words", "boy and girl words": "sex_words",
-    "critter name": "name", "rename": "name", "their name": "name",
-    "what they are": "description", "what they look like": "description",
-    "about them": "description", "about": "description",
-    "species description": "description", "blurb": "description",
-}
+# The words for WHICH field you mean now live in tff_vocab.CRITTER_FIELD_WORDS
+# and are seeded into park_words/critter_fields.txt, where they can be added to,
+# turned off, or translated. This stays as the built-in {phrase: key} view for
+# any caller that just wants the shipped defaults; anything resolving a phrase a
+# PLAYER typed should go through tff_play._edit_field_key, which reads the file.
+EDITABLE_FIELDS = {w: key
+                   for key, words in tff_vocab.CRITTER_FIELD_WORDS.items()
+                   for w in words}
 
 
 def update_species(sid, values):
@@ -516,7 +554,7 @@ def update_species(sid, values):
     # Growth pace re-derives the life-stage timings from the preset (so
     # "make them grow slower" is predictable, off the same base the maker uses).
     pace = str(values.get("growth_pace", "")).strip().lower()
-    factor = _PACE_FACTORS.get(pace)
+    factor = _pace_factor(pace)
     if factor:
         for k in _PACE_SCALED_KEYS:
             base = NEW_SPECIES_DEFAULTS.get(k, spec.get(k, 0))

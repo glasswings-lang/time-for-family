@@ -208,9 +208,18 @@ State: ⬜ not started · 🔨 in progress · ✅ landed (committed, suite green
 
 | P6 — the six remaining word sets | ✅ | `43eaf4a`, `32f3cd0` | Looking words (`looking.txt`: whole-park / this-room / where-am-I), going phrases (`going.txt`), and the creation leads (into `create.txt` as `word = start`). Three places that each carried their own hard-coded copy of the creation leads now share `_creation_lead_alt()`. Backlog **11 → 4**. |
 
-**The arc is COMPLETE — nothing is half-done.** Real-park stuck-log replay:
+| P7 — the guard was lying; widen it | ✅ | (uncommitted) | `vocab_surfacing_smoke` rebuilt on `ast` over all 15 modules (was: regex over `tff_play.py` only). Catches class bodies and inline `x in (...)` lists. Backlog **4 → 50** — nothing regressed, the scan just stopped being blind. Verified: an injected `_GREETING_WORDS` passes the old guard and fails the new one. |
+
+**P1–P6 delivered what they said.** Real-park stuck-log replay:
 **34 work / 26 guide / 0 dead** (was 4 dead at the start of P5, and the front
 yard was unreachable before any of this). All 25 smokes green.
+
+**But the arc was NOT complete, and the ledger said it was.** The line below
+("the last 4 in the ratchet") was true only of what the old guard could see.
+P7 widened the scan and found 50. The lesson worth carrying: *a ratchet is only
+as honest as its scanner* — "backlog: 4, ALL PASS" read as proof the job was
+done, and it was really proof that four specific regexes matched four things.
+When a guard reports a number, check what it looked at before trusting it.
 
 **What is deliberately left, and why (not debt):**
 
@@ -252,13 +261,47 @@ yard was unreachable before any of this). All 25 smokes green.
 
 **Live scratch (update as you work — the exact next action):**
 
-- 2026-07-26: **DONE. No next action.** Verified from a clean start: all 25
-  smokes green, real-park stuck replay 34/26/0. The six remaining word sets
-  landed (`43eaf4a`), backlog 11 → 4, and the four that remain are grammar
-  frames left on purpose (see above). Everything from P0 to P6 is committed
-  locally and **nothing has been pushed** — that's Rozaya's call. If you are a
-  later session: there is no unfinished work in this arc. Don't re-open it to
-  lower the ratchet number; read the "deliberately left" note first.
+- 2026-07-28 (later): **P8 and P9 landed too.** Catalog verbs
+  (`CATALOG_VERB_GROUPS` → `actions.txt`, three inline dispatch copies deleted)
+  took the backlog 50 → 46. The two field-name sets + their two printed-label
+  twins folded into one source (`CRITTER_FIELD_WORDS` / `ROOM_FIELD_WORDS` →
+  `critter_fields.txt` / `room_fields.txt`) took it 46 → 42. Both ship a smoke
+  verified failing on the old code. All 29 smokes green.
+  **Also fixed, and more important than either:** fifteen of the smokes ran
+  against the REAL `user_data/` — running the suite reached into Rozaya's live
+  park and consumed the one-time creation of the `_shipped/` baseline, leaving
+  five word files permanently short of entries the game ships. Repaired by
+  blanking those five baselines and letting the top-up re-deliver (verified:
+  gaps closed, her own lines kept, no duplicates). All smokes now call
+  `dev/_sandbox.install()`; proof is a `user_data` mtime diff across the whole
+  suite coming back byte-identical. `console_smoke` also stopped stealing the
+  desktop focus mid-run.
+- 2026-07-28 (later still): **P10 — yes/no, the last add-only file.**
+  `answers.txt`'s loader did `built_ins | your_file`, so `yes = off` silently
+  did nothing and it was the one word file nobody could translate. Words moved
+  to `tff_vocab.AFFIRM_WORDS` / `DENY_WORDS`; the file now adds, repoints
+  (`nope = yes`) and turns off. Backlog 42 → 40.
+  **The trap, worth remembering:** `no` is a valid TARGET in this file *and* a
+  member of `OFF_TARGETS`. Reading it with the generic off-list turns every
+  `x = no` line into a deletion and empties the entire no-list — measured: 15
+  no-words → 0. Hence `tff_vocab.ANSWER_OFF_TARGETS = OFF_TARGETS - {"no"}`,
+  and `dev/answer_words_smoke.py` pins it. Three call sites in `tff_play` were
+  also reading `_AFFIRM` directly, bypassing the file entirely; they go through
+  `_affirm_words()` now. **Note:** an existing park's `answers.txt` keeps its
+  OLD header — the top-up appends entries, never rewrites comments — so the new
+  `off`/translate instructions only appear in a freshly seeded file. Documented
+  in MODDING.md rather than rewriting anyone's file.
+  **Next action:** the backlog's own list, worst-first. `_ORDINAL_PICK`
+  ("the first one" / "that one" — no file at all) and the `_STAGE_PLURALS` /
+  `BOND_TIERS` / `_IRREGULAR_PLURALS` group (words the game PRINTS that the
+  player can't change) are the next most player-visible.
+- 2026-07-28: **P7 landed — the guard now sees the whole codebase.** Backlog
+  reads 50, not 4. The registry in `dev/vocab_surfacing_smoke.py` carries a
+  one-line reason for every word list in the source.
+- 2026-07-26 (superseded by P7): "DONE. No next action." All 25 smokes green,
+  real-park stuck replay 34/26/0, the six remaining word sets landed
+  (`43eaf4a`), backlog 11 → 4. That was accurate about the *work*, and wrong
+  about the *coverage* — see P7.
 
 - 2026-07-25 (later): P2a `bbd1ce5` + flake fix `b2ce6b2` + P2b `a8197d9` + P3
   `bd04100` all landed, whole suite green. **P1–P3 are a coherent, testable unit**

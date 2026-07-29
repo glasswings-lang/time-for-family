@@ -306,8 +306,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  - {name} ({type}) - {filled}/{cap}: {residents}",
     "rooms_overview_room_lonely": " - {lonely} feeling lonely",
     "rooms_overview_attention":
-        "{total} across the park could use some attention - lowest is "
-        "{name} at {pct}%.",
+        "Could use a hand when you're passing: {where}.",
     "rooms_overview_room_empty": "empty",
     "rooms_overview_village_one": "  - {place} - 1 resident",
     "rooms_overview_village_many":
@@ -394,7 +393,11 @@ DEFAULT_ANNOUNCEMENTS = {
     # The bond -- what a creature is to ONE keeper. Permanent, only ever grows,
     # and always said in words rather than a percentage: a number invites
     # completing it, a word invites noticing.
-    "bond_now_beloved": " {name} is beloved to you now.",
+    "bond_now_beloved": " {name} is {word} to you now.",
+    "group_filter_unknown":
+        "I couldn't tell what '{token}' means in that group. You can pick "
+        "by age (baby / adult / elder), sex (male / female), mood (lonely), "
+        "species (cats / rabbits), or a room's name.",
     "bond_deepened": " You and {name} are {word} now.",
     "bond_first_touch": " {name} is getting to know you.",
     "bond_line": "You and {name}: {word}.",
@@ -1079,8 +1082,8 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_room_lonely":
         "{lonely} = how many creatures in this room are short on affection",
     "rooms_overview_attention":
-        "{total} = lonely creatures park-wide; {name} = the least-loved one; "
-        "{pct} = their affection percent",
+        "{where} = the rooms whose meters are running low, busiest first "
+        "(at most three, then 'and N more'). Somewhere to go, not a tally.",
     "rooms_overview_room_empty": "(no placeholders)",
     "rooms_overview_village_one": "{place} = the village's name",
     "rooms_overview_village_many":
@@ -1141,7 +1144,9 @@ _ANNOUNCEMENT_DOCS = {
     "memorial_no_match": "{query} = what they searched for",
     "memorial_gift": "{thing} = the gift they were given",
     "memorial_close": "{who} = who they were close to, already joined",
-    "bond_now_beloved": "{name} = the creature",
+    "group_filter_unknown": "{token} = the word in the group phrase that didn't land",
+    "bond_now_beloved": "{name} = the creature, {word} = your closeness word "
+                        "for the closest tier (park_words/how_close.txt)",
     "bond_deepened": "{name} = the creature; {word} = the new bond word",
     "bond_first_touch": "{name} = the creature",
     "bond_line": "{name} = the creature; {word} = the bond word for this keeper",
