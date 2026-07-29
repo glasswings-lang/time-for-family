@@ -1,7 +1,11 @@
 # Every word in a file — the scoped parser rebuild (B)
 
-Design note, started 2026-07-25. Written with Moss, plain-language on purpose.
-This is the "do it right" version we chose over patching. It sits under
+Design note, started 2026-07-25. **Written by Claude, for the next Claude** -- not a
+document Moss authored, and not to be handed back to her as hers. The
+decisions in it are hers; the prose and the recommendations are Claude's.
+Plain-language on purpose.
+
+This is the "do it right" version chosen over patching. It sits under
 `muds-and-the-you-are-here-spine.md` ("we're making a proper MUD anyway") but is
 its own large piece: the **resolver + vocabulary rebuild**.
 
