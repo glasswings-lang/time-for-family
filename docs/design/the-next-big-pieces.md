@@ -1,5 +1,21 @@
 # The next big pieces
 
+> **Who wrote this, and who it's for.** Claude wrote it, for the next Claude.
+> It is not a document Rozaya authored, and it should never be handed back to
+> her as if it were. She directs the project, makes the decisions, plays the
+> game and reports what hurts; the prose, the analysis and every
+> recommendation below are Claude's. Where something is hers it is quoted and
+> marked as a quote.
+>
+> Two consequences, both load-bearing:
+>
+> - **Don't treat the recommendations as settled just because they're written
+>   down.** A previous Claude being confident in Markdown is not evidence. The
+>   numbers are evidence; the reasoning is arguable; the opinions are opinions.
+> - **The items marked "open decision" are Rozaya's to answer.** Writing a
+>   recommendation next to one does not pre-answer it, and neither does
+>   inheriting this file.
+
 Written 2026-07-28, deliberately BEFORE the work starts, so the thinking
 survives a context reset rather than being re-derived badly. Same purpose as
 the resume ledger in `every-word-in-a-file.md`, which exists because that arc

@@ -8,7 +8,7 @@ Python cozy creature-park sim. Players adopt and care for animals across rooms (
 
 - **This file (`CLAUDE.md`)** — live rules that would still bite you today.
 - **`docs/MODDING.md`** — modder-facing reference. Keep in sync when species / room-type / text-pool schemas change.
-- **`docs/design/`** — design docs for ongoing work.
+- **`docs/design/`** — design docs for ongoing work. **These are Claude-written notes for the next Claude, not documents Rozaya authored.** Never present one back to her as her own work, or cite one at her as though it settles something — the decisions in them are hers, the prose and the recommendations are not. Confidence in Markdown is not evidence.
 - **`docs/design/the-next-big-pieces.md`** — what's queued after the vocabulary
   work: navigation, species-as-text, room descriptions, per-species bond words.
   Written before the work, with the reasoning and the two open decisions. Read

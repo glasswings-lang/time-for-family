@@ -1,6 +1,9 @@
 # The park is a place too (Tier 1 of location-absolute)
 
-Design note, 2026-07-25. Written with Rozaya, plain-language on purpose. This
+Design note, 2026-07-25. **Written by Claude, for the next Claude** -- not a
+document Rozaya authored, and not to be handed back to her as hers. The
+decisions in it are hers; the prose and the recommendations are Claude's.
+Plain-language on purpose. This
 sits **under** `muds-and-the-you-are-here-spine.md` — it's the first, safe half
 of that note's queued "location-absolute" item (#2). Read the spine note first.
 

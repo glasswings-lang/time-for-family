@@ -1,6 +1,9 @@
 # How MUDs parse, and the two bricks that follow ("you are here")
 
-Design note, 2026-07-24. Written with Rozaya, plain-language on purpose. This is
+Design note, 2026-07-24. **Written by Claude, for the next Claude** -- not a
+document Rozaya authored, and not to be handed back to her as hers. The
+decisions in it are hers; the prose and the recommendations are Claude's.
+Plain-language on purpose. This is
 the plan we agreed on — read it, steer it. It sits above
 `let-species-live-here.md` (that note is Brick 1 below).
 
