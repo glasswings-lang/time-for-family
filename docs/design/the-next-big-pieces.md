@@ -188,12 +188,16 @@ it will never flag them. Fold this in here.
 
 ---
 
-## 6. Randomise who responds to a pet
+## 6. Randomise who responds to a pet — DONE 2026-07-28
 
 *"affection responses (who responds) needs to be randomized per pet."*
 
-Small. `_pet_reactions_phrase` takes the first two of the cared list for its
-summary, so the same animals speak every time. Sample instead.
+`_pet_reactions_phrase` took `cared[:2]` -- save order -- for its summary, so
+the same two animals spoke after every bulk pet and the rest were permanently
+silent. The reaction WORDS were already random, which is why this looked done
+from the inside and wasn't from the outside. Sampled now.
+
+Measured on a room of 14 over 40 pets: 2 distinct speakers before, 14 after.
 
 ---
 
