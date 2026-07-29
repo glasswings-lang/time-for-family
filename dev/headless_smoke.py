@@ -47,6 +47,13 @@ def load_game():
     """Import the engine as a normal module. This must succeed with NO
     wxPython involved -- that's the whole point of the engine split."""
     sys.path.insert(0, str(ROOT))
+    # Never touch the real player's user_data -- see dev/_sandbox.py. Installed
+    # here rather than at import time because the engine import IS the check
+    # below; _sandbox imports tff_engine itself, so it has to come after the
+    # path is set but its redirect still lands before any content loads.
+    sys.path.insert(0, str(ROOT / "dev"))
+    import _sandbox
+    _sandbox.install()
     import tff_engine
     if "wx" in sys.modules:
         print("  WARN  importing the engine pulled in wx (it shouldn't)")
