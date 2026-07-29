@@ -27,6 +27,7 @@ import json
 import re
 
 import tff_engine
+import tff_vocab
 from tff_engine import ROOM_TYPES_DIR, SPECIES_DIR, ROOM_TYPES, SPECIES_DATA
 
 
@@ -44,6 +45,20 @@ NEW_ROOM_TYPE_DEFAULTS = {
 # universal pair (something to eat, something to drink). Generated through
 # `_meter_from_label` so they carry the same shape as a custom one.
 _DEFAULT_METER_LABELS = ["Food", "Water"]
+
+
+def default_meter_labels():
+    """The meters a new room type gets when the player doesn't say otherwise.
+
+    From text/new_room/meters.txt -- the same treatment the starter pools for a
+    new critter get, so 'what every new room looks after' is a line you can
+    change rather than two words in the source."""
+    return tff_vocab.read_pool(
+        tff_engine.TEXT_DIR / "new_room" / "meters.txt", _DEFAULT_METER_LABELS,
+        chr(10).join((
+            "What a brand-new room type looks after, when you don't say.",
+            "One per line. Lines starting with # are ignored.",
+            "Every room type you make from now on starts with these.")))
 
 # A day's worth of decay by default — the same order of magnitude the shipped
 # room types use for their food meter (86400s). One dial the player never has
@@ -107,13 +122,13 @@ def _build_meters(values):
     else:
         labels = _as_lines(raw)
         if not labels:
-            labels = list(_DEFAULT_METER_LABELS)
+            labels = default_meter_labels()
         for lab in labels:
             m = _meter_from_label(lab)
             if m:
                 metered.append(m)
     if not metered:
-        metered = [_meter_from_label(l) for l in _DEFAULT_METER_LABELS]
+        metered = [_meter_from_label(l) for l in default_meter_labels()]
     seen, out = set(), []
     for m in metered:
         if m and m["key"] not in seen:
@@ -256,15 +271,11 @@ def build_and_write_room_type(values):
 # What a player can change about a room they already made, mapped to the value
 # keys update_room_type understands. Friendly words on the left so the text
 # layer can offer them.
-EDITABLE_ROOM_FIELDS = {
-    "name": "name", "room name": "name", "rename": "name",
-    "description": "description", "describe": "description",
-    "slots": "default_slots", "size": "default_slots", "spaces": "default_slots",
-    "how many": "default_slots",
-    "cost": "treasure_cost", "treasure": "treasure_cost", "treasure cost": "treasure_cost",
-    "care": "meters", "meters": "meters", "look after": "meters", "care for": "meters",
-    "what you look after": "meters",
-}
+# Words live in tff_vocab.ROOM_FIELD_WORDS, seeded into park_words/
+# room_fields.txt. See the note on tff_species_author.EDITABLE_FIELDS.
+EDITABLE_ROOM_FIELDS = {w: key
+                        for key, words in tff_vocab.ROOM_FIELD_WORDS.items()
+                        for w in words}
 
 
 def update_room_type(rid, values):

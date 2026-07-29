@@ -64,7 +64,7 @@ Each UI module pulls the names it needs via `import X` + `globals().update({k:v 
 - `assets/text/`, `assets/types/` — **factory** copies of modder-editable content. Read-only after first launch.
 - `user_data/text/`, `user_data/types/` — **live** copies. On first launch `ensure_user_data_dir()` copies the assets/ trees here; from then on every read and write goes through user_data/. Path constants `TEXT_DIR`, `TYPES_DIR`, `SPECIES_DIR`, `ROOM_TYPES_DIR` all point under user_data/. `ASSETS_TEXT_DIR` / `ASSETS_TYPES_DIR` are read-only originals; only `ensure_user_data_dir()` reads them.
 - `state.json` / `<save>.json` — saved game state, auto-saved as the player plays. Moss's live park is `user_data/server_park.json` (multiplayer host); solo saves live in the project root or per-kin dirs.
-- `park_words/*.txt` — hand-editable vocabulary for the text parser. `_load_*_words()` helpers read them; `_DEFAULT_*` in code are the seeds. Current set: actions, everyone, groups, rooms, creatures/<species>, create, room_types, meters, answers, spellings.
+- `park_words/*.txt` — hand-editable vocabulary for the text parser. `_load_*_words()` helpers read them; `_DEFAULT_*` in code (and the tables in `tff_vocab`) are the seeds. ~29 files; `docs/MODDING.md` lists them all with examples. Note `critter_fields.txt` / `room_fields.txt` carry BOTH halves of a field's vocabulary — the first word listed for a key is the one the game prints back, so a translation moves the menu too. Don't reintroduce a separate label list.
 
 **Shipped content:**
 
@@ -91,10 +91,12 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/announcement_registry_smoke.py` — a RATCHET on player-visible lines trapped in code. Every `_say` key must be shipped in `DEFAULT_ANNOUNCEMENTS` AND documented in `_ANNOUNCEMENT_DOCS`, or it never reaches `announcements.txt` and falls back to the code default forever — invisible from the outside. Must stay at 0.
 - `dev/text_top_up_smoke.py` — shipped list additions reaching an existing park: first run stays silent, a later addition arrives, a deleted entry never returns, a reworded one keeps the player's words, `word = off` stays off, and every word file snapshots on the FIRST load.
 
-**Two rules for the smokes:**
+**Four rules for the smokes:**
 
 1. **A test that passes on broken code is worse than none.** When you add a smoke for a bug you just fixed, **verify it fails on the OLD code first** — then trust the green. This has bitten multiple times: a smoke that green-lit both the bug and the fix; a 50% threshold that let a UI freeze pass. When in doubt, add a check.
 2. **`dev/split_*.py` are DESTRUCTIVE refactor scripts, not tests.** Running them rewrites the working tree. Only run `dev/*_smoke.py` for verification.
+3. **Every smoke calls `_sandbox.install()` before touching the engine.** Fifteen of twenty-eight used to run against the REAL `user_data/`, so running the suite reached into Moss's live park — it consumed the one-time creation of the `_shipped/` top-up baseline, which permanently swallowed five word files' worth of shipped entries (they still worked, but she could no longer see or turn them off). A smoke that forgets is *silent*: it passes, and the damage lands where the tests never look. `dev/_sandbox.py` is the one shared call; three lines after `sys.path.insert(0, str(ROOT))`. The check that it worked: snapshot `user_data` mtimes, run all 28, diff — must be identical.
+4. **A smoke must never take the desktop focus.** Any smoke that imports `wx` calls `_sandbox.quiet_windows()` right after the import — it no-ops `SetFocus` and births top-level windows at (-32000, -32000). **`IsShown() == False` does not mean no window:** `LauncherDialog.__init__` calls `SetFocus()` on a control, and the dialog came up `IsShown() False` / **`IsActive() True`** at (68, 44) — a real window over Moss's work, taking the keyboard, so NVDA abandoned what she was doing to read a test dialog. `console_smoke` legitimately has to `Show()` (that a window appears during a stall is the thing under test); it positions off-screen and uses `ShowWithoutActivating()`. Tests run while the user is using their computer.
 
 **The `stuck` replay is the highest-yield bug-finding loop.** `user_data/*.play.jsonl` records a `stuck` flag per command. `[r for r in rows if r['stuck']]` from Moss's real park is a ready-made bug list. **Replay every distinct stuck command against current code, each on a fresh copy of the real park**, and classify the reply as works / guides-you (contains "did you mean") / dead end. Start here when hunting bugs. **Careful with the classifier:** an answerable "did you mean" CONTAINS "I couldn't find", so a naive substring check reports working suggestions as failures.
 
@@ -111,11 +113,19 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - **Dispatch keys on the canonical verb GROUP** (`tff_vocab.verb_word_map()`),
   not on the `_*_VERBS` frozensets (those are derived, kept for the ratchet test).
 - **`dev/vocab_surfacing_smoke.py` is a RATCHET** on player words trapped in
-  code. Its `MAX_TODO` may only go DOWN. Surfacing a set means moving it to
-  `SURFACED` and lowering the number. Currently **4** — and what's left is
-  grammar FRAMES (`_KIND_MARKERS`, `_ROOM_QUALIFIERS`, `_LIVING_FRONT/_MID`),
-  not word choices, so moving them is a design judgement, not a straight
-  surfacing.
+  code. Its `MAX_TODO` may only go DOWN. Surfacing a list means moving it to
+  `SURFACED` and lowering the number. Currently **50**.
+  **It read 4 until 2026-07-28, and that number was false** — the old scan
+  regex-matched `tff_play.py` only, for a fixed list of name suffixes, assigned
+  only to `frozenset(`/`(`, only at module level. Everything in `tff_vocab` /
+  `tff_engine` / `tff_species_author` / `tff_room_author` / `tff_server` was
+  invisible, as was any list written `= {` or `= [`, any name like
+  `EDITABLE_FIELDS`, and every list written inline inside a function. It now
+  walks the real syntax tree of all 15 modules, including class bodies and
+  inline `x in ("a","b","c")` tests. Nothing regressed on the day it jumped;
+  the debt was always there. **Don't narrow the scan to lower the number.**
+  Four of the 50 are grammar FRAMES (`_KIND_MARKERS`, `_ROOM_QUALIFIERS`,
+  `_LIVING_FRONT/_MID`) — moving those is a design judgement, not a surfacing.
 - **Never let a structural word be taught as a verb.** Articles/joining words are
   the scaffolding of every command; `_unteachable` refuses them on write and
   filters them on read. A real park had `the` learned as a verb, dormant until

@@ -976,15 +976,40 @@ def _resolve_text_file_header(fname, species_spec=None):
     )
 
 
+def tidy_pool_line(line):
+    """Clean roleplay markup off one text-pool line.
+
+    A kin writing a species' pet responses writes the way it talks: wrapped in
+    asterisks (*nuzzles your cheek*) and sometimes with the '> ' it uses to
+    mark a command. Read back verbatim, an owl's every response arrives with
+    stray punctuation in it.
+
+    Strips a leading '> ' and a matched pair of asterisks (or underscores)
+    around the WHOLE line. Deliberately leaves anything mid-sentence alone --
+    emphasis inside a line is the author's, and only the wrapper is noise.
+    """
+    s = (line or "").strip()
+    while s[:1] == ">":
+        s = s[1:].lstrip()
+    for mark in ("**", "*", "_"):
+        if len(s) > 2 * len(mark) and s.startswith(mark) and s.endswith(mark):
+            inner = s[len(mark):-len(mark)]
+            if mark not in inner:          # a matched WRAPPER, not two phrases
+                s = inner.strip()
+                break
+    return s
+
+
 def _read_lines(path, defaults):
     if not path.exists():
         return list(defaults)
     try:
         with open(path, "r", encoding="utf-8") as f:
             lines = [
-                line.strip() for line in f
+                tidy_pool_line(line) for line in f
                 if line.strip() and not line.strip().startswith("#")
             ]
+            lines = [ln for ln in lines if ln]
     except OSError:
         return list(defaults)
     return lines if lines else list(defaults)
@@ -4029,17 +4054,29 @@ def format_duration(seconds):
 # editor. Accepts forms like "1 hour", "30 min", "1h 30m", "an hour", etc.
 # Digits only — word numbers like "one" / "two" are rejected with a friendly
 # error so users get pointed at the digit form.
-_DURATION_UNITS = {
-    "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1,
-    "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
-    "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600,
-    "d": 86400, "day": 86400, "days": 86400,
-}
-_DURATION_WORD_NUMBERS = {
-    "zero", "one", "two", "three", "four", "five", "six", "seven",
-    "eight", "nine", "ten", "eleven", "twelve", "twenty", "thirty",
-    "forty", "fifty", "sixty", "hundred",
-}
+def _duration_units():
+    """{word: seconds} from park_words/time_words.txt. How long an hour is
+    stays a rule; what you CALL it is the player's."""
+    try:
+        import tff_vocab
+        return tff_vocab.time_words(TEXT_DIR / "park_words")
+    except Exception:
+        import tff_vocab
+        return {w: tff_vocab.UNIT_SECONDS[u]
+                for w, u in tff_vocab.TIME_WORDS.items()}
+
+
+def _duration_word_numbers():
+    """The word-numbers we reject with a friendly "use digits" nudge -- taken
+    from park_words/numbers.txt, so a player who teaches the game 'trois'
+    gets the same helpful message for 'trois heures' as for 'three hours',
+    instead of a puzzling parse error."""
+    try:
+        import tff_vocab
+        return set(tff_vocab.number_words(TEXT_DIR / "park_words"))
+    except Exception:
+        import tff_vocab
+        return set(tff_vocab.NUMBER_WORDS)
 
 
 def parse_duration(text):
@@ -4060,8 +4097,9 @@ def parse_duration(text):
 
     # Catch word numbers up front so the error message points at the fix.
     tokens = re.findall(r"[a-z]+", cleaned)
+    _word_numbers = _duration_word_numbers()
     for tok in tokens:
-        if tok in _DURATION_WORD_NUMBERS:
+        if tok in _word_numbers:
             raise ValueError(
                 f"'{tok}' isn't a digit. Use numbers, like '1 hour' "
                 "instead of 'one hour'."
@@ -4072,6 +4110,7 @@ def parse_duration(text):
 
     # Match every (number, unit) pair. Number is required; unit defaults
     # to seconds if the user just types a bare integer (so '60' = 60s).
+    _units = _duration_units()
     pattern = re.compile(r"(\d+)\s*([a-z]*)")
     total = 0
     matched_any = False
@@ -4081,8 +4120,8 @@ def parse_duration(text):
         unit = m.group(2)
         if unit == "":
             multiplier = 1  # bare integer = seconds
-        elif unit in _DURATION_UNITS:
-            multiplier = _DURATION_UNITS[unit]
+        elif unit in _units:
+            multiplier = _units[unit]
         else:
             raise ValueError(
                 f"'{unit}' isn't a unit I recognize. Try 'seconds', "
@@ -4815,6 +4854,10 @@ def do_dig(state):
 #
 # Shown as words, never a percentage: a number invites completion, a word
 # invites noticing.
+# The thresholds are a RULE and stay in code. The KEYS below are stable
+# identifiers, not the words anyone reads -- the words come from
+# park_words/how_close.txt, so "beloved" can become "adored", or French, without
+# touching this. Compare against a key with bond_tier(); print bond_word().
 BOND_TIERS = (
     (0.90, "beloved"),
     (0.55, "connected"),
@@ -4844,12 +4887,25 @@ def _bond_key(keeper):
     return (keeper or "").strip().lower() or "_you"
 
 
-def bond_word(value):
-    """The tier word for a bond value. Words, never numbers."""
-    for floor, word in BOND_TIERS:
+def bond_tier(value):
+    """The stable KEY for a bond value ('beloved', 'stranger', ...). Use this
+    for comparisons; it never changes when the player rewords the labels."""
+    for floor, key in BOND_TIERS:
         if value >= floor:
-            return word
+            return key
     return BOND_STRANGER
+
+
+def bond_word(value):
+    """The tier WORD for a bond value -- what the player actually hears. Words,
+    never numbers. Comes from park_words/how_close.txt, so it's theirs to
+    reword or translate."""
+    key = bond_tier(value)
+    try:
+        import tff_vocab
+        return tff_vocab.closeness_words(TEXT_DIR / "park_words").get(key, key)
+    except Exception:
+        return key
 
 
 def raise_bond(cat, keeper, amount):
@@ -5157,24 +5213,32 @@ def deduct_recipe(state, recipe):
     return taken
 
 
-_IRREGULAR_PLURALS = {
-    "leaf": "leaves",
-    "fish": "fish",
-    "moss": "moss",
-}
+def _irregular_plurals():
+    """The awkward plurals, from park_words/plurals.txt (mtime-cached).
+
+    Used to be a hardcoded table here whose docstring said "modders can extend
+    the irregular table" -- meaning: open the .py file. It's a plain-text list
+    now, like every other word the game says out loud."""
+    try:
+        import tff_vocab
+        return tff_vocab.plural_words(TEXT_DIR / "park_words")
+    except Exception:
+        import tff_vocab
+        return dict(tff_vocab.IRREGULAR_PLURALS)
 
 
 def pluralize(word, count):
     """Best-effort English pluralization for item names.
 
-    Handles a small irregular table plus the s/sh/ch/y endings; everything
-    else gets a plain "+s". Modders can extend the irregular table here.
+    Handles the player's irregular list (park_words/plurals.txt) plus the
+    s/sh/ch/y endings; everything else gets a plain "+s".
     """
     if count == 1 or not word:
         return word
     low = word.lower()
-    if low in _IRREGULAR_PLURALS:
-        return _IRREGULAR_PLURALS[low]
+    _irr = _irregular_plurals()
+    if low in _irr:
+        return _irr[low]
     if low.endswith(("s", "sh", "ch", "x", "z")):
         return word + "es"
     if low.endswith("y") and (len(word) < 2 or word[-2].lower() not in "aeiou"):

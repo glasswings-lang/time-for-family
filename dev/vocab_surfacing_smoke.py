@@ -1,125 +1,334 @@
 """vocab_surfacing_smoke - the guard that stops player words getting trapped in code.
 
-The rule (Moss's, non-negotiable): every word a player TYPES lives in an
-editable park_words/*.txt file, not a frozenset in the source -- because the
-person adapting the game (for a dyslexic five-year-old, say) is a non-coder and
-must be able to reword any command without opening a .py file.
+The rule (Moss's, non-negotiable): every word a player TYPES, and every word
+the game PRINTS BACK, lives in an editable text file -- not a frozenset in the
+source -- because the person adapting the game (for a dyslexic five-year-old,
+say, or into another language) is a non-coder and must be able to reword it
+without opening a .py file.
 
-This test enumerates every player-input word-set in tff_play.py and pins its
+This test takes a census of every bag-of-words in the source and pins each one's
 status. It exists because the rule kept getting dropped session after session:
-hardcoding a frozenset is the path of least resistance, and nothing stopped it.
-Now something does.
+hardcoding a word list is the path of least resistance, and nothing stopped it.
 
 It fails when:
-  * a NEW player-vocab set appears that isn't registered here (surface it, or
-    declare it), OR
+  * a NEW word list appears that isn't registered here (surface it, or declare
+    it INTERNAL with a reason), OR
   * the hardcoded-backlog count GOES UP (the ratchet -- you may shrink the debt
-    by surfacing a set, never grow it), OR
-  * the registry lists a set that no longer exists (keep it honest).
+    by surfacing a list, never grow it), OR
+  * the registry lists something that no longer exists (keep it honest).
 
-As a set gets surfaced into park_words, move it from TODO_SURFACE to SURFACED
+As a list gets surfaced into a text file, move it from TODO_SURFACE to SURFACED
 and drop MAX_TODO by one. The backlog can only go down.
 
 Run from project root:   python dev/vocab_surfacing_smoke.py
+
+---------------------------------------------------------------------------
+2026-07-28 -- THE SCAN WAS WIDENED. Read this before panicking at the number.
+
+The previous version of this guard reported a backlog of 4 and passed. That
+number was not true; it was an artefact of a scan with four blind spots. It
+regex-matched `tff_play.py` ONLY, for names ending in one of a fixed list of
+suffixes, assigned ONLY to `frozenset(` or `(`, ONLY at module level. So:
+
+  * every word list in tff_vocab / tff_engine / tff_species_author /
+    tff_room_author / tff_server was invisible;
+  * a list written `= {` or `= [` was invisible (that is most dicts and every
+    list -- _AFFIRM, _ORDINAL_PICK, EDITABLE_FIELDS, _IRREGULAR_PLURALS ...);
+  * a name like EDITABLE_FIELDS or BOND_TIERS was invisible (wrong suffix);
+  * a word list written inline inside a function was invisible.
+
+This version parses the real syntax tree of every source file, at module level,
+inside classes, and inline in `x in ("a", "b", "c")` tests. The backlog went
+4 -> 50 on the day the scan widened. Nothing regressed; the debt was always
+there. Do not "fix" the number by narrowing the scan again.
+---------------------------------------------------------------------------
 """
+import ast
 import pathlib
-import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = (ROOT / "tff_play.py").read_text(encoding="utf-8")
 
-# Any assignment whose name ends in one of these suffixes is treated as a
-# player-input vocabulary set and MUST be accounted for below.
-_SUFFIXES = ("WORDS", "VERBS", "MARKERS", "PHRASES", "QUERIES", "LEADS",
-             "QUALIFIERS", "STEMS", "FRONT", "MID", "DETERMINERS", "FORMS",
-             "REWRITES", "TOKENS", "TARGETS")
-_PAT = re.compile(
-    r"^(_[A-Z0-9_]+(?:" + "|".join(_SUFFIXES) + r")) *= *(?:frozenset\(|\()",
-    re.MULTILINE)
+# Every source file that can hold a player-facing word. Adding a new module to
+# the project means adding it here -- an unscanned file is a place the rule
+# stops applying, which is exactly how the last backlog got hidden.
+SCANNED = (
+    "tff_play.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
+    "tff_species_author.py", "tff_room_author.py", "tff_server.py",
+    "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
+    "tff_feed.py", "tff_client.py", "tff_lock.py", "tff_sound.py",
+)
 
-# --- the registry: every player-input set, and where its words live -----------
-# SURFACED   = seeded into a park_words/*.txt file, file wins (a non-coder can
-#              edit it). These are the good ones.
-# TODO_SURFACE = still a hardcoded frozenset. Player words trapped in code.
-#              THIS IS THE DEBT. Shrink it; never grow it.
-# INTERNAL   = not a player-typed word list (a derived aggregate or a fixed
-#              grammar frame around a surfaced set). Exempt, with a reason.
+# --- the registry -------------------------------------------------------------
+# Every entry is "file.py:NAME" for a named list, or "file.py:w1|w2|w3" (the
+# first three words, sorted) for one written inline. Each maps to a one-line
+# reason -- that reason is the paper trail, and it gets printed on failure.
+#
+# SURFACED = seeded into an editable text file, file wins. The good ones.
+# TODO_SURFACE = still only in code. THIS IS THE DEBT. Shrink it; never grow it.
+# INTERNAL = not a player-facing word list. Exempt, with a reason.
 
 SURFACED = {
-    # the core action verbs -- derived from tff_vocab.VERB_GROUPS, seeded into
-    # park_words/actions.txt as real editable lines (add / 'word = off' /
-    # translate). Surfaced 2026-07-25.
-    "_LOOK_VERBS", "_MOVE_VERBS", "_GO_VERBS", "_LEAVE_VERBS",
-    "_CARE_VERBS", "_AFFECTION_CARE_VERBS", "_METER_CARE_VERBS",
-    "_ADOPT_VERBS", "_DIG_VERBS", "_BUILD_VERBS", "_BREED_VERBS",
-    "_RENAME_VERBS", "_EXPAND_VERBS", "_LIST_VERBS", "_CONVERT_VERBS",
-    "_EDIT_VERBS", "_CHANGE_VERBS", "_AUTOBREED_VERBS", "_TIDY_VERBS",
-    "_HELP_VERBS",
-    # looking / going / creation leads -- surfaced 2026-07-26 into
-    # park_words/looking.txt, going.txt, and create.txt ('word = start').
-    "_PARK_VIEW_WORDS", "_HERE_VIEW_WORDS", "_WHERE_QUERIES",
-    "_MOVE_IN_PHRASES", "_MOVE_OUT_PHRASES",
-    "_DEFAULT_EVERYONE_WORDS", "_DEFAULT_NEWCOMER_WORDS",
-    "_DEFAULT_EVERYWHERE_WORDS", "_DEFAULT_LIVING_WORDS",
-    # compass words -- seeded into park_words/directions.txt, file wins. Born
-    # surfaced, never a hardcoded set. Surfaced 2026-07-28.
-    "_DEFAULT_DIRECTION_WORDS",
-    "_DEFAULT_PHRASING_REWRITES", "_DEFAULT_COLLECTIVE_DETERMINERS",
-    "_DEFAULT_GROUP_FILLER_WORDS", "_DEFAULT_CARE_SYNONYM_FORMS",
-    "_DEFAULT_ADOPT_SYNONYM_FORMS", "_DEFAULT_TIDY_SYNONYM_FORMS",
-    "_DEFAULT_POLITE_LEADS", "_DEFAULT_SPECIES_SKIP_WORDS",
-    "_DEFAULT_SPECIES_ABORT_WORDS", "_DEFAULT_SPECIES_BACK_WORDS",
-    "_DEFAULT_SPECIES_REVIEW_WORDS", "_DEFAULT_SPECIES_NONE_WORDS",
+    # --- park_words/, the words a player types ---
+    "tff_play.py:_DEFAULT_CREATURE_NICKNAMES": "park_words/creatures/<species>.txt",
+    "tff_play.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
+    "tff_play.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
+    "tff_play.py:_DEFAULT_EVERYWHERE_WORDS": "park_words/everywhere.txt",
+    "tff_play.py:_DEFAULT_DIRECTION_WORDS": "park_words/directions.txt",
+    "tff_play.py:_DEFAULT_LIVING_WORDS": "park_words/living.txt",
+    "tff_play.py:_DEFAULT_VIEW_WORDS": "park_words/views.txt",
+    "tff_play.py:_DEFAULT_PHRASING_REWRITES": "park_words/phrasings.txt",
+    "tff_play.py:_DEFAULT_COLLECTIVE_DETERMINERS": "park_words/grouping.txt",
+    "tff_play.py:_DEFAULT_GROUP_FILLER_WORDS": "park_words/grouping.txt",
+    "tff_play.py:_DEFAULT_SEX_WORDS": "park_words/describing.txt (sex)",
+    "tff_play.py:_DEFAULT_STAGE_WORDS": "park_words/describing.txt (stage)",
+    "tff_play.py:_DEFAULT_MOOD_WORDS": "park_words/describing.txt (mood)",
+    "tff_play.py:_DEFAULT_BOND_WORDS": "park_words/describing.txt (bond)",
+    "tff_play.py:_DEFAULT_CARE_SYNONYM_FORMS": "park_words/actions.txt (= pet)",
+    "tff_play.py:_DEFAULT_ADOPT_SYNONYM_FORMS": "park_words/actions.txt (= adopt)",
+    "tff_play.py:_DEFAULT_TIDY_SYNONYM_FORMS": "park_words/actions.txt (= tidy)",
+    "tff_play.py:_DEFAULT_POLITE_LEADS": "park_words/politeness.txt (= command)",
+    "tff_play.py:_DEFAULT_ANSWER_PADDING": "park_words/politeness.txt (= answer)",
+    "tff_play.py:_DEFAULT_SPECIES_SKIP_WORDS": "park_words/session_words.txt (= skip)",
+    "tff_play.py:_DEFAULT_SPECIES_ABORT_WORDS": "park_words/session_words.txt (= cancel)",
+    "tff_play.py:_DEFAULT_SPECIES_BACK_WORDS": "park_words/session_words.txt (= back)",
+    "tff_play.py:_DEFAULT_SPECIES_REVIEW_WORDS": "park_words/session_words.txt (= review)",
+    "tff_play.py:_DEFAULT_SPECIES_NONE_WORDS": "park_words/session_words.txt (= none)",
+    "tff_play.py:_DEFAULT_EDIT_DONE_WORDS": "park_words/session_words.txt (= done)",
+    "tff_play.py:_DEFAULT_WALKTHROUGH_BREAKOUT": "park_words/session_words.txt (= leave)",
+    "tff_play.py:_DEFAULT_ROOM_OFFER_YES": "park_words/session_words.txt (= yes)",
+    "tff_play.py:_DEFAULT_CREATION_WORDS": "park_words/create.txt",
+    "tff_play.py:_DEFAULT_PAGING_WORDS": "park_words/paging.txt",
+    "tff_play.py:_DEFAULT_SPELLING_FIXES": "park_words/spellings.txt",
+    "tff_vocab.py:KIND_WORDS": "park_words/room_types.txt",
+    "tff_vocab.py:VERB_GROUPS": "park_words/actions.txt (real editable lines)",
+    "tff_vocab.py:AFFECTION_CARE_WORDS": "park_words/actions.txt (subset of care)",
+    "tff_vocab.py:METER_CARE_WORDS": "park_words/actions.txt (subset of care)",
+    "tff_vocab.py:EMOTE_WORDS": "park_words/emotes.txt",
+    "tff_vocab.py:LOOKING_WORDS": "park_words/looking.txt",
+    "tff_vocab.py:GOING_PHRASES": "park_words/going.txt",
+    "tff_vocab.py:CREATION_LEAD_WORDS": "park_words/create.txt (= start)",
+    "tff_vocab.py:NUMBER_WORDS": "park_words/numbers.txt",
+    "tff_vocab.py:AFFIRM_WORDS": "park_words/answers.txt (add / off / repoint)",
+    "tff_vocab.py:DENY_WORDS": "park_words/answers.txt (add / off / repoint)",
+    "tff_vocab.py:CLOSENESS_WORDS": "park_words/how_close.txt (what the game CALLS a bond)",
+    "tff_vocab.py:IRREGULAR_PLURALS": "park_words/plurals.txt (item names AND life stages)",
+    "tff_vocab.py:PACE_WORDS": "park_words/growing.txt (fast / normal / slow)",
+    "tff_vocab.py:LEAVING_WORDS": "park_words/leaving.txt (console AND terminal)",
+    "tff_vocab.py:PICKING_WORDS": "park_words/picking.txt (1-based in the file)",
+    "tff_vocab.py:TIME_WORDS": "park_words/time_words.txt",
+    "tff_species_author.py:_FALLBACK_NAMES_F": "text/new_critter/names_female.txt",
+    "tff_species_author.py:_FALLBACK_NAMES_M": "text/new_critter/names_male.txt",
+    "tff_species_author.py:_FALLBACK_COLORS": "text/new_critter/colors.txt",
+    "tff_species_author.py:_FALLBACK_DESCRIPTIONS": "text/new_critter/descriptions.txt",
+    "tff_species_author.py:_FALLBACK_PET_RESPONSES": "text/new_critter/pet_responses.txt",
+    "tff_room_author.py:_DEFAULT_METER_LABELS": "text/new_room/meters.txt",
+    "tff_vocab.py:CATALOG_VERB_GROUPS": "park_words/actions.txt (real editable lines)",
+    "tff_vocab.py:CRITTER_FIELD_WORDS": "park_words/critter_fields.txt (typed words AND printed labels)",
+    "tff_vocab.py:ROOM_FIELD_WORDS": "park_words/room_fields.txt (typed words AND printed labels)",
+    # --- text/, the content pools the game prints ---
+    "tff_engine.py:DEFAULT_ITEMS_COMMON": "text/items_common.txt",
+    "tff_engine.py:DEFAULT_ITEMS_UNCOMMON": "text/items_uncommon.txt",
+    "tff_engine.py:DEFAULT_OBJECTS": "text/objects.txt",
+    "tff_engine.py:DEFAULT_TREASURES": "text/treasures.txt",
+    "tff_engine.py:DEFAULT_CLOSENESS": "text/closeness.txt",
+    "tff_engine.py:DEFAULT_AMBIENT": "text/ambient.txt",
 }
 
 TODO_SURFACE = {
-    # looking / going / creation-lead words -- SURFACED 2026-07-26 into
-    # park_words/looking.txt, going.txt, and 'word = start' lines in create.txt.
-    # (_PARK_VIEW_WORDS, _HERE_VIEW_WORDS, _WHERE_QUERIES, _MOVE_IN_PHRASES,
-    #  _MOVE_OUT_PHRASES are now derived from tff_vocab; the creation leads
-    #  live there outright.)
-    # places (village/den/park) -- SURFACED 2026-07-25 into park_words/places.txt
-    # via _load_place_words; the frozensets are gone. The bug that started this.
-    # the core action verbs -- SURFACED 2026-07-25. The words live in
-    # tff_vocab.VERB_GROUPS and are seeded into park_words/actions.txt as real
-    # editable lines ('examine = look'), where they can be added to, turned off
-    # ('x = off') or translated. The frozensets below are now derived from that
-    # single source, so they hold no words of their own. "The scandal" is over.
-    # grammar frames -- the SHAPE around a surfaced word list, not words a
-    # player picks. Judgement call before moving these; some belong to the
-    # parser (tff_vocab.LEADING_NOISE) rather than a park_words file.
-    "_KIND_MARKERS",        # ' new ', ' kind of ', ' type of '
-    "_ROOM_QUALIFIERS",     # leading 'the indoor room ' peeled off a room name
-    "_LIVING_FRONT",        # 'let/allow/permit' frame around living.txt
-    "_LIVING_MID",          # 'live/belong/stay' frame around living.txt
+    # --- grammar FRAMES: the shape around a surfaced list, not a word choice.
+    # Each has one call site. Moving these is a design judgement about grammar,
+    # not a straight surfacing -- don't move them just to lower the number.
+    "tff_play.py:_ROOM_QUALIFIERS": "prefix-strip shapes ('the indoor room ')",
+    "tff_play.py:_KIND_MARKERS": "'a KIND OF' markers",
+    "tff_play.py:_LIVING_FRONT": "'LET mice live in X' frame; merges with living.txt",
+    "tff_play.py:_LIVING_MID": "'let mice LIVE IN X' frame; merges with living.txt",
+
+    # The catalog verbs themselves were surfaced 2026-07-28 (see SURFACED,
+    # tff_vocab.CATALOG_VERB_GROUPS). This last one is a different namespace:
+    # it's the TARGET of 'list <x>', not a verb, and it duplicates the "rooms"
+    # view that park_words/views.txt already defines ('rooms = rooms',
+    # 'overview = rooms' -> the identical _rooms_overview call further down).
+    # Deleting it means adding 'room', 'park' and 'creature park' to views.txt
+    # -- and 'park = rooms' collides with looking.txt, where a bare 'park'
+    # already means "look at the whole park". That collision needs deciding
+    # before the words move, so it is not a straight surfacing.
+    "tff_play.py:creature park|overview|park": "'list <target>' words; belongs in "
+                                               "views.txt, but 'park' collides "
+                                               "with looking.txt",
+
+    # --- yes / no / picking one of the offered guesses.
+    # answers.txt exists but the loader UNIONs it with these, so 'no = off'
+    # does nothing. Add-only is not editable.
+
+    # --- words the game PRINTS BACK that the player can't change.
+
+    # --- answering the make-a-critter walkthrough.
+
+    # --- time words, and the words used to edit the word files themselves.
+    "tff_vocab.py:OFF_TARGETS": "off/none/remove/x -- how you turn a word off",
+
+    # --- the little joining words. Arguable as grammar, but they are also what
+    # blocks translation outright: nothing works in another language while
+    # these are English-only.
+    "tff_vocab.py:LEADING_NOISE": "the/a/an/to/into/for/with/my ... (25)",
+    "tff_vocab.py:OBJECT_SEPARATORS": "to / into / onto -- joins two objects",
+
+    # --- question shapes with player phrasings baked into regexes.
+    "tff_play.py:_QUESTION_LEAD": "'what animals are there IN <room>' sub-clause forms",
+    "tff_play.py:_CATALOG_QUESTIONS": "'what can I build/adopt' whole-line forms",
+
+    # --- second copies that have already drifted from the real word lists.
+    # These are the BUG hardcoding causes, not just an editability problem.
+
+    # --- odds and ends with no file.
 }
 
 INTERNAL = {
-    # aggregate of the verb sets, built in code, never typed as a unit
-    "_KNOWN_VERB_TOKENS",
-    # derived from the surfaced view vocabulary
-    "_VALID_VIEW_TARGETS",
-    # NOT player words at all: these match the game's OWN replies ("I don't
-    # know", "did you mean") so it can tell a refusal from something that
-    # actually happened. Nobody types them, so surfacing them would be
-    # meaningless. (They ARE coupled to the shipped wording -- reword those
-    # lines heavily in announcements.txt and the detection could stop matching.
-    # A real fragility, but a different problem from words trapped in code.)
-    "_NONACTION_STEMS",
+    # Not player words: these match the game's OWN replies so it can tell a
+    # refusal from something that actually happened. Nobody types them.
+    # (They ARE coupled to the shipped wording -- reword those lines heavily in
+    # announcements.txt and detection could stop matching. A real fragility, but
+    # a different problem from words trapped in code.)
+    "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
+    "tff_playlog.py:_STUCK_MARKERS": "matches the game's own refusal replies",
+    # Derived from a surfaced list, or a schema for one.
+    "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
+    "tff_play.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
+    "tff_vocab.py:TWO_OBJECT_VERBS": "canonical group ids -- a grammar rule, not words",
+    "tff_vocab.py:UNIT_SECONDS": "how long a second/minute/hour/day IS -- a rule",
+    "tff_engine.py:BOND_TIERS": "thresholds + stable tier KEYS; the words the "
+                                "player hears are in park_words/how_close.txt",
+    # Internal identifiers and storage formats, never typed or printed.
+    "tff_play.py:_SEX_CANON": "male/female -> the stored 'M'/'F'",
+    "tff_play.py:_PLACE_KINDS": "internal place ids; the words live in places.txt",
+    "tff_play.py:_SPECIES_QUESTIONS": "field key + announcement key; wording in announcements.txt",
+    "tff_play.py:_ROOM_QUESTIONS": "field key + announcement key; wording in announcements.txt",
+    "tff_play.py:_SPECIES_ANSWER_KEYS": "field-key aliases, not words",
+    "tff_play.py:all|next|previous": "the allowed right-hand values of paging.txt, not words",
+    "tff_play.py:item|object|treasure": "internal dig-event kinds",
+    "tff_play.py:Cc|Cf|Zl": "unicode general-category codes",
+    "tff_engine.py:DEFAULT_SETTINGS": "setting keys + numbers",
+    "tff_engine.py:_TEXT_FILE_HEADERS": "header prose written INTO the editable file itself",
+    "tff_species_author.py:NEW_SPECIES_DEFAULTS": "spec keys + numbers",
+    "tff_species_author.py:_TEXT_POOL_FILES": "filenames",
+    "tff_species_author.py:_PACE_SCALED_KEYS": "spec keys",
+    "tff_species_author.py:_PACE_SPEEDS": "the three speeds and what they do to the numbers -- a rule",
+    "tff_species_author.py:_NEW_CRITTER_POOLS": "filenames + seed lists for text/new_critter/",
+    "tff_vocab.py:_FIELD_SETS": "filename + seed wording per field-word set",
+    "tff_room_author.py:NEW_ROOM_TYPE_DEFAULTS": "spec keys + numbers",
+    "tff_sound.py:SOUND_RECIPES": "sound ids + synthesis numbers",
+    # Cache scaffolding that happens to hold two string keys.
+    "tff_play.py:_DESCRIBING_CACHE": "mtime/data cache dict",
+    "tff_play.py:_GROUPING_CACHE": "mtime/data cache dict",
+    "tff_play.py:_QUESTIONS_CACHE": "mtime/data cache dict",
+    "tff_play.py:_POLITENESS_CACHE": "mtime/data cache dict",
+    "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_PLURALS_CACHE": "mtime/data cache dict",
+    "tff_play.py:change|give|go": "canonical group ids skipped when building the offered-verb list, not words",
 }
 
 # The ratchet -- a hardcoded LITERAL, not len(TODO_SURFACE) (that would let the
-# backlog grow freely). This is the current count of trapped sets. Lower it by
-# one each time you surface a set; a change that RAISES it fails on purpose, so
-# a new hardcoded frozenset can't slip in registered-as-todo without a reviewer
-# seeing this number go up. Started at 34; places surfaced -> 31; the 20 core
-# action-verb sets surfaced (tff_vocab.VERB_GROUPS + editable actions.txt) -> 11;
-# looking/going/creation-lead words surfaced and _NONACTION_STEMS reclassified as
-# INTERNAL (it matches the game's own replies, not player input) -> 4.
-# What's left is grammar FRAMES, not word choices -- moving those is a design
-# judgement, not a straight surfacing.
-MAX_TODO = 4
+# backlog grow freely). Lower it by one each time you surface a list; a change
+# that RAISES it fails on purpose, so a new hardcoded word list can't slip in
+# registered-as-todo without a reviewer seeing this number go up.
+#
+# History: started at 34 under the old narrow scan; places surfaced -> 31; the
+# 20 core action-verb sets -> 11; looking/going/creation leads -> 4. Then the
+# scan was widened (see the note at the top of this file) and the true count
+# turned out to be 50. Catalog verbs surfaced (CATALOG_VERB_GROUPS, seeded into
+# actions.txt, plus three inline dispatch copies deleted) -> 46. The two
+# field-name sets and their two printed-label twins folded into one source
+# (tff_vocab.CRITTER_FIELD_WORDS / ROOM_FIELD_WORDS -> critter_fields.txt +
+# room_fields.txt) -> 42. Yes/no made properly editable rather than add-only
+# (AFFIRM_WORDS / DENY_WORDS -> answers.txt honours 'off') -> 40. The spoken
+# words (how_close.txt, plurals.txt) plus three drifted second-copies now
+# derived from the live vocabulary -> 34. Nine inline duplicates of files
+# that already existed replaced by reads of those files -> 24. The starter
+# pools a new critter/room begins from (text/new_critter/, text/new_room/)
+# and the growing-up words -> 17. Leaving words, time words, picking words,
+# and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
+# real verb tokens in actions.txt -> 10.
+MAX_TODO = 10
+
+
+# --- the census ---------------------------------------------------------------
+
+def _strings(node):
+    """Every string constant directly inside a collection literal, one level of
+    nesting included (so a ('word', 'label') pair list is read as words)."""
+    if isinstance(node, ast.Call):
+        fn = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+        if fn in ("frozenset", "set", "tuple", "list", "dict"):
+            return sum((_strings(a) for a in node.args), [])
+        return []
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        out = []
+        for e in node.elts:
+            if isinstance(e, ast.Constant) and isinstance(e.value, str):
+                out.append(e.value)
+            elif isinstance(e, (ast.Tuple, ast.List)):
+                out += [s.value for s in e.elts
+                        if isinstance(s, ast.Constant) and isinstance(s.value, str)]
+        return out
+    if isinstance(node, ast.Dict):
+        return [k.value for k in node.keys
+                if isinstance(k, ast.Constant) and isinstance(k.value, str)]
+    return []
+
+
+def _wordlike(s):
+    """A short single-line string -- the shape a word or a spoken line has."""
+    s = s.strip()
+    return bool(s) and len(s) <= 40 and "\n" not in s
+
+
+def _is_const_name(name):
+    return bool(name) and name.lstrip("_")[:1].isupper() and name.upper() == name
+
+
+def census():
+    """{entry_key: (file, line, words)} for every bag-of-words in the source."""
+    found = {}
+    for fname in SCANNED:
+        path = ROOT / fname
+        if not path.exists():
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+
+        # Named constants, at module level AND inside a class body (the server's
+        # _LOOK lives in a class -- a module-level-only scan misses it).
+        bodies = [tree.body]
+        bodies += [n.body for n in tree.body if isinstance(n, ast.ClassDef)]
+        for body in bodies:
+            for node in body:
+                if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                        and isinstance(node.targets[0], ast.Name)
+                        and _is_const_name(node.targets[0].id)):
+                    continue
+                raw = _strings(node.value)
+                words = [s for s in raw if _wordlike(s)]
+                if len(words) >= 2 and len(words) >= len(raw) * 0.5:
+                    found[f"{fname}:{node.targets[0].id}"] = (
+                        fname, node.lineno, words)
+
+        # Word lists written inline: `x in ("a", "b", "c")`. Keyed on the words
+        # themselves, not the line number, so moving the code doesn't churn the
+        # registry -- but CHANGING the words does, which is the friction we want
+        # on a list that shouldn't be in code at all.
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Compare)
+                    and any(isinstance(o, (ast.In, ast.NotIn)) for o in node.ops)):
+                continue
+            for comp in node.comparators:
+                raw = _strings(comp)
+                words = [s for s in raw if _wordlike(s)]
+                if len(words) >= 3 and len(words) == len(raw):
+                    key = f"{fname}:" + "|".join(sorted(words)[:3])
+                    found.setdefault(key, (fname, node.lineno, words))
+    return found
+
 
 _fail = []
 
@@ -131,33 +340,39 @@ def check(cond, msg):
 
 
 def main():
-    found = set(_PAT.findall(SRC))
-    registered = SURFACED | TODO_SURFACE | INTERNAL
+    found = census()
+    registered = set(SURFACED) | set(TODO_SURFACE) | set(INTERNAL)
 
-    unregistered = found - registered
-    check(not unregistered,
-          "every player-vocab set is registered "
-          + (f"-- UNREGISTERED: {sorted(unregistered)} "
-             "(surface it into park_words, or add it to the registry in "
-             "dev/vocab_surfacing_smoke.py)" if unregistered else ""))
+    unregistered = set(found) - registered
+    if unregistered:
+        print("  UNREGISTERED word lists -- surface each into a text file, or")
+        print("  add it to INTERNAL in dev/vocab_surfacing_smoke.py with a reason:")
+        for k in sorted(unregistered):
+            fname, line, words = found[k]
+            print(f"      {fname}:{line}  {k.split(':', 1)[1]}"
+                  f"  ({len(words)}: {', '.join(words[:6])})")
+    check(not unregistered, "every word list is registered")
 
-    stale = registered - found
+    stale = registered - set(found)
     check(not stale,
           "registry has no ghosts "
-          + (f"-- these are registered but gone from the source: {sorted(stale)}"
+          + (f"-- registered but gone from the source: {sorted(stale)}"
              if stale else ""))
 
-    todo_now = len(TODO_SURFACE & found)
+    todo_now = len(set(TODO_SURFACE) & set(found))
     check(todo_now <= MAX_TODO,
           f"hardcoded backlog did not grow ({todo_now} <= {MAX_TODO})")
 
     print()
-    print(f"  surfaced (editable in park_words): {len(SURFACED & found)}")
-    print(f"  INTERNAL (exempt, derived/frame):  {len(INTERNAL & found)}")
-    print(f"  TODO -- trapped in code:           {todo_now}")
-    print("  the backlog, worst-first (the verbs a kid types are top):")
-    for name in sorted(TODO_SURFACE & found):
-        print(f"      {name}")
+    print(f"  files scanned:                     {len(SCANNED)}")
+    print(f"  surfaced (editable in a text file): {len(set(SURFACED) & set(found))}")
+    print(f"  INTERNAL (exempt, with a reason):   {len(set(INTERNAL) & set(found))}")
+    print(f"  TODO -- trapped in code:            {todo_now}")
+    print()
+    print("  the backlog:")
+    for key in sorted(set(TODO_SURFACE) & set(found)):
+        fname, line, _ = found[key]
+        print(f"      {fname}:{line}  {TODO_SURFACE[key]}")
 
     print()
     if _fail:

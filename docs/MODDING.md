@@ -303,9 +303,30 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   They change nothing in the park; they just get a warm little reply. One word
   per line; add your own, or `yawn = off`.
 - **`answers.txt`** — your yes/no words (`mhm = yes`, `nuh uh = no`). These are
-  what answer a "did you mean…?" question.
+  what answer a "did you mean…?" question. You can turn a shipped one off
+  (`aye = off`), move a word to the other side (`nope = yes`), or translate the
+  lot — turn the English words off and add yours (`yes = off`, then `oui = yes`).
+  One quirk worth knowing: `no` on the right means the word is a NO-word, so
+  `maybe not = no` teaches it. To switch the word *no* itself off, it's
+  `no = off`. **If your copy of this file predates July 2026 its header won't
+  mention any of that** — the top-up adds new words to a file you already have,
+  but it never rewrites your comments. The words all still work; delete the file
+  if you'd like the current instructions back.
 - **`session_words.txt`** — words that mean done / cancel / skip / back inside
-  a step-by-step walkthrough.
+  a step-by-step walkthrough, plus `= yes` for accepting an offer
+  ("shall I make them a room?").
+- **`picking.txt`** — how you choose one of the guesses the game offers
+  (`the first one`, `that one`). Counts from 1, like a person does.
+- **`leaving.txt`** — how you say you're done (`quit`, `bye`, `ciao`). Works in
+  the console *and* at a plain terminal — they read this same file.
+- **`time_words.txt`** — `sec` / `min` / `hour` / `day`, for "how long should
+  this take". How long an hour *is* stays fixed; what you call it is yours.
+- **`growing.txt`** — `fast` / `normal` / `slow`, for how quickly a new animal
+  grows up.
+- **`how_close.txt`** — what the game *calls* how well an animal knows you
+  (`stranger` → `met` → `warming` → `connected` → `beloved`).
+- **`plurals.txt`** — the words that don't just take an "s" (`leaf = leaves`,
+  `fish = fish`). Everything else gets the ordinary rule.
 - **`paging.txt`** — words for "show me more" (`next`, `back`, `all`).
 
 ### The words for WHAT and WHERE
@@ -329,6 +350,13 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 - **`creatures/<species>.txt`** — nicknames per species, one per line
   (`kitty`, `kitties`). The filename says which species.
 - **`meters.txt`** — your names for a room's meters (`grub = food`).
+- **`critter_fields.txt`** — the words for WHICH part of an animal you're
+  changing, when you say `edit the cat` (`coat colours = colors`,
+  `cuddle words = pet_responses`). **The first word listed for something is
+  also the one the game says back to you** in the little menu of what you can
+  change — so turn the English one off, add yours, and the menu follows.
+- **`room_fields.txt`** — the same for a room type (`how big = default_slots`,
+  `cout = treasure_cost`).
 
 ### The words for WHO (groups and filters)
 
@@ -357,6 +385,20 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   making (`beastie = animal`); `word = start` is a word that BEGINS a make
   (`dream up = start`, so "dream up a new critter" works).
 - **`views.txt`** — words that switch what a `look` shows.
+
+### What a brand-new critter or room starts with
+
+Two folders next to `park_words/`, holding the words anything you invent begins
+with — so the starting flavour of your creations is yours, not the game's:
+
+- **`new_critter/`** — `names_female.txt`, `names_male.txt`, `colors.txt`,
+  `descriptions.txt`, `pet_responses.txt`. The same five filenames a real
+  animal's folder uses, edited the same way.
+- **`new_room/meters.txt`** — what a brand-new room type looks after
+  (Food and Water out of the box).
+
+Change these and every critter or room type you make from then on starts from
+your words.
 
 ## Renaming creatures and growing your name list
 

@@ -40,7 +40,29 @@ class Park:
     mutation goes through run_command under the lock, so concurrent players
     can never half-apply over each other."""
 
-    _LOOK = {"look", "l", "examine", "inspect", "x", "see", "status"}
+    @staticmethod
+    def _look_words():
+        """The words that mean "I'm just reading the room" -- taken from the
+        LIVE look vocabulary, so a word the player added in actions.txt counts
+        and one they turned off doesn't.
+
+        This used to be a private frozenset here, and it had already drifted:
+        it carried 'status', which the game itself has never understood. A
+        second copy of a word list is a second thing to go stale, and this one
+        decides whether a move is broadcast to everyone else's feed -- so when
+        it drifts, other players either miss moves or drown in each other's
+        looking."""
+        import tff_vocab
+        off = P._disabled_verbs()
+        words = {w for w in tff_vocab.VERB_GROUPS["look"] if w not in off}
+        # ...and anything the player taught that MEANS look ('peek = look'),
+        # so their own word for reading a room is as quiet as the shipped one.
+        try:
+            words |= {w for w, target in P._effective_aliases()["verbs"].items()
+                      if target in tff_vocab.VERB_GROUPS["look"] and w not in off}
+        except Exception:
+            pass
+        return words
 
     def __init__(self, save_path):
         self.save_path = str(save_path)
@@ -89,7 +111,7 @@ class Park:
             parts = text.strip().split()
             # A pure 'look' is a player reading the room, not a move -- don't
             # broadcast it, or the feed drowns in everyone's looking.
-            if parts and parts[0].lower().strip(".,!?") not in self._LOOK:
+            if parts and parts[0].lower().strip(".,!?") not in self._look_words():
                 # A carer can send a `say` (its warm sentence) to ride along, so
                 # the feed shows character, not just the mechanical move.
                 body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (

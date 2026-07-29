@@ -580,15 +580,20 @@ def _affection_note(cat, before_bond, who=""):
     number, because a number invites completing it and a word invites noticing."""
     name = cat.get("name", "They")
     after_bond = tff_engine.bond_with(cat, who)
+    # Compare TIERS (stable keys), print WORDS (the player's, from
+    # park_words/how_close.txt). Comparing the printed words would mean that
+    # renaming 'beloved' quietly changed which sentence you got.
+    now_tier = tff_engine.bond_tier(after_bond)
+    was_tier = tff_engine.bond_tier(before_bond)
     now_word = tff_engine.bond_word(after_bond)
-    was_word = tff_engine.bond_word(before_bond)
-    if now_word != was_word:
-        if now_word == "beloved":
+    if now_tier != was_tier:
+        if now_tier == "beloved":
             return _say("bond_now_beloved",
-                        " {name} is beloved to you now.", name=name)
+                        " {name} is {word} to you now.", name=name,
+                        word=now_word)
         return _say("bond_deepened",
                     " You and {name} are {word} now.", name=name, word=now_word)
-    if now_word == tff_engine.BOND_STRANGER:
+    if now_tier == tff_engine.BOND_STRANGER:
         return _say("bond_first_touch", " {name} is getting to know you.",
                     name=name)
     return ""
@@ -886,11 +891,18 @@ class _DidYouMean(Exception):
 # Verbs where '<verb> <one name>' is a complete command on its own, so when we
 # ask the model to pick one we can show it an exact example. (move / rename /
 # convert take a second argument, so they get the question without an example.)
-_SIMPLE_TARGET_VERBS = {
-    "look", "l", "examine", "inspect", "x", "see",
-    "care", "feed", "tend", "clean", "pet", "hold",
-    "breed", "expand", "enlarge", "grow",
-}
+def _simple_target_verbs():
+    """Verbs where '<verb> <one name>' is a complete command, so we can show an
+    exact example when asking which one they meant.
+
+    Derived from the live verb groups rather than a hand copy -- the copy went
+    stale the moment anyone added a care word or turned 'examine' off, and then
+    the example we printed used a word the game no longer answered to."""
+    off = _disabled_verbs()
+    out = set()
+    for group in ("look", "care", "breed", "expand"):
+        out |= {w for w in tff_vocab.VERB_GROUPS[group] if w not in off}
+    return out
 
 
 def _join_or(names):
@@ -910,7 +922,7 @@ def _ambiguity_reply(verb, amb):
     reply = ("Which %s did you mean - %s? Say it again naming just one, or "
              "say 'all' for every one."
              % (amb.kind, _join_or(amb.options)))
-    if verb in _SIMPLE_TARGET_VERBS and amb.options:
+    if verb in _simple_target_verbs() and amb.options:
         reply += " For example: %s %s." % (verb, amb.options[0])
     return reply
 
@@ -1618,7 +1630,8 @@ def _creature_matches(cat, filters, room=None):
     return True
 
 
-_STAGE_PLURALS = {"baby": "babies", "adult": "adults", "elder": "elders"}
+# baby/adult/elder plurals now live with every other awkward plural in
+# park_words/plurals.txt -- read through tff_engine.pluralize().
 
 
 def _group_label(filters, location_label):
@@ -1645,7 +1658,7 @@ def _group_label(filters, location_label):
             adjs.append(filters["stage"])
         noun = "males" if filters["sex"] == "M" else "females"
     elif "stage" in filters:
-        noun = _STAGE_PLURALS[filters["stage"]]
+        noun = tff_engine.pluralize(filters["stage"], 2)
     else:
         noun = "ones" if ("mood" in filters or "bond" in filters) else "creatures"
     label = "all the " + " ".join(adjs + [noun])
@@ -1817,82 +1830,56 @@ def taught():
             "change what it points at." + _hint)
 
 # The short friendly list we suggest from / fuzzy-match a typo against.
-_VERB_SUGGESTIONS = [
-    "look", "adopt", "dig", "build", "move", "care", "pet",
-    "breed", "rename", "expand", "convert", "edit", "autobreed", "help",
-]
+def _verb_suggestions():
+    """The short friendly list we suggest from / fuzzy-match a typo against.
 
-# Short 'yes' words that confirm a suggested guess.
-_AFFIRM = {"yes", "yep", "yeah", "yup", "y", "correct", "right", "sure",
-           "ok", "okay", "aye", "exactly"}
-# Ordinal ways to pick one of the offered guesses ('the first one', 'that one').
-_ORDINAL_PICK = {
-    "first": 0, "1st": 0, "the first": 0, "first one": 0, "the first one": 0,
-    "that one": 0, "that": 0, "this one": 0, "the one": 0, "top one": 0,
-    "second": 1, "2nd": 1, "the second": 1, "second one": 1, "the second one": 1,
-    "third": 2, "3rd": 2, "the third": 2, "third one": 2,
-}
-# Built-in NO words (yes lives in _AFFIRM). Both are extended by the player's own
-# park_words/answers.txt -- yes/no is a vocabulary like any other, so it's hers
-# to teach ('mhm = yes', 'nuh uh = no'), not locked in code.
-_DENY_BUILTIN = {"no", "nope", "nah", "naw", "nay", "wrong", "nevermind",
-                 "never mind", "not that", "not that one", "not it",
-                 "no thanks", "nuh uh", "no way", "nada"}
+    Derived from the LIVE verb vocabulary, not a hand-kept copy: the label of
+    each doing-verb group (its own name, which is always one of its words),
+    minus anything the player turned off in actions.txt, plus 'pet' because
+    affection is its own wish and 'care' doesn't obviously cover it.
+
+    It used to be a hardcoded list of 14. That meant teaching the game a new
+    word never widened what it offered you, and turning a verb off left it
+    still being suggested -- the game recommending a word it no longer answers
+    to. Now it follows the file."""
+    off = _disabled_verbs()
+    out = []
+    for group, words in tff_vocab.VERB_GROUPS.items():
+        if group in ("go", "leave", "list", "change", "give", "tidy"):
+            continue          # covered by another entry, or rarely the miss
+        live = [w for w in words if w not in off]
+        if live:
+            out.append(group if group in live else live[0])
+    for extra in ("pet",):
+        if extra not in off and extra not in out:
+            out.insert(min(6, len(out)), extra)
+    return out
+
+# The yes/no words live in tff_vocab.AFFIRM_WORDS / DENY_WORDS and are seeded
+# into park_words/answers.txt, where they can be added to, repointed, or turned
+# off. Read them through _affirm_words() / _deny_words() -- never hold a copy,
+# or a word the player turned off keeps working in whichever spot kept the copy.
+# Ways to pick one of the offered guesses ('the first one', 'that one') now
+# live in park_words/picking.txt -- read via _picking_words().
 
 
 def _vocab_answers_path():
     return _vocab_dir() / "answers.txt"
 
 
-def _answers_template():
-    """Seed for answers.txt: instructions + a live reference of every yes/no
-    word already built in (so it can't drift), then room for the player's own."""
-    L = [
-        "# Answer words -- YOUR ways of saying YES and NO. Hand-edit freely.",
-        "#",
-        "# When the game asks 'did you mean X?', these are the words it takes.",
-        "# Each line is:   yourword = yes      (or)   yourword = no",
-        "#   mhm    = yes",
-        "#   nuh uh = no",
-        "# Lines starting with # are ignored. One pair per line. Works next turn.",
-        "#",
-        "# --- Words that already work (here for reference; add your own below) ---",
-    ]
-    L += [f"{w} = yes" for w in sorted(_AFFIRM)]
-    L += [f"{w} = no" for w in sorted(_DENY_BUILTIN)]
-    L += ["#", "# --- Your own yes/no words go below ---",
-          "#   e.g.   totally = yes", "#          no chance = no", ""]
-    return "\n".join(L)
-
-
 def _load_answer_words():
-    """Read park_words/answers.txt (seed on first access): 'word = yes|no' ->
-    {'yes': {words}, 'no': {words}}. Extends the built-in _AFFIRM / _DENY_BUILTIN
-    so a player's own yes/no words work in the 'did you mean?' answer."""
-    path = _vocab_answers_path()
-    _seed_file(path, _answers_template())
-    out = {"yes": set(), "no": set()}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, val = line.split("=", 1)
-        word, val = word.strip().lower(), val.strip().lower()
-        if word and val in ("yes", "no"):
-            out[val].add(word)
-    return out
+    """{'yes': {words}, 'no': {words}} from park_words/answers.txt, merged with
+    the built-ins in tff_vocab -- which the file may add to, repoint, or turn
+    OFF. Read fresh each turn."""
+    return tff_vocab.answer_words(_vocab_dir())
 
 
 def _affirm_words():
-    return _AFFIRM | _load_answer_words()["yes"]
+    return _load_answer_words()["yes"]
 
 
 def _deny_words():
-    return _DENY_BUILTIN | _load_answer_words()["no"]
+    return _load_answer_words()["no"]
 
 
 # Tests / embedders can point the learned-vocabulary file elsewhere (so a test
@@ -2028,6 +2015,24 @@ def _actions_builtin_reference():
         lines.append(f"# -- {group} --")
         for w in words:
             lines.append(f"{w} = {group}")
+    lines += [
+        "#",
+        "# --- Asking what there is, and housekeeping ---",
+        "# The same deal: change them, turn them off, or translate them.",
+        "#   rooms   -- a quick scan of every room",
+        "#   species -- the animals you could bring home",
+        "#   accepts -- which animals a given room takes",
+        "#   meters  -- the kinds of looking-after there are",
+        "#   things  -- what you're carrying",
+        "#   words   -- where your own word files live",
+        "#   reload  -- re-read the word and critter files after an edit",
+        "#   reset   -- start the park over (asks first)",
+        "#",
+    ]
+    for group, words in tff_vocab.CATALOG_VERB_GROUPS.items():
+        lines.append(f"# -- {group} --")
+        for w in words:
+            lines.append(f"{w} = {group}")
     return "\n".join(lines) + "\n"
 
 
@@ -2063,9 +2068,12 @@ def _creature_file_content(sid, nicks=()):
     one nickname per line. Self-contained -- the FILENAME is the species, so
     there's no section formatting to get wrong."""
     return (
-        f"# Nicknames for '{sid}' -- what a kin might call this animal.\n"
+        f"# Nicknames for '{sid}' -- YOUR words for this animal.\n"
         "# One per line. Lines starting with # are ignored.\n"
         "# Delete any you don't want, or add your own. Works next turn.\n"
+        "#\n"
+        "# Anything you put here works wherever the species name does --\n"
+        f"# 'pet the <your word>', 'all the elder <your word>'.\n"
         + "".join(f"{n}\n" for n in nicks)
     )
 
@@ -2583,6 +2591,7 @@ def _session_template():
         "#   none    -> 'they don't have any' (e.g. no disabilities)",
         "#   leave   -> not an answer at all -- drop the questions and run",
         "#              this as an ordinary command instead",
+        "#   yes     -> 'go on then' to an offer ('shall I make them a room?')",
         "#",
         "# Lines starting with # are ignored. Works next turn -- no restart.",
         "#",
@@ -2605,6 +2614,12 @@ def _session_template():
               "#   would eat it; a bare 'look' can't be mistaken for an answer.",
               "#   Don't add a word someone might genuinely answer WITH."]
     lines += ["%s = leave" % w for w in sorted(_DEFAULT_WALKTHROUGH_BREAKOUT)]
+    lines += ["#", "# --- yes ---",
+              "#   Ways of saying 'go on then' to an offer -- the game asking",
+              "#   'shall I make them a room?'. Your ordinary yes-words from",
+              "#   answers.txt work here too; these are the extra phrases that",
+              "#   only make sense as an answer to that offer."]
+    lines += ["%s = yes" % w for w in sorted(_DEFAULT_ROOM_OFFER_YES)]
     lines += ["#", "# --- your own words go below ---", ""]
     return "\n".join(lines)
 
@@ -2673,6 +2688,7 @@ def _session_words(kind):
             "leave": set(_DEFAULT_WALKTHROUGH_BREAKOUT),
             "review": set(_DEFAULT_SPECIES_REVIEW_WORDS),
             "none": set(_DEFAULT_SPECIES_NONE_WORDS),
+            "yes": set(_DEFAULT_ROOM_OFFER_YES),
         }
     _top_up_session_file()
     path = _vocab_session_path()
@@ -2711,6 +2727,25 @@ def _moodw():
 
 def _bondw():
     return _load_describing_words()[3]
+
+
+def _picking_words():
+    """{phrase: 0-based index} for choosing one of the offered guesses, from
+    park_words/picking.txt. The file counts from 1 like a person does."""
+    return tff_vocab.picking_words(_vocab_dir())
+
+
+def _view_lead_noise():
+    """Leading filler peeled off a view phrase ('look at the memorial').
+
+    The parser's own little-words list, plus the group determiners and the
+    look verbs -- all three already live in files, so adding 'ze' to the little
+    words or turning 'examine' off is reflected here rather than needing this
+    one spot edited too."""
+    return (set(tff_vocab.LEADING_NOISE)
+            | _load_grouping_words()[0]
+            | {w for w in tff_vocab.VERB_GROUPS["look"]
+               if w not in _disabled_verbs()})
 
 
 def _load_grouping_words():
@@ -2883,10 +2918,25 @@ def _known_verb_tokens_now():
 
 
 def _seed_creatures(cdir):
-    """Seed one nickname file per default species (creatures/<species>.txt) if
-    that file is missing -- so each species is self-contained, no headers."""
+    """Seed one nickname file per species (creatures/<species>.txt) if it isn't
+    there -- so each species is self-contained, no headers.
+
+    EVERY loaded species, not just the four that ship with nicknames of their
+    own. Only four files existed, so the other fourteen had nowhere to put a
+    nickname: a keeper calling their AIs 'data' had no file to write it in, and
+    the word simply had no meaning. An empty file with a header is the whole
+    fix -- it's the invitation, and the place to put the answer."""
+    seen = set()
     for sid, nicks in _DEFAULT_CREATURE_NICKNAMES.items():
+        seen.add(sid)
         _seed_file(cdir / f"{sid}.txt", _creature_file_content(sid, nicks))
+    try:
+        species = list(tff_engine.SPECIES_DATA)
+    except Exception:
+        species = []
+    for sid in species:
+        if sid and sid not in seen:
+            _seed_file(cdir / f"{sid}.txt", _creature_file_content(sid))
 
 
 def _load_vocab_creatures():
@@ -3079,7 +3129,7 @@ def my_words(which=""):
     when you want the lot."""
     files = vocab_files()
     folder = str(_vocab_dir())
-    if not which or _name_key(which) not in ("all", "everything", "every"):
+    if not which or _name_key(which) not in _load_grouping_words()[0]:
         return _say(
             "words_where",
             "Your words live in plain text files here:\n  {folder}\n"
@@ -3122,12 +3172,21 @@ def _seed_all_word_files():
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
     _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
-    _seed_file(_vocab_answers_path(), _answers_template())
     _seed_file(_vocab_spellings_path(), _spellings_template())
     _seed_file(_vocab_views_path(), _views_template())
     _seed_file(_vocab_phrasings_path(), _phrasings_template())
     _seed_file(_vocab_paging_path(), _PAGING_TEMPLATE)
     _seed_creatures(_vocab_creatures_dir())
+    # The starter pools a brand-new critter / room type begins from --
+    # seeded here with everything else so they're visible before you need
+    # them, not on the rare turn something reads one.
+    try:
+        import tff_species_author
+        tff_species_author.seed_new_critter_pools()
+        import tff_room_author
+        tff_room_author.default_meter_labels()
+    except Exception:
+        pass
     # tff_vocab owns the WORDS (kinds, numbers, emotes, looking, going) and
     # seeds its own files. Give those the same top-up rather than leaving a
     # second class of word file that never hears about anything. Reading each
@@ -3136,7 +3195,12 @@ def _seed_all_word_files():
     _vd = _vocab_dir()
     for _reader in (tff_vocab.kind_words, tff_vocab.emote_words,
                     tff_vocab.looking_words, tff_vocab.going_phrases,
-                    tff_vocab.number_words):
+                    tff_vocab.number_words, tff_vocab.answer_words,
+                    tff_vocab.plural_words, tff_vocab.closeness_words,
+                    tff_vocab.pace_words, tff_vocab.leaving_words,
+                    tff_vocab.picking_words, tff_vocab.time_words,
+                    lambda d: tff_vocab.field_words(d, "critter"),
+                    lambda d: tff_vocab.field_words(d, "room")):
         try:
             _reader(_vd)
         except Exception:
@@ -3201,7 +3265,7 @@ def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     # typed 'dig' would offer "did you mean 'dig'?" and looping 'yes' back onto
     # the word they just disabled (exactly the did-you-mean loop we forbid).
     off = _disabled_verbs()
-    pool = [v for v in _VERB_SUGGESTIONS if v not in off]
+    pool = [v for v in _verb_suggestions() if v not in off]
     guess = difflib.get_close_matches(token, pool, n=1, cutoff=0.72)
     suggest = guess[0] if guess else None
     _set_pending(save_path, {"kind": "verb", "token": token, "rest": rest,
@@ -3280,9 +3344,10 @@ def _resolve_retry(save_path, pend, text, who=""):
     if lead:
         rest = words[lead:]
         # Peel a connective so 'no, I meant X' / "nah it's X" -> X.
-        if len(rest) >= 2 and rest[0] == "i" and rest[1] in ("meant", "mean"):
+        _pad = _answer_padding()
+        if len(rest) >= 2 and rest[0] == "i" and rest[1] in _pad:
             rest = rest[2:]
-        elif rest and rest[0] in ("it's", "its", "rather"):
+        elif rest and rest[0] in _pad:
             rest = rest[1:]
         correction = " ".join(rest).strip(" .,!?")
         correction = re.sub(r"\b(thanks|thank\s+you|thank\s+u|ty|please)\b",
@@ -3306,7 +3371,7 @@ def _resolve_retry(save_path, pend, text, who=""):
     core = " ".join(words).strip()
     picked = None
     # 'the first one' / 'that one' / 'second' -> pick by position.
-    idx = _ORDINAL_PICK.get(core)
+    idx = _picking_words().get(core)
     if idx is not None and 0 <= idx < len(options):
         picked = options[idx]
     if picked is None:
@@ -3357,8 +3422,7 @@ def _resolve_disambig(save_path, pend, text, who=""):
     # re-run the original widened. Without this, the obvious answer to a list of
     # rooms dead-ended on "I don't know the word 'all'" (straight from the play
     # log: 'fill water' -> "which room?" -> 'all' -> refused).
-    if ans in ("all", "all of them", "everywhere", "every", "every room",
-               "all rooms", "everything", "both"):
+    if ans in (_load_everywhere_words() | _load_grouping_words()[0]):
         _set_pending(save_path, None, who)
         # Widening works for care/fill ("fill water everywhere"), but an EDIT
         # has no widened form -- `edit indoor everywhere` matched nothing and
@@ -3420,7 +3484,8 @@ def _resolve_pending(save_path, pend, text, who=""):
 
     core = list(words)
     affirmed = False
-    while core and core[0] in _AFFIRM:
+    _affirm = _affirm_words()
+    while core and core[0] in _affirm:
         affirmed = True
         core.pop(0)
     while core and core[0] in _answer_padding():
@@ -3928,6 +3993,39 @@ def _resolve_group_location(state, loc):
         "like 'indoor', or 'village'.")
 
 
+def _peel_room_name(state, tokens):
+    """Pull a room NAME out of a group's filter words.
+
+    Returns (loc, remaining_tokens). `loc` is '' when no room name is in
+    there. Matches the longest run of tokens at either END of the phrase --
+    'data center elders' (room first) and 'elders data center' (room last)
+    are both natural, and both used to fail.
+
+    Article-agnostic via `_name_key`, so 'the data center' and 'data center'
+    are the same room. Longest match wins, so a park with both 'the meadow'
+    and 'the meadow annex' resolves the longer one rather than stopping at
+    the shorter. Consuming EVERY token is allowed: 'all the data center'
+    means everyone in it.
+    """
+    if not tokens:
+        return "", tokens
+    by_key = {}
+    for r in state.get("rooms", []) or []:
+        nm = r.get("name") or ""
+        if nm:
+            by_key.setdefault(_name_key(nm), nm)
+    if not by_key:
+        return "", tokens
+    for span in range(len(tokens), 0, -1):
+        head = _name_key(" ".join(tokens[:span]))
+        if head in by_key:
+            return by_key[head], tokens[span:]
+        tail = _name_key(" ".join(tokens[len(tokens) - span:]))
+        if tail in by_key:
+            return by_key[tail], tokens[:len(tokens) - span]
+    return "", tokens
+
+
 def _resolve_group_filters(tokens):
     """Turn the descriptive tokens of a group phrase into a filter dict --
     'young male cats' -> {'stage':'baby','sex':'M','species':'cat'}. Returns
@@ -3959,10 +4057,15 @@ def _resolve_group_filters(tokens):
             if sid is not None:
                 filters["species"] = sid
             else:
-                return None, (
-                    f"I couldn't tell what '{t}' means in that group. You can "
-                    "filter by age (baby / adult / elder), sex (male / female), "
-                    "mood (lonely), or species (cats / rabbits).")
+                # Was a raw f-string -- a player-visible line with no way to
+                # reword it. It also listed every filter EXCEPT a room name,
+                # which is what the person typing it usually meant.
+                return None, _say(
+                    "group_filter_unknown",
+                    "I couldn't tell what '{token}' means in that group. You "
+                    "can pick by age (baby / adult / elder), sex (male / "
+                    "female), mood (lonely), species (cats / rabbits), or a "
+                    "room's name.", token=t)
     return filters, None
 
 
@@ -4042,6 +4145,17 @@ def _resolve_collective(state, phrase, *, include_village=False):
     else:
         filter_tokens = lowered
         loc = ""
+    # A room NAME sitting among the filter words ('all the data center elders',
+    # 'all elders data center') is a location too. Without this it reached the
+    # filter reader, which knows about ages and species and nothing else, and
+    # answered "I couldn't tell what 'data' means in that group" -- while
+    # listing the filters you CAN use and never mentioning rooms, so the reply
+    # sent you looking in the wrong place entirely. 'in <room>' worked the
+    # whole time; putting the room first is just as ordinary English.
+    # Names are checked BEFORE type words, the same precedence a bare room
+    # lookup uses: a real name always beats a type word buried inside it.
+    if not loc:
+        loc, filter_tokens = _peel_room_name(state, filter_tokens)
     # A room-type word in the filter portion ('indoor cats', 'the aquatic
     # ones') is really a location — pull it out so it scopes to those rooms
     # rather than failing as an unknown filter word.
@@ -4311,7 +4425,7 @@ def _view_remainder(phrase):
     i = 0
     while i < len(words):
         w = words[i].lower().strip(".,!?")
-        if w in views or w in ("the", "all", "for", "of", "in", "at", "look"):
+        if w in views or w in _view_lead_noise():
             i += 1
             continue
         break
@@ -4572,8 +4686,12 @@ def look(save_path, focus="", who=""):
             _gifts = _gifts_summary(cat)
             _company_line += f"\n  {_gifts}" if _gifts else ""
             # What this creature is to YOU -- permanent, per keeper, in words.
-            _bw = tff_engine.bond_word(tff_engine.bond_with(cat, who))
-            if _bw != tff_engine.BOND_STRANGER:
+            _bond_val = tff_engine.bond_with(cat, who)
+            _bw = tff_engine.bond_word(_bond_val)
+            # Compare the stable TIER, not the printed word -- the word is the
+            # player's to reword in how_close.txt, and a reworded 'stranger'
+            # would otherwise start showing a bond line for everyone.
+            if tff_engine.bond_tier(_bond_val) != tff_engine.BOND_STRANGER:
                 _company_line += "\n  " + _say("bond_line",
                                                "You and {name}: {word}.",
                                                name=cat.get("name", "?"),
@@ -6355,7 +6473,8 @@ def _name_taken(state, name, *, kind):
         return ("'%s' is a kind of room, so it would confuse 'build' and "
                 "'convert'. Pick something else." % name)
     if (low in _sexw() or low in _stagew() or low in _moodw()
-            or low in _bondw() or low in ("everyone", "all", "every")):
+            or low in _bondw() or low in _load_everyone_words()
+            or low in _load_grouping_words()[0]):
         return ("'%s' is a word commands use to mean a group, so it would "
                 "confuse things like 'care for %s'. Pick something else."
                 % (name, low))
@@ -6830,8 +6949,9 @@ def expand(save_path, room, by=1, to=None):
         # have no slots to add -- "there's no room called 'village'" reads as
         # "you typed it wrong" about somewhere they can plainly see in `look`.
         _rl = (room or "").strip().lower().lstrip("the ").strip()
-        if _rl in ("village", "den", "nursery"):
-            _pn = _den_name(state) if _rl in ("den", "nursery") else _village_name(state)
+        _place = _load_place_words().get(_rl)
+        if _place in ("village", "den"):
+            _pn = _den_name(state) if _place == "den" else _village_name(state)
             return _say("expand_no_slots",
                         "{place} doesn't have slots to add -- it's home to "
                         "everyone who's settled there, and it never runs out "
@@ -6888,7 +7008,12 @@ def _rooms_overview(save_path, state, who=""):
     #   nobody has topped up. Care ebbing is harmless and expected, so it is NOT
     #   loneliness and must not be worded as it.
     attention_total = 0
-    lowest = None   # (name, pct) of the least-loved creature living in a room
+    # Which ROOMS need a hand, not one park-wide number. A count you can't act
+    # on is a count that only makes you feel behind: "27 across the park could
+    # use some attention" named 27 animals in no particular place, and pointed
+    # at the lowest one by PERCENTAGE -- a number the rest of the game
+    # deliberately never shows, because a number invites completing it.
+    attention_rooms = []   # [(room name, how many)]
     rows = []
     for r in rooms:
         cs = r.get("creatures", [])
@@ -6921,6 +7046,7 @@ def _rooms_overview(save_path, state, who=""):
             name=r.get("name"), type=r.get("type", "room"),
             filled=len(cs), cap=cap, residents=residents)
         n_lonely = 0
+        n_attention = 0
         _idx = tff_engine.room_company_index(r)   # once for the room, not per resident
         for c in cs:
             aff = c.get("affection", 0.5)
@@ -6928,12 +7054,12 @@ def _rooms_overview(save_path, state, who=""):
                 n_lonely += 1
             if aff < ATTENTION_BELOW:
                 attention_total += 1
-            pct_c = round(aff * 100)
-            if lowest is None or pct_c < lowest[1]:
-                lowest = (c.get("name", "someone"), pct_c)
+                n_attention += 1
         if n_lonely:
             line += _say("rooms_overview_room_lonely",
                          " - {lonely} feeling lonely", lonely=n_lonely)
+        if n_attention:
+            attention_rooms.append((r.get("name", "a room"), n_attention))
         rows.append(line)
     # Footer -- shown once under the first page: the village + den (their own
     # places now), who could use some love, who's expecting, a gentle nudge, and
@@ -6953,12 +7079,16 @@ def _rooms_overview(save_path, state, who=""):
     elif d:
         foot.append(_say("rooms_overview_den_many",
                          "  - {place} - {count} growing up", place=_dn, count=d))
-    if attention_total and lowest is not None:
+    if attention_rooms:
+        # Named rooms, busiest first, so the reply is somewhere to GO. Capped
+        # at three: past that it stops being a nudge and starts being a list.
+        _top = sorted(attention_rooms, key=lambda rc: -rc[1])[:3]
+        _where = ", ".join(f"{nm} ({n})" for nm, n in _top)
+        _more = len(attention_rooms) - len(_top)
         foot.append(_say(
             "rooms_overview_attention",
-            "{total} across the park could use some attention - lowest is "
-            "{name} at {pct}%.",
-            total=attention_total, name=lowest[0], pct=lowest[1]))
+            "Could use a hand when you're passing: {where}.",
+            where=_where + (f", and {_more} more" if _more else "")))
     expecting = state.get("expecting", [])
     if expecting:
         _ne = len(expecting)
@@ -8202,18 +8332,29 @@ def _species_author_id(name):
 # tff_species_author.update_species -- the SAME one writer the maker uses -- so
 # an edited critter stays byte-identical in shape to a made one. Browser-style:
 # stays open so you can change several things, until you say 'done'.
-_EDIT_FIELD_LABELS = [
-    ("what they are", "description"),
-    ("colours", "colors"), ("description", "descriptions"), ("names", "names"),
-    ("reactions", "pet_responses"), ("babies word", "babies_word"),
-    ("care word", "care_action_label"), ("how they grow", "growth_pace"),
-    ("name style", "name_generation"), ("litter size", "litter_size"),
-    ("love boost", "affection_litter_bonus"), ("home boost", "condition_litter_bonus"),
-    ("where they live", "compatible_room_types"), ("twins", "twin_chance"),
-    ("disability chance", "disability_chance"), ("disabilities", "disabilities"),
-    ("boy/girl words", "sex_words"), ("their name", "name"),
-]
-_EDIT_FIELD_LABEL_BY_KEY = {k: lbl for lbl, k in _EDIT_FIELD_LABELS}
+# The words for WHICH part you're editing -- both what you may type and what
+# the game calls it back to you -- come from park_words/critter_fields.txt (and
+# room_fields.txt). Read fresh each turn so a hand-edit lands next turn, exactly
+# like every other word file. These used to be two hand-kept lists, 56 typed
+# phrases in tff_species_author and 18 printed labels here, which had to agree
+# with each other by luck.
+def _critter_field_words():
+    return tff_vocab.field_words(_vocab_dir(), "critter")
+
+
+def _room_field_words():
+    return tff_vocab.field_words(_vocab_dir(), "room")
+
+
+def _edit_field_labels():
+    """[(printed label, field key)] -- the menu of things you can change."""
+    _, labels = _critter_field_words()
+    return [(lbl, key) for key, lbl in labels.items()]
+
+
+def _room_edit_field_labels():
+    _, labels = _room_field_words()
+    return [(lbl, key) for key, lbl in labels.items()]
 _DEFAULT_EDIT_DONE_WORDS = {"done", "finished", "finish", "stop", "nothing", "no more",
                     "that's all", "thats all", "nevermind", "never mind", "quit",
                     "cancel", "exit", "no"}
@@ -8289,23 +8430,18 @@ def _set_edit_session(save_path, session, who=""):
 
 def _edit_field_key(phrase):
     """Map a friendly phrase ('colours', 'their colour', 'babies word') to a
-    field key, or None."""
-    from tff_species_author import EDITABLE_FIELDS
+    field key, or None. Words come from park_words/critter_fields.txt."""
+    typed, labels = _critter_field_words()
     raw = (phrase or "").strip().lower().strip(" .,!?")
     # Whatever the menu prints must be typeable verbatim -- match the display
-    # labels first, before any lead-word stripping mangles them.
-    for lbl, key in _EDIT_FIELD_LABELS:
-        if raw == lbl:
-            return key
+    # labels first, before any lead-word stripping mangles them. Exact only:
+    # see the note in tff_vocab.resolve_field.
+    hit = tff_vocab.resolve_field(raw, typed, labels, exact_only=True)
+    if hit:
+        return hit
     p = _strip_lead(raw,
                     ("their", "the", "a", "an", "its", "her", "his", "our")).strip()
-    p = p.strip(" .,!?")
-    if p in EDITABLE_FIELDS:
-        return EDITABLE_FIELDS[p]
-    for word, key in EDITABLE_FIELDS.items():
-        if word in p:
-            return key
-    return None
+    return tff_vocab.resolve_field(p, typed, labels)
 
 
 def _resolve_species_in_phrase(text):
@@ -8366,7 +8502,7 @@ def _edit_field_current(sid, field_key):
 
 
 def _edit_menu(sid):
-    opts = ", ".join(lbl for lbl, _ in _EDIT_FIELD_LABELS)
+    opts = ", ".join(lbl for lbl, _ in _edit_field_labels())
     return _say("edit_menu", "Editing {critter}. What would you like to change? "
                 "You can change their: {options}. Say one -- like 'colours' -- "
                 "or 'done' when you're finished.",
@@ -8374,7 +8510,7 @@ def _edit_menu(sid):
 
 
 def _edit_ask_value(sid, field_key):
-    label = _EDIT_FIELD_LABEL_BY_KEY.get(field_key, field_key)
+    label = _critter_field_words()[1].get(field_key, field_key)
     return _say("edit_ask", "Okay -- {critter}'s {thing}. What should it be now? "
                 "(right now: {current})", critter=_species_word(sid), thing=label,
                 current=_edit_field_current(sid, field_key))
@@ -8569,14 +8705,14 @@ def _advance_edit_session(save_path, session, text, who=""):
     if not field:
         fk = _edit_field_key(raw)
         if fk is None:
-            opts = ", ".join(lbl for lbl, _ in _EDIT_FIELD_LABELS)
+            opts = ", ".join(lbl for lbl, _ in _edit_field_labels())
             return _say("edit_unknown_field", "I can change their: {options}. "
                         "Which one? (Or say 'done'.)", options=opts)
         session["field"] = fk
         _set_edit_session(save_path, session, who)
         return _edit_ask_value(sid, fk)
     values, hint = _edit_values_for(field, raw)
-    label = _EDIT_FIELD_LABEL_BY_KEY.get(field, field)
+    label = _critter_field_words()[1].get(field, field)
     if values is None:
         return _say("edit_bad_value", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=hint)
@@ -8645,28 +8781,19 @@ def _loaded_room_list():
     return ", ".join(names) if names else "none yet"
 
 
-_ROOM_EDIT_FIELD_LABELS = [
-    ("name", "name"), ("description", "description"),
-    ("what you look after", "meters"), ("slots", "default_slots"),
-    ("cost", "treasure_cost"),
-]
-_ROOM_EDIT_LABEL_BY_KEY = {k: lbl for lbl, k in _ROOM_EDIT_FIELD_LABELS}
+# (the room field labels come from park_words/room_fields.txt -- see
+# _room_edit_field_labels() up with its critter twin)
 
 
 def _edit_room_field_key(phrase):
-    from tff_room_author import EDITABLE_ROOM_FIELDS
+    """Words come from park_words/room_fields.txt."""
+    typed, labels = _room_field_words()
     raw = (phrase or "").strip().lower().strip(" .,!?")
-    for lbl, key in _ROOM_EDIT_FIELD_LABELS:
-        if raw == lbl:
-            return key
+    hit = tff_vocab.resolve_field(raw, typed, labels, exact_only=True)
+    if hit:
+        return hit
     p = _strip_lead(raw, ("their", "the", "a", "an", "its", "our")).strip()
-    p = p.strip(" .,!?")
-    if p in EDITABLE_ROOM_FIELDS:
-        return EDITABLE_ROOM_FIELDS[p]
-    for word, key in EDITABLE_ROOM_FIELDS.items():
-        if word in p:
-            return key
-    return None
+    return tff_vocab.resolve_field(p, typed, labels)
 
 
 def _room_edit_field_current(rid, key):
@@ -8686,7 +8813,7 @@ def _room_edit_field_current(rid, key):
 
 
 def _room_edit_menu(rid):
-    opts = ", ".join(lbl for lbl, _ in _ROOM_EDIT_FIELD_LABELS)
+    opts = ", ".join(lbl for lbl, _ in _room_edit_field_labels())
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
     # Some type names already end in "room" ("server room"), and the template
     # said "Editing the server room room".
@@ -8697,7 +8824,7 @@ def _room_edit_menu(rid):
 
 
 def _room_edit_ask_value(rid, key):
-    label = _ROOM_EDIT_LABEL_BY_KEY.get(key, key)
+    label = _room_field_words()[1].get(key, key)
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
     return _say("room_edit_ask", "Okay -- the {room}'s {thing}. What should it be "
                 "now? (right now: {current})", room=name, thing=label,
@@ -8734,14 +8861,14 @@ def _advance_room_edit_session(save_path, session, text, who=""):
     if not field:
         fk = _edit_room_field_key(raw)
         if fk is None:
-            opts = ", ".join(lbl for lbl, _ in _ROOM_EDIT_FIELD_LABELS)
+            opts = ", ".join(lbl for lbl, _ in _room_edit_field_labels())
             return _say("room_edit_unknown", "I can change the room's: {options}. "
                         "Which one? (Or say 'done'.)", options=opts)
         session["field"] = fk
         _set_edit_session(save_path, session, who)
         return _room_edit_ask_value(rid, fk)
     values, hint = _room_edit_values_for(field, raw)
-    label = _ROOM_EDIT_LABEL_BY_KEY.get(field, field)
+    label = _room_field_words()[1].get(field, field)
     if values is None:
         return _say("room_edit_bad", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=hint)
@@ -8968,7 +9095,7 @@ def _advance_species_session(save_path, session, text, who=""):
     # through mid-walkthrough: they change nothing, and no one has ever meant
     # a bare 'look' as a description. Everything else is still taken raw, so
     # prose answers are untouched.
-    if _plain in ("look", "help", "look around", "where am i"):
+    if _breaks_out_of_walkthrough(_plain):
         try:
             aside = look(save_path) if _plain != "help" else _help_text()
         except Exception:
@@ -9394,6 +9521,14 @@ def _departure_note(save_path, before_count):
 # a player can add their own way of saying "no, get me out of here" (and a
 # translator can swap the lot) without a code edit -- the same deal as every
 # other word a player types.
+# Ways of accepting the build-a-room offer beyond a plain 'yes'. Seeds the
+# '= yes' half of session_words.txt. Kept out of answers.txt on purpose: these
+# only make sense as an answer to THAT offer, and a global 'please = yes' would
+# start confirming did-you-means the player never agreed to.
+_DEFAULT_ROOM_OFFER_YES = frozenset((
+    "make one", "a room", "new room", "please",
+))
+
 _DEFAULT_WALKTHROUGH_BREAKOUT = frozenset((
     "look", "where", "where am i", "help",
     "rooms", "park", "home", "out",
@@ -9565,12 +9700,11 @@ def _run_command(save_path, text, who=""):
     if offer is not None:
         _set_room_offer(save_path, None, who)
         low = text.strip().lower().strip(" .,!?")
-        if low in _AFFIRM or low in ("make one", "a room", "new room", "please"):
+        if low in _affirm_words() or low in _session_words("yes"):
             return _start_room_session(save_path,
                                        preset_species=[offer.get("species")],
                                        who=who)
-        if low in ("no", "nope", "nah", "not now", "later", "no thanks",
-                   "no thank you"):
+        if low in _deny_words():
             word = _species_word(offer.get("species"))
             return (f"No problem. When you're ready, 'adopt {word}' into any "
                     "room that suits them, or 'make a room' just for them.")
@@ -9616,7 +9750,12 @@ def _run_command(save_path, text, who=""):
     # A bare / incomplete 'remember' (the per-player room-nickname command) --
     # explain the shape rather than dumping help. (The actual 'remember X as Y'
     # is handled upstream by the server; here we just teach the syntax.)
-    if verb in ("remember", "call", "nickname") and " as " not in text.lower():
+    # Any word the player maps to 'nickname' in actions.txt, not a fixed three.
+    # No longer conditional on " as " being absent: solo play has no server to
+    # hand 'remember X as Y' to, so that form used to fall through to "I don't
+    # know the word 'remember'" (or, with an old learned alias, the entire help
+    # text) right after the game had told them to type exactly that.
+    if tff_vocab.verb_word_map().get(verb) == "nickname":
         return ("To give a room your own name, say: remember <room> as <name> "
                 "— e.g. 'remember Indoor 1 as the cottage'. Then 'care for the "
                 "cottage' works. (You can also edit park_words/rooms.txt.)")
@@ -9653,7 +9792,7 @@ def _run_command(save_path, text, who=""):
                    else _effective_aliases()["verbs"].get(verb))
         if learned in _KNOWN_VERB_TOKENS:
             verb = learned
-        elif verb in _AFFIRM or len(verb) < 2:
+        elif verb in _affirm_words() or len(verb) < 2:
             return _say("no_command", "I didn't catch a command in '{text}'. "
                         "{hint} Say 'help' for the full list.",
                         text=text, hint=_actions_hint())
@@ -9678,7 +9817,8 @@ def _run_command(save_path, text, who=""):
             # everywhere. Show them, the way bare 'rooms' and 'species' do;
             # looking is read-only, so guessing the verb can't cost anything.
             _bare = _strip_lead(_closing, ("the", "all", "my", "our"))
-            if (_closing in ("all", "everyone", "everybody")
+            if (_closing in (_load_everyone_words()
+                             | _load_grouping_words()[0])
                     or (_bare and _is_group_vocab_token(_bare))):
                 listed = list_group(save_path, _closing, who)
                 if "couldn't find" not in listed.lower():
@@ -9829,10 +9969,10 @@ def _run_command(save_path, text, who=""):
                         "you have.")
         return give(save_path, _p["objects"][0]["raw"],
                     _p["objects"][1]["raw"], who)
-    if verb in ("words", "wordlist", "vocabulary", "vocab"):
+    if _g == "words":
         # Don't strip 'all' here -- it's the argument, not filler.
         return my_words(_strip_lead(rest, ("my", "the", "for", "of")))
-    if verb in ("things", "inventory", "stuff"):
+    if _g == "things":
         return things(save_path)
     if _g == "tidy":
         # 'tidy', 'tidy names', 'tidy up the names' -- all one thing. Anything
@@ -9865,13 +10005,13 @@ def _run_command(save_path, text, who=""):
     if _g == "list":
         return list_group(save_path, rest, who)
     # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.
-    if verb == "accepts":
+    if _g == "accepts":
         return room_accepts(save_path, rest)
-    if verb in ("animals", "adoptable", "species"):
+    if _g == "species":
         return _adoptable_catalog(_load(save_path), letter=_letter_arg(rest))
-    if verb == "meters":
+    if _g == "meters":
         return list_group(save_path, "meters", who)
-    if verb in ("rooms", "overview"):
+    if _g == "rooms":
         return _rooms_overview(save_path, _load(save_path), who)
     if _g == "edit":
         return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
@@ -9906,9 +10046,9 @@ def _run_command(save_path, text, who=""):
             return autobreed_status(save_path)
         return autobreed(save_path,
                          not any(w in low for w in ("off", "stop", "disable", "no")))
-    if verb == "reset":
+    if _g == "reset":
         return reset(save_path, "confirm" in rest.lower())
-    if verb in ("reload", "refresh"):
+    if _g == "reload":
         return reload_content()
     if _g == "help":
         return _help_text()
@@ -9936,7 +10076,7 @@ def play_in_terminal(save_path=None):
         except (EOFError, KeyboardInterrupt):
             print("\nBye for now.")
             return
-        if line.lower() in ("quit", "exit", "q"):
+        if line.lower() in tff_vocab.leaving_words(_vocab_dir()):
             print("Bye for now.")
             return
         print(command(save_path, line))
