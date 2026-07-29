@@ -9,6 +9,10 @@ Python cozy creature-park sim. Players adopt and care for animals across rooms (
 - **This file (`CLAUDE.md`)** — live rules that would still bite you today.
 - **`docs/MODDING.md`** — modder-facing reference. Keep in sync when species / room-type / text-pool schemas change.
 - **`docs/design/`** — design docs for ongoing work.
+- **`docs/design/the-next-big-pieces.md`** — what's queued after the vocabulary
+  work: navigation, species-as-text, room descriptions, per-species bond words.
+  Written before the work, with the reasoning and the two open decisions. Read
+  it before starting any of them.
 - **`docs/private/project-history.md`** — untracked local archive of session-by-session work logs. Read when you need the reasoning behind an old decision. Not loaded per-session.
 
 ## Critical user context — read this before designing any UI
