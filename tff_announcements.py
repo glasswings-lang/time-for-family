@@ -394,6 +394,12 @@ DEFAULT_ANNOUNCEMENTS = {
     # and always said in words rather than a percentage: a number invites
     # completing it, a word invites noticing.
     "bond_now_beloved": " {name} is {word} to you now.",
+    "care_others_settle": "{lead}, and {n} others settle in around you",
+    "care_now_beloved": " {who} {verb} beloved now!",
+    "care_now_beloved_many": " {who} and {n} others are beloved now!",
+    "care_no_longer_lonely": " {who} {verb} settled now.",
+    "care_no_longer_lonely_many":
+        " {who} and {n} others are settled now.",
     "group_filter_unknown":
         "I couldn't tell what '{token}' means in that group. You can pick "
         "by age (baby / adult / elder), sex (male / female), mood (lonely), "
@@ -1145,6 +1151,15 @@ _ANNOUNCEMENT_DOCS = {
     "memorial_gift": "{thing} = the gift they were given",
     "memorial_close": "{who} = who they were close to, already joined",
     "group_filter_unknown": "{token} = the word in the group phrase that didn't land",
+    "care_others_settle": "{lead} = two named reactions, {n} = how many more"
+                          " were tended. No mood word on the end: it read as a"
+                          " claim about every one of them.",
+    "care_now_beloved": "{who} = the names, {verb} = is/are",
+    "care_now_beloved_many": "{who} = two names, {n} = how many more",
+    "care_no_longer_lonely": "{who} = the names, {verb} = is/are. Fires when"
+                             " someone stops being lonely -- the twin of the"
+                             " beloved callout.",
+    "care_no_longer_lonely_many": "{who} = two names, {n} = how many more",
     "bond_now_beloved": "{name} = the creature, {word} = your closeness word "
                         "for the closest tier (park_words/how_close.txt)",
     "bond_deepened": "{name} = the creature; {word} = the new bond word",

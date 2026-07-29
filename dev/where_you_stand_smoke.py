@@ -113,11 +113,39 @@ def main():
     check(r == t.command(save, "breed the nook"),
           "and gives exactly what naming the room gives", r[:80])
 
+    # -- 6. stopping being lonely gets said out loud --------------------------
+    # Reaching 'beloved' got a callout and stopping being LONELY did not, so
+    # the change a keeper most wants to hear about was only ever a mood word
+    # buried in a list. And the blanket line ended ", content" -- a claim about
+    # every animal it summarised, rather than a note about what you just did.
+    print("\nstopping being lonely")
+    E.STATE_FILE = pathlib.Path(save)
+    st = E.load_state()
+    moved = 0
+    for room in st.get("rooms", []):
+        for c in list(room.get("creatures", [])):
+            room["creatures"].remove(c)
+            c["affection"] = 0.28          # just under the lonely line
+            st.setdefault("village", []).append(c)
+            moved += 1
+    E.save_state(st)
+    check(moved > 0, f"test setup: {moved} creature(s) alone and nearly lonely")
+    r = t.command(save, "pet everyone in the village")
+    check("settled now" in r.lower(),
+          "crossing out of lonely is announced", r[:110])
+    again = t.command(save, "pet everyone in the village")
+    check("settled now" not in again.lower(),
+          "and not repeated once they are settled", again[:90])
+
+    print("\nthe blanket line")
+    check("settle in around you, content" not in r,
+          "no mood label tacked onto the summary line", r[:90])
+
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} check(s)")
         sys.exit(1)
-    print("ALL PASS -- the game knows where you're standing.")
+    print("ALL PASS -- the game knows where you are, and says what changed.")
 
 
 if __name__ == "__main__":
