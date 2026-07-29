@@ -1789,6 +1789,21 @@ def main():
     tff_engine.save_state(_s)
     for _i in range(14):                          # overflow one page (_PAGE_SIZE=12)
         dpl(f"build an indoor room called Pageroom{_i}")
+    # Put someone in each of them. Empty rooms are summarised on one footer
+    # line now rather than listed a row each (see dev/empty_rooms_smoke.py), so
+    # fourteen EMPTY rooms are one line and would not paginate anything. The
+    # thing under test is that a big park arrives a screenful at a time, and a
+    # big park means rooms with animals in them.
+    _s = tff_engine.load_state()
+    _seed = next((c for _r in _s.get("rooms", []) for c in _r.get("creatures", [])),
+                 None)
+    if _seed is not None:
+        for _i, _r in enumerate(_s.get("rooms", [])):
+            if not _r.get("creatures"):
+                _c = dict(_seed)
+                _c["id"], _c["name"] = f"pagecat{_i}", f"Pagecat{_i}"
+                _r["creatures"] = [_c]
+        tff_engine.save_state(_s)
     r = dpl("look park")
     check("page 1 of" in r.lower() and "next" in r.lower(),
           "'look park' paginates when the park is big (screenful at a time)",
@@ -2290,7 +2305,16 @@ def main():
         _kr = dict(_kseed)
         _kr["id"] = "lookroom_%d" % _i
         _kr["name"] = "Lookroom %d" % _i
-        _kr["creatures"] = []
+        # One resident each. Empty rooms collapse to a single footer line now
+        # (dev/empty_rooms_smoke.py), so twenty EMPTY rooms are one line and
+        # would page nothing -- and paging is the thing under test here.
+        _kseedcat = next((c for c in _kseed.get("creatures", [])), None)
+        if _kseedcat is not None:
+            _kc = dict(_kseedcat)
+            _kc["id"], _kc["name"] = "lookcat_%d" % _i, "Lookcat %d" % _i
+            _kr["creatures"] = [_kc]
+        else:
+            _kr["creatures"] = []
         _kst["rooms"].append(_kr)
     tff_play._save(_kst)
 

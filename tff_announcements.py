@@ -395,6 +395,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # completing it, a word invites noticing.
     "bond_now_beloved": " {name} is {word} to you now.",
     "care_others_settle": "{lead}, and {n} others settle in around you",
+    "rooms_overview_empty": "  - and {n} empty {word}: {names}",
     "care_now_beloved": " {who} {verb} beloved now!",
     "care_now_beloved_many": " {who} and {n} others are beloved now!",
     "care_no_longer_lonely": " {who} {verb} settled now.",
@@ -1151,6 +1152,9 @@ _ANNOUNCEMENT_DOCS = {
     "memorial_gift": "{thing} = the gift they were given",
     "memorial_close": "{who} = who they were close to, already joined",
     "group_filter_unknown": "{token} = the word in the group phrase that didn't land",
+    "rooms_overview_empty": "{n} = how many rooms are empty, {names} = their names,"
+                            " {word} = room/rooms. One line, last, so they don't"
+                            " bury the rooms with animals in them.",
     "care_others_settle": "{lead} = two named reactions, {n} = how many more"
                           " were tended. No mood word on the end: it read as a"
                           " claim about every one of them.",
