@@ -141,6 +141,40 @@ def main():
     check("settle in around you, content" not in r,
           "no mood label tacked onto the summary line", r[:90])
 
+    # -- 7. who speaks after a bulk pet varies -------------------------------
+    # The reaction WORDS were already random; the speakers were cared[:2], i.e.
+    # save order, so the same two animals spoke every time you tended a big
+    # room and the rest were permanently silent. In a park where most groups
+    # are past the roll-call cap that is most of your animals, which is a
+    # strange thing for a game about noticing them.
+    print("\nwho speaks after a bulk pet")
+    # Section 6 emptied the rooms into the village, so re-populate rather than
+    # depending on what an earlier section happened to leave behind.
+    t.command(save, "adopt cat into the nook")
+    E.STATE_FILE = pathlib.Path(save)
+    st = E.load_state()
+    room = next((r for r in st.get("rooms", []) if r.get("creatures")), None)
+    check(room is not None, "test setup: a room with someone in it")
+    if room:
+        base = dict(room["creatures"][0])
+        for i in range(12):          # comfortably past the roll-call cap
+            c = dict(base)
+            c["id"], c["name"] = f"probe{i}", f"Probe{i}"
+            room["creatures"].append(c)
+        room["slot_count"] = 40
+        E.save_state(st)
+        names = [c["name"] for c in room["creatures"]]
+        check(len(names) > t._ROLL_CALL_MAX,
+              f"test setup: {len(names)} in the room, past the cap of "
+              f"{t._ROLL_CALL_MAX}")
+        spoke = set()
+        for _ in range(40):
+            lead = t.command(save, "pet everyone in the nook").split(", and ")[0]
+            spoke |= {n for n in names if n in lead}
+        check(len(spoke) > 2,
+              f"more than the same two ever speak ({len(spoke)} of {len(names)} "
+              "over 40 pets)", sorted(spoke))
+
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} check(s)")

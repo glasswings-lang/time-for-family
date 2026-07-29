@@ -558,7 +558,14 @@ def _pet_reactions_phrase(cared):
     if n <= _ROLL_CALL_MAX:
         return _join_readable(_pet_reactions_for(cared))
     # Many: two flavour reactions, then a warm blanket over the rest.
-    lead = _join_readable(_pet_reactions_for(cared[:2]))
+    #
+    # Sampled, not the first two. The WORDS were already random, but the
+    # speakers were cared[:2] -- save order -- so the same two animals spoke
+    # every time you tended a big room, and the other fifty-nine never said
+    # anything at all. In a park where most groups are far past the roll-call
+    # cap that means most of your animals are permanently silent, which is a
+    # strange thing for a game about noticing them.
+    lead = _join_readable(_pet_reactions_for(random.sample(cared, 2)))
     # No mood word on the end. "and 1555 others settle in around you,
     # content" reads as a status report on 1555 animals -- a claim about
     # every one of them, when what actually happened is that you tended them.
