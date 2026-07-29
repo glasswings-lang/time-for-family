@@ -3621,6 +3621,34 @@ def _care_species_group(state, sid, who=""):
             f"{_beloved_callout(cared, before_map)}")
 
 
+def _prefer_occupied(rooms):
+    """Narrow a set of candidate rooms to the ones with someone living in them.
+
+    An empty room is not an equally good answer to "take me to the aviary".
+    A park accumulates rooms -- built ahead, or emptied as animals grow up and
+    move on -- and they were competing on equal terms with the rooms actually
+    meant. In a real park, 19 of 27 rooms were empty, so 'edit indoor' offered
+    eleven rooms of which one had animals in it. The parser was behaving
+    exactly as designed and the answer was still useless. "Which room did you
+    mean?" was the single biggest cause of getting stuck in the play log --
+    29 of 97 -- and this is why.
+
+    Returns the occupied ones when there are any, otherwise everything:
+    all-empty is a real answer too, and this must never make a room
+    unreachable. A room's own NAME still wins outright, upstream of here --
+    this only ranks candidates that had already tied.
+    """
+    occupied = [r for r in rooms if r.get("creatures")]
+    return occupied if occupied else list(rooms)
+
+
+def _prefer_occupied_pairs(pairs):
+    """_prefer_occupied for the (room, name) pairs the name-matching branches
+    carry."""
+    occupied = [p for p in pairs if p[0].get("creatures")]
+    return occupied if occupied else list(pairs)
+
+
 def _resolve_room(state, name):
     """Find a room by name or id. Forgiving on purpose: small local models
     tend to prepend the room TYPE ('indoor room Indoor 1') or bury the room
@@ -3692,7 +3720,7 @@ def _resolve_room(state, name):
     #     yard' (already matched as a real name at step 1) never lands here.
     type_id = tff_vocab.resolve_kind(key, _kind_words(True), whole_only=True)
     if type_id:
-        of_type = [r for r in rooms if r.get("type") == type_id]
+        of_type = _prefer_occupied([r for r in rooms if r.get("type") == type_id])
         if len(of_type) == 1:
             return of_type[0]
         if len(of_type) >= 2:
@@ -3703,14 +3731,15 @@ def _resolve_room(state, name):
     contained = [(r, r.get("name", "")) for r in rooms
                  if r.get("name", "").lower() and r.get("name", "").lower() in key]
     if contained:
-        survivors = _disambiguate(contained)
+        survivors = _prefer_occupied_pairs(_disambiguate(contained))
         if len(survivors) == 1:
             return survivors[0][0]
         raise _Ambiguous("room", [n for _, n in survivors])
     # 4. the typed word is a PARTIAL of one or more room names
     #    ('indoor' -> Indoor 1 / Indoor 2). One match resolves; two or more
     #    ask which one (the common 'care for indoor' case).
-    partial = _partial_matches([(r, r.get("name", "")) for r in rooms], key)
+    partial = _prefer_occupied_pairs(
+        _partial_matches([(r, r.get("name", "")) for r in rooms], key))
     if len(partial) == 1:
         return partial[0][0]
     if len(partial) >= 2:
@@ -7100,6 +7129,8 @@ def _rooms_overview(save_path, state, who=""):
     # at the lowest one by PERCENTAGE -- a number the rest of the game
     # deliberately never shows, because a number invites completing it.
     attention_rooms = []   # [(room name, how many)]
+    empty_rows = []        # rendered rows for rooms nobody lives in
+    empty_names = []       # ...and just their names, for the one-line summary
     rows = []
     for r in rooms:
         cs = r.get("creatures", [])
@@ -7146,11 +7177,30 @@ def _rooms_overview(save_path, state, who=""):
                          " - {lonely} feeling lonely", lonely=n_lonely)
         if n_attention:
             attention_rooms.append((r.get("name", "a room"), n_attention))
-        rows.append(line)
+        if not cs:
+            empty_names.append(r.get("name", "a room"))
+        (rows if cs else empty_rows).append(line)
+    # Empty rooms go last, as ONE line rather than one line each. A park
+    # accumulates them -- built ahead, or emptied as animals grow up and move
+    # on -- and at 19 of 27 they buried the eight rooms with animals in them
+    # under a page of nothing. Still named, still reachable, out of the way.
+
     # Footer -- shown once under the first page: the village + den (their own
     # places now), who could use some love, who's expecting, a gentle nudge, and
     # how to zoom in.
     foot = []
+    # Empty rooms as ONE footer line rather than one row each. A park
+    # accumulates them -- built ahead, or emptied as animals grow up and move
+    # on -- and at 19 of 27 they buried the eight rooms with animals in them
+    # under a page of nothing. In the FOOTER, not the rows, so the count in
+    # the heading stays the count of rooms you're being shown. Still named,
+    # still reachable, out of the way.
+    if empty_names:
+        foot.append(_say(
+            "rooms_overview_empty",
+            "  - and {n} empty {word}: {names}",
+            n=len(empty_names), names=", ".join(empty_names),
+            word=tff_engine.pluralize("room", len(empty_names))))
     v, d = len(state.get("village", [])), len(state.get("den", []))
     _vn, _dn = _village_name(state), _den_name(state)
     if v == 1:

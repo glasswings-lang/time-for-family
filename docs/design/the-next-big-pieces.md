@@ -71,7 +71,13 @@ working exactly as designed and the answer is still useless.
 
 ---
 
-## 1. Make emptiness count
+## 1. Make emptiness count — DONE 2026-07-28
+
+Landed. Occupancy now ranks tied room candidates, and empty rooms are one
+footer line instead of a row each. Measured on the recorded stuck log:
+**works 27 -> 37, guides-you 38 -> 28**, dead ends unchanged at 17.
+On a real park, `edit indoor` went from eleven choices to an answer, and the
+room list went from 27 rows to 8 plus one line.
 
 **The single highest-value change available.** It targets 30% of recorded
 stuck turns and the keeper's stated reason for not playing, and it needs no
@@ -100,11 +106,28 @@ BELOW that. A room's own name still wins outright.
 
 ---
 
-## 2. Replay the 79
+## 2. Replay the stuck log — RUN 2026-07-28, and re-run after every change
 
 **Change who finds the bugs.** The keeper has been the bug detector, which
-means every play session costs one. Seventy-nine distinct stuck commands are
-already recorded; none of them need to be hit again to be found.
+means every play session costs one. The distinct stuck commands are already
+recorded; none of them need to be hit again to be found.
+
+**First run, 2026-07-28** — 82 distinct commands replayed against current
+code: 27 work, 38 guide you, 17 dead ends. After piece 1: **37 work, 28 guide
+you, 17 dead.** Re-run it after every change; it is the only measurement in
+the project that tracks what playing actually feels like.
+
+The 17 dead ends cluster, and the clusters are the work list:
+
+- **`go to <an animal>`** (4) — `go to dogs`, `go to owls`, and two typo'd
+  species names. Naming an animal and expecting to be taken where they live is
+  an entirely reasonable thing to type. Nothing supports it.
+- **`expand <room> by N`** (5) — a room named after its type doesn't resolve
+  in expand, and `expand all` / `expand all <type>` aren't supported at all.
+- **Typo'd words inside a GROUP** (5) — `meeters`, `belovid`, `browniesl`.
+  Outside a group these get a "did you mean"; inside one the filter reader
+  exact-matches and gives up. It needs the same near-match treatment.
+- **A name that no longer exists** (2) and one stale room reference.
 
 `CLAUDE.md` already calls this the highest-yield bug-finding loop in the
 project. It went unrun for an entire session of bug-fixing, which is the
