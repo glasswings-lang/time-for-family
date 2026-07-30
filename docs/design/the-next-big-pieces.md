@@ -176,8 +176,13 @@ and it's most of the way there.
 - Compass or left/right can layer on later as optional names for each link.
   Must not be load-bearing.
 
-**Open decision:** confirmed? And are neighbours authored by hand, or derived
-from something? (Recommend authored, defaulting to "connected to the park".)
+**ANSWERED 2026-07-28 — and the answer changed the design.** Moss chose
+**areas** over pairwise neighbours: one word per room, rooms in an area are near
+each other, every area reaches every other. Cheaper to author (eleven real rooms,
+not twenty-seven) and it avoids a half-drawn map behaving two ways. She also asked
+to be able to set a room's area from inside the game rather than alt-tabbing to an
+editor. Full spec, including the four rules and the never-flatten-the-file rule for
+in-game writes: [areas-and-neighbours.md](areas-and-neighbours.md).
 
 ---
 
@@ -285,8 +290,11 @@ weeks later as animals ageing wrong.
 
 ## Open decisions (ask, don't guess)
 
-1. **Navigation:** named neighbours, as recommended? Authored by hand?
-2. **Species text format:** go ahead, in the four steps above?
+1. ~~**Navigation:** named neighbours, as recommended? Authored by hand?~~
+   **Answered** — areas, not neighbours. See
+   [areas-and-neighbours.md](areas-and-neighbours.md).
+2. **Species text format:** go ahead, in the four steps above?  *(still open)*
+3. **The growth question below has still not been put to her.**  *(still open)*
 
 ---
 
@@ -317,7 +325,12 @@ not a maintainer's to decide.** Recorded here so it doesn't get lost.
   numbers by hand. Worth a smoke.
 - Solo play can't save a room nickname — `remember X as Y` is a shared-park
   feature. It now points at `rooms.txt` instead of dead-ending, but the
-  asymmetry remains.
+  asymmetry remains. **Diagnosed 2026-07-28:** `handle_remember()` is called
+  only from `tff_client.py` / `tff_server.py`; `tff_play.py` never calls it, and
+  that missing call site is the whole bug. It writes a per-player JSON alias
+  store, NOT `rooms.txt` — so it is not the same feature as areas and must
+  not be merged with it (a nickname is private to one player; an area is
+  park-wide).
 - An alternative spelling of a room name doesn't resolve. `rooms.txt` fixes it
   without code, which is a good example of why that file exists.
 - Nothing has been pushed. That has always been the keeper's call.
