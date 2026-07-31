@@ -238,12 +238,63 @@ def main():
           "three lines now, not four with a gap", r)
     check("Say 'leave'" not in r, "the silenced line is genuinely gone", r)
 
-    print("\nthe keeper's file is only ever read here")
-    after = areas_file.read_text(encoding="utf-8")
-    check("# the keeper's own comment" in after,
-          "the comment survives")
-    check("a room that was bulldozed = the woodland" in after,
-          "so does the line we could not resolve")
+    print("\nsetting an area from inside the game")
+    t.command(save, "leave")
+    r = t.command(save, "the owl roost is in the aviaries")
+    check("the aviaries" in r, "'<room> is in <area>' works", r[:70])
+    r = t.command(save, "put the glimmer pond in waterside")
+    check("waterside" in r, "'put <room> in <area>' works too", r[:70])
+    r = t.command(save, "the glimmer pond belongs in the woodland")
+    check("Moved" in r and "waterside" in r,
+          "changing area says what it moved out of", r[:80])
+    t.command(save, "go to Indoor 9")
+    r = t.command(save, "this room is in indoors")
+    check("Indoor 9" in r and "indoors" in r,
+          "'this room is in <area>' uses where you're standing", r[:70])
+    t.command(save, "leave")
+    r = t.command(save, "this room is in indoors")
+    check("out in the park" in r,
+          "...and says so plainly when you're not in one", r[:70])
+    r = t.command(save, "the shed that isn't there is in the woodland")
+    check("don't see a room" in r, "an unknown room is answered, not crashed",
+          r[:70])
+
+    print("\n...and it actually took effect")
+    r = ask("the owl roost")
+    check("in the aviaries" in r, "the reply reflects the new area", r[:60])
+
+    print("\n'put' still moves a creature -- the verb isn't stolen")
+    r = t.command(save, "put Resident 1 in the bird house")
+    check("area" not in r.lower(),
+          "'put <creature> in <room>' never reaches the area code", r[:80])
+
+    print("\nthe keeper's file keeps its shape when we write to it")
+    areas_file.write_text(
+        "# a comment of mine\n"
+        "\n"
+        "the bird house = the aviaries\n"
+        "a room that was bulldozed = the woodland\n",
+        encoding="utf-8")
+    t.command(save, "the owl roost is in the aviaries")
+    t.command(save, "the glimmer pond is in waterside")
+    after_write = areas_file.read_text(encoding="utf-8")
+    check("# a comment of mine" in after_write, "the comment is still there")
+    check("a room that was bulldozed = the woodland" in after_write,
+          "so is the line we can't resolve")
+    check("the owl roost = the aviaries" in after_write,
+          "and the new line was added")
+    check("\n\n\n" not in after_write,
+          "no blank-line creep from repeated writes",
+          repr(after_write[-60:]))
+    t.command(save, "the owl roost is in the woodland")
+    body = areas_file.read_text(encoding="utf-8")
+    check(body.lower().count("the owl roost =") == 1,
+          "changing a room's area replaces its line, never duplicates it")
+
+    # The old "the file is only ever read" section used to live here. It is
+    # gone because it is no longer true -- step 3 writes to the file -- and
+    # because the section above supersedes it: proving a comment survives a
+    # WRITE is strictly stronger than proving it survives a read.
 
     print()
     if _failures:

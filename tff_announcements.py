@@ -833,6 +833,24 @@ DEFAULT_ANNOUNCEMENTS = {
     "direction_area_howto_park":
         "Say 'go to' any room or area by name, or 'rooms' to hear them all.",
 
+    # ---- putting a room in an area from inside the game ----
+    "area_set_done":
+        "{room} is in {area} now.",
+    "area_set_moved":
+        "Moved {room} out of {old} and into {area}.",
+    "area_set_already":
+        "{room} was already in {area}.",
+    "area_set_no_area":
+        "Which area? Try something like 'the owl roost is in the aviaries'.",
+    "area_set_not_in_a_room":
+        "You're out in the park, so there's no 'this room' to place. Name the "
+        "room, or step into it first.",
+    "area_set_no_such_room":
+        "I don't see a room called '{ref}'. Your rooms are: {rooms}.",
+    "area_set_failed":
+        "I couldn't write to your areas file just now, so {room} is still "
+        "where it was. Nothing was lost.",
+
     # ---- asking which way auto-breeding is set ----
     "autobreed_status_on":
         "Auto-breeding is ON — pairs will have babies on their own over time, "
@@ -1087,6 +1105,15 @@ _ANNOUNCEMENT_DOCS = {
     "direction_area_park": "{areas} = every area in the park",
     "direction_area_howto_room": "(no placeholders)",
     "direction_area_howto_park": "(no placeholders)",
+    "area_set_done": "{room} = the room; {area} = the area it's now in",
+    "area_set_moved":
+        "{room} = the room; {old} = the area it left; {area} = the new one",
+    "area_set_already": "{room} = the room; {area} = the area it was in",
+    "area_set_no_area": "(no placeholders)",
+    "area_set_not_in_a_room": "(no placeholders)",
+    "area_set_no_such_room":
+        "{ref} = what they typed; {rooms} = the rooms they do have",
+    "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
     "autobreed_status_on": "(no placeholders)",
