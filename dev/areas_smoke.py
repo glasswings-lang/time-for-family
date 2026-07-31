@@ -187,6 +187,57 @@ def main():
           "no direction_area line smuggles a newline into one entry",
           embedded)
 
+    # ---- emptying a message means silence ----
+    #
+    # General announcements behaviour rather than an areas one, but it lives
+    # here because this smoke already installs the sandbox and already drives
+    # _say. announcement_drift_smoke would be the thematic home and does not
+    # sandbox itself -- it only ever touches tff_announcements and its own temp
+    # dir -- so importing tff_play into it would reach the real user_data.
+    #
+    # Emptying a line used to do nothing visible: _say fell back to its
+    # code-side backup, so the game said the shipped wording and the edit
+    # looked ignored. "Never empty" was a rule about accidents that had grown
+    # to override a decision.
+    print("\nemptying a message silences it")
+    import tff_announcements as A2
+
+    def set_line(key, value):
+        p = E.TEXT_DIR / "announcements.txt"
+        txt = p.read_text(encoding="utf-8")
+        old = [ln for ln in txt.splitlines() if ln.startswith(key + ":")][0]
+        p.write_text(txt.replace(old, f"{key}:{value}"), encoding="utf-8")
+        A2.load_announcements(E.TEXT_DIR)
+
+    KEY, BACKUP = "meter_low_one", "{meter} is getting low in {room_name}."
+    kw = dict(meter="Food", room_name="the nook")
+    set_line(KEY, " " + BACKUP)
+    check(t._say(KEY, BACKUP, **kw) != "", "test setup: it speaks normally")
+    set_line(KEY, "")
+    check(t._say(KEY, BACKUP, **kw) == "",
+          "emptied, it says nothing at all")
+    A2.load_announcements(E.TEXT_DIR)
+    check(t._say(KEY, BACKUP, **kw) == "",
+          "...and is still silent on the next launch")
+
+    print("\nbut DELETING the line is a gap, not a decision")
+    p = E.TEXT_DIR / "announcements.txt"
+    txt = p.read_text(encoding="utf-8")
+    p.write_text("\n".join(ln for ln in txt.splitlines()
+                           if not ln.startswith(KEY + ":")), encoding="utf-8")
+    A2.load_announcements(E.TEXT_DIR)
+    check(t._say(KEY, BACKUP, **kw) != "",
+          "a deleted line comes back, so a slip can't lose a message")
+
+    print("\nsilencing one line of a reply removes it, leaving no hole")
+    set_line("direction_area_howto_room", "")
+    r = ask("the owl roost")
+    check(all(ln.strip() for ln in r.split("\n")),
+          "no blank line is left behind", r)
+    check(len([ln for ln in r.split("\n") if ln.strip()]) == 3,
+          "three lines now, not four with a gap", r)
+    check("Say 'leave'" not in r, "the silenced line is genuinely gone", r)
+
     print("\nthe keeper's file is only ever read here")
     after = areas_file.read_text(encoding="utf-8")
     check("# the keeper's own comment" in after,
