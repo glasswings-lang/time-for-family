@@ -994,8 +994,42 @@ _ANNOUNCEMENTS_FILE_HEADER = (
     "    if you customise the wording.\n"
     "  • Unknown placeholders fall back to the shipped default for that\n"
     "    event, so a typo can't crash the game mid-announcement.\n"
+    "  • Want a message to break onto a second line? Write \\n where the\n"
+    "    break goes — one entry always stays on one line in this file.\n"
     "  • Save the file and restart Time for Family to pick up changes."
 )
+
+
+def _flatten_template(template):
+    r"""Fold a template's real line breaks down to a literal \n, for writing.
+
+    One entry has to occupy exactly ONE line of this file: it is read back with
+    a per-line loop that needs 'key:' at the front, so a real newline inside a
+    value orphans everything after it -- and an orphan has no colon, so it is
+    skipped in silence.
+
+    Two shipped messages did contain real newlines (den_young_ready_many and
+    words_where) and the second half of each was being dropped on the way
+    through the file. It looked fine only because the refresh pass compared the
+    truncated value against a baseline file truncated the very same way, decided
+    the line was untouched, and quietly restored the full default. That rescue
+    holds exactly until somebody EDITS the line -- from then on it is correctly
+    treated as theirs, and the missing half never comes back. For
+    den_young_ready_many the missing half is 'Make space (build or expand a
+    room) and welcome them in...', which is the half that tells you what to do.
+
+    No backslash escaping: not one shipped template contains a backslash, so
+    there is nothing to collide with, and asking someone editing in Notepad to
+    double their backslashes would cost more than it buys. It also means a
+    player can now deliberately write \n to split a message of their own, which
+    was not possible before at any price.
+    """
+    return (template or "").replace("\n", "\\n")
+
+
+def _unflatten_template(template):
+    r"""The read side of _flatten_template: literal \n becomes a line break."""
+    return (template or "").replace("\\n", "\n")
 
 # Per-event placeholder docs. Used when writing the default file the
 # first time so modders see what variables they have available for each
@@ -1429,12 +1463,12 @@ def _write_announcements_file(path, templates):
             placeholders = _ANNOUNCEMENT_DOCS.get(key, "")
             if placeholders:
                 f.write(f"# placeholders: {placeholders}\n")
-            f.write(f"{key}: {template}\n\n")
+            f.write(f"{key}: {_flatten_template(template)}\n\n")
             seen.add(key)
         for key, template in templates.items():
             if key in seen:
                 continue
-            f.write(f"{key}: {template}\n\n")
+            f.write(f"{key}: {_flatten_template(template)}\n\n")
 
 
 _BASELINE_FILENAME = "announcements_baseline.txt"
@@ -1469,7 +1503,7 @@ def _write_baseline_file(path, templates):
             f.write(f"# {header_line}\n")
         f.write("\n")
         for key, template in templates.items():
-            f.write(f"{key}: {template}\n")
+            f.write(f"{key}: {_flatten_template(template)}\n")
 
 
 def _read_baseline_file(path):
@@ -1487,7 +1521,7 @@ def _read_baseline_file(path):
                 key, _, template = line.partition(":")
                 key = key.strip()
                 if key:
-                    baseline[key] = template.strip()
+                    baseline[key] = _unflatten_template(template.strip())
     except OSError:
         return {}
     return baseline
@@ -1535,7 +1569,7 @@ def load_announcements(text_dir):
                 key = key.strip()
                 template = template.strip()
                 if key:
-                    ANNOUNCEMENTS[key] = template
+                    ANNOUNCEMENTS[key] = _unflatten_template(template)
                     file_keys.add(key)
     except OSError:
         return []
