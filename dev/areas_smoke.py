@@ -1,0 +1,182 @@
+"""areas_smoke - the park has a shape, and it costs nobody their exits.
+
+park_words/areas.txt gives each room an area; rooms sharing one are "nearby"
+each other when you ask where you can go. See
+docs/design/areas-and-neighbours.md -- this pins the four decided rules, and
+the fourth is the one that matters most:
+
+    drawing a map must never make a room harder to reach than it is today.
+
+So the checks come in two halves. The second half is the feature. The FIRST
+half is that a park with nothing in areas.txt answers exactly as it did before
+-- most parks will never have an area, and a feature that changes their reply
+by existing has already failed. That check is not a formality; it is the point.
+
+Also pinned, because both were wrong in the first draft and only showed up by
+running it:
+
+  - "elsewhere in the park" is LAST in a list of areas, never sorted among
+    them. Sorted alphabetically it landed ahead of "indoors" and read as
+    though it were an area of its own, which is precisely what it is not.
+  - a room's creature COUNT appears beside its name. pluralize() returns the
+    word alone, so the obvious call produced "the bird house - creatures".
+
+Run from project root:   python dev/areas_smoke.py
+Sandboxed. Exit 0 = clean.
+"""
+
+import pathlib
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
+
+import tff_engine as E  # noqa: E402
+import tff_play as t  # noqa: E402
+
+_failures = []
+
+
+def check(cond, label, sample=""):
+    if cond:
+        print(f"  PASS  {label}")
+    else:
+        print(f"  FAIL  {label}" + (f"  (got: {sample!r})" if sample else ""))
+        _failures.append(label)
+
+
+def main():
+    E.load_types()
+    E.load_text_assets()
+    E.load_announcements(E.TEXT_DIR)
+    save = str(pathlib.Path(tempfile.mkdtemp(prefix="tff_areas_")) / "p.json")
+    t.command(save, "look")
+
+    # Same honest-build helper as empty_rooms_smoke: digging has a daily limit,
+    # so a build can fail for want of materials rather than anything under test.
+    def build(kind, name):
+        for _ in range(20):
+            b = t.command(save, f"build an {kind} room called {name}")
+            if name.lower() in b.lower() and "built" in b.lower():
+                return True
+            t.command(save, "dig 400")
+        return False
+
+    made = sum(build(k, n) for k, n in (
+        ("aviary", "the owl roost"),
+        ("aviary", "the bird house"),
+        ("aviary", "Aviary 11"),
+        ("outdoor", "the glimmer pond"),
+        ("indoor", "Indoor 9"),
+    ))
+    check(made == 5, f"test setup: built {made} of 5 rooms")
+
+    # Residents placed directly rather than adopted: species have room-type
+    # rules, and every check here only ever asks how MANY a room has.
+    def populate(name, n):
+        state = t._load(save)
+        for room in state.get("rooms", []):
+            if room.get("name", "").lower() == name.lower():
+                room.setdefault("creatures", []).extend(
+                    {"name": f"Resident {i + 1}", "species": "tribble"}
+                    for i in range(n))
+        t._save(state)
+
+    populate("the owl roost", 3)
+    populate("the bird house", 9)
+    populate("the glimmer pond", 5)
+
+    def ask(where):
+        t.command(save, "leave")
+        if where:
+            t.command(save, f"go to {where}")
+        return t.command(save, "north")
+
+    areas_file = t._vocab_areas_path()
+
+    print("\nan unauthored park is untouched (rule 4)")
+    areas_file.write_text("# nothing here yet\n", encoding="utf-8")
+    r = ask("the owl roost")
+    check("no compass" in r.lower(),
+          "with no areas set, the old reply is what comes back", r[:70])
+    check("the bird house" in r and "Indoor 9" in r,
+          "...and it still names the rooms individually", r[:90])
+
+    areas_file.write_text(
+        "# the keeper's own comment\n"
+        "\n"
+        "the owl roost    = the aviaries\n"
+        "the bird house   = the aviaries\n"
+        "Aviary 11        = the aviaries\n"
+        "the glimmer pond = waterside\n"
+        "a room that was bulldozed = the woodland\n",
+        encoding="utf-8")
+
+    print("\nstanding in an area")
+    r = ask("the owl roost")
+    check("in the aviaries" in r, "your area is named", r[:80])
+    check("the bird house" in r, "a room sharing it is named", r[:110])
+    check("9 creatures" in r,
+          "...with its count, not a bare 'creatures'", r[:110])
+    check("waterside" in r, "another area is named", r[:140])
+    check("the glimmer pond" not in r,
+          "...but that area's ROOMS are not listed - that is the win", r[:140])
+    check("Aviary 11" in r and "empty" in r.lower(),
+          "an empty neighbour is collapsed but still named", r[:140])
+
+    print("\nrule 2: the village is reachable, never 'nearby'")
+    village = t._village_name(t._load(save))
+    nearby_half = r.split("Other areas")[0]
+    check(village.lower() not in nearby_half.lower(),
+          "the village is not listed among nearby rooms", nearby_half[:90])
+
+    print("\nrule 3: a room with no area stays reachable")
+    r_here = ask("the owl roost")
+    check("elsewhere in the park" in r_here,
+          "an unplaced room shows up as 'elsewhere in the park'", r_here[:150])
+    tail = r_here.split("Other areas:")[1] if "Other areas:" in r_here else ""
+    check(tail.strip().startswith("indoors") is False
+          and tail.find("elsewhere in the park") > tail.find("waterside"),
+          "'elsewhere in the park' comes LAST, not sorted among the areas",
+          tail[:90])
+
+    r = ask("Indoor 9")
+    check("isn't in any area" in r, "standing in one says so plainly", r[:80])
+    check("the aviaries" in r and "waterside" in r,
+          "...and still names every area", r[:140])
+
+    print("\nrule 4: 'go to' reaches an unplaced room from anywhere")
+    t.command(save, "leave")
+    r = t.command(save, "go to Indoor 9")
+    check("Indoor 9" in r and "which room" not in r.lower(),
+          "'go to Indoor 9' still steps into it", r[:70])
+
+    print("\nout in the park")
+    r = ask("")
+    check("areas" in r.lower() and "the aviaries" in r,
+          "the park answers with its areas", r[:100])
+
+    print("\na line naming a room that no longer exists")
+    check("woodland" not in ask("the owl roost"),
+          "a stale line is skipped in silence, not announced or crashed on")
+
+    print("\nthe keeper's file is only ever read here")
+    after = areas_file.read_text(encoding="utf-8")
+    check("# the keeper's own comment" in after,
+          "the comment survives")
+    check("a room that was bulldozed = the woodland" in after,
+          "so does the line we could not resolve")
+
+    print()
+    if _failures:
+        print(f"FAILED: {len(_failures)} check(s)")
+        sys.exit(1)
+    print("ALL PASS -- the park has a shape and nothing got harder to reach.")
+
+
+if __name__ == "__main__":
+    main()

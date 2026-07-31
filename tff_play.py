@@ -2251,6 +2251,80 @@ def _load_room_aliases():
     return out
 
 
+def _vocab_areas_path():
+    return _vocab_dir() / "areas.txt"
+
+
+_AREAS_TEMPLATE = (
+    "# Areas -- which parts of the park are near each other. Optional.\n"
+    "#\n"
+    "# Each line is:   a room = an area name\n"
+    "#   the glimmer pond = waterside\n"
+    "#   the owl roost    = the aviaries\n"
+    "#   the bird house   = the aviaries\n"
+    "#\n"
+    "# Rooms sharing an area are 'nearby' each other when you look around.\n"
+    "# Area names are just words -- writing a new one on the right creates it.\n"
+    "# One area per room; naming a different one moves the room.\n"
+    "#\n"
+    "# Nothing here ever blocks you: every area can be reached from every\n"
+    "# other, 'go to <room>' still works from anywhere, and a room you never\n"
+    "# list is still reachable -- it just shows up under 'elsewhere in the\n"
+    "# park' instead of beside something.\n"
+    "#\n"
+    "# Leave this file empty and the park behaves exactly as it did before.\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+)
+
+
+def _load_room_areas():
+    """Read park_words/areas.txt: 'a room = an area' per line -> list of
+    (room_ref, area) pairs in file order.
+
+    Same shape as _load_room_aliases and deliberately so: the left side is a
+    room reference (real name or bare number) resolved against the live rooms
+    at use time, so a line keeps working after a rename or a rebuild. Read
+    fresh each call; bad lines skipped.
+
+    A list rather than a dict because the resolution happens later and two
+    lines can legitimately name the same room -- last one wins there, where the
+    rooms are actually known, rather than here on the raw text."""
+    path = _vocab_areas_path()
+    _seed_file(path, _AREAS_TEMPLATE)
+    out = []
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        room_ref, area = line.split("=", 1)
+        room_ref, area = room_ref.strip(), area.strip()
+        if room_ref and area:
+            out.append((room_ref, area))
+    return out
+
+
+def _area_map(state):
+    """{room_id: area_name} for every room areas.txt could be matched to.
+
+    Rooms the file never mentions are simply absent -- that is rule 3 ("a room
+    with no area stays reachable"), and absence is how the caller knows to list
+    it under 'elsewhere in the park' rather than beside anything.
+
+    A line naming a room that no longer exists is skipped in silence. It is not
+    a mistake worth a message: rooms get renamed and rebuilt, the keeper edits
+    this file by hand, and a stale line costs nothing except itself."""
+    out = {}
+    for room_ref, area in _load_room_areas():
+        room = _resolve_room(state, room_ref)
+        if isinstance(room, dict) and room.get("id") is not None:
+            out[room["id"]] = area
+    return out
+
+
 def _vocab_groups_path():
     return _vocab_dir() / "groups.txt"
 
@@ -3229,6 +3303,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_questions_path(), _QUESTIONS_TEMPLATE)
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
+    _seed_file(_vocab_areas_path(), _AREAS_TEMPLATE)
     _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
@@ -7679,6 +7754,39 @@ def _means_a_direction(save_path, phrase):
                        _name_key(_den_name(state)))
 
 
+def _room_with_count(room):
+    """'the bird house — 28 creatures', for a room worth naming as a row."""
+    n = len(room.get("creatures") or [])
+    return "%s — %s %s" % (room.get("name", "a room"), n,
+                           tff_engine.pluralize("creature", n))
+
+
+def _nearby_line(rooms):
+    """The 'Nearby:' half of an area reply: occupied rooms named with their
+    counts, then the empty ones collapsed onto the end of the same line.
+
+    Same rule as the room survey (see rooms_overview_empty): an empty room is
+    still named and still reachable, it just doesn't get to bury the rooms with
+    animals in them. Here it shares one line rather than getting a footer,
+    because 'nearby' is a sentence, not a table."""
+    occupied = [r for r in rooms if r.get("creatures")]
+    empty = [r for r in rooms if not r.get("creatures")]
+    parts = []
+    if occupied:
+        parts.append(_cap_and_tally(
+            [_room_with_count(r) for r in occupied], "room"))
+    if empty:
+        names = _cap_and_tally(
+            [r.get("name", "a room") for r in empty], "room")
+        word = tff_engine.pluralize("room", len(empty))
+        if occupied:
+            parts.append("%s empty %s here too: %s"
+                         % (len(empty), word, names))
+        else:
+            parts.append("%s empty %s: %s" % (len(empty), word, names))
+    return ". ".join(parts)
+
+
 def where_can_i_go(save_path, word, who=""):
     """Answer a compass word with where you can actually go from here.
 
@@ -7687,10 +7795,24 @@ def where_can_i_go(save_path, word, who=""):
     bottom of a room: the exits. Never a dead end, and never an offer to learn
     'east' as a verb -- a structural word taught as a verb lies dormant until
     its token becomes real, and then fires on every line that starts with it.
+
+    When park_words/areas.txt has anything in it, the same exits get grouped:
+    the rooms sharing your area named individually, the other areas named as
+    areas. Twenty-seven rooms in one undifferentiated list is not a shape, and
+    a shape is the whole point of the file.
+
+    **The unauthored park is untouched.** No areas.txt content means the exact
+    reply this function gave before -- that matters more than the feature does.
+    Areas are optional, most parks will never have one, and the first rule of
+    this whole piece (docs/design/areas-and-neighbours.md, rule 4) is that
+    drawing a map must never make a room harder to reach than it is today.
+    Every branch below still names somewhere to go, and 'go to <room>' is
+    resolved elsewhere and never consulted this file at all.
     """
     state = _load(save_path)
     here = _here_room(state, who)
-    names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
+    rooms = [r for r in state.get("rooms", []) if r.get("name")]
+    names = [r.get("name", "") for r in rooms]
     if here is not None:
         names = [n for n in names if n != here.get("name")]
     places = names + [_village_name(state), _den_name(state)]
@@ -7698,6 +7820,61 @@ def where_can_i_go(save_path, word, who=""):
         return _say("direction_nowhere",
                     "There's nowhere to go yet — the park is still empty. "
                     "Try 'dig 50' out here, then 'build' somewhere.")
+
+    areas = _area_map(state)
+    if areas:
+        # Rule 2: the village and the den are always reachable and never
+        # "nearby". They aren't places you stand -- the village alone holds
+        # more creatures than every room combined -- so putting them in an
+        # area would make the map about storage.
+        by_area = {}
+        for r in rooms:
+            a = areas.get(r.get("id"))
+            if a:
+                by_area.setdefault(a, []).append(r)
+        unplaced = [r for r in rooms if not areas.get(r.get("id"))]
+        here_area = areas.get(here.get("id")) if here is not None else None
+
+        if here_area:
+            nearby = [r for r in by_area.get(here_area, [])
+                      if r.get("id") != here.get("id")]
+            # Sort the real areas, THEN append the catch-all, so it stays last.
+            # Sorting it with them put "elsewhere in the park" ahead of
+            # "indoors" on the strength of its first letter, which reads as
+            # though it were an area of its own -- and it is precisely not one.
+            others = sorted(a for a in by_area if a != here_area)
+            if unplaced:
+                others.append("elsewhere in the park")
+            return _say(
+                "direction_area_room",
+                "You're in {here}, in {area}. Nearby: {nearby}. Other "
+                "areas: {others}. Say 'go to' any room by name, or 'rooms' "
+                "to hear them all.",
+                here=here.get("name", "a room"), area=here_area,
+                nearby=(_nearby_line(nearby) if nearby
+                        else "nothing else in this area yet"),
+                others=(_join_readable(others) if others else "none yet"))
+
+        # Standing in a room the file never placed, or out in the park. Both
+        # get the areas as areas: there is no "nearby" to answer with, and
+        # listing every room individually is what the file exists to stop.
+        listed = sorted(by_area)
+        if unplaced:
+            listed.append("elsewhere in the park")
+        if here is not None:
+            return _say(
+                "direction_area_unplaced",
+                "You're in {here}, which isn't in any area yet. Areas in "
+                "the park: {areas}. Say 'leave' to step back out, 'go to' "
+                "any room by name, or 'rooms' to hear them all.",
+                here=here.get("name", "a room"),
+                areas=_join_readable(listed))
+        return _say(
+            "direction_area_park",
+            "The park is in areas: {areas}. Say 'go to' any room or area by "
+            "name, or 'rooms' to hear them all.",
+            areas=_join_readable(listed))
+
     where = _cap_and_tally(places, "place")
     if here is not None:
         return _say("direction_from_room",
