@@ -811,16 +811,27 @@ DEFAULT_ANNOUNCEMENTS = {
         "out here, then 'build' somewhere.",
 
     # ---- the same question, once park_words/areas.txt has a shape in it ----
-    "direction_area_room":
-        "You're in {here}, in {area}. Nearby: {nearby}. Other areas: "
-        "{others}. Say 'go to' any room by name, or 'rooms' to hear them all.",
-    "direction_area_unplaced":
-        "You're in {here}, which isn't in any area yet. Areas in the park: "
-        "{areas}. Say 'leave' to step back out, 'go to' any room by name, or "
-        "'rooms' to hear them all.",
+    # One key per LINE, joined by the caller. Not one key holding newlines:
+    # this file is 'key: template' one line each, so an embedded newline
+    # orphans the rest of the message and the orphan is silently skipped on
+    # read. Splitting also means each line can be reworded on its own.
+    "direction_area_here":
+        "You're in {here}, in {area}.",
+    "direction_area_here_unplaced":
+        "You're in {here}, which isn't in any area yet.",
+    "direction_area_nearby":
+        "Nearby: {nearby}.",
+    "direction_area_others":
+        "Other areas: {others}.",
+    "direction_area_all":
+        "Areas in the park: {areas}.",
     "direction_area_park":
-        "The park is in areas: {areas}. Say 'go to' any room or area by name, "
-        "or 'rooms' to hear them all.",
+        "The park is in areas: {areas}.",
+    "direction_area_howto_room":
+        "Say 'leave' to step back out, 'go to' any room by name, or 'rooms' "
+        "to hear them all.",
+    "direction_area_howto_park":
+        "Say 'go to' any room or area by name, or 'rooms' to hear them all.",
 
     # ---- asking which way auto-breeding is set ----
     "autobreed_status_on":
@@ -1010,13 +1021,16 @@ _ANNOUNCEMENT_DOCS = {
     "direction_from_park": "{places} = where you can go from the park",
     "direction_from_room": "{here} = the room you're in; {places} = the others",
     "direction_nowhere": "(no placeholders)",
-    "direction_area_room":
-        "{here} = the room you're in; {area} = its area; {nearby} = the other "
-        "rooms in that area; {others} = the other areas",
-    "direction_area_unplaced":
-        "{here} = the room you're in, which areas.txt doesn't mention; "
-        "{areas} = every area in the park",
+    "direction_area_here": "{here} = the room you're in; {area} = its area",
+    "direction_area_here_unplaced":
+        "{here} = the room you're in, which areas.txt doesn't mention",
+    "direction_area_nearby":
+        "{nearby} = the other rooms in your area, busiest first",
+    "direction_area_others": "{others} = the other areas",
+    "direction_area_all": "{areas} = every area in the park",
     "direction_area_park": "{areas} = every area in the park",
+    "direction_area_howto_room": "(no placeholders)",
+    "direction_area_howto_park": "(no placeholders)",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
     "autobreed_status_on": "(no placeholders)",
