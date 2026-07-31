@@ -100,9 +100,71 @@ def main():
         A.load_announcements(tmp)
         check(line_in(tmp, "_smoke_brand_new") == "A brand new line.",
               "a newly shipped line appears in the file, editable")
+
+        # ---- a message with more than one line in it ----
+        #
+        # One entry has to occupy ONE line of the file: it is read back with a
+        # per-line loop that needs 'key:' at the front, so a real newline inside
+        # a value orphans everything after it, and an orphan has no colon so it
+        # is skipped in silence. Two shipped messages did contain real newlines
+        # and were losing their second half on the way through.
+        #
+        # It looked fine, which is why it survived: the refresh pass compared the
+        # truncated value against a baseline truncated the very same way, decided
+        # the line was untouched, and put the full default back. The rescue held
+        # right up until somebody EDITED the line -- from then on it was
+        # correctly treated as theirs and the missing half never returned. So the
+        # check that matters is the edited one, not the pristine one.
+        print("\nA message with two lines in it:")
+        MK = "_smoke_two_line"
+        A.DEFAULT_ANNOUNCEMENTS[MK] = "First half.\nSecond half."
+        A.load_announcements(tmp)
+        check("\\n" in (line_in(tmp, MK) or ""),
+              r"the file keeps it on one line, with a literal \n")
+        check(A.ANNOUNCEMENTS[MK] == "First half.\nSecond half.",
+              "and it reads back as two real lines")
+
+        print("\n...and the half the player didn't touch isn't dropped:")
+        txt = (tmp / "announcements.txt").read_text(encoding="utf-8")
+        txt = txt.replace(MK + r": First half.\nSecond half.",
+                          MK + r": My own first half.\nSecond half.")
+        (tmp / "announcements.txt").write_text(txt, encoding="utf-8")
+        A.load_announcements(tmp)
+        got = A.ANNOUNCEMENTS[MK]
+        check("My own first half." in got, "their edit is kept")
+        check("Second half." in got,
+              "THE BUG: the second half survives their edit")
+
+        print("\nand a player can write their own break:")
+        plain = "_smoke_plain"
+        A.DEFAULT_ANNOUNCEMENTS[plain] = "One line only."
+        A.load_announcements(tmp)
+        txt = (tmp / "announcements.txt").read_text(encoding="utf-8")
+        txt = txt.replace(plain + ": One line only.",
+                          plain + r": Mine.\nWith a break I chose.")
+        (tmp / "announcements.txt").write_text(txt, encoding="utf-8")
+        A.load_announcements(tmp)
+        check(A.ANNOUNCEMENTS[plain] == "Mine.\nWith a break I chose.",
+              r"a hand-written \n becomes a real line break")
+        A.load_announcements(tmp)
+        check(A.ANNOUNCEMENTS[plain] == "Mine.\nWith a break I chose.",
+              "...and it is still theirs on the next launch")
+
+        print("\nevery shipped message survives a write-then-read round trip:")
+        fresh = pathlib.Path(tempfile.mkdtemp())
+        try:
+            A.load_announcements(fresh)
+            lost = [k for k, v in A.DEFAULT_ANNOUNCEMENTS.items()
+                    if A.ANNOUNCEMENTS.get(k) != v]
+            check(not lost,
+                  "no key comes back different from what we shipped"
+                  + (f" (lost: {lost[:4]})" if lost else ""))
+        finally:
+            shutil.rmtree(fresh, ignore_errors=True)
     finally:
         A.DEFAULT_ANNOUNCEMENTS[KEY] = shipped
-        A.DEFAULT_ANNOUNCEMENTS.pop("_smoke_brand_new", None)
+        for k in ("_smoke_brand_new", "_smoke_two_line", "_smoke_plain"):
+            A.DEFAULT_ANNOUNCEMENTS.pop(k, None)
         shutil.rmtree(tmp, ignore_errors=True)
 
     print("\n" + "=" * 56)
