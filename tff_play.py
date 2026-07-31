@@ -7803,6 +7803,39 @@ _AREA_PHRASINGS_TEMPLATE = (
     "this one = here\n"
     "here = here\n"
     "this place = here\n"
+    "#\n"
+    "#   <phrase> = filler   words to ignore in front of an area name, so\n"
+    "#                       'is in A NEW AREA CALLED the woodland' still\n"
+    "#                       names the area 'the woodland'\n"
+    "#\n"
+    "a brand new area called = filler\n"
+    "a brand new area = filler\n"
+    "a new area called = filler\n"
+    "a new area named = filler\n"
+    "a new area = filler\n"
+    "an area called = filler\n"
+    "an area named = filler\n"
+    "a new one called = filler\n"
+    "the area called = filler\n"
+    "the area = filler\n"
+    "an area = filler\n"
+    "area = filler\n"
+    "#\n"
+    "#   <phrase> = making   an attempt to create an area on its own. Areas\n"
+    "#                       aren't things you declare -- one exists as soon\n"
+    "#                       as a room is in it -- so these get pointed at\n"
+    "#                       the phrasing that works rather than refused.\n"
+    "#\n"
+    "make a new area = making\n"
+    "make an area = making\n"
+    "make area = making\n"
+    "create a new area = making\n"
+    "create an area = making\n"
+    "create area = making\n"
+    "add a new area = making\n"
+    "add an area = making\n"
+    "add area = making\n"
+    "new area = making\n"
 )
 
 
@@ -7815,7 +7848,7 @@ def _load_area_phrasings():
     file is theirs to add to in any order."""
     path = _vocab_area_phrasings_path()
     _seed_file(path, _AREA_PHRASINGS_TEMPLATE)
-    joiners, here_words = [], []
+    buckets = {"joiner": [], "here": [], "filler": [], "making": []}
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError:
@@ -7826,15 +7859,66 @@ def _load_area_phrasings():
             continue
         phrase, kind = line.split("=", 1)
         phrase, kind = phrase.strip().lower(), kind.strip().lower()
-        if not phrase:
-            continue
-        if kind == "joiner":
-            joiners.append(phrase)
-        elif kind == "here":
-            here_words.append(phrase)
-    joiners.sort(key=len, reverse=True)
-    here_words.sort(key=len, reverse=True)
-    return joiners, here_words
+        if phrase and kind in buckets:
+            buckets[kind].append(phrase)
+    for v in buckets.values():
+        v.sort(key=len, reverse=True)
+    return (buckets["joiner"], buckets["here"],
+            buckets["filler"], buckets["making"])
+
+
+def _first_room_name(save_path):
+    """A real room name for an example line, so the hint is copy-pasteable
+    rather than naming a room they don't have."""
+    try:
+        for r in _load(save_path).get("rooms", []):
+            if r.get("name"):
+                return r["name"]
+    except Exception:
+        pass
+    return ""
+
+
+def _strip_area_filler(area):
+    """Drop a leading 'a new area called' and friends from an area name.
+
+    Without this, 'the owl roost is in a new area called the woodland' created
+    an area literally named 'a new area called the woodland' -- and said nothing
+    was wrong, so the park quietly grew a nonsense area that only showed up
+    later in a list. The phrasing is a completely natural thing to type, which
+    is what makes swallowing it whole the wrong answer rather than a pedantic
+    one.
+
+    Longest-first from the word file, and looped, so 'a new area called the
+    area' unwinds rather than stopping after one pass."""
+    _j, _h, fillers, _m = _load_area_phrasings()
+    out = (area or "").strip()
+    changed = True
+    while changed and out:
+        changed = False
+        low = out.lower()
+        for f in fillers:
+            if low.startswith(f + " "):
+                out = out[len(f):].strip()
+                changed = True
+                break
+    return out or (area or "").strip()
+
+
+def _match_area_making(text):
+    """True when someone is trying to create an area as a thing in itself.
+
+    There is nowhere to put one: areas.txt maps rooms to areas, so an area with
+    no rooms in it cannot be written down -- an area exists exactly as soon as a
+    room is in it. That makes this a phrasing to redirect, not a feature to add,
+    and certainly not the 'I don't know the word make' dead end it was.
+    """
+    low = (text or "").strip().lower().rstrip(".!?")
+    _j, _h, _f, makers = _load_area_phrasings()
+    for m in makers:
+        if low == m or low.startswith(m + " "):
+            return True
+    return False
 
 
 def _write_room_area(room_name, area):
@@ -7900,7 +7984,7 @@ def _match_area_phrase(text):
     stealing it here would break moving a creature."""
     raw = (text or "").strip()
     low = raw.lower()
-    joiners, _here = _load_area_phrasings()
+    joiners, _here, _f, _m = _load_area_phrasings()
     for j in joiners:
         needle = " %s " % j
         at = low.find(needle)
@@ -7950,13 +8034,13 @@ def set_room_area(save_path, room_ref, area, who=""):
     every other command, near-misses included -- rather than growing a second,
     subtly different way of naming a room."""
     state = _load(save_path)
-    area = (area or "").strip().rstrip(".!").strip()
+    area = _strip_area_filler((area or "").strip().rstrip(".!").strip())
     if not area:
         return _say("area_set_no_area",
                     "Which area? Try something like 'the owl roost is in "
                     "the aviaries'.")
 
-    _joiners, here_words = _load_area_phrasings()
+    _joiners, here_words, _f, _m = _load_area_phrasings()
     if (room_ref or "").strip().lower() in here_words:
         room = _here_room(state, who)
         if room is None:
@@ -10280,6 +10364,13 @@ def _run_command(save_path, text, who=""):
         _ar, _aa = _match_put_room_in_area(save_path, text)
     if _ar and _aa:
         return set_room_area(save_path, _ar, _aa, who)
+    if _match_area_making(text):
+        return _say("area_cannot_be_made_alone",
+                    "Areas aren't made on their own -- one exists the moment "
+                    "a room is in it. Put a room there and it's yours: try "
+                    "'{example} is in {area}'.",
+                    example=_first_room_name(save_path) or "the owl roost",
+                    area="the woodland")
 
 
     # Paging comes AFTER the walkthroughs on purpose: inside one of those, a

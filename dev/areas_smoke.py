@@ -259,6 +259,29 @@ def main():
     check("don't see a room" in r, "an unknown room is answered, not crashed",
           r[:70])
 
+    # Both of these were live bugs, found by playing rather than by testing.
+    print("\nmaking an area on its own is answered, not dead-ended")
+    for cmd in ("make a new area called the woodland",
+                "create an area called the woodland",
+                "add an area the woodland",
+                "new area the woodland"):
+        r = t.command(save, cmd)
+        check("don't know the word" not in r.lower(),
+              f"{cmd!r} isn't a dead end", r[:60])
+        check("is in" in r,
+              "...it points at the phrasing that does work", r[:80])
+
+    print("\nfiller words don't become part of the area name")
+    r = t.command(save, "the owl roost is in a new area called the woodland")
+    check("into the woodland" in r or "in the woodland" in r,
+          "'a new area called X' names the area X", r[:80])
+    check("a new area called the woodland" not in
+          areas_file.read_text(encoding="utf-8"),
+          "and nothing nonsense was written to the file")
+    # Those two cases moved the owl roost to the woodland. Put it back, or the
+    # next check reads a park this section quietly rearranged under it.
+    t.command(save, "the owl roost is in the aviaries")
+
     print("\n...and it actually took effect")
     r = ask("the owl roost")
     check("in the aviaries" in r, "the reply reflects the new area", r[:60])
