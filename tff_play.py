@@ -3315,6 +3315,8 @@ def _seed_all_word_files():
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
     _seed_file(_vocab_areas_path(), _AREAS_TEMPLATE)
+    _seed_file(_vocab_area_phrasings_path(),
+                _AREA_PHRASINGS_TEMPLATE)
     _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
@@ -7775,6 +7777,220 @@ def _lines(parts):
     return "\n".join(p for p in parts if p and p.strip())
 
 
+def _vocab_area_phrasings_path():
+    return _vocab_dir() / "area_phrasings.txt"
+
+
+_AREA_PHRASINGS_TEMPLATE = (
+    "# Ways of saying which area a room is in. Hand-edit freely.\n"
+    "#\n"
+    "# Two kinds of word here, and the right-hand side says which:\n"
+    "#\n"
+    "#   <phrase> = joiner   the bit between the room and the area, as in\n"
+    "#                       'the owl roost IS IN the aviaries'\n"
+    "#   <phrase> = here     your way of saying the room you're standing in,\n"
+    "#                       as in 'THIS ROOM is in the aviaries'\n"
+    "#\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "#\n"
+    "is in = joiner\n"
+    "belongs in = joiner\n"
+    "belongs to = joiner\n"
+    "goes in = joiner\n"
+    "is part of = joiner\n"
+    "#\n"
+    "this room = here\n"
+    "this one = here\n"
+    "here = here\n"
+    "this place = here\n"
+)
+
+
+def _load_area_phrasings():
+    """Read area_phrasings.txt -> (joiners, here_words), both lowercase lists.
+
+    Longest first: 'belongs in' has to be tried before 'is in' would match
+    inside a longer phrase, and 'this room' before 'this one'. Sorting here
+    rather than asking the keeper to order the file is the whole point -- the
+    file is theirs to add to in any order."""
+    path = _vocab_area_phrasings_path()
+    _seed_file(path, _AREA_PHRASINGS_TEMPLATE)
+    joiners, here_words = [], []
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _AREA_PHRASINGS_TEMPLATE
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        phrase, kind = line.split("=", 1)
+        phrase, kind = phrase.strip().lower(), kind.strip().lower()
+        if not phrase:
+            continue
+        if kind == "joiner":
+            joiners.append(phrase)
+        elif kind == "here":
+            here_words.append(phrase)
+    joiners.sort(key=len, reverse=True)
+    here_words.sort(key=len, reverse=True)
+    return joiners, here_words
+
+
+def _write_room_area(room_name, area):
+    """Put `room_name = area` into areas.txt, replacing that room's line if it
+    has one and appending if it doesn't.
+
+    NEVER rewrites the file from parsed data. Comments, blank lines, the
+    keeper's own ordering, and any line the parser didn't understand all
+    survive untouched -- this is a file they write in too, and a feature that
+    quietly reformats someone's file the first time they use it is worse than
+    not having the feature.
+
+    Written via a temp file and one replace, so a crash mid-write can't leave a
+    half-file. That is NOT a cross-process lock: on a shared park two players
+    setting an area in the same instant could still have one write win. The
+    park's own lock isn't reachable from here, and inventing a second lock
+    beside it would be worse than the narrow race it closes.
+    """
+    path = _vocab_area_phrasings_path().with_name("areas.txt")
+    _seed_file(path, _AREAS_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _AREAS_TEMPLATE
+    out, replaced = [], False
+    for line in raw.splitlines():
+        bare = line.strip()
+        if bare and not bare.startswith("#") and "=" in bare:
+            left = bare.split("=", 1)[0].strip()
+            if left.lower() == room_name.lower():
+                if not replaced:
+                    out.append("%s = %s" % (room_name, area))
+                    replaced = True
+                continue          # drop any duplicate lines for this room
+        out.append(line)
+    if not replaced:
+        # Appended flush against whatever is already there. An earlier version
+        # inserted a blank line first, which looked tidy for one entry and left
+        # a gap between every pair by the fourth -- steadily reformatting a file
+        # the keeper writes in, which is the one thing this function must not do.
+        out.append("%s = %s" % (room_name, area))
+    text = "\n".join(out).rstrip("\n") + "\n"
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return False
+    return True
+
+
+def _match_area_phrase(text):
+    """Split 'the owl roost is in the aviaries' into ('the owl roost',
+    'the aviaries'), or (None, None) when this isn't that kind of line.
+
+    Matches on the joiner word, not on a verb, because the natural forms here
+    are sentence-shaped rather than command-shaped. 'put X in Y' is handled
+    separately at dispatch -- 'put' already belongs to the move verb, and
+    stealing it here would break moving a creature."""
+    raw = (text or "").strip()
+    low = raw.lower()
+    joiners, _here = _load_area_phrasings()
+    for j in joiners:
+        needle = " %s " % j
+        at = low.find(needle)
+        if at > 0:
+            room_ref = raw[:at].strip()
+            area = raw[at + len(needle):].strip()
+            if room_ref and area:
+                return room_ref, area
+    return None, None
+
+
+def _match_put_room_in_area(save_path, text):
+    """The 'put the owl roost in the aviaries' form.
+
+    Kept apart from the joiner forms because 'put' already belongs to the move
+    verb, and a bare ' in ' is far too common to treat as an area joiner. So the
+    ONLY thing that routes this here is the first argument resolving to a real
+    room -- a creature never will, and there is nothing else you could put a
+    room inside. Anything that doesn't resolve falls straight through to move,
+    unchanged, including its own error messages."""
+    raw = (text or "").strip()
+    parts = raw.split(None, 1)
+    if len(parts) != 2:
+        return None, None
+    verb, rest = parts[0].lower().strip(".,!?"), parts[1]
+    if verb not in _MOVE_VERBS:
+        return None, None
+    at = rest.lower().find(" in ")
+    if at <= 0:
+        return None, None
+    room_ref, area = rest[:at].strip(), rest[at + 4:].strip()
+    if not room_ref or not area:
+        return None, None
+    # ' to ' is the move syntax; if it's in there, they meant to move something.
+    if " to " in rest.lower():
+        return None, None
+    state = _load(save_path)
+    if not isinstance(_resolve_room(state, room_ref), dict):
+        return None, None
+    return room_ref, area
+
+
+def set_room_area(save_path, room_ref, area, who=""):
+    """Put a room in an area, from inside the game.
+
+    Reuses _resolve_room so a typed reference lands the same way it does for
+    every other command, near-misses included -- rather than growing a second,
+    subtly different way of naming a room."""
+    state = _load(save_path)
+    area = (area or "").strip().rstrip(".!").strip()
+    if not area:
+        return _say("area_set_no_area",
+                    "Which area? Try something like 'the owl roost is in "
+                    "the aviaries'.")
+
+    _joiners, here_words = _load_area_phrasings()
+    if (room_ref or "").strip().lower() in here_words:
+        room = _here_room(state, who)
+        if room is None:
+            return _say("area_set_not_in_a_room",
+                        "You're out in the park, so there's no 'this room' "
+                        "to place. Name the room, or step into it first.")
+    else:
+        room = _resolve_room(state, room_ref)
+        if not isinstance(room, dict):
+            names = [r.get("name", "") for r in state.get("rooms", [])
+                     if r.get("name")]
+            return _say("area_set_no_such_room",
+                        "I don't see a room called '{ref}'. Your rooms are: "
+                        "{rooms}.",
+                        ref=room_ref,
+                        rooms=_cap_and_tally(names, "room") or "none yet")
+
+    name = room.get("name", "")
+    was = _area_map(state).get(room.get("id"))
+    if not _write_room_area(name, area):
+        return _say("area_set_failed",
+                    "I couldn't write to your areas file just now, so {room} "
+                    "is still where it was. Nothing was lost.", room=name)
+    if was and was.lower() != area.lower():
+        return _say("area_set_moved",
+                    "Moved {room} out of {old} and into {area}.",
+                    room=name, old=was, area=area)
+    if was:
+        return _say("area_set_already",
+                    "{room} was already in {area}.", room=name, area=area)
+    return _say("area_set_done",
+                "{room} is in {area} now.", room=name, area=area)
+
+
 def _room_with_count(room):
     """'the bird house — 28 creatures', for a room worth naming as a row."""
     n = len(room.get("creatures") or [])
@@ -10053,6 +10269,18 @@ def _run_command(save_path, text, who=""):
             _set_edit_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who)
         return _advance_edit_session(save_path, edit_session, text, who)
+
+    # 'the owl roost is in the aviaries' -- sentence-shaped, so it is matched
+    # on its joiner word before verb parsing, which would otherwise read the
+    # room name as a verb and miss. Checked after the walkthroughs below? No --
+    # BEFORE them would swallow a walkthrough answer containing 'is in', so it
+    # sits here, after the raw-capture sessions have had their say.
+    _ar, _aa = _match_area_phrase(text)
+    if not (_ar and _aa):
+        _ar, _aa = _match_put_room_in_area(save_path, text)
+    if _ar and _aa:
+        return set_room_area(save_path, _ar, _aa, who)
+
 
     # Paging comes AFTER the walkthroughs on purpose: inside one of those, a
     # word like 'more' is an answer to the question on screen, not a request

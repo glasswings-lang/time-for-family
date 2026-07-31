@@ -168,7 +168,7 @@ store. Small, unrelated, lands before or after this with no interaction.
 1. ~~Read `areas.txt`; area membership available to the engine.~~ **done**
 2. ~~Filter the `where_can_i_go()` reply to area + other areas.~~ **done —
    and this is the deliberate stop. Play it before step 3.**
-3. The in-game `put X in Y` command and the line-preserving writer.
+3. ~~The in-game `put X in Y` command and the line-preserving writer.~~ **done**
 4. Re-run the stuck-log replay (piece 2). It is the only measurement that
    tracks what playing feels like, and it went unrun for a whole session once.
 
@@ -196,6 +196,110 @@ The first half of that smoke is the load-bearing half: **a park with nothing in
 `areas.txt` gets byte-for-byte the old reply.** Most parks will never have an
 area, and a feature that changes their reply merely by existing has already
 broken rule 4.
+
+### What step 3 landed as
+
+Three phrasings, all working:
+
+```
+the owl roost is in the aviaries       (also: belongs in / belongs to / goes in / is part of)
+this room is in the aviaries           (also: this one / here / this place)
+put the owl roost in the aviaries
+```
+
+The joiner words and the "this room" words are in `park_words/area_phrasings.txt`,
+sorted longest-first on load so `belongs in` is tried before `is in` could match
+inside it — the keeper adds to that file in any order they like.
+
+**The `put` form is the awkward one and is handled separately.** `put` already
+belongs to the *move* verb, and a bare ` in ` is far too common to treat as an
+area joiner. So the only thing that routes `put X in Y` to the area code is
+**X resolving to a real room** — a creature never will, and there is nothing
+else you could put a room inside. Anything that doesn't resolve falls straight
+through to move with its own messages intact. `put Resident 1 in the bird house`
+never reaches the area code at all, and that is pinned.
+
+The writer replaces a room's line if it has one and appends if it doesn't;
+comments, blank lines, ordering and unparseable lines all survive. Two bugs
+worth not repeating, both found by running it rather than reading it: it
+inserted a blank line before each append, which looked tidy for one entry and
+had gapped every pair by the fourth — steadily reformatting a file the keeper
+writes in, the one thing this function must not do. And a re-set duplicated the
+room's line instead of replacing it.
+
+**Not done: a cross-process lock.** The write is a temp-file-and-replace, so a
+crash can't leave a half-file, but on a shared park two players setting an area
+in the same instant could still have one write win. The park's own lock isn't
+reachable from `tff_play`, and inventing a second lock beside it would be worse
+than the narrow race it closes. Worth revisiting with gating, since gating is
+what makes shared play likely.
+
+---
+
+## Optional gating — areas as places you travel to
+
+*Moss's, 2026-07-31. **Designed, not built.** The reasoning is here so the
+next session doesn't re-litigate it.*
+
+The park is huge, and the reason to give it a shape is not display — it's that
+you shouldn't be able to step from any room to any other room as though they
+were all one place. So: **you go to the area first, and the park sorts itself
+out from there.**
+
+The second half is what makes it worth building. **Players tend their own
+areas.** Adding a room you built to your own area is one line, nobody has to
+coordinate, and nobody tramples anyone else's work — the shape of the park
+becomes the boundary between people's projects, which is a far better fit than
+a permissions system nobody wants to administer.
+
+### This contradicts rule 4, and "optional" is the whole resolution
+
+Rule 4 above — *`go to <name>` keeps working from anywhere*, *drawing a map must
+never make a room harder to reach than it is today* — is a decided rule, and
+gating breaks it head-on. That is not an argument against gating; it is the
+reason it must be **off by default and opt-in per park**.
+
+With gating off, everything above is exactly as it is today. With it on, the
+keeper has deliberately asked for the constraint, and rule 4 no longer applies
+because reaching a distant room in one step is precisely what they turned off.
+**Never make gating the default**, and never let a park acquire it by upgrading.
+
+### The shape, as far as it's decided
+
+- **A room in your current area: one step**, as now.
+- **A room in another area: go to the area first.** `go to the bird house` from
+  the woodland shouldn't refuse and stop — it should say where the bird house is
+  and what to do (`the bird house is in the aviaries — go to the aviaries first`).
+  A gate that only says "no" is the dead-end shape this project keeps ruling out.
+- **A room in no area stays reachable from anywhere.** Rule 3 survives gating
+  intact: an unassigned room is not behind a gate, because it isn't anywhere yet.
+- **The village stays reachable from everywhere.** Rule 2 already says it isn't
+  a place you stand.
+
+### Open, and genuinely open
+
+- **Does `go to <area>` become a real move?** It needs to, for "go there first"
+  to mean anything — which means standing *in an area but not in a room* becomes
+  a new place to be. That is a new state, and `look` / `leave` / everything that
+  asks "where am I" has to answer for it. **This is the bulk of the work**, not
+  the gate check.
+- **Or does the two-step happen for you?** "The park sorts itself out" could mean
+  the game walks you there and says so, rather than asking you to type twice.
+  Cheaper, keeps every existing command working, and loses the sense of travel.
+  Worth trying the cheap one first and seeing whether it feels like anything.
+- **How does an area get an owner?** Nothing in `areas.txt` records a person.
+  It could stay social (a convention, no code) — which costs nothing and may be
+  entirely enough for a handful of people who talk to each other.
+- **Does an owner mean anything enforced?** Recommend not, at first. "Players
+  tend their own areas" is already achieved by the map existing; enforcement is
+  a separate feature with its own failure modes, and it is easy to add later and
+  hard to remove.
+
+**Order of work when it's picked up:** the setting, then the "go there first"
+message with no gate behind it (a hint is useful even ungated), then the gate,
+then standing-in-an-area if it's still wanted. Play after each.
+
+---
 
 Still unwritten, and deliberately so until this has been played: the reply's
 shape past "does it read right" — whether `Nearby:` wants the counts at all,
