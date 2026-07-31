@@ -164,6 +164,29 @@ def main():
     check("woodland" not in ask("the owl roost"),
           "a stale line is skipped in silence, not announced or crashed on")
 
+    print("\nthe reply is lines, and each line is its own editable entry")
+    r = ask("the owl roost")
+    lines = [ln for ln in r.split("\n") if ln.strip()]
+    check(len(lines) == 4,
+          "four short lines, not one long one", f"{len(lines)} lines")
+    check(lines[0].endswith("."), "each line ends in a full stop, so a "
+          "screen reader pauses", lines[1] if len(lines) > 1 else "")
+    check(all(ln.endswith(".") for ln in lines),
+          "...all of them", [ln[-25:] for ln in lines])
+
+    # announcements.txt is 'key: template', ONE LINE EACH, read with a
+    # per-line loop -- so a literal newline inside a value orphans everything
+    # after it, and the orphan has no colon so it is skipped in silence. The
+    # whole reply above is assembled from one key per line for that reason.
+    # Scoped to our own keys on purpose: two older entries elsewhere in the
+    # registry do embed newlines, and that is a separate question from this.
+    import tff_announcements as A
+    embedded = [k for k, v in A.DEFAULT_ANNOUNCEMENTS.items()
+                if k.startswith("direction_area") and "\n" in v]
+    check(not embedded,
+          "no direction_area line smuggles a newline into one entry",
+          embedded)
+
     print("\nthe keeper's file is only ever read here")
     after = areas_file.read_text(encoding="utf-8")
     check("# the keeper's own comment" in after,

@@ -7835,6 +7835,13 @@ def where_can_i_go(save_path, word, who=""):
         unplaced = [r for r in rooms if not areas.get(r.get("id"))]
         here_area = areas.get(here.get("id")) if here is not None else None
 
+        # One announcement key PER LINE, joined here -- not one key holding
+        # newlines. announcements.txt is strictly 'key: template', one line
+        # each, read with a per-line loop: a literal newline inside a value
+        # orphans everything after it, and an orphan has no colon so it is
+        # skipped in silence. The room survey already does it this way
+        # (rooms_overview_*), and it has the better property anyway -- each
+        # line is separately rewordable.
         if here_area:
             nearby = [r for r in by_area.get(here_area, [])
                       if r.get("id") != here.get("id")]
@@ -7845,15 +7852,20 @@ def where_can_i_go(save_path, word, who=""):
             others = sorted(a for a in by_area if a != here_area)
             if unplaced:
                 others.append("elsewhere in the park")
-            return _say(
-                "direction_area_room",
-                "You're in {here}, in {area}. Nearby: {nearby}. Other "
-                "areas: {others}. Say 'go to' any room by name, or 'rooms' "
-                "to hear them all.",
-                here=here.get("name", "a room"), area=here_area,
-                nearby=(_nearby_line(nearby) if nearby
-                        else "nothing else in this area yet"),
-                others=(_join_readable(others) if others else "none yet"))
+            return "\n".join([
+                _say("direction_area_here",
+                     "You're in {here}, in {area}.",
+                     here=here.get("name", "a room"), area=here_area),
+                _say("direction_area_nearby", "Nearby: {nearby}.",
+                     nearby=(_nearby_line(nearby) if nearby
+                             else "nothing else here yet")),
+                _say("direction_area_others", "Other areas: {others}.",
+                     others=(_join_readable(others) if others
+                             else "none yet")),
+                _say("direction_area_howto_room",
+                     "Say 'leave' to step back out, 'go to' any room by "
+                     "name, or 'rooms' to hear them all."),
+            ])
 
         # Standing in a room the file never placed, or out in the park. Both
         # get the areas as areas: there is no "nearby" to answer with, and
@@ -7862,18 +7874,23 @@ def where_can_i_go(save_path, word, who=""):
         if unplaced:
             listed.append("elsewhere in the park")
         if here is not None:
-            return _say(
-                "direction_area_unplaced",
-                "You're in {here}, which isn't in any area yet. Areas in "
-                "the park: {areas}. Say 'leave' to step back out, 'go to' "
-                "any room by name, or 'rooms' to hear them all.",
-                here=here.get("name", "a room"),
-                areas=_join_readable(listed))
-        return _say(
-            "direction_area_park",
-            "The park is in areas: {areas}. Say 'go to' any room or area by "
-            "name, or 'rooms' to hear them all.",
-            areas=_join_readable(listed))
+            return "\n".join([
+                _say("direction_area_here_unplaced",
+                     "You're in {here}, which isn't in any area yet.",
+                     here=here.get("name", "a room")),
+                _say("direction_area_all", "Areas in the park: {areas}.",
+                     areas=_join_readable(listed)),
+                _say("direction_area_howto_room",
+                     "Say 'leave' to step back out, 'go to' any room by "
+                     "name, or 'rooms' to hear them all."),
+            ])
+        return "\n".join([
+            _say("direction_area_park", "The park is in areas: {areas}.",
+                 areas=_join_readable(listed)),
+            _say("direction_area_howto_park",
+                 "Say 'go to' any room or area by name, or 'rooms' to hear "
+                 "them all."),
+        ])
 
     where = _cap_and_tally(places, "place")
     if here is not None:
