@@ -834,6 +834,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "Say 'go to' any room or area by name, or 'rooms' to hear them all.",
 
     # ---- putting a room in an area from inside the game ----
+    "area_cannot_be_made_alone":
+        "Areas aren't made on their own -- one exists the moment a room is in "
+        "it. Put a room there and it's yours: try '{example} is in {area}'.",
     "area_set_done":
         "{room} is in {area} now.",
     "area_set_moved":
@@ -1105,6 +1108,8 @@ _ANNOUNCEMENT_DOCS = {
     "direction_area_park": "{areas} = every area in the park",
     "direction_area_howto_room": "(no placeholders)",
     "direction_area_howto_park": "(no placeholders)",
+    "area_cannot_be_made_alone":
+        "{example} = one of their real rooms; {area} = an example area name",
     "area_set_done": "{room} = the room; {area} = the area it's now in",
     "area_set_moved":
         "{room} = the room; {old} = the area it left; {area} = the new one",
