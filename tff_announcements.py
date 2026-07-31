@@ -810,6 +810,18 @@ DEFAULT_ANNOUNCEMENTS = {
         "There's nowhere to go yet — the park is still empty. Try 'dig 50' "
         "out here, then 'build' somewhere.",
 
+    # ---- the same question, once park_words/areas.txt has a shape in it ----
+    "direction_area_room":
+        "You're in {here}, in {area}. Nearby: {nearby}. Other areas: "
+        "{others}. Say 'go to' any room by name, or 'rooms' to hear them all.",
+    "direction_area_unplaced":
+        "You're in {here}, which isn't in any area yet. Areas in the park: "
+        "{areas}. Say 'leave' to step back out, 'go to' any room by name, or "
+        "'rooms' to hear them all.",
+    "direction_area_park":
+        "The park is in areas: {areas}. Say 'go to' any room or area by name, "
+        "or 'rooms' to hear them all.",
+
     # ---- asking which way auto-breeding is set ----
     "autobreed_status_on":
         "Auto-breeding is ON — pairs will have babies on their own over time, "
@@ -998,6 +1010,13 @@ _ANNOUNCEMENT_DOCS = {
     "direction_from_park": "{places} = where you can go from the park",
     "direction_from_room": "{here} = the room you're in; {places} = the others",
     "direction_nowhere": "(no placeholders)",
+    "direction_area_room":
+        "{here} = the room you're in; {area} = its area; {nearby} = the other "
+        "rooms in that area; {others} = the other areas",
+    "direction_area_unplaced":
+        "{here} = the room you're in, which areas.txt doesn't mention; "
+        "{areas} = every area in the park",
+    "direction_area_park": "{areas} = every area in the park",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
     "autobreed_status_on": "(no placeholders)",

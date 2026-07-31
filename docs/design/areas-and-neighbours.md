@@ -165,12 +165,40 @@ store. Small, unrelated, lands before or after this with no interaction.
 
 ## Order of work
 
-1. Read `areas.txt`; area membership available to the engine.
-2. Filter the `where_can_i_go()` reply to area + other areas. **This is the
-   whole player-facing win** and it is worth stopping here to play before
-   going further.
+1. ~~Read `areas.txt`; area membership available to the engine.~~ **done**
+2. ~~Filter the `where_can_i_go()` reply to area + other areas.~~ **done —
+   and this is the deliberate stop. Play it before step 3.**
 3. The in-game `put X in Y` command and the line-preserving writer.
 4. Re-run the stuck-log replay (piece 2). It is the only measurement that
    tracks what playing feels like, and it went unrun for a whole session once.
 
 Steps 1 and 2 are usable without 3 — the file can be hand-edited meanwhile.
+
+### What 1 and 2 landed as
+
+`_load_room_areas()` / `_area_map(state)` in `tff_play.py`, the same shape as
+`_load_room_aliases` — the left-hand side is a room reference resolved against
+the live rooms at use time, so a line keeps working across a rename. Seeded via
+`_seed_all_word_files` like every other word file. The reply is three
+announcement keys (`direction_area_room`, `direction_area_unplaced`,
+`direction_area_park`), so the wording is editable text like everything else.
+
+Pinned by `dev/areas_smoke.py`. Two of its checks exist because the first draft
+got them wrong and only running it showed up:
+
+- **`elsewhere in the park` must be last, never sorted.** Sorted with the real
+  area names it landed ahead of `indoors` and read as an area of its own, which
+  is exactly what rule 3 says it isn't.
+- **A room's count has to be built explicitly.** `tff_engine.pluralize` returns
+  the word alone, so the obvious call rendered `the bird house — creatures`.
+
+The first half of that smoke is the load-bearing half: **a park with nothing in
+`areas.txt` gets byte-for-byte the old reply.** Most parks will never have an
+area, and a feature that changes their reply merely by existing has already
+broken rule 4.
+
+Still unwritten, and deliberately so until this has been played: the reply's
+shape past "does it read right" — whether `Nearby:` wants the counts at all,
+whether `Other areas:` wants to be its own line, whether an area with one room
+in it should say anything. Those are reactions to hearing it, not decisions to
+make in advance.
