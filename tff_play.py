@@ -43,6 +43,7 @@ from tff_engine import (
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
     get_treasure_cost, do_dig, pluralize,
     format_announcement, load_announcements, DEFAULT_ANNOUNCEMENTS,
+    is_silenced as announcement_is_silenced,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
     plan_room_retype, apply_room_retype,
     taken_names, random_creature_name,
@@ -992,9 +993,19 @@ def _say(ann_key, default, **kw):
     """A player-visible line that lives in the words file (announcements.txt),
     so it can be reworded in plain text -- the same treatment the walkthrough
     questions get via `_ask_prompt`. `default` is the code-side backup used if
-    the line was blanked out or the words file hasn't loaded yet, so a message
-    is never empty. Both the file template and the backup take the same
-    {placeholders}."""
+    the words file hasn't loaded yet, so a message is never accidentally empty.
+    Both the file template and the backup take the same {placeholders}.
+
+    Emptying a line in the file means silence, and that is checked FIRST.
+    The backup used to cover that case too, so clearing a message you did not
+    want to hear made the game say the shipped wording instead -- indistinguish-
+    able from your edit being ignored. "Never empty" was a sensible rule about
+    accidents that had quietly grown to override a decision. An empty line is
+    not an accident; it is the only way to turn a message off, and every other
+    word file in the park already honours the same kind of opt-out.
+    """
+    if announcement_is_silenced(ann_key):
+        return ""
     msg = format_announcement(ann_key, **kw)
     if msg:
         return msg
@@ -7754,6 +7765,16 @@ def _means_a_direction(save_path, phrase):
                        _name_key(_den_name(state)))
 
 
+def _lines(parts):
+    """Join a multi-line reply, dropping any line the player has silenced.
+
+    Emptying a message in announcements.txt means "don't say this to me",
+    and each line of this reply is its own entry -- so dropping the blanks
+    is what honours that. Without it, silencing one line would leave a
+    hole in the middle of the reply instead of removing it."""
+    return "\n".join(p for p in parts if p and p.strip())
+
+
 def _room_with_count(room):
     """'the bird house — 28 creatures', for a room worth naming as a row."""
     n = len(room.get("creatures") or [])
@@ -7852,7 +7873,7 @@ def where_can_i_go(save_path, word, who=""):
             others = sorted(a for a in by_area if a != here_area)
             if unplaced:
                 others.append("elsewhere in the park")
-            return "\n".join([
+            return _lines([
                 _say("direction_area_here",
                      "You're in {here}, in {area}.",
                      here=here.get("name", "a room"), area=here_area),
@@ -7874,7 +7895,7 @@ def where_can_i_go(save_path, word, who=""):
         if unplaced:
             listed.append("elsewhere in the park")
         if here is not None:
-            return "\n".join([
+            return _lines([
                 _say("direction_area_here_unplaced",
                      "You're in {here}, which isn't in any area yet.",
                      here=here.get("name", "a room")),
@@ -7884,7 +7905,7 @@ def where_can_i_go(save_path, word, who=""):
                      "Say 'leave' to step back out, 'go to' any room by "
                      "name, or 'rooms' to hear them all."),
             ])
-        return "\n".join([
+        return _lines([
             _say("direction_area_park", "The park is in areas: {areas}.",
                  areas=_join_readable(listed)),
             _say("direction_area_howto_park",

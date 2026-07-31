@@ -982,6 +982,24 @@ def format_announcement(event_id, **kwargs):
             return ""
 
 
+def is_silenced(event_id):
+    """True when the player has deliberately emptied this message.
+
+    Emptying a line means "don't say this to me", and nothing else can produce
+    an empty value: ANNOUNCEMENTS starts as a copy of every shipped default, so
+    a blank can only have come from the file. Deleting the line outright is a
+    different act with a different answer -- the top-up puts it back, because a
+    missing line reads as a gap rather than a decision.
+
+    This exists because "" used to mean two incompatible things at once:
+    "unknown message" and "the player cleared this on purpose". _say treated
+    both as "fall back to the built-in copy", so clearing a line you didn't
+    want to hear made the game say the original wording instead -- which looks
+    exactly like your edit being ignored.
+    """
+    return event_id in ANNOUNCEMENTS and not (ANNOUNCEMENTS[event_id] or "").strip()
+
+
 _ANNOUNCEMENTS_FILE_HEADER = (
     "Announcement messages — every line of text the game speaks via NVDA / "
     "shows in the status bar / writes to the activity log.\n"
@@ -996,6 +1014,10 @@ _ANNOUNCEMENTS_FILE_HEADER = (
     "    event, so a typo can't crash the game mid-announcement.\n"
     "  • Want a message to break onto a second line? Write \\n where the\n"
     "    break goes — one entry always stays on one line in this file.\n"
+    "  • Don't want to hear a message at all? Leave it empty — just the\n"
+    "    'event_id:' and nothing after it. Emptying it means silence.\n"
+    "    (Deleting the whole line is different: that reads as a gap, and\n"
+    "    the game puts the line back. Empty it instead.)\n"
     "  • Save the file and restart Time for Family to pick up changes."
 )
 
