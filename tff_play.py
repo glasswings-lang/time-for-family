@@ -5835,6 +5835,50 @@ def _care_group(state, group, mode="both", who=""):
     if not pairs:
         label = group["label"]
         return f"{label[:1].upper()}{label[1:]} -- no one to care for there right now."
+
+    # Affection needs you in the room. You cannot pet a baby in another room;
+    # it doesn't make sense, and the park says so everywhere else already --
+    # the whole-park path has redirected you to "step into a room" for a long
+    # time. Group phrasings were the one way round it, so 'pet all baby AIs'
+    # from out in the park reached into every room at once.
+    #
+    # Scoped to CONTACT only, deliberately. Refilling water and food across
+    # every room from anywhere is not the same act and stays exactly as it is
+    # -- see dev/meter_scope_smoke.py, which exists because five phrasings for
+    # "one meter, every room" used to dead-end and fixing that was the point.
+    # Doing the rounds with a watering can is plausible; cuddling something two
+    # rooms away is not. So the split is on what the verb IS, not on whether a
+    # group was named.
+    #
+    # Creatures where you're standing are still petted, so the command keeps
+    # working -- it narrows to who is actually with you rather than refusing.
+    # Village and den residents stay reachable: they are not rooms you stand in
+    # (rule 2 of the areas design), and gating them behind presence would put
+    # 1,557 creatures out of reach of any affection at all.
+    far = []
+    if mode == "affection":
+        here = _here_room(state, who)
+        here_id = here.get("id") if here is not None else None
+        near = []
+        for c, loc in pairs:
+            room_id = loc.get("id") if isinstance(loc, dict) else None
+            if room_id is None or room_id == here_id:
+                near.append((c, loc))     # with you, or in the village/den
+            else:
+                far.append((c, loc))
+        if far and not near:
+            rooms_far = _join_readable(sorted({
+                loc.get("name", "another room")
+                for _c, loc in far if isinstance(loc, dict)}))
+            return _say(
+                "care_affection_elsewhere",
+                "{label} aren't here -- they're in {rooms}. Go to one of "
+                "those and a plain 'pet' will reach everyone in it.",
+                label=(group["label"][:1].upper() + group["label"][1:]),
+                rooms=rooms_far)
+        if far:
+            pairs = near
+
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in pairs}
     cared = []
     for c, loc in pairs:
@@ -5843,9 +5887,20 @@ def _care_group(state, group, mode="both", who=""):
     _save(state)
     pairs_for_mood = pairs
     reactions = _pet_reactions_phrase(cared)
+    # Say so when some of the group was out of reach. Quietly doing less than
+    # asked is the failure that looks like success -- you'd think everyone had
+    # been fussed over.
+    elsewhere = ""
+    if mode == "affection" and far:
+        elsewhere = " " + _say(
+            "care_affection_narrowed",
+            "The others are in {rooms} -- go there to reach them.",
+            rooms=_join_readable(sorted({
+                loc.get("name", "another room")
+                for _c, loc in far if isinstance(loc, dict)})))
     return (f"Cared for {group['label']}: {reactions}."
             f"{_content_callout(pairs_for_mood, before_map)}"
-            f"{_beloved_callout(cared, before_map)}")
+            f"{_beloved_callout(cared, before_map)}{elsewhere}")
 
 
 def _vocab_meters_path():
