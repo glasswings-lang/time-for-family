@@ -1427,6 +1427,12 @@ _DEFAULT_PHRASING_REWRITES = (
     ("who's", "look"),
     ("who're", "look"),
     ("how many", "list"),
+    # 'which species can I adopt', 'which rooms do I have' -- a natural way to
+    # ask, and the only one of the question words that fell through to "I
+    # don't know the word 'which'". Worse than a dead end: that prompt then
+    # offered to LEARN 'which' as a verb, so an ordinary question could poison
+    # the vocabulary with a word that starts a great many other questions.
+    ("which", "list"),
     # Movement -- these USED to alias to 'look' (a peek); now they carry you
     # INTO the room ('you are here'). Looking at the room is what stepping in
     # shows you, so the feel is unchanged -- plus you're now standing there.
@@ -3424,9 +3430,15 @@ def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
                     "I don't know the word '{token}' yet -- did you mean "
                     "'{suggest}'? Say yes (or the right word) and I'll remember "
                     "it.", token=token, suggest=suggest)
+    # Wording matters here as much as the code: the old line ("tell me which
+    # one you mean and I'll remember it") invited the player to type a bare
+    # word, which is exactly the retry we now decline to learn from. It asks
+    # for the explicit form instead, so the offer the game makes and the offer
+    # it can actually honour are the same offer.
     return _say("dym_verb_list",
-                "I don't know the word '{token}' yet. I can: {options}. Tell me "
-                "which one you mean and I'll remember it for next time.",
+                "I don't know the word '{token}' yet. I can: {options}. Try one "
+                "of those -- or say 'teach {token} = <the word I know>' and "
+                "I'll remember it for next time.",
                 token=token, options=", ".join(pool))
 
 
@@ -3661,7 +3673,28 @@ def _resolve_pending(save_path, pend, text, who=""):
 
     ans = core[0]
     if kind == "verb":
-        return _finish(ans, verb_rerun(ans)) if ans in _KNOWN_VERB_TOKENS else None
+        if ans not in _KNOWN_VERB_TOKENS:
+            return None
+        # A one-word ANSWER and a one-word COMMAND are the same shape, and a
+        # player whose word wasn't understood usually just tries another one.
+        # Reading that retry as a lesson is where nearly every wrong entry in a
+        # real park's learned-word file came from: `chinchilla` then `look`
+        # taught that a chinchilla is a kind of looking; `bonds` then `l`,
+        # `release` then `pet`, and a dozen more of the same shape. Nobody sat
+        # down and taught any of them.
+        #
+        # So a bare verb only counts as an answer when the player is plainly
+        # answering: they affirmed, or they typed back the very word the game
+        # itself proposed. Anything else RUNS, which is what they wanted. The
+        # explicit `teach x = y` form is untouched and is the way to teach a
+        # word the game never guessed.
+        #
+        # The asymmetry is the argument. A missed lesson costs one retry. A
+        # wrong lesson is permanent, silent, and misroutes commands long after
+        # anyone remembers the turn that taught it.
+        if not affirmed and ans != (suggest or ""):
+            return None
+        return _finish(ans, verb_rerun(ans))
     sid = _resolve_species(ans)
     return _finish(sid, orig_rerun) if sid else None
 
@@ -4447,7 +4480,12 @@ def _did_you_mean_creature(state, phrase):
         near = difflib.get_close_matches(p, names, n=3, cutoff=0.6)
     near = list(dict.fromkeys(near))[:4]
     if near:
-        parts.append("a creature named " + _join_readable(near))
+        # OR, not AND: these are alternatives to choose between, and "did you
+        # mean a creature named Mianie and Lumine? Say yes" reads as though
+        # both are the answer, leaving "say yes" pointing at nothing you can
+        # identify. A bare 'yes' takes the closest, which is only a sensible
+        # offer if the sentence says the names are a choice.
+        parts.append("a creature named " + _join_or(near))
     if parts:
         msg = _say("dym_creature", "I couldn't find '{token}'. Did you mean "
                    "{options}?", token=p, options=" or ".join(parts))
@@ -4842,7 +4880,23 @@ def look(save_path, focus="", who=""):
             nudge = _den_room_nudge(state)
             return page + ("\n\n" + nudge if nudge else "")
         room = _resolve_room(state, focus)
-        if room is not None:
+        # A room named by the WHOLE phrase is what you asked for. A room name
+        # merely sitting INSIDE a longer phrase is a place, not the subject --
+        # 'look cats here' and 'look cats in Indoor 2' both described the whole
+        # room and threw the filter away without a word, so asking after one
+        # species in a mixed room answered with all of it. Silently: 'look
+        # brownies here' and 'look cats here' returned identical text, which
+        # gives you no way to tell you weren't answered.
+        #
+        # `_resolve_room` is loose ON PURPOSE and stays that way -- burying a
+        # room name in a phrase is exactly what 'care for Juna and Otiscuit in
+        # Indoor 1' needs. It's `look` that has a filter to lose, so the
+        # narrowing belongs here rather than in the resolver.
+        #
+        # The group branch below already carries the same lesson for creature
+        # names ("try group parsing first, it knows the shape"); the room
+        # lookup simply sat above it and got there first.
+        if room is not None and _focus_is_the_room(focus, room):
             return _describe_room(room)
         # A GROUP phrase FIRST ('look baby hedgehogs', 'look at the elder
         # cats', 'look pairs in bin') -- BEFORE the single-creature lookup.
@@ -4863,6 +4917,12 @@ def look(save_path, focus="", who=""):
         # phrase, which is the exact bug this reorder exists to fix.
         if grp is not None and "error" in grp:
             return grp["error"]
+        # Nothing in the phrase turned out to be a group after all, so a room
+        # name inside it was the best answer available -- take it, exactly as
+        # before this narrowing. Failing over rather than refusing keeps every
+        # phrasing that used to reach a room still reaching it.
+        if room is not None:
+            return _describe_room(room)
         cat, where = _resolve_creature(state, focus)
         if cat is not None:
             place = (_village_name(state) if where == "village"
@@ -6686,6 +6746,22 @@ def clean_name(raw):
     return s[:_NAME_MAX].strip()
 
 
+def _focus_is_the_room(focus, room):
+    """True when a look phrase NAMES that room and nothing else.
+
+    Compared through `_name_key`, the same normaliser the room resolver
+    matches on, so 'the front yard' / 'front yard' / 'Front Yard' all count as
+    naming it -- a stricter compare here would be tighter than the lookup it's
+    qualifying, which is the mistake `_name_key`'s own docstring records.
+    Leading filler is peeled first so 'look at the cat house' still counts."""
+    bare = _strip_lead((focus or "").strip().lower(),
+                       ("at", "the", "in", "all", "my", "of"))
+    if not bare:
+        return False
+    return _name_key(bare) in {_name_key(room.get("name") or ""),
+                               str(room.get("id", "")).strip().lower()}
+
+
 def _name_key(name):
     """The form a name is MATCHED by, not the form it's stored as.
 
@@ -7667,7 +7743,15 @@ def list_group(save_path, phrase, who=""):
     if _view == "rooms":
         return _rooms_overview(save_path, state, who)
     room = _resolve_room(state, p)             # may raise _Ambiguous -> asks which
-    if room is not None:
+    # Only when the phrase NAMES the room and nothing else -- the same
+    # narrowing as `look`, and for the same reason. `_resolve_room` matches a
+    # room name buried anywhere in the phrase, so 'cats in Indoor 1' found
+    # Indoor 1 and listed all of it; the group engine one branch below resolves
+    # that phrase perfectly ('all the cats in Indoor 1', two cats) and never
+    # got asked. `care for the cats here` worked the whole time, which is what
+    # made this so odd from outside: the same words filtered when you tended
+    # them and didn't when you asked to see them.
+    if room is not None and _focus_is_the_room(p, room):
         cs = room.get("creatures", [])
         if not cs:
             return _describe_room(room)         # the '(empty)' + care line is fine
@@ -7682,6 +7766,17 @@ def list_group(save_path, phrase, who=""):
         return _paginate(save_path, who,
                          f"{room['name']} - {len(cs)} of {cap}", rows)
     group = _resolve_collective(state, p, include_village=True)
+    if (group is None or "error" in group) and room is not None:
+        # Not a group after all, but a room name was in there -- answer with
+        # the room, exactly as before the narrowing above. Every phrasing that
+        # used to reach a room still reaches it.
+        cs = room.get("creatures", [])
+        if not cs:
+            return _describe_room(room)
+        cap = int(room.get("slot_count", len(cs)))
+        return _paginate(save_path, who,
+                         f"{room['name']} - {len(cs)} of {cap}",
+                         [f"  - {_describe_creature(c, room=room)}" for c in cs])
     if group is not None and "error" not in group:
         pairs = group.get("pairs", [])
         label = group.get("label", "creatures")
@@ -7753,13 +7848,48 @@ def convert(save_path, room, new_type):
     return msg
 
 
-def _swap_here_for_room(save_path, rest, who=""):
+# Verb groups where 'here' can only ever mean "where I'm standing", never name
+# the thing being acted on -- so a trailing 'here' is agreement, not an
+# argument, and substituting a room name into the phrase corrupts it. Kept
+# deliberately short: every other verb keeps the plain swap, which is what
+# taught 'breed here' and 'expand here' to work in the first place.
+_HERE_IS_REDUNDANT = frozenset({"adopt"})
+
+# Verb groups where a trailing 'here' after other words is a SCOPE, and the
+# room name has to arrive as 'in <room>' for the group parser to see the shape.
+# 'look cats here' became 'look cats <room>', which parses as neither a group
+# nor a room-and-filter, so it fell back to describing the whole room and the
+# filter vanished. These are the groups whose 'in <room>' phrasing already
+# works ('care for everyone in Indoor 2'), so the swap just has to speak it.
+# Everything else keeps the plain substitution -- 'move Finny here' means TO
+# here, and an 'in' there would break the destination parse.
+_HERE_IS_A_SCOPE = frozenset({"look", "list", "care"})
+
+
+def _swap_here_for_room(save_path, rest, who="", group=None):
     """Replace a standalone 'here' in a command's tail with the room you're in.
 
     'breed here' answered "there's no room called 'here'", which reads as a
     typo you could fix. The word means something -- it's just that only `look`
     knew it. Doing the swap once, before dispatch, teaches it to every verb
-    that takes a room at once."""
+    that takes a room at once.
+
+    `group` is the canonical verb group, because the swap is right for a verb
+    whose object IS a place ('breed here', 'expand here') and wrong for one
+    where 'here' only says where you're standing. `adopt cat here` became
+    `adopt cat Indoor 1`, and the species resolver was then handed 'cat
+    Indoor 1' as if it were the name of an animal -- so a perfectly ordinary
+    sentence answered "I don't know 'cat Indoor 1' yet", and offered to LEARN
+    it, which would have written that into the vocabulary. Adopt already puts
+    the pair in the room you're standing in, so 'here' is agreement, not an
+    argument: drop it rather than gluing it onto the species."""
+    if group in _HERE_IS_REDUNDANT and (rest or "").strip():
+        words = [w for w in rest.split()
+                 if w.strip(" .,!?").lower() not in _looking_words("here")]
+        # ...unless that was the whole phrase, in which case they really did
+        # mean the place and the ordinary swap below should answer.
+        if words:
+            return " ".join(words)
     words = (rest or "").split()
     if not words:
         return rest
@@ -7773,10 +7903,18 @@ def _swap_here_for_room(save_path, rest, who=""):
     # A room genuinely called 'Here' wins, same rule as the compass words.
     keys = {_name_key(r.get("name")) for r in state.get("rooms", [])}
     out = []
-    for w in words:
+    for i, w in enumerate(words):
         bare = w.strip(" .,!?").lower()
         if bare in here_words and _name_key(bare) not in keys:
-            out.append(where)
+            # Trailing 'here' after something else is a scope, so it has to
+            # arrive as 'in <room>' -- see _HERE_IS_A_SCOPE. Leading 'here'
+            # ('here' / 'look here') IS the subject and takes the bare name,
+            # and a preposition already in front of it means the sentence has
+            # said 'in' itself.
+            scoped = (group in _HERE_IS_A_SCOPE and i > 0
+                      and words[i - 1].strip(" .,!?").lower()
+                      not in ("in", "at", "from", "to", "inside"))
+            out.append(("in " + where) if scoped else where)
         else:
             out.append(w)
     return " ".join(out)
@@ -10639,7 +10777,8 @@ def _run_command(save_path, text, who=""):
     # the room you're standing in, once, before dispatch. Every verb that takes
     # a room gets it at no cost, instead of each one learning the word. Only
     # when you ARE somewhere, and never over a room genuinely called Here.
-    _swapped = _swap_here_for_room(save_path, rest, who)
+    _swapped = _swap_here_for_room(save_path, rest, who,
+                                   tff_vocab.verb_word_map().get(verb))
     if _swapped is None:
         # They said 'here' while standing out in the park. "There's no room
         # called 'here'" reads as a typo; the truth is they haven't stepped

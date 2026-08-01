@@ -666,8 +666,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "I don't know the word '{token}' yet -- did you mean '{suggest}'? Say "
         "yes (or the right word) and I'll remember it.",
     "dym_verb_list":
-        "I don't know the word '{token}' yet. I can: {options}. Tell me which "
-        "one you mean and I'll remember it for next time.",
+        "I don't know the word '{token}' yet. I can: {options}. Try one of "
+        "those -- or say 'teach {token} = <the word I know>' and I'll remember "
+        "it for next time.",
     "dym_species":
         "I don't know '{token}' yet -- did you mean '{suggest}'? Say yes (or "
         "the right animal) and I'll remember it.",
