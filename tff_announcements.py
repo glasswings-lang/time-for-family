@@ -837,6 +837,11 @@ DEFAULT_ANNOUNCEMENTS = {
     "area_cannot_be_made_alone":
         "Areas aren't made on their own -- one exists the moment a room is in "
         "it. Put a room there and it's yours: try '{example} is in {area}'.",
+    "care_affection_elsewhere":
+        "{label} aren't here -- they're in {rooms}. Go to one of those and a "
+        "plain 'pet' will reach everyone in it.",
+    "care_affection_narrowed":
+        "The others are in {rooms} -- go there to reach them.",
     "area_set_done":
         "{room} is in {area} now.",
     "area_set_moved":
@@ -1110,6 +1115,9 @@ _ANNOUNCEMENT_DOCS = {
     "direction_area_howto_park": "(no placeholders)",
     "area_cannot_be_made_alone":
         "{example} = one of their real rooms; {area} = an example area name",
+    "care_affection_elsewhere":
+        "{label} = the group they asked for; {rooms} = where those creatures are",
+    "care_affection_narrowed": "{rooms} = rooms holding the rest of the group",
     "area_set_done": "{room} = the room; {area} = the area it's now in",
     "area_set_moved":
         "{room} = the room; {old} = the area it left; {area} = the new one",

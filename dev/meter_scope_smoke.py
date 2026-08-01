@@ -33,6 +33,18 @@ _sandbox.install()
 
 import tff_play as t  # noqa: E402
 
+# Presence and chores are different things, and this file is where the chores
+# half is pinned -- so the presence half is checked here too, right beside it.
+# Splitting them across two files is how one of them quietly gets relaxed to
+# make the other pass.
+#
+# From real play, 2026-07-31: 'pet all baby AIs' typed out in the park reached
+# into every room at once, five times over. In life you cannot pet a baby in
+# another room. But refilling water across every room from anywhere is NOT the
+# same act, and the four bugs above exist because that had no working phrasing
+# at all -- so the split is on what the verb IS (contact vs chores), never on
+# whether a group was named.
+
 _failures = []
 
 
@@ -92,6 +104,44 @@ def main():
         miss = t.command(p, "look meaters").lower()
         check("top it up" not in miss,
               "the meter-miss line no longer promises to 'top it up' on a look")
+
+        # 5. affection needs you present; chores do not.
+        #
+        # This park is built for meters and has no residents, so give it some.
+        # Placed straight into the room rather than adopted: species have
+        # room-type rules, and every check below only asks WHERE someone is.
+        print("\naffection needs you in the room -- chores don't")
+        st = t._load(p)
+        rooms_with_names = [r for r in st.get("rooms", []) if r.get("name")]
+        for i, room in enumerate(rooms_with_names[:2]):
+            room.setdefault("creatures", []).append(
+                {"id": f"smoke-cat-{i + 1}", "name": f"Cat {i + 1}",
+                 "species": "cat", "affection": 0.5})
+        t._save(st)
+        first_room = (rooms_with_names[0].get("name")
+                      if rooms_with_names else None)
+        check(bool(first_room), "test setup: a room with someone in it")
+
+        t.command(p, "leave")
+        r = t.command(p, "pet all cats")
+        check("aren't here" in r,
+              "'pet all cats' from the park doesn't reach into rooms")
+        check("go to" in r.lower(),
+              "...and says where they are instead of just refusing")
+        if first_room:
+            t.command(p, f"go to {first_room}")
+            r = t.command(p, "pet all cats")
+            check("Cared for" in r,
+                  "standing with them, the same command works")
+            t.command(p, "leave")
+
+        # The whole point of the split: this must still work from the park.
+        r = t.command(p, "fill all water")
+        check("topped up" in r.lower(),
+              "chores across every room still work from the park")
+        r = t.command(p, "pet the village")
+        check("aren't here" not in r,
+              "the village is never gated -- it isn't a room you stand in")
 
         print("\n" + "=" * 54)
         if _failures:
