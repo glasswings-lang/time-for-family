@@ -196,6 +196,14 @@ INTERNAL = {
     "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
     "tff_vocab.py:TWO_OBJECT_VERBS": "canonical group ids -- a grammar rule, not words",
+    "tff_play.py:_HERE_IS_A_SCOPE": "canonical group ids -- which verbs read a "
+                                    "trailing 'here' as a scope rather than a "
+                                    "target. The words a player types for those "
+                                    "verbs are already in the verb files; this "
+                                    "is the grammar rule they map onto",
+    "tff_play.py:at|from|in": "prepositions already in front of a place, so the "
+                              "here-swap doesn't add a second one -- a grammar "
+                              "frame like _KIND_MARKERS, not player vocabulary",
     "tff_vocab.py:UNIT_SECONDS": "how long a second/minute/hour/day IS -- a rule",
     "tff_engine.py:BOND_TIERS": "thresholds + stable tier KEYS; the words the "
                                 "player hears are in park_words/how_close.txt",
