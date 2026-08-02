@@ -4369,6 +4369,56 @@ def _resolve_group_filters(tokens, state=None):
     return filters, None
 
 
+def _explicit_creature_list(state, phrase):
+    """'Piper and Spricket' / 'Ivy, Hoot and Selene' -> [(cat, location), ...].
+
+    Returns None unless the phrase names TWO OR MORE creatures and EVERY part
+    resolves to exactly one. That strictness is the whole safety of it: a
+    creature actually called 'Salt and Pepper' only gets split if both 'Salt'
+    and 'Pepper' are themselves creatures, and anything less than a clean sweep
+    falls back to the ordinary single-name path.
+
+    From the live play log, 13:08 today, four times in ninety seconds:
+
+        > move piper and spricket to the mouse house
+          Which creature did you mean - Piper or Spricket? ... or say 'all'
+        > all
+          Which creature did you mean - Piper or Spricket? ... or say 'all'
+
+    Two things wrong at once. Naming two animals read as ONE ambiguous name --
+    so the game asked her to choose between the two she had just chosen. And
+    the escape it offered in the same breath, 'all', did nothing: that branch
+    re-runs the line with 'everywhere' appended, which is right for "fill water
+    everywhere" and meaningless here, so it asked the identical question again.
+    A suggestion the game makes and then ignores is worse than no suggestion.
+
+    She moved them one at a time in the end. Handling the list means the
+    question never comes up -- for move, and for pet/look/list too, since they
+    all ask the group resolver first.
+    """
+    text = (phrase or "").strip()
+    if not text:
+        return None
+    parts = [p.strip() for p in re.split(r"\s*,\s*|\s+and\s+", text, flags=re.I)
+             if p.strip()]
+    if len(parts) < 2:
+        return None
+    out, seen = [], set()
+    for part in parts:
+        try:
+            cat, loc = _resolve_creature(state, part)
+        except (_Ambiguous, _DidYouMean):
+            return None            # a vague part means this isn't a plain list
+        if not cat:
+            return None
+        cid = cat.get("id")
+        if cid in seen:
+            continue
+        seen.add(cid)
+        out.append((cat, loc))
+    return out if len(out) >= 2 else None
+
+
 def _resolve_collective(state, phrase, *, include_village=False):
     """Resolve a group phrase to the creatures it covers, for the bulk care /
     bulk move verbs. Groups can filter by species, age-stage, sex, and mood,
@@ -4386,6 +4436,20 @@ def _resolve_collective(state, phrase, *, include_village=False):
     or {'error': msg} when the phrase IS a group but a word / room can't be
     resolved. May raise _Ambiguous (from _resolve_room) when a room name is
     genuinely ambiguous -- command() catches it and asks which one."""
+    # A plain list of names IS a group -- 'Piper and Spricket'. First, before
+    # anything can raise an ambiguity about the phrase as a whole.
+    _named = _explicit_creature_list(state, phrase)
+    if _named is not None:
+        return {
+            "label": _join_readable([c.get("name", "someone")
+                                     for c, _loc in _named]),
+            "pairs": _named,
+            "rooms": [loc for _c, loc in _named if isinstance(loc, dict)],
+            # Named individuals, not a sweep of a room -- topping up the room's
+            # meters isn't what "pet Piper and Spricket" asks for.
+            "refill_meters": False,
+        }
+
     # 'the expecting' / 'pregnant ones' / 'due' -- the parents from state's
     # expecting records, returned as a real group so every verb that takes a
     # group works uniformly: 'pet expecting', 'move expecting to Indoor 1',
@@ -5149,6 +5213,22 @@ def adopt(save_path, species, who=""):
         return _ask_learn_species(save_path, species, f"adopt {species}", who)
     word = _species_word(sid)
     word_pl = _species_word_plural(sid)   # 'fish' not 'fishs'
+    # No room named, but you're STANDING in one that would have them: that's
+    # the room you mean. Moss, on fighting to get her mice housed: "even when
+    # I was right there". Adoption otherwise takes the first suitable room in
+    # the save, so standing in the mouse house she had just built and named,
+    # `adopt mice` welcomed them into Indoor 2 across the park.
+    #
+    # Only when the room genuinely qualifies -- allows them AND has two free
+    # slots for the pair. If it doesn't, say nothing and let the ordinary search
+    # run: standing in an aviary and saying `adopt mice` should still find them
+    # an indoor room, not refuse because the perch you happen to be on is wrong.
+    if not into:
+        _here = _here_room(state, who)
+        if _here is not None and sid in (_here.get("allowed_species") or []):
+            if _here.get("slot_count", 0) - len(_here.get("creatures", [])) >= 2:
+                into = _here.get("name")
+
     # A specific room was named -- honour it (validate species + two free
     # slots), rather than picking any suitable room.
     if into:
@@ -7963,7 +8043,24 @@ def convert(save_path, room, new_type):
 # argument, and substituting a room name into the phrase corrupts it. Kept
 # deliberately short: every other verb keeps the plain swap, which is what
 # taught 'breed here' and 'expand here' to work in the first place.
-_HERE_IS_REDUNDANT = frozenset({"adopt"})
+# Verb groups where a trailing 'here' names the room to put them IN, so it has
+# to arrive as 'into <room>' for the verb's own room parsing to see it.
+#
+# Adopt used to DROP the word instead, on the reasoning -- written into
+# _swap_here_for_room -- that "adopt already puts the pair in the room you're
+# standing in, so 'here' is agreement, not an argument". It does not, and never
+# did: with no room named, adoption takes the first suitable room in the save.
+# So from the live play log, 13:09 today, standing in the mouse house she had
+# just built, named, and set up for mice:
+#
+#     > adopt mice here
+#       Welcomed Junip and Pebbinch - a pair of mice - into Indoor 2.
+#
+# Dropping the word is what hid it: the command could not fail, because the
+# part that said WHERE was thrown away before anything could check it. Passing
+# it through as 'into <room>' means the ordinary room checks run, including the
+# helpful ones ("isn't set up for mice yet -- but it could be").
+_HERE_IS_A_DESTINATION = frozenset({"adopt"})
 
 # Verb groups where a trailing 'here' after other words is a SCOPE, and the
 # room name has to arrive as 'in <room>' for the group parser to see the shape.
@@ -7993,17 +8090,18 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
     it, which would have written that into the vocabulary. Adopt already puts
     the pair in the room you're standing in, so 'here' is agreement, not an
     argument: drop it rather than gluing it onto the species."""
-    if group in _HERE_IS_REDUNDANT and (rest or "").strip():
-        words = [w for w in rest.split()
-                 if w.strip(" .,!?").lower() not in _looking_words("here")]
-        # ...unless that was the whole phrase, in which case they really did
-        # mean the place and the ordinary swap below should answer.
-        if words:
-            return " ".join(words)
     words = (rest or "").split()
     if not words:
         return rest
     here_words = _looking_words("here")
+    # A bare 'adopt here' names a place and no animal. Substituting the room in
+    # would hand the species resolver a room name -- "I don't know 'mouse house'
+    # yet ... tell me which animal" -- which invites the player to teach the
+    # game that their room is a kind of creature. Drop it and let adopt ask its
+    # own question ("Adopt which animal?"), which is the thing actually missing.
+    if (group in _HERE_IS_A_DESTINATION and len(words) == 1
+            and words[0].strip(" .,!?").lower() in here_words):
+        return ""
     if not any(w.strip(" .,!?").lower() in here_words for w in words):
         return rest
     state = _load(save_path)
@@ -8021,10 +8119,18 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
             # ('here' / 'look here') IS the subject and takes the bare name,
             # and a preposition already in front of it means the sentence has
             # said 'in' itself.
+            said_it_already = (i > 0 and words[i - 1].strip(" .,!?").lower()
+                               in ("in", "at", "from", "to", "inside"))
             scoped = (group in _HERE_IS_A_SCOPE and i > 0
-                      and words[i - 1].strip(" .,!?").lower()
-                      not in ("in", "at", "from", "to", "inside"))
-            out.append(("in " + where) if scoped else where)
+                      and not said_it_already)
+            dest = (group in _HERE_IS_A_DESTINATION and i > 0
+                    and not said_it_already)
+            if dest:
+                out.append("into " + where)
+            elif scoped:
+                out.append("in " + where)
+            else:
+                out.append(where)
         else:
             out.append(w)
     return " ".join(out)
