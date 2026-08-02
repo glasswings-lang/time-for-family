@@ -295,6 +295,39 @@ because reaching a distant room in one step is precisely what they turned off.
   a separate feature with its own failure modes, and it is easy to add later and
   hard to remove.
 
+### Gating has to decide about care at a distance, and it is not obvious
+
+Found in real play, 2026-07-31, from the play log: standing in the data center,
+`care for everyone in the owl roost` worked; out in the park, `pet all baby AIs`
+reached into every room five times over. Meanwhile a bare `pet` scopes to the
+room you're standing in.
+
+**None of that is a bug.** `dev/meter_scope_smoke.py` exists precisely to make
+"one meter, every room" work from anywhere — five phrasings for it used to
+dead-end in a play log, and fixing that was the point. But it means the same
+verb has two different reaches depending on whether a group was named, and it is
+the clearest example of the park behaving as one flat place.
+
+So gating cannot just be about movement, or it will be trivially contradicted:
+you would have to travel to the aviaries to *stand* in the owl roost, while
+`care for everyone in the owl roost` still worked from the far side of the park.
+
+The tension is real in both directions. On a 27-room park, cross-room group care
+is not a convenience to give up lightly — it is most of how you tend the place
+at all. Three ways out, none decided:
+
+- **Gate movement only.** Accept that care reaches anywhere; treat the gate as
+  about where *you* are, not where your attention is. Cheapest, keeps every
+  existing convenience, and leaves the contradiction sitting in plain sight.
+- **Scope groups to your current area when gating is on.** `pet all baby AIs`
+  means the ones near you. Coherent, and it makes areas do real work — but it
+  silently changes what a command the keeper already relies on does.
+- **Ask for the area explicitly.** `pet all baby AIs in the aviaries`, with a
+  bare group meaning your current area. More typing, no silent change.
+
+Whichever it is, it should be chosen deliberately rather than falling out of
+whatever the gate check happens to intercept.
+
 **Order of work when it's picked up:** the setting, then the "go there first"
 message with no gate behind it (a hint is useful even ungated), then the gate,
 then standing-in-an-area if it's still wanted. Play after each.
