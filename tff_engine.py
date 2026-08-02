@@ -1664,6 +1664,67 @@ def find_room_for_pair(state, species_id):
     return None
 
 
+def find_empty_room_of_suitable_type(state, species_id, prefer_type=None,
+                                     sim_used=None):
+    """An EMPTY room whose TYPE suits `species_id`, for young who would
+    otherwise be sent to the den. Returns the room dict, or None.
+
+    Why this exists, in Rozaya's words: "i really, really hate that it spills
+    creatures into the den as the first thing, when you could have them go into
+    empty rooms that take them".
+
+    She was right, and the reason is subtle. A room's `allowed_species` is fixed
+    when the room is BUILT and can only ever shrink afterwards (see the
+    reconciliation in load_state, which intersects). So a species invented later
+    is invisible to every room that already existed. Measured on her park: owls
+    were listed by exactly ONE room, the owl roost, which was 100/100 full --
+    while two aviaries sat completely empty with 200 free perches between them,
+    saying `bird` only because owls did not exist when they were raised. Every
+    owlet born went to the den, and no amount of building helped, because from
+    the outside that is indistinguishable from "the den always wins".
+
+    Restricting this to EMPTY rooms is deliberate and keeps two promises at
+    once. A room with nobody in it has no lived-in character to protect, so
+    moving in cannot be a mistake -- but it also cannot mix species, which is a
+    documented harm for this player ("Mixed-species rooms are bad UX for this
+    user"). The room becomes theirs: the caller records the species in
+    `allowed_species`, so the family stays together and grows there.
+
+    The den remains the honest answer when there is genuinely nowhere -- it just
+    stops being the FIRST answer.
+
+    `prefer_type` is the room type the babies were BORN into, and it is tried
+    first. Without it this picked whichever suitable room came first in the
+    save, which on Rozaya's park sent owlets to "the front yard" -- an empty
+    outdoor room -- because owls list outdoor among the places they can live,
+    and the front yard happened to sit earlier in the file than two empty
+    aviaries. Technically allowed, and quite wrong: a family should move into a
+    room like the one they were born in, not the first door that opens. It also
+    would have quietly claimed a yard she may have wanted for the dogs.
+    """
+    def used(r):
+        if sim_used is not None:
+            return sim_used.get(r["id"], len(r.get("creatures") or []))
+        return len(r.get("creatures") or [])
+
+    def candidate(room):
+        if used(room) > 0 or room.get("slot_count", 0) < 1:
+            return False
+        if species_id in (room.get("allowed_species") or []):
+            return False      # already allowed: the normal search handles it
+        return species_id in room_type_compatible_species(room.get("type", ""))
+
+    rooms = state.get("rooms", [])
+    if prefer_type:
+        for room in rooms:
+            if room.get("type") == prefer_type and candidate(room):
+                return room
+    for room in rooms:
+        if candidate(room):
+            return room
+    return None
+
+
 def has_compatible_room(state, species_id):
     """True if any built room allows `species_id` (regardless of free
     space). Lets callers tell 'your rooms are full' from 'you have no
@@ -3098,6 +3159,24 @@ def process_expecting(state, now=None):
                 rooms, baby.get("species", species_id),
                 primary_room_id=primary_room_id, sim_used=sim_used,
             )
+            if target is None:
+                # Before the den: an EMPTY room whose TYPE suits them. This is
+                # the difference between "there is nowhere for you" and "there
+                # is nowhere that happens to have your species written down" --
+                # and only the first of those deserves the den. Moving in makes
+                # the room theirs, so siblings born after them follow through
+                # the ordinary search above rather than coming back here.
+                born_in = next((r for r in rooms
+                                if r["id"] == primary_room_id), None)
+                spare = find_empty_room_of_suitable_type(
+                    state, baby.get("species", species_id),
+                    prefer_type=(born_in or {}).get("type"),
+                    sim_used=sim_used)
+                if spare is not None:
+                    spare.setdefault("allowed_species", []).append(
+                        baby.get("species", species_id))
+                    target, reason = spare, PLACEMENT_SPILL_PRIMARY_FULL
+                    sim_used.setdefault(spare["id"], 0)
             if target is None:
                 # No room has space → the DEN (the overflow nursery). The
                 # young wait there with a keep-cue; the player builds/expands
