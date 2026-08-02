@@ -5991,19 +5991,49 @@ def _care_group(state, group, mode="both", who=""):
     # 1,557 creatures out of reach of any affection at all.
     far = []
     if mode == "affection":
-        here = _here_room(state, who)
-        here_id = here.get("id") if here is not None else None
+        # WHERE YOU ARE, including the village and the den -- not just a room.
+        # Moss: "if I'm in a room, you can only reach the babies in the room".
+        # It nearly did. Rooms you are not in were already excluded, but village
+        # and den residents counted as with-you from ANYWHERE, on the reasoning
+        # (written into this file) that they "are not rooms you stand in". That
+        # was true when it was written and is not any more -- `go to the
+        # village` steps you in, and `where am i` answers "You're in the
+        # village". So the exception outlived its reason, and left two wrong
+        # answers behind it: standing in the owl roost, `pet all owls` reached
+        # 104 -- the roost's 100 plus 4 in the village, two places away; and out
+        # in the park it petted the 4 village owls out of 109 while saying
+        # "Cared for all the owls", which is the failure that looks like
+        # success.
+        #
+        # Now one rule, the one she asked for: you reach what is where you are.
+        # A room, the village, or the den. Out in the park you are with nobody,
+        # so the reply below tells you where they all are instead of quietly
+        # doing a fraction of what you asked.
+        standing = _here_from_state(state, who) or None
+
+        def _spot(loc):
+            """Where a creature is, in the same currency as `standing`."""
+            return loc.get("id") if isinstance(loc, dict) else str(loc or "")
+
+        def _place_name(loc):
+            if isinstance(loc, dict):
+                return loc.get("name", "another room")
+            word = str(loc or "").lower()
+            if word == "village":
+                return _village_name(state)
+            if word == "den":
+                return _den_name(state)
+            return word or "somewhere else"
+
         near = []
         for c, loc in pairs:
-            room_id = loc.get("id") if isinstance(loc, dict) else None
-            if room_id is None or room_id == here_id:
-                near.append((c, loc))     # with you, or in the village/den
+            if standing and _spot(loc) == standing:
+                near.append((c, loc))
             else:
                 far.append((c, loc))
         if far and not near:
             rooms_far = _join_readable(sorted({
-                loc.get("name", "another room")
-                for _c, loc in far if isinstance(loc, dict)}))
+                _place_name(loc) for _c, loc in far}))
             return _say(
                 "care_affection_elsewhere",
                 "{label} aren't here -- they're in {rooms}. Go to one of "
@@ -6030,8 +6060,14 @@ def _care_group(state, group, mode="both", who=""):
             "care_affection_narrowed",
             "The others are in {rooms} -- go there to reach them.",
             rooms=_join_readable(sorted({
-                loc.get("name", "another room")
-                for _c, loc in far if isinstance(loc, dict)})))
+                # Name the village and the den too. Filtering to dicts here
+                # dropped them, so "the others" could be listed as nowhere at
+                # all -- an empty list in a sentence promising to say where.
+                loc.get("name", "another room") if isinstance(loc, dict)
+                else (_village_name(state) if str(loc).lower() == "village"
+                      else _den_name(state) if str(loc).lower() == "den"
+                      else str(loc))
+                for _c, loc in far})))
     return (f"Cared for {group['label']}: {reactions}."
             f"{_content_callout(pairs_for_mood, before_map)}"
             f"{_beloved_callout(cared, before_map)}{elsewhere}")
