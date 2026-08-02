@@ -1605,12 +1605,22 @@ def _group_vocabulary():
     for group in (_sexw(), _stagew(), _moodw(), _bondw()):
         vocab |= {w for w in group if w}
     vocab |= {"everyone", "everybody", "all"}
-    for sid in _loaded_species_list():
-        vocab.add(sid.lower())
-        try:
-            vocab.add(_species_word_plural(sid).lower())
-        except Exception:
-            pass
+    # Walk SPECIES_DATA, not _loaded_species_list(). That helper returns a
+    # human SENTENCE for error messages -- "cat, dog, brownie, ..." -- so this
+    # loop was iterating a string one CHARACTER at a time, adding 'c', 'a',
+    # 't', ',', ' ', and then dropping every one of them at the len >= 3 filter
+    # below. The result: not a single species name was ever in here, so no
+    # species has ever been forgiven a typo inside a group -- and every new
+    # species a modder adds would have inherited the same silence. The helper
+    # also truncates past _CATALOG_MAX, so even split on commas it would have
+    # quietly lost species once the roster grew.
+    for sid in SPECIES_DATA:
+        vocab.add(str(sid).lower())
+        for fn in (_species_word, _species_word_plural):
+            try:
+                vocab.add(fn(sid).lower())
+            except Exception:
+                pass               # a species with odd words must not break it
     return {w for w in vocab if len(w) >= 3}
 
 
@@ -4252,11 +4262,72 @@ def _peel_room_name(state, tokens):
     return "", tokens
 
 
-def _resolve_group_filters(tokens):
+def _group_filter_did_you_mean(token, state=None):
+    """One mistyped describing word inside a group -- 'all the belovid ones',
+    'look all meeters', 'pet all the baby browniesl'.
+
+    Raises _DidYouMean when something's close, so 'yes' re-runs the line with
+    just that word fixed; returns None when nothing is, and the caller falls
+    through to its plain "I couldn't tell what that means" reply.
+
+    This gap was worth finding the slow way. Read as single commands, the log's
+    'look all meeters' turns look like ordinary typos. Read as EPISODES -- the
+    turns either side -- they're the same wall on four separate nights: type it,
+    get a flat refusal listing filters, mistype the correction, give up and ask
+    a completely different way. _did_you_mean_group already existed and does
+    exactly this job, but it never ran here: once the phrase is group-SHAPED
+    ('all ...'), resolution comes down this path, and this path only ever
+    returned a sentence. A sentence you cannot say yes to is a dead end, which
+    is the whole reason CLAUDE.md's rule is RAISE, never return.
+
+    Meter names are candidates too, because 'look all meeters' is asking to SEE
+    the meters, and the near-miss for it lives in the meter vocabulary rather
+    than the group words.
+    """
+    token = (token or "").strip().lower()
+    if len(token) < 3:
+        return None
+    cands = set(_group_vocabulary())
+    if state is not None:
+        try:
+            cands.update(_near_meters(state, token) or [])
+        except Exception:
+            pass                       # a meter lookup must never break a group
+    # 0.75 is not a fresh guess -- it's the cutoff _did_you_mean_group already
+    # uses, and every typo in the real play log clears it: belovid->beloved
+    # .86, meeters->meters .92, browniesl->brownies .94, mail->male .75.
+    near = [w for w in difflib.get_close_matches(token, sorted(cands), n=3,
+                                                 cutoff=0.75) if w != token]
+    # 'browniesl' matches BOTH 'brownies' and 'brownie', and "did you mean
+    # brownies and brownie?" is two answers to a question with one answer --
+    # exactly the sort of clutter the cog-acc rules exist to keep out of a
+    # reply. difflib hands these back closest-first, so keeping the first of
+    # any singular/plural pair keeps the better one.
+    trimmed = []
+    for w in near:
+        if any(w.startswith(k) or k.startswith(w) for k in trimmed):
+            continue
+        trimmed.append(w)
+    near = trimmed
+    if not near:
+        return None
+    raise _DidYouMean(
+        _say("dym_group_filter",
+             "I couldn't tell what '{token}' means in that group. Did you mean "
+             "{options}? Say yes, or name the one you mean.",
+             token=token, options=_join_readable(near)),
+        miss=token, options=near)
+
+
+def _resolve_group_filters(tokens, state=None):
     """Turn the descriptive tokens of a group phrase into a filter dict --
     'young male cats' -> {'stage':'baby','sex':'M','species':'cat'}. Returns
     (filters, error): error is set when a word isn't a known attribute,
-    species, or filler."""
+    species, or filler.
+
+    `state` is optional and only used to offer a near-miss suggestion; without
+    it the behaviour is exactly as before.
+    """
     filters = {}
     sex_labels = _species_sex_words()
     # Read the operator's describing / grouping words once for the whole phrase
@@ -4283,6 +4354,9 @@ def _resolve_group_filters(tokens):
             if sid is not None:
                 filters["species"] = sid
             else:
+                # Offer the near miss FIRST, as an answerable question. Only if
+                # nothing's close do we fall back to listing what you can say.
+                _group_filter_did_you_mean(t, state)
                 # Was a raw f-string -- a player-visible line with no way to
                 # reword it. It also listed every filter EXCEPT a room name,
                 # which is what the person typing it usually meant.
@@ -4395,7 +4469,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
     if loc and _strip_lead(loc.lower(), ("the", "whole")).strip() == "park":
         loc = ""
 
-    filters, ferr = _resolve_group_filters(filter_tokens)
+    filters, ferr = _resolve_group_filters(filter_tokens, state)
     if ferr:
         return {"error": ferr}
     src_rooms, village_mode, loc_label, lerr = _resolve_group_location(state, loc)
