@@ -692,6 +692,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "dym_group":
         "I couldn't tell what '{token}' means. Did you mean {options}? Say "
         "yes, or name the one you mean.",
+    "dym_group_filter":
+        "I couldn't tell what '{token}' means in that group. Did you mean "
+        "{options}? Say yes, or name the one you mean.",
 
     # ---- "I don't understand you" misses (text layer) ----
     # The words the game says when it can't find what you meant -- the gentlest
@@ -1093,6 +1096,9 @@ _ANNOUNCEMENT_DOCS = {
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
     "dym_group": "{token} = the word you typed; {options} = closest group word(s)",
+    "dym_group_filter":
+        "{token} = the describing word you typed inside a group "
+        "('all the belovid ones'); {options} = closest group word(s)",
     "words_where": "{folder} = where the word files are; {n} = how many",
     "words_all_head": "{folder} = where the word files are",
     "here_but_nowhere": "(no placeholders)",
