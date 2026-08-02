@@ -28,5 +28,10 @@ docs/private/
 park_transcript.txt
 *_transcript.txt
 
+# Replay baselines (dev/replay_log.py). These hold a whole copy of the live
+# park plus every command ever typed and its reply -- the same private material
+# as user_data/, just shaped for measuring. Regenerate any time; never commit.
+dev/baselines/
+
 # Personal scratchpad for git commit messages (git commit -F msg.txt); never tracked
 msg.txt
