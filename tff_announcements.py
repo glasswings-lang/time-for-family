@@ -666,9 +666,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "I don't know the word '{token}' yet -- did you mean '{suggest}'? Say "
         "yes (or the right word) and I'll remember it.",
     "dym_verb_list":
-        "I don't know the word '{token}' yet. I can: {options}. Try one of "
-        "those -- or say 'teach {token} = <the word I know>' and I'll remember "
-        "it for next time.",
+        "I don't know the word '{token}' yet. A few I do: {options}. Say 'help' "
+        "for all of them, 'help <word>' for one -- or teach me yours: "
+        "teach {token} = <a word I know>.",
     "dym_species":
         "I don't know '{token}' yet -- did you mean '{suggest}'? Say yes (or "
         "the right animal) and I'll remember it.",
@@ -701,6 +701,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "breed_group_elsewhere":
         "None of {label} are here in {here}. Step into the room they're in and "
         "say 'breed'.",
+    "help_no_such_word":
+        "I don't know '{word}' as something I do. Say 'help' on its own for the "
+        "whole list.",
     "teach_refused":
         "I can't make '{word}' mean something -- it's one of the little joining "
         "words every command is built from ('the', 'a', 'to'), so teaching it "
@@ -1117,6 +1120,9 @@ _ANNOUNCEMENT_DOCS = {
     "breed_group_elsewhere":
         "{label} = the group they named; {here} = the room they're standing in. "
         "Shown when a breed group covers no one in the room you're in",
+    "help_no_such_word":
+        "{word} = what they asked help about. Shown for 'help <something I "
+        "don't do>'",
     "teach_refused":
         "{word} = the word they tried to teach. Shown when it's a structural "
         "word ('the', 'a', 'to') that can never safely become a verb",

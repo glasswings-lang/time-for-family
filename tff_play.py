@@ -49,6 +49,7 @@ from tff_engine import (
     taken_names, random_creature_name,
 )
 import tff_parse
+import tff_grammar
 import tff_playlog
 import tff_vocab
 
@@ -802,61 +803,61 @@ def _room_closeness_line(room):
 
 
 def _actions_hint():
+    # Short, and pointing somewhere. This used to list seven verbs of
+    # twenty-eight and stop -- Rozaya: "Surely it should point you to help, the
+    # commands list is huge, with a section on, like, you can teach that x means
+    # y". A handful of examples is enough to unstick someone; the full list is
+    # one word away, and so is adding a word of your own.
     return _say(
         "miss_actions_hint",
-        "You can: adopt <species>, build <room type>, care for <room>, "
-        "breed <room>, move <creature> to <room or village>, dig <number>, "
-        "or look at <room / creature / village>.")
+        "You can: look, adopt <animal>, care for <room>, move <creature> to "
+        "<room>. Say 'help' for everything I do, 'help <word>' for one of "
+        "them, or teach me your own: teach <your word> = <a word I know>.")
 
 
-def _help_text():
-    return (
-        "Type a command in plain words:\n"
-        "  look                              - describe the whole park\n"
-        "  look at <room / creature / village> - zoom in on one thing\n"
-        "  look meters                       - a care readout of every room\n"
-        "  look memorial                     - everyone who's grown up and left for the wild\n"
-        "  look expecting                    - pairs who are going to have babies\n"
-        "  go to <room>                      - step into a room (a bare 'look' then shows just it)\n"
-        "  leave                             - step back out to the park\n"
-        "  where am I                        - which room you're standing in\n"
-        "  list <group> / show me the <group> - round up + describe a group\n"
-        "      (list cats, show me the elders, list the lonely ones, list rooms)\n"
-        "  adopt <species>                   - bring a pair home (adopt cat)\n"
-        "  dig <number>                      - gather building materials\n"
-        "  build <room type> [called <name>] - build a room (build indoor)\n"
-        "  move <creature> to <room / village> - relocate a creature\n"
-        "  move <group> to <room / village>  - relocate a whole group\n"
-        "      (all in <room>, everyone, all the cats, all the males)\n"
-        "  care / pet / refill               - tends the place you're standing in\n"
-        "      (step into a room / the village / the den first, with 'go to')\n"
-        "  care for <room>                   - refill meters + give affection\n"
-        "  care for <creature>               - give one creature affection\n"
-        "  care for <group>                  - tend a whole group at once\n"
-        "      (all the cats, everyone in <room>)\n"
-        "      filter a group by age (baby/adult/elder), sex (male/female),\n"
-        "      mood (lonely), species, and room: 'all the lonely adult cats'\n"
-        "  breed <room>                      - try to breed the pairs there\n"
-        "      also a group: 'breed the cats', 'breed all' (every room at once)\n"
-        "  things                            - what you've dug up that you could give\n"
-        "  give <thing> to <creature>        - a gift is theirs for good\n"
-        "  rename <creature> to <name>       - give a creature a new name\n"
-        "  tidy names                        - anyone sharing a name gets their own\n"
-        "  expand <room> [by N / to N]       - add slots at once (expand indoor 1 by 8)\n"
-        "  convert <room> to <room type>     - change a room's type\n"
-        "  let <species> live in <room>      - welcome a species into a room (let mice live here)\n"
-        "  autobreed on / off                - let pairs breed on their own\n"
-        "  make a new critter                - invent your own animal (I'll ask a few questions)\n"
-        "  make a new room                   - invent a room type for them to live in\n"
-        "  edit <critter>                    - change one you made (colours, names, babies word...)\n"
-        "  species                           - animals in your park + others you could welcome\n"
-        "  room types                        - kinds of room you can build (+ what they cost)\n"
-        "  meters                            - the care meters each kind of room has\n"
-        "  (rooms take a number: 'expand 4', 'care for 2'. Teach your own words in\n"
-        "   park_words/actions.txt, room nicknames in park_words/rooms.txt, and\n"
-        "   'make' words in park_words/create.txt.)\n"
-        "  reload                            - re-read species/room files after editing them\n"
-        "  reset                             - wipe the park and start over"
+def _help_text(topic=""):
+    """Everything the game does -- built from tff_grammar, not hand-listed.
+
+    The block this replaced was forty-five hand-written lines, and it drifted:
+    it still advertised "breed all - every room at once" hours after that was
+    deliberately retired, and named fifteen verbs when the game had twenty-eight.
+    dev/grammar_sheet_smoke.py holds the table against the real dispatch, so a
+    verb cannot exist without appearing here.
+
+    `topic` answers about ONE verb ('help move'). Rozaya, on the short list the
+    game offers when it doesn't know a word: "Surely it should point you to
+    help, the commands list is huge, with a section on, like, you can teach that
+    x means y". Both halves of that are here -- and dumping twenty-eight lines
+    at someone who asked about one thing is its own kind of unhelpful.
+    """
+    words = tff_vocab.verb_word_map()
+    if (topic or "").strip():
+        one = tff_grammar.render_help(words, topic=topic)
+        if one:
+            return one
+        return _say("help_no_such_word",
+                    "I don't know '{word}' as something I do. Say 'help' on "
+                    "its own for the whole list.", word=topic.strip())
+    return tff_grammar.render_help(words) + (
+        "\n\n"
+        "  Some things worth knowing about, that aren't their own word:\n"
+        "      look memorial      everyone who grew up and left for the wild\n"
+        "      look expecting     pairs who are going to have babies\n"
+        "      make a new critter invent your own animal (I'll ask a few things)\n"
+        "      make a new room    invent a kind of room for them to live in\n"
+        "      let <animal> live in <room>   welcome a species into a room\n"
+        "\n"
+        "  Groups: pick by age (baby / adult / elder), sex (male / female),\n"
+        "  mood (lonely), species, or room -- 'all the lonely adult cats',\n"
+        "  'everyone in <room>'.\n"
+        "\n"
+        "  YOUR WORDS. Teach me one any time:\n"
+        "      teach <your word> = <a word I know>      (teach fuss = pet)\n"
+        "  It goes straight into park_words/actions.txt, where you can reword\n"
+        "  it, delete it, or turn it off. Room nicknames live in rooms.txt\n"
+        "  and 'make' words in create.txt. Say 'words' to see the files.\n"
+        "\n"
+        "  Say 'help <word>' for one thing on its own -- 'help move'."
     )
 
 
@@ -3563,11 +3564,17 @@ def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     # word, which is exactly the retry we now decline to learn from. It asks
     # for the explicit form instead, so the offer the game makes and the offer
     # it can actually honour are the same offer.
+    # A FEW examples, then point at help -- not a partial list presented as the
+    # whole one. Rozaya: "Why does the message still list so few bits? ...
+    # Surely it should point you to help, the commands list is huge, with a
+    # section on, like, you can teach that x means y". It named fifteen of
+    # twenty-eight and read like that was everything. Six is enough to unstick
+    # someone; 'help' has the rest, and 'help <word>' has just the one.
     return _say("dym_verb_list",
-                "I don't know the word '{token}' yet. I can: {options}. Try one "
-                "of those -- or say 'teach {token} = <the word I know>' and "
-                "I'll remember it for next time.",
-                token=token, options=", ".join(pool))
+                "I don't know the word '{token}' yet. A few I do: {options}. "
+                "Say 'help' for all of them, 'help <word>' for one -- or teach "
+                "me yours: teach {token} = <a word I know>.",
+                token=token, options=", ".join(list(pool)[:6]))
 
 
 def _ask_learn_species(save_path, token, orig_text, who=""):
@@ -11559,7 +11566,7 @@ def _run_command(save_path, text, who=""):
     if _g == "reload":
         return reload_content()
     if _g == "help":
-        return _help_text()
+        return _help_text(_strip_lead(rest, ("with", "on", "about", "for", "me")))
     return _say("not_understood", "I didn't understand '{text}'. {hint} Say "
                 "'help' for the full list.", text=text, hint=_actions_hint())
 
