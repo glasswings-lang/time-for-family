@@ -7209,11 +7209,36 @@ def breed(save_path, room, who=""):
             # one-candidate case breeding a room from the park and reporting
             # "the breeding pairs HERE" -- the same lie about where you are,
             # just harder to notice because it only shows up in a small park.
+            #
+            # Name WHERE they are, the way the affection path does. This used to
+            # borrow care_here_park, so 'breed the cats' -- a named group, not a
+            # park-wide sweep -- was answered with a sentence about tending the
+            # whole park at once and a pointer to 'look park'. Every phrasing
+            # got it: 'breed all', 'breed everyone', 'breed all rooms',
+            # 'breed the cats'. Moss: "I'm still getting the old message when
+            # I try breed all. What happened to checking all itterations of a
+            # move?" -- a fair question; one phrasing was checked and the rest
+            # assumed.
+            # Rooms where this group's members ACTUALLY are, not every room the
+            # park has. Built from the pairs, the same way the affection path
+            # does it: `_rooms` spans the whole group query, so 'breed the cats'
+            # was naming the fish tank and the tribble bin.
+            _where, _seen = [], set()
+            for _c, _loc in (group.get("pairs") or []):
+                if isinstance(_loc, dict) and _loc.get("id") not in _seen:
+                    _seen.add(_loc.get("id"))
+                    _where.append(_loc.get("name", "a room"))
+            if not _where:
+                _where = [r.get("name", "a room") for r in _rooms]
+            # Phrased so no verb has to agree with the label -- "Everyone aren't
+            # here" was the first attempt, and "all the cats is" would be the
+            # other half of that mistake.
             return _say(
-                "care_here_park",
-                "No need to tend the whole park at once any more. Step into a "
-                "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
-                "room. Or 'look park' to see them all.", verb="breed")
+                "breed_group_from_park",
+                "You're out in the park. To breed {label}, go to {rooms} and "
+                "say 'breed' once you're there.",
+                label=(group.get("label", "them") or "them"),
+                rooms=_cap_and_tally(_where, "room"))
         return _breed_group(state, group)
     target = _resolve_room(state, room)
     if target is None:
@@ -11413,6 +11438,160 @@ def command(save_path, text, who=""):
             _LOADED.clear()
 
 
+# Ten minutes. Long enough that you left the keyboard, short enough that a
+# tea break still gets you the news.
+_AWAY_REPORT_MIN_SECONDS = 600
+
+
+def _away_report(state):
+    """What happened while you weren't here, as one short block -- or ''.
+
+    The engine has always worked this out. apply_elapsed_time runs every offline
+    pass and stashes each result on the state ("caller can read
+    state['_offline_production'] to surface what happened", says its own
+    comment), and one of them notes that "the announcer pops the key". The
+    announcer was the wxPython GUI's, and it went with the GUI. So since that
+    retirement the game has computed a full account of your absence on every
+    single launch and silently discarded it, while a hundred-odd "While you were
+    away..." messages sat registered and unreachable.
+
+        "So that's where the new updates went! I wondered why I didn't get
+         updates when I launched the game"
+
+    Bounded on purpose, and this is not a nicety. This park holds 2,151 in the
+    village alone; a report that named every creature would be exactly the wall
+    of text the roll-call cap exists to prevent, arriving at the worst possible
+    moment -- the first thing spoken on opening the game. So every line names a
+    couple and tallies the rest, and each POPS its key so a report is delivered
+    once and never repeats on the next command.
+    """
+    lines = []
+
+    def pop(key, default=None):
+        return state.pop(key, default) if key in state else default
+
+    # An absence, not a tick. Below this the park was simply running while you
+    # read the last reply, and the things that happen in ten minutes are not
+    # news you came back to.
+    away = pop("_offline_elapsed", 0.0) or 0.0
+    if away < _AWAY_REPORT_MIN_SECONDS:
+        for _k in ("_offline_pairs", "_offline_births", "_offline_life_stages",
+                   "_offline_sanctuary", "_offline_den_home",
+                   "_offline_friends", "_offline_production",
+                   "_offline_dep_cleared", "_offline_breeding"):
+            pop(_k)
+        return ""
+
+    # New pairs -- (cat_a, cat_b, room_name)
+    pairs = pop("_offline_pairs") or []
+    if pairs:
+        if len(pairs) == 1:
+            a, b, room = pairs[0]
+            lines.append(_say(
+                "pair_formed_offline_one",
+                "While you were away, {cat_a_name} and {cat_b_name} became a "
+                "pair in {room_name}.",
+                cat_a_name=a.get("name", "one"), cat_b_name=b.get("name", "another"),
+                room_name=room))
+        else:
+            lines.append(_say(
+                "pair_formed_offline_many",
+                "While you were away, new pairs formed: {pair_descriptions}.",
+                pair_descriptions=_cap_and_tally(
+                    ["%s and %s" % (a.get("name", "one"), b.get("name", "another"))
+                     for a, b, _r in pairs], "pair")))
+
+    # Births placed while away -- process_expecting's records.
+    births = pop("_offline_births") or []
+    if births:
+        _names = []
+        for rec in births:
+            if isinstance(rec, dict):
+                for baby in (rec.get("babies") or []):
+                    if isinstance(baby, dict) and baby.get("name"):
+                        _names.append(baby["name"])
+        if _names:
+            lines.append(_say(
+                "away_births",
+                "While you were away, {n} {word} born: {names}.",
+                n=len(_names), word=("baby was" if len(_names) == 1
+                                     else "babies were"),
+                names=_cap_and_tally(_names, "baby")))
+
+    # Life stages -- (new_elders, new_retirees, new_settled), each (name, species)
+    stages = pop("_offline_life_stages") or []
+    if len(stages) == 3:
+        elders, retirees, settled = stages
+        for group, one_key, one_dflt, many_key, many_dflt, noun in (
+            (elders, "creature_became_elder_offline_one",
+             "While you were away, {name} became an elder.",
+             "creature_became_elder_offline_many",
+             "While you were away, some became elders: {names}.", "elder"),
+            (retirees, "creature_retired_offline_one",
+             "While you were away, {name} retired from breeding.",
+             "creature_retired_offline_many",
+             "While you were away, some retired from breeding: {names}.",
+             "one"),
+            (settled, "creature_settled_offline_one",
+             "While you were away, {name} decided this is home.",
+             "creature_settled_offline_many",
+             "While you were away, some decided this is home: {names}.",
+             "one"),
+        ):
+            names = [n for n, _sp in (group or []) if n]
+            if not names:
+                continue
+            if len(names) == 1:
+                lines.append(_say(one_key, one_dflt, name=names[0]))
+            else:
+                lines.append(_say(many_key, many_dflt,
+                                  names=_cap_and_tally(names, noun)))
+
+    # Emigration / sanctuary -- (to_wild, to_village), lists of names
+    sanct = pop("_offline_sanctuary") or []
+    if len(sanct) == 2:
+        to_wild, to_village = sanct
+        wild_names = [n for n in (to_wild or []) if isinstance(n, str)]
+        if wild_names:
+            if len(wild_names) == 1:
+                lines.append(_say(
+                    "wild_emigration_offline_one",
+                    "While you were away, {name} went to live in the wild.",
+                    name=wild_names[0]))
+            else:
+                lines.append(_say(
+                    "wild_emigration_offline_many",
+                    "While you were away, some went to live in the wild: "
+                    "{names}.",
+                    names=_cap_and_tally(wild_names, "one")))
+
+    # The den's overflow nursery -- who is now waiting, and who ran out of time.
+    den = pop("_offline_den_home") or {}
+    if isinstance(den, dict):
+        ready = [c.get("name") for c in (den.get("young_ready") or [])
+                 if isinstance(c, dict) and c.get("name")]
+        if ready:
+            lines.append(_say(
+                "away_den_ready",
+                "While you were away, {n} at {den_name} grew big enough to "
+                "need a room: {names}.",
+                n=len(ready), den_name=_den_name(state),
+                names=_cap_and_tally(ready, "one")))
+
+    # Keys we deliberately don't report on, popped so they can't pile up in the
+    # save: friendships (quiet by design), elder production (shown by the
+    # inventory), cleared nursing tethers (plumbing, not news).
+    for _quiet in ("_offline_friends", "_offline_production",
+                   "_offline_dep_cleared", "_offline_breeding"):
+        pop(_quiet)
+
+    if not lines:
+        return ""
+    return _say("away_header", "While you were away:") + "\n" + "\n".join(
+        "  - " + ln.replace("While you were away, ", "").replace(
+            "While you were away ", "") for ln in lines)
+
+
 def _command_body(save_path, text, who=""):
     """One command, start to finish. Split out so command() can bound the
     load cache around it without indenting the whole body under a try."""
@@ -11422,6 +11601,16 @@ def _command_body(save_path, text, who=""):
     # memorial before, diff after, and lead the reply with a warm send-off --
     # a raised creature heading off to live is a moment to mark, not swallow.
     _before = _remembered_count(save_path)
+    # The account of your absence goes FIRST, before whatever you typed -- it is
+    # news, and news read out after the answer to a question gets missed.
+    _away = ""
+    try:
+        _st = _load(save_path)
+        _away = _away_report(_st)
+        if _away:
+            _save(_st)          # the keys were popped; don't report them twice
+    except Exception:
+        _away = ""              # a broken report must never cost you your turn
     try:
         reply = (look(save_path, who=who) if not text
                  else _run_command(save_path, text, who))
@@ -11449,6 +11638,8 @@ def _command_body(save_path, text, who=""):
         reply = dym.message
     note = _departure_note(save_path, _before)
     final = f"{note}\n\n{reply}" if note else reply
+    if _away:
+        final = f"{_away}\n\n{final}"
     # Quiet play log: every typed command + the whole reply lands in
     # <save>.play.jsonl, so a turn that FOUGHT the player (a refusal, a dead
     # end) leaves a trace we can read back -- the feed only records moves that

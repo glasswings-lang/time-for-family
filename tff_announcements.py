@@ -54,6 +54,12 @@ DEFAULT_ANNOUNCEMENTS = {
     # Pair formation
     "pair_formed_one": "{cat_a_name} and {cat_b_name} have become a pair in {room_name}.",
     "pair_formed_many": "New pairs formed: {pair_descriptions}.",
+    "away_header": "While you were away:",
+    "away_births":
+        "While you were away, {n} {word} born: {names}.",
+    "away_den_ready":
+        "While you were away, {n} at {den_name} grew big enough to need a "
+        "room: {names}.",
     "pair_formed_offline_one": (
         "While you were away, {cat_a_name} and {cat_b_name} became a pair in {room_name}."
     ),
@@ -182,6 +188,13 @@ DEFAULT_ANNOUNCEMENTS = {
         "The pairs in this room have retired from breeding — "
         "they're past their species' elder age."
     ),
+    # Standing OUT in the park. Distinct from breed_group_elsewhere,
+    # which is for standing IN a room while they are in another --
+    # reusing that key here made a silent duplicate, and the later
+    # definition in a dict literal simply wins.
+    "breed_group_from_park":
+        "You're out in the park. To breed {label}, go to {rooms} and say "
+        "'breed' once you're there.",
     "breed_still_bonding": (
         "{cat_a_name} and {cat_b_name} are still bonding — "
         "about {remaining} until they pair. "
@@ -1475,6 +1488,10 @@ _ANNOUNCEMENT_DOCS = {
     "auto_breeding_on": "(no placeholders)",
     "pair_formed_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "pair_formed_many": "{pair_descriptions}",
+    "away_header": "(no placeholders)",
+    "away_births": "{n} = how many; {word} = was/were; {names} = the babies",
+    "away_den_ready":
+        "{n} = how many; {den_name} = the den's name; {names} = who they are",
     "pair_formed_offline_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "pair_formed_offline_many": "{pair_descriptions}",
     "expecting_on_launch_summary": "{parts}",
@@ -1521,6 +1538,8 @@ _ANNOUNCEMENT_DOCS = {
     "breed_no_pairs": "(no placeholders)",
     "breed_all_young": "(no placeholders)",
     "breed_all_old": "(no placeholders)",
+    "breed_group_from_park":
+        "{label} = the group asked for; {rooms} = the rooms they are actually in",
     "breed_still_bonding": "{cat_a_name}, {cat_b_name}, {remaining}",
     "breed_still_growing": "{cat_a_name}, {cat_b_name}, {remaining}",
     "breed_all_resting_one": "{pair_id}, {litter_label}, {remaining}",
