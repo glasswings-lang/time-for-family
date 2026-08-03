@@ -196,6 +196,17 @@ INTERNAL = {
     "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
     "tff_vocab.py:TWO_OBJECT_VERBS": "canonical group ids -- a grammar rule, not words",
+    "tff_play.py:_HERE_IS_A_DESTINATION": "canonical group ids -- which verbs "
+                                          "read a trailing 'here' as the place "
+                                          "to put someone ('adopt mice here', "
+                                          "'move Finny here'), so it arrives as "
+                                          "'to <room>'. Same kind of entry as "
+                                          "_HERE_IS_A_SCOPE below: a grammar "
+                                          "rule about verbs, not words a player "
+                                          "types. (Was _HERE_IS_REDUNDANT until "
+                                          "adopt stopped throwing the word away; "
+                                          "the rename is what tripped this "
+                                          "check, which is the check working.)",
     "tff_play.py:_HERE_IS_A_SCOPE": "canonical group ids -- which verbs read a "
                                     "trailing 'here' as a scope rather than a "
                                     "target. The words a player types for those "

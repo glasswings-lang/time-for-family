@@ -142,13 +142,49 @@ def main():
     elif "which animal" not in low:
         fails.append(f"'adopt here' didn't ask which animal: {reply[:130]!r}")
 
+    # 7. 'here' must reach EVERY verb that takes a room -- including the ones
+    #    that re-parse the whole line. rename / convert / change / give used
+    #    `text`, the raw input, so the pre-dispatch 'here' rewrite was silently
+    #    discarded for exactly those four and 'here' fell through to a fuzzy
+    #    creature match ("Which creature did you mean - Etheren, Etherelle...?").
+    #    And `move` wasn't a destination verb at all, so `move X here` produced
+    #    "Move X Indoor 1 to which room?" -- a reply that isn't a command, on
+    #    the most natural phrasing of the thing she was fighting.
+    tff_play.command(save, "leave", who=WHO)
+    tff_play.command(save, f"go to {first}", who=WHO)
+    st = tff_play._load(save)
+    src = next((r for r in st["rooms"] if r["name"] == second), {})
+    stray = next((c.get("name") for c in src.get("creatures", [])), None)
+    if stray:
+        reply = tff_play.command(save, f"move {stray} here", who=WHO)
+        # Check the WORLD, not the wording. Looking for the room name in the
+        # reply passed on the broken code, because the failure reply is
+        # "Move X Indoor 1 to which room? ... You can move to: <every room>"
+        # -- which contains the room name we were hunting for. A check that
+        # greps the sentence describing the failure for a word the failure
+        # happens to contain is no check at all.
+        after = tff_play._load(save)
+        dest = next((r for r in after["rooms"] if r["name"] == first), {})
+        if stray not in {c.get("name") for c in dest.get("creatures", [])}:
+            fails.append(f"'move {stray} here' didn't put them in {first}: "
+                         f"{reply[:130]!r}")
+
+    reply = tff_play.command(save, "convert here into an aviary", who=WHO)
+    if "no room called 'here'" in reply.lower():
+        fails.append(f"'convert here' never saw the room: {reply[:120]!r}")
+
+    reply = tff_play.command(save, "rename here to the snuggery", who=WHO)
+    if "couldn't find 'here'" in reply.lower() or "which creature" in reply.lower():
+        fails.append(f"'rename here' never saw the room: {reply[:120]!r}")
+
     if fails:
         print("FAIL")
         for f in fails:
             print("  -", f)
         return 1
-    print("OK - two names move together, 'here' means here, and a bare adopt "
-          "uses the room you're standing in without getting stuck in it.")
+    print("OK - two names move together, 'here' means here for move/rename/"
+          "convert as well as adopt, and a bare adopt uses the room you're "
+          "standing in without getting stuck in it.")
     return 0
 
 

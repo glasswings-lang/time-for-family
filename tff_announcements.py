@@ -695,6 +695,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "dym_group_filter":
         "I couldn't tell what '{token}' means in that group. Did you mean "
         "{options}? Say yes, or name the one you mean.",
+    "care_room_elsewhere":
+        "{room_name} is somewhere else -- go there first ('go to {room_name}') "
+        "and a plain '{verb}' tends it.",
+    "breed_group_elsewhere":
+        "None of {label} are here in {here}. Step into the room they're in and "
+        "say 'breed'.",
 
     # ---- "I don't understand you" misses (text layer) ----
     # The words the game says when it can't find what you meant -- the gentlest
@@ -1096,6 +1102,12 @@ _ANNOUNCEMENT_DOCS = {
     "dym_creature": "{token} = the word you typed; {options} = closest name(s)",
     "dym_room": "{token} = the word you typed; {options} = closest room name(s)",
     "dym_group": "{token} = the word you typed; {options} = closest group word(s)",
+    "care_room_elsewhere":
+        "{room_name} = the room they named; {verb} = refill / pet / care, "
+        "whichever they said. Shown when you tend a room you aren't standing in",
+    "breed_group_elsewhere":
+        "{label} = the group they named; {here} = the room they're standing in. "
+        "Shown when a breed group covers no one in the room you're in",
     "dym_group_filter":
         "{token} = the describing word you typed inside a group "
         "('all the belovid ones'); {options} = closest group word(s)",

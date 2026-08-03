@@ -50,12 +50,21 @@ def build(save):
     rather than assuming one pass is enough.
     """
     tff_play.command(save, "go to the park", who=WHO)
-    for attempt in range(12):
+    # TWO rooms. With one, the chores check below has no second room to watch
+    # and skips itself in silence -- it passed against the buggy code twice
+    # before that was noticed. A check that quietly has nothing to check reads
+    # exactly like a check that passed.
+    built = 0
+    for attempt in range(24):
         random.seed(attempt)
         tff_play.command(save, "dig 100", who=WHO)
         reply = tff_play.command(save, "build an indoor room", who=WHO)
         if "can't build" not in reply.lower():
-            break
+            built += 1
+            if built >= 2:
+                break
+    if built < 2:
+        return None, None
     tff_play.command(save, "adopt cats", who=WHO)
     st = tff_play._load(save)
     room = next((r for r in st["rooms"]
@@ -118,13 +127,78 @@ def main():
         fails.append(f"a plain 'pet' in {room_name!r} stopped working: "
                      f"{reply[:110]!r}")
 
+    # THE CHORES, same rule. Moss: "I mean to refill in that room. If you look
+    # at where I am when I refill, I'm usually in a room and, up til now,
+    # thought I was just refilling from that room. Though I thought it was a
+    # little odd that the meeters were full..."
+    #
+    # She was right about the plain forms -- of 43 refills in the play log, every
+    # one from inside a room touched only that room. But NAMING a meter escaped
+    # it: `fill all water` from inside Indoor 2 topped up all 25 rooms, and a
+    # bare `fill water` asked "which room did you mean?" of someone visibly
+    # standing in one. Those meters full when she hadn't filled them was the
+    # only symptom. Doing twenty-five times what you asked is the same class of
+    # failure as doing a fraction of it.
+    st = tff_play._load(save)
+    others = [r for r in st["rooms"] if r["name"] != room_name]
+    if others:
+        other = others[0]["name"]
+        # drain a meter in the OTHER room so we can see whether it gets touched
+        st = tff_play._load(save)
+        far = next(r for r in st["rooms"] if r["name"] == other)
+        # It must be the WATER meter specifically -- the command under test is
+        # `fill all water`. An earlier version drained whichever meter happened
+        # to come first (often food), which `fill all water` would never touch,
+        # so the check passed against the buggy code.
+        drained = next((k for k in far.get("meters", {}) if "water" in k.lower()),
+                       None)
+        if drained is None:
+            fails.append(f"test setup: {other!r} has no water meter to watch "
+                         f"({sorted(far.get('meters', {}))}) -- this check "
+                         f"proves nothing")
+        else:
+            far["meters"][drained] = 0.0
+            tff_play._save(st)
+            for cmd in ("fill all water", "fill water", "refill"):
+                run(room_name, cmd)
+            st = tff_play._load(save)
+            far = next(r for r in st["rooms"] if r["name"] == other)
+            if far["meters"].get(drained, 0.0) > 0.01:
+                fails.append(
+                    f"topping up from inside {room_name!r} reached {other!r} "
+                    f"-- chores must stay in the room you're standing in")
+
+    # ...and from the park it does NOT sweep. This check asserted the opposite
+    # a few hours ago, on the strength of dev/meter_scope_smoke.py, which was
+    # written to make "one meter, every room" work from anywhere. Moss
+    # retired that: "everything in rooms stays in those rooms. Bulk care needs
+    # to *go*." What survives is the rule that actually mattered -- never wall
+    # the player. The reply has to say where to go and what to type.
+    st = tff_play._load(save)
+    for r in st["rooms"]:
+        for k in r.get("meters", {}):
+            r["meters"][k] = 0.0
+    tff_play._save(st)
+    reply = run(None, "fill all water")
+    if "topped up" in reply.lower():
+        fails.append(f"'fill all water' from the park still swept every room: "
+                     f"{reply[:130]!r}")
+    elif not ("go to" in reply.lower() and "room" in reply.lower()):
+        fails.append(f"'fill all water' from the park refused without saying "
+                     f"where to go: {reply[:130]!r}")
+    st = tff_play._load(save)
+    if any(v > 0.01 for r in st["rooms"] for v in r.get("meters", {}).values()):
+        fails.append("a park-wide fill still topped meters up despite the "
+                     "redirect -- the refusal isn't refusing")
+
     if fails:
         print("FAIL")
         for f in fails:
             print("  -", f)
         return 1
-    print("OK - group care reaches only where you're standing, names the "
-          "places it didn't reach, and refuses to fake it from the park.")
+    print("OK - cuddles and chores both reach only where you're standing, the "
+          "reply names what it didn't reach, and the watering-can rounds still "
+          "work from the park.")
     return 0
 
 

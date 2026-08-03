@@ -169,7 +169,14 @@ def main():
     check("couldn't find" in r.lower(),
           "'move Nobody to Cozy Room' -> not found", r[:80])
 
+    # Tending a room now requires standing in it (Moss, 2026-08-02:
+    # "everything in rooms stays in those rooms" -- caring from across the
+    # park told her she was somewhere she was not). These checks are about
+    # typo-mending and meter phrasing, not distance, so step in first and
+    # keep testing what they were written to test.
+    do("go to Cozy Room")
     r = do("care for Cozy Room")
+    do("leave")
     check("cozy room" in r.lower()
           and ("refill" in r.lower() or "affection" in r.lower()),
           "'care for Cozy Room' -> meters + affection", r[:80])
@@ -556,7 +563,9 @@ def main():
     check("cozy room" in r.lower() and "don't know" not in r.lower(),
           "'care fro Cozy Room' -> 'fro' mended to 'for', room cared", r[:80])
 
+    do("go to Cozy Room")
     r = do("refill teh water")                # 'teh' slip -> 'the' (shipped)
+    do("leave")
     check("topped up" in r.lower() or "full" in r.lower(),
           "'refill teh water' -> 'teh' mended to 'the', meter topped up", r[:80])
 
@@ -1461,10 +1470,14 @@ def main():
           "sound_cue_for: reads the '> line' from a feed entry")
 
     # --- individual meters: 'refill the water in <room>' tops up just that one ---
+    do("go to Cozy Room")
     r = do("refill the water in Cozy Room")
+    do("leave")
     check("topped up" in r.lower() and "full now" in r.lower(),
           "'refill the water in <room>' -> tops up one meter", r[:80])
+    do("go to Cozy Room")
     r = do("top up Cozy Room's food")
+    do("leave")
     check("topped up" in r.lower() and "food" in r.lower(),
           "\"top up <room>'s food\" -> one meter by possessive", r[:80])
     # a group phrase with 'in <room>' is NOT mistaken for a meter
