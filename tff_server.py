@@ -485,6 +485,13 @@ def main(argv):
         print("\nserver stopped.")
         if hb:
             hb.stop()
+        # A park being LOOKED at holds its bookkeeping in memory for a few
+        # seconds rather than writing the whole thing out per look. On the way
+        # down there is no later turn to carry it, so write it now.
+        try:
+            P.flush_park(save_path)
+        except Exception:
+            pass
     return 0
 
 

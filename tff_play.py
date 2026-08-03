@@ -131,14 +131,23 @@ def _load(save_path):
     tff_engine.STATE_FILE = Path(save_path)
     state = load_state()
     apply_elapsed_time(state)
+    # Anything still pending for this park is bookkeeping about a copy we have
+    # just replaced. Writing it later would push a stale park over a fresh one
+    # -- including over another process's move, since a shared park is played
+    # by the server AND a kin. Dropping it costs a page marker.
+    _DEFERRED.pop(key, None)
+    _DEFERRED_IDLE.pop(key, None)
     if _LOAD_DEPTH > 0:
         _LOADED[key] = state
     return state
 
 
 def _save(state):
-    _DEFERRED.pop(str(tff_engine.STATE_FILE), None)   # a real save covers it
+    path = str(tff_engine.STATE_FILE)
+    _DEFERRED.pop(path, None)                         # a real save covers it
     save_state(state)
+    # The park just landed, so the bookkeeping clock starts again from here.
+    _LAST_WRITE[path] = time.monotonic()
     # Point the cache at what's now on disk, so a later read in the same
     # command sees the save that just happened. Only inside a command, for the
     # same reason _load only reads it there.
@@ -173,23 +182,82 @@ def _save_later(state):
         _save(state)
 
 
-def _flush_deferred_saves():
-    """Write anything left pending. Called once as a turn ends. A failure here
-    must never swallow the reply the player is waiting on -- a lost page marker
-    costs them one 'next'."""
-    if not _DEFERRED:
+# Parks whose ONLY unwritten change is the clock: a plain `look` advanced time
+# and nothing else happened. Separate from _DEFERRED on purpose -- see below.
+_DEFERRED_IDLE = {}
+# How often a park writes itself out for the clock alone.
+_IDLE_WRITE_SECONDS = 5.0
+_LAST_WRITE = {}
+
+
+def _save_time_later(state):
+    """For a turn that changed NOTHING but the clock.
+
+    `look` was writing the whole park -- on a 5,864-creature park that is two
+    thirds of the cost of the command -- purely to record that time had passed.
+    Nobody is owed that on the exact turn it happens: real time is real time,
+    and the next move (or the next look a few seconds later) writes it.
+
+    Deliberately NOT the same thing as `_save_later`. That one carries the
+    per-player pending state -- an open edit session, a walkthrough, an
+    unanswered "did you mean" -- and every one of those has to be on disk
+    before the player's NEXT line arrives, or their 'yes' answers a question
+    the park has forgotten asking. Rate-limiting those broke `go to` inside
+    five seconds while this change was being measured, which is how the two
+    came to be separate.
+    """
+    if _LOAD_DEPTH > 0:
+        _DEFERRED_IDLE[str(tff_engine.STATE_FILE)] = state
+    else:
+        _save(state)
+
+
+def _flush_deferred_saves(force=False):
+    """Write anything left pending as the turn ends.
+
+    Pending PLAYER state always lands now. The clock-only parks land at most
+    once every few seconds, unless `force` (a server shutting down, with no
+    later turn to carry it). A failure here must never swallow the reply the
+    player is waiting on -- a lost page marker costs them one 'next'.
+    """
+    if not _DEFERRED and not _DEFERRED_IDLE:
         return
     was = tff_engine.STATE_FILE
+    now = time.monotonic()
+
+    def _write(path, state):
+        try:
+            tff_engine.STATE_FILE = Path(path)
+            save_state(state)
+            _LAST_WRITE[path] = now
+        except Exception:
+            pass
+
     try:
-        while _DEFERRED:
+        while _DEFERRED:                       # player state -- always
             path, state = _DEFERRED.popitem()
-            try:
-                tff_engine.STATE_FILE = Path(path)
-                save_state(state)
-            except Exception:
-                pass
+            _DEFERRED_IDLE.pop(path, None)     # same object; one write covers it
+            _write(path, state)
+        for path in list(_DEFERRED_IDLE):      # the clock -- when it's due
+            last = _LAST_WRITE.get(path)
+            if not force and last is not None and now - last < _IDLE_WRITE_SECONDS:
+                continue
+            _write(path, _DEFERRED_IDLE.pop(path))
     finally:
         tff_engine.STATE_FILE = was
+
+
+def flush_park(save_path=None):
+    """Write out any pending bookkeeping right now.
+
+    For a host that knows when a quiet moment is -- the server calls this when
+    it shuts down, so a park that has only been LOOKED at still lands on disk
+    rather than waiting for a next turn that isn't coming.
+    """
+    key = str(save_path) if save_path is not None else None
+    if key is not None and key not in _DEFERRED and key not in _DEFERRED_IDLE:
+        return
+    _flush_deferred_saves(force=True)
 
 
 def reload_content():
@@ -5033,7 +5101,7 @@ def look(save_path, focus="", who=""):
     creature name, or 'village' to zoom in. Reading-only -- it never changes
     anything except letting time pass."""
     state = _load(save_path)
-    _save_later(state)  # persist the time that passed on load, once, at the end
+    _save_time_later(state)  # the clock only -- see _save_time_later
     focus = (focus or "").strip()
 
     # 'You are here': a bare 'look' shows the room you're standing in; an

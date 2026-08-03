@@ -2077,9 +2077,17 @@ def set_save_observer(callback):
 
 
 def save_state(state):
+    # No indent. Writing the park back is by far the most expensive thing an
+    # ordinary command does -- two thirds of a `pet` on a 5,864-creature park --
+    # and indenting it costs a third of that again, for a file no one reads:
+    # pretty-printing turned 2.8 MB of park into 4.1 MB and half a million
+    # separate little writes. It's the game's own bookkeeping, not one of the
+    # plain-text files a player edits (those are park_words/ and
+    # announcements.txt, and they stay exactly as readable as they were).
+    # Anything that needs to look inside a save can json.load it.
     tmp = STATE_FILE.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
+        json.dump(state, f)
     os.replace(tmp, STATE_FILE)
     if _SAVE_OBSERVER is not None:
         # A misbehaving observer must never break a save — persistence is
