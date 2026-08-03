@@ -57,9 +57,39 @@ def check(ok, label):
 
 
 def learned():
-    """The verb aliases the game has been TAUGHT (aliases.json only --
-    the editable word files are not lessons and never change here)."""
-    return dict(t._load_aliases().get("verbs", {}))
+    """Every verb the game has been TAUGHT, wherever teaching now puts it.
+
+    This used to read aliases.json alone, and that stopped being where lessons
+    go: teaching writes into park_words/actions.txt now, under a marked
+    section, so a word the game learned is one Moss can SEE, reword, and turn
+    off -- which is the whole point of the word files, and was the thing the
+    JSON quietly took away from her.
+
+    Reading the old file made the two "deliberate teaching still works" checks
+    fail, which is how this was noticed. The far worse half was silent: every
+    "teaches nothing" check below was still passing, but against a file nothing
+    writes to any more. They would have gone on passing if the game HAD started
+    learning junk from every retry -- the exact bug this smoke exists to catch,
+    with the alarm wired to a dead bell.
+
+    So: the taught section of actions.txt, plus the JSON, which is still the
+    fallback when the file can't be written.
+    """
+    out = dict(t._load_aliases().get("verbs", {}))
+    try:
+        raw = t._vocab_actions_path().read_text(encoding="utf-8")
+    except OSError:
+        return out
+    _, marker, taught = raw.partition(t._LEARNED_HEADER)
+    if not marker:
+        return out
+    for line in taught.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, _, target = line.partition("=")
+        out[word.strip().lower()] = target.strip().lower()
+    return out
 
 
 def run(save, text, who="Tester"):

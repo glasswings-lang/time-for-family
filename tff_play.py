@@ -6251,8 +6251,8 @@ def _care_group(state, group, mode="both", who=""):
                 _place_name(loc) for _c, loc in far}))
             return _say(
                 "care_affection_elsewhere",
-                "{label} aren't here -- they're in {rooms}. Go to one of "
-                "those and a plain 'pet' will reach everyone in it.",
+                "They're not here with you. You'll find them in {rooms}. "
+                "Go there, then a plain 'pet' reaches everyone.",
                 label=(group["label"][:1].upper() + group["label"][1:]),
                 rooms=rooms_far)
         if far:
@@ -9492,6 +9492,29 @@ def _creation_lead_alt(*extra):
     places used to carry their own hard-coded copy of this list."""
     words = _creation_leads() | set(extra)
     return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+
+
+def _peel_creation_lead(text, *extra):
+    """(did a make-word start this line?, what's left after it).
+
+    The separator must be `\\s+|$` and never `\\s*`. 'invent' is a shipped make
+    word and 'inventory' is a shipped catalog word, so a stripper that accepts
+    ZERO characters as a separator peels 'invent' off the front of 'inventory'
+    and leaves 'ory' -- and the game then offers to teach you what an 'ory' is,
+    which is the reply a player actually got. Exactly the shape of the
+    politeness stripper that quietly ate the end of 'Verity'. An optional
+    separator is not a boundary.
+
+    The `startswith` gates that decided "is this a make at all" had the same
+    hole, so the check and the strip are one thing now: they can't disagree
+    about where the word ends, because there's only one answer.
+    """
+    low = (text or "").strip().lower()
+    m = re.match(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt(*extra)
+                 + r")(?:\s+|$)", low)
+    if not m:
+        return False, low
+    return True, low[m.end():]
 _KIND_MARKERS = (" new ", " kind of ", " type of ", " sort of ")
 
 
@@ -9758,14 +9781,11 @@ def _is_bare_make(text):
     noun saying WHAT to make. We answer with a guiding question instead of the
     unknown-word dump. Guarded so 'make everyone happy' (lead + real content)
     isn't hijacked -- only fires when nothing but filler follows the lead."""
-    low = text.strip().lower()
-    _leads = _creation_leads()
-    if not any(low.startswith(v) for v in _leads):
-        return False
     # Peel whichever lead was actually used -- built from the live word list, so
     # a lead the player added ('dream up = start') is peeled too.
-    rest = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt() + r")\s*",
-                  "", low)
+    found, rest = _peel_creation_lead(text)
+    if not found:
+        return False
     rest = re.sub(r"\b(?:a|an|the|some|new|another|one|something|me|kind of|"
                   r"type of|sort of)\b", " ", rest)
     return not rest.strip()
@@ -9788,12 +9808,11 @@ def _unknown_creation_noun(text):
     low = re.sub(r"\s+", " ", (text or "").strip().lower())
     if not low:
         return None
-    if not any(low.startswith(v) for v in _creation_leads()):
+    found, rest = _peel_creation_lead(low)
+    if not found:
         return None
     if _creation_intent(text) or _is_bare_make(text):
         return None
-    rest = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt() + r")\s*",
-                  "", low)
     rest = re.sub(r"\b(?:a|an|the|some|new|another|one|me|kind of|type of|"
                   r"sort of)\b", " ", rest)
     rest = re.sub(r"\s+", " ", rest).strip(" .,!?")
@@ -9836,9 +9855,7 @@ def _extract_creation_seed(text):
     """Pull a bare name out of the trigger ('invent an owl' -> 'owl', 'make a
     glimmer room' -> 'glimmer'). Strips make-leads, articles, kind-markers, and
     every creation noun. Empty when the player only said 'make a new room'."""
-    low = text.strip().lower()
-    low = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt("build")
-                 + r")\s+", "", low)
+    _, low = _peel_creation_lead(text, "build")
     low = re.sub(r"\b(a|an|the|some|new|another|me|kind of|type of|sort of)\b",
                  " ", low)
     for noun in _creation_words():
@@ -9851,9 +9868,7 @@ def _extract_seed_name(text):
     """Pull a name out of the trigger line if the player named the animal up
     front ('invent an owl' -> 'owl'). Empty when they only said 'make a new
     species' -- then we just ask. Guards against obvious non-names."""
-    low = text.strip().lower()
-    low = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt() + r")\s+",
-                 "", low)
+    _, low = _peel_creation_lead(text)
     low = re.sub(r"\b(a|an|the|some|new|another|kind of|type of)\b", " ", low)
     for noun in ("critters", "creatures", "species", "animals",
                  "critter", "creature", "animal"):

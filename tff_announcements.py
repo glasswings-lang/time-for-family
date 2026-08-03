@@ -905,9 +905,14 @@ DEFAULT_ANNOUNCEMENTS = {
     "area_cannot_be_made_alone":
         "Areas aren't made on their own -- one exists the moment a room is in "
         "it. Put a room there and it's yours: try '{example} is in {area}'.",
+    # Deliberately does NOT open with {label}. The label carries the place the
+    # player named ("everyone in the village"), so the old line came out as
+    # "Everyone in the village aren't here -- they're in the village. Go to one
+    # of those" -- disagreeing with itself, repeating the place back, and
+    # offering a choice of one. {label} is still passed for anyone who wants it.
     "care_affection_elsewhere":
-        "{label} aren't here -- they're in {rooms}. Go to one of those and a "
-        "plain 'pet' will reach everyone in it.",
+        "They're not here with you. You'll find them in {rooms}. Go there, "
+        "then a plain 'pet' reaches everyone.",
     "care_affection_narrowed":
         "The others are in {rooms} -- go there to reach them.",
     "area_set_done":
@@ -1202,7 +1207,8 @@ _ANNOUNCEMENT_DOCS = {
     "area_cannot_be_made_alone":
         "{example} = one of their real rooms; {area} = an example area name",
     "care_affection_elsewhere":
-        "{label} = the group they asked for; {rooms} = where those creatures are",
+        "{rooms} = where those creatures are; {label} = the group they asked "
+        "for (available, but it repeats the place when they named one)",
     "care_affection_narrowed": "{rooms} = rooms holding the rest of the group",
     "area_set_done": "{room} = the room; {area} = the area it's now in",
     "area_set_moved":

@@ -130,12 +130,30 @@ def main():
             moved += 1
     E.save_state(st)
     check(moved > 0, f"test setup: {moved} creature(s) alone and nearly lonely")
-    r = t.command(save, "pet everyone in the village")
+    # Stand where they are first. This test was written before "you reach what
+    # is where you are" landed above, and had been petting the village from
+    # inside the nook -- which the rule now refuses, correctly. Naming a place
+    # you aren't in doesn't reach into it; petting is something you do with the
+    # animal in front of you. So walk over, exactly as a player would.
+    t.command(save, "go to the village")
+    r = t.command(save, "pet everyone")
     check("settled now" in r.lower(),
           "crossing out of lonely is announced", r[:110])
-    again = t.command(save, "pet everyone in the village")
+    again = t.command(save, "pet everyone")
     check("settled now" not in again.lower(),
           "and not repeated once they are settled", again[:90])
+
+    # And the refusal you get for reaching from elsewhere has to read like a
+    # sentence. It used to splice the group label in front of a plural verb and
+    # come out "Everyone in the village aren't here -- they're in the village.
+    # Go to one of those": disagreeing with itself, repeating the place back at
+    # her, and offering a choice between one thing.
+    t.command(save, "go to the nook")
+    away = t.command(save, "pet everyone in the village")
+    check("aren't here" not in away.lower() and "one of those" not in away.lower(),
+          "reaching from another room is refused in plain English", away[:110])
+    check("village" in away.lower(),
+          "and still says where they actually are", away[:110])
 
     print("\nthe blanket line")
     check("settle in around you, content" not in r,

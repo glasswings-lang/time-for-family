@@ -149,10 +149,24 @@ def main():
         check(bool(first_room), "test setup: a room with someone in it")
 
         t.command(p, "leave")
+        # Check the EFFECT, not the sentence. These two used to look for the
+        # literal words "aren't here" and "go to", which is the refusal's
+        # wording -- rewordable in announcements.txt by design, so the check
+        # broke the moment that line was fixed, while proving nothing about
+        # whether anybody actually got petted.
+        before = {c["id"]: c.get("affection", 0.5)
+                  for room in t._load(p).get("rooms", [])
+                  for c in room.get("creatures", [])}
         r = t.command(p, "pet all cats")
-        check("aren't here" in r,
+        after = {c["id"]: c.get("affection", 0.5)
+                 for room in t._load(p).get("rooms", [])
+                 for c in room.get("creatures", [])}
+        # Nobody GAINED. Not "nothing changed" -- affection decays with real
+        # time, so the two reads differ on their own and an equality check
+        # fails for a reason that has nothing to do with petting.
+        check(all(after.get(i, 0) <= b for i, b in before.items()),
               "'pet all cats' from the park doesn't reach into rooms")
-        check("go to" in r.lower(),
+        check(bool(first_room) and first_room.lower() in r.lower(),
               "...and says where they are instead of just refusing")
         if first_room:
             t.command(p, f"go to {first_room}")

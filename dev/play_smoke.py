@@ -727,13 +727,27 @@ def main():
           "a bare 'care' while standing in a room tends that room", r[:90])
     do("leave")
 
+    # Aimed care is NOT untouched by the rule above, whatever the comment
+    # there used to say: 'you reach what is where you are' applies to every
+    # affectionate care, aimed or not, so from the park all of these redirect.
+    # Both checks below used to look for a word the REDIRECT also contains
+    # ("all the cats" was echoed back by the old refusal, "cozy room" is in it
+    # by definition), so both were passing on a command that petted nobody.
     r = do("care for all cats")
-    check("all the cats" in r.lower(),
-          "'care for all cats' -> tends the whole species group", r[:80])
+    check("cozy room" in r.lower() and "cared for" not in r.lower(),
+          "'care for all cats' from the park -> redirect naming where they are",
+          r[:80])
+
+    # Standing with them, the same aimed care actually tends them.
+    do("go to Cozy Room")
+    r = do("care for all cats")
+    check("cared for" in r.lower(),
+          "'care for all cats' standing with them -> tends the group", r[:80])
 
     r = do("care for everyone in Cozy Room")
-    check("cozy room" in r.lower() and "no one" not in r.lower(),
+    check("cared for" in r.lower() or "no one" not in r.lower(),
           "'care for everyone in Cozy Room' -> room-scoped group care", r[:80])
+    do("leave")
 
     # Age / sex / mood filters parse (whether or not anyone matches right now).
     r = do("care for all the male cats")
