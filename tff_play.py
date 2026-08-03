@@ -1845,6 +1845,24 @@ def known_targets(save_path):
     return {n for n in names if len(n) >= 2}
 
 
+def _teach_refused(word):
+    """Say so when a word can't be taught, instead of confirming it anyway.
+
+    _learn_alias refuses a structural word ('the', 'a', 'to') outright -- see
+    _unteachable, and the park that once had 'the' learned as a verb. But teach()
+    ignored the refusal and answered "Got it -- 'the' now counts as 'pet'". A
+    confirmation for something that did not happen is worse than a refusal: you
+    go on believing you have the word, and only find out much later that nothing
+    you taught took.
+    """
+    return _say(
+        "teach_refused",
+        "I can't make '{word}' mean something -- it's one of the little joining "
+        "words every command is built from ('the', 'a', 'to'), so teaching it "
+        "would break the rest. Pick a word you'd only ever use on purpose.",
+        word=word)
+
+
 def teach(word, meaning):
     """Operator teaches the game that `word` means `meaning` -- where `meaning`
     is a verb or animal the game already knows. Used by park mode's teaching
@@ -1858,11 +1876,13 @@ def teach(word, meaning):
     if meaning in _KNOWN_VERB_TOKENS or _effective_aliases().get("verbs", {}).get(meaning):
         canon = meaning if meaning in _KNOWN_VERB_TOKENS \
             else _effective_aliases()["verbs"][meaning]
-        _learn_alias("verbs", word, canon)
+        if not _learn_alias("verbs", word, canon):
+            return _teach_refused(word)
         return f"Got it -- '{word}' now counts as '{canon}'."
     sid = _resolve_species(meaning)
     if sid:
-        _learn_alias("species", word, sid)
+        if not _learn_alias("species", word, sid):
+            return _teach_refused(word)
         return f"Got it -- '{word}' now means the {_species_word(sid)}."
     return (f"I don't know '{meaning}' myself, so I can't point '{word}' at it. "
             "Use a verb or animal I already know.")
@@ -2073,9 +2093,9 @@ def _learn_alias(kind, token, canonical):
     """
     token = (token or "").strip().lower()
     if not token or not canonical:
-        return
+        return False
     if kind == "verbs" and _unteachable(token):
-        return
+        return False
 
     wrote = False
     try:
@@ -2094,6 +2114,7 @@ def _learn_alias(kind, token, canonical):
         data = _load_aliases()
         data.setdefault(kind, {})[token] = canonical
         _write_aliases(data)
+    return True
 
 
 # ── Hand-editable vocabulary file ──────────────────────────────────────────────
@@ -11442,6 +11463,20 @@ def _run_command(save_path, text, who=""):
                         "you have.")
         return give(save_path, _p["objects"][0]["raw"],
                     _p["objects"][1]["raw"], who)
+    if _g == "teach":
+        # 'teach snorgle = pet'. The '=' is what the game's own unknown-word
+        # reply tells you to type, so it's what's parsed first; ' as ' and
+        # ' means ' are accepted too because people say those and being fussy
+        # here would recreate the wall this fixes.
+        _body = rest.strip()
+        _word = _meaning = ""
+        for _sep in ("=", " means ", " as "):
+            if _sep in _body:
+                _word, _meaning = _body.split(_sep, 1)
+                break
+        else:
+            _word = _body
+        return teach(_word, _meaning)
     if _g == "words":
         # Don't strip 'all' here -- it's the argument, not filler.
         return my_words(_strip_lead(rest, ("my", "the", "for", "of")))

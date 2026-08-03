@@ -67,6 +67,7 @@ SLOT_TYPES = {
     "direction": ("direction", "north, south, east, west, in, out"),
     "onoff":     ("on or off", "which way to set it"),
     "letter":    ("letter", "a single letter, to page through a long list"),
+    "known":     ("word I know", "a verb or a kind of animal already in the game"),
 }
 
 # One row per verb GROUP (the canonical id in tff_vocab.verb_word_map()).
@@ -143,6 +144,9 @@ VERBS = {
     "rooms":  {"slots": [], "example": "rooms"},
     "meters": {"slots": [], "example": "meters"},
     "things": {"slots": [], "example": "things"},
+    "teach":  {"slots": [(None, "text", True), ("=", "known", True)],
+               "example": "teach fuss = pet",
+               "note": "your word for something the game already does"},
     "words":  {"slots": [(None, "text", False)], "example": "words"},
     "tidy":   {"slots": [(None, "text", False)], "example": "tidy names",
                "note": "tidy names -- gives anyone sharing a name their own"},

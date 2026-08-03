@@ -701,6 +701,10 @@ DEFAULT_ANNOUNCEMENTS = {
     "breed_group_elsewhere":
         "None of {label} are here in {here}. Step into the room they're in and "
         "say 'breed'.",
+    "teach_refused":
+        "I can't make '{word}' mean something -- it's one of the little joining "
+        "words every command is built from ('the', 'a', 'to'), so teaching it "
+        "would break the rest. Pick a word you'd only ever use on purpose.",
     "make_unknown_thing":
         "I don't know what a '{thing}' is yet. If it's a kind of room, add a "
         "line to create.txt saying: {thing} = room. If it's an animal: "
@@ -1113,6 +1117,9 @@ _ANNOUNCEMENT_DOCS = {
     "breed_group_elsewhere":
         "{label} = the group they named; {here} = the room they're standing in. "
         "Shown when a breed group covers no one in the room you're in",
+    "teach_refused":
+        "{word} = the word they tried to teach. Shown when it's a structural "
+        "word ('the', 'a', 'to') that can never safely become a verb",
     "make_unknown_thing":
         "{thing} = the word they asked to make ('make a pond' -> pond). Shown "
         "when the make-word is known but the thing-word isn't yet",

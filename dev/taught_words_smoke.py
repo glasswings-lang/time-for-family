@@ -138,6 +138,43 @@ def main():
         fails.append(f"'make a glimmer pool' was refused -- naming a room after "
                      f"its animals is ordinary: {reply[:110]!r}")
 
+    # --- 4. the 'teach' command the game keeps advertising must EXIST ---
+    #
+    # Every unknown-word reply ends with "or say 'teach <word> = <the word I
+    # know>'". tff_play.teach() was written and complete, and no word ever
+    # reached it -- so following that instruction answered "I don't know the
+    # word 'teach' yet ... or say 'teach teach = ...'", which loops forever.
+    # From the live play log the night it was found, a kin trying to name what
+    # it wanted to do: 22:16 "teach fuss = pet", 23:20 "teach fuss = care",
+    # both walled. Rozaya: "the game directs you to use that".
+    tff_play.command(save, "cancel", who=WHO)
+    reply = tff_play.command(save, "teach zzfuss = pet", who=WHO)
+    if "don't know the word" in reply.lower():
+        fails.append(f"'teach' -- the command the game's own error message "
+                     f"tells you to use -- isn't a word the game knows: "
+                     f"{reply[:110]!r}")
+    elif "zzfuss = pet" not in _lines(WORDS / "actions.txt"):
+        fails.append(f"'teach zzfuss = pet' didn't put the word in actions.txt: "
+                     f"{reply[:110]!r}")
+    else:
+        after = tff_play.command(save, "zzfuss", who=WHO)
+        if "don't know the word" in after.lower():
+            fails.append(f"a word taught with 'teach' doesn't work: "
+                         f"{after[:110]!r}")
+
+    # ...and a structural word is refused OUT LOUD. _learn_alias always refused
+    # 'the' (see _unteachable, and the park that had it learned as a verb), but
+    # teach() ignored the refusal and said "Got it -- 'the' now counts as 'pet'".
+    # A confirmation for something that didn't happen is worse than a refusal.
+    reply = tff_play.command(save, "teach the = pet", who=WHO)
+    if "got it" in reply.lower():
+        fails.append(f"'teach the = pet' was confirmed, but 'the' can never be "
+                     f"a verb -- the reply promised something that didn't "
+                     f"happen: {reply[:110]!r}")
+    if "the = pet" in [l.lower() for l in _lines(WORDS / "actions.txt")]:
+        fails.append("'the' was written into actions.txt as a verb -- that is "
+                     "the landmine _unteachable exists to prevent")
+
     if fails:
         print("FAIL")
         for f in fails:
