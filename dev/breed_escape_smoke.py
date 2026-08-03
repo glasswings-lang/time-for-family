@@ -1,6 +1,9 @@
 """Smoke for two fixes (2026-07-24):
 
-  1. `breed all` AGGREGATES instead of naming every room. The old code
+  1. `breed all` AGGREGATES instead of naming every room. (Superseded on
+     2026-08-03: breeding now needs you in the room, so the park-wide route
+     redirects instead. The length checks survive -- see the note in the body.)
+     The old code
      appended one clause per room and joined them ("Elsewhere - A: resting;
      B: no pair; ...") -- unbounded in room count, a ~600-char single line at
      ~27 rooms that lagged NVDA. The reply must now stay bounded: name the
@@ -91,19 +94,38 @@ def main():
     with open(save, "w", encoding="utf-8") as f:
         json.dump(state, f)
 
+    # WHAT CHANGED, 2026-08-03. 'breed all' from out in the park no longer
+    # breeds every room -- breeding needs you in the room, the same rule as
+    # cuddling ("in life you cannot pet a baby in another room"). So the
+    # aggregated reply this section was written to bound is no longer reachable
+    # by this route, and the checks below assert what the park does instead.
+    #
+    # The ORIGINAL worry has not gone away and is why the length check stayed:
+    # one line per room was ~600 characters at 27 rooms and lagged NVDA. A
+    # redirect must not become a wall either, so it is still measured.
     reply = tff_play.command(save, "breed all")
     check("Elsewhere -" not in reply,
-          "breed all does not enumerate room-by-room ('Elsewhere -')",
+          "the reply never enumerates room-by-room ('Elsewhere -')",
           reply[:120])
     check("Test Room 14" not in reply,
-          "breed all does not name the last quiet room individually",
+          "and never names a room individually",
           reply[:120])
-    check("resting or waiting" in reply,
-          "breed all gives a tally line for the quiet rooms",
+    check("go to" in reply.lower() or "step into" in reply.lower(),
+          "from the park it points you into a room instead of breeding them all",
           reply[:120])
-    check(len(reply) < 160,
-          "breed all reply is bounded in length (< 160 chars)",
+    check(len(reply) < 200,
+          "and stays short -- 27 rooms once made this ~600 chars",
           f"len={len(reply)}")
+
+    # The bounded tally still exists and is still worth guarding -- it is what
+    # 'breed' inside a room with several pairs produces. Reached by standing in
+    # one, now that standing there is the requirement.
+    tff_play.command(save, "go to Test Room 1")
+    inside = tff_play.command(save, "breed")
+    check("Elsewhere -" not in inside,
+          "breeding a room you're in doesn't enumerate either", inside[:120])
+    check(len(inside) < 400,
+          "and is bounded too", f"len={len(inside)}")
 
     # ---- 2. 'look' breaks OUT of the make-a-room walkthrough --------------
     save2 = str(tmp / "escape_park.json")
