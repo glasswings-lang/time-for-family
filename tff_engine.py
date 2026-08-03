@@ -2101,6 +2101,11 @@ def meter_decay_seconds_for(meter_spec):
 def apply_elapsed_time(state):
     now = time.time()
     elapsed = max(0.0, now - state.get("last_tick", now))
+    # How long the player was actually gone, recorded so the catch-up report can
+    # tell an absence from an ordinary tick. Pairs can ripen during a two-second
+    # window (their timer was already full), and announcing that as "while you
+    # were away" is both wrong and noisy.
+    state["_offline_elapsed"] = elapsed
     # last_tick is advanced at the END of this function (not here at the
     # top) so that if any catch-up pass throws, the elapsed window still
     # gets applied on the next launch instead of being silently lost.
@@ -4874,7 +4879,14 @@ def soonest_pair_ready_seconds(state, room_id):
         last = table.get(pid)
         if last is None:
             continue
-        spec = SPECIES_DATA.get(c.get("species")) or {}
+        # SPECIES_DATA[id] is the WRAPPER; the numbers live under its "spec".
+        # Reading the wrapper gave an empty spec and therefore a default
+        # cooldown, so `left` came out non-positive, this returned None, and the
+        # caller quietly fell back to the very message being replaced -- exactly
+        # the two-implementations-disagreeing failure the comment above claimed
+        # to avoid. Both real call sites (attempt_breed, attempt_breed_all) do
+        # `.get(sid, {}).get("spec", {})`; so does this now.
+        spec = SPECIES_DATA.get(c.get("species"), {}).get("spec", {})
         left = species_breed_cooldown_seconds(spec) - (now - float(last))
         if left <= 0:
             continue                      # this pair is ready; not a wait

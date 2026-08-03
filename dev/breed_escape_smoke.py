@@ -113,8 +113,23 @@ def main():
     check("go to" in reply.lower() or "step into" in reply.lower(),
           "from the park it points you into a room instead of breeding them all",
           reply[:120])
-    check(len(reply) < 200,
-          "and stays short -- 27 rooms once made this ~600 chars",
+    # Every phrasing, not just the one that got fixed. 'breed all' was checked
+    # once and the rest assumed; they were all landing on a message about
+    # tending the whole park, borrowed from the care path.
+    for phrase in ("breed all", "breed everyone", "breed all rooms",
+                   "breed the cats"):
+        alt = tff_play.command(save, phrase)
+        check("no need to tend the whole park" not in alt.lower(),
+              f"{phrase!r} doesn't get the borrowed tending message", alt[:90])
+        check("go to" in alt.lower() or "nowhere to breed" in alt.lower()
+              or "which room" in alt.lower(),
+              f"{phrase!r} says something actionable instead", alt[:90])
+    # 400, not 200: the reply now NAMES the rooms to go to, which is the point
+    # of it -- "go to somewhere" would be useless. Bounded by the roll-call cap
+    # (six names then a tally), so it cannot grow with the park; the original
+    # ~600-char wall was one line per room with no cap at all.
+    check(len(reply) < 400,
+          "and stays bounded -- 27 rooms once made this ~600 chars",
           f"len={len(reply)}")
 
     # The bounded tally still exists and is still worth guarding -- it is what
