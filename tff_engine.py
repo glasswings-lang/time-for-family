@@ -15,6 +15,7 @@ them with `=`; mutate with .clear()/.update()/[:]= instead.
 """
 
 import ctypes
+import heapq
 import json
 import math
 import os
@@ -1778,7 +1779,6 @@ def new_state():
         # display name; "den" stays as the internal id.
         "den": [],
         "den_name": "the den",
-        "pair_progress": {},
         "last_breed_per_pair": {},
         "next_pair_num": 1,
         "settings": dict(DEFAULT_SETTINGS),
@@ -1859,7 +1859,12 @@ def load_state():
     # Stats section's "In memory" panel reads this; nothing else mutates
     # it except the wild-emigration pass when it removes a creature.
     state.setdefault("remembered", [])
-    state.setdefault("pair_progress", {})
+    # Bonding is a clock on each creature now (see progress_pairing). The old
+    # every-possible-couple timers are dropped on the way in -- they were the
+    # bulk of a long-running save, and there's nothing in them worth keeping:
+    # every entry held the same number, and each creature's own clock picks up
+    # from zero on the next tick.
+    state.pop("pair_progress", None)
     state.setdefault("last_breed_per_pair", {})
     state.setdefault("next_pair_num", 1)
     state.setdefault("settings", {})
@@ -3281,7 +3286,6 @@ def wild_emigration_pass(state, elapsed_seconds=None):
         pair_id = leaving_cat.get("pair_id")
         if not pair_id:
             return
-        leaving_id = leaving_cat.get("id")
         for r in state.get("rooms", []):
             for c in r["creatures"]:
                 if c.get("pair_id") == pair_id:
@@ -3289,11 +3293,9 @@ def wild_emigration_pass(state, elapsed_seconds=None):
         for c in state.get("village", []):
             if c.get("pair_id") == pair_id:
                 c["pair_id"] = None
-        progress = state.get("pair_progress", {})
-        if leaving_id:
-            for key in list(progress.keys()):
-                if leaving_id in key.split("+"):
-                    del progress[key]
+        # No bonding bookkeeping to prune: the survivor's clock is its own
+        # (starting fresh, since it spent none of this waiting), and the one
+        # that left took its clock with it.
         state.get("last_breed_per_pair", {}).pop(pair_id, None)
 
     # Which room each creature was in when they left, so the memorial can
@@ -4335,39 +4337,159 @@ def can_pair(cat_a, cat_b):
     return pa != pb
 
 
-def closest_bonding_pair(state, room_id):
-    """Return (cat_a, cat_b, remaining_seconds) for the unpaired-but-
-    eligible M+F couple in `room_id` who are nearest to forming a pair,
-    or None if no such couple exists.
+# ----- Bonding: the clock belongs to the CREATURE, not to the couple -----
+#
+# The park used to keep a bonding timer for every couple who could
+# theoretically form. A room of six kept nine of them; a room of 828 kept tens
+# of thousands. A real park was carrying 96,156 -- 4.1 MB, well over half the
+# save file -- and rebuilt that whole cross-product on every command and every
+# heartbeat, which is where its lag came from.
+#
+# They all held the SAME number. Each couple's timer began when both halves
+# became eligible and advanced by the same delta, so nine timers in a room of
+# six were nine copies of "has it been half an hour yet", and the actual
+# matchmaking happened at the end by list order -- not by anything the timers
+# had distinguished. So this is not a redesign of courtship. There was no
+# courtship in there to redesign, only one number written out n-squared times.
+#
+# Two player-visible glitches went with it, both consequences of rebuilding
+# the timers per-room each tick rather than anything anyone chose:
+#   * moving a creature to another room wiped its bonding progress -- and its
+#     partner's too, since the clock belonged to the couple, not to either of
+#     them;
+#   * losing whoever you were waiting alongside sent you back to zero, however
+#     long you'd already been waiting.
+# A clock carried by the creature fixes both by construction: it travels with
+# them, it survives the other one leaving, and it's gone when they are -- so
+# none of the purge paths have to remember to prune it.
+#
+# (progress_friendships next door already works the sampled way; this brings
+# bonding into line with it.)
 
-    Reads pair_progress for the elapsed bonding time; if a couple has
-    no entry yet (the timer hasn't been ticked since they became
-    eligible), they're treated as 0 seconds in. Mirrors the eligibility
-    rules in progress_pairing so the message matches what the
-    auto-pair pass actually sees.
+
+def _bonding_seconds(cat):
+    return float(cat.get("bonding_seconds", 0.0) or 0.0)
+
+
+def _bonding_groups(room):
+    """Split a room's unpaired-but-eligible creatures into
+    {species: (males, females)}. Shared by the pairing pass and the "still
+    bonding" message, so the two can't drift about who counts."""
+    groups = {}
+    for c in room.get("creatures", []):
+        if c.get("pair_id") is not None:
+            continue
+        if not is_mature(c) or is_too_old_to_breed(c):
+            continue
+        males, females = groups.setdefault(c.get("species"), ([], []))
+        (males if c.get("sex") == "M" else females).append(c)
+    return groups
+
+
+def _family_counts(cats):
+    """{parent_pair_id: how many of these came from that litter}."""
+    counts = {}
+    for c in cats:
+        key = c.get("parent_pair_id")
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def _has_eligible_partner(cat, others, other_families):
+    """True if `others` holds anyone `cat` could pair with, without scanning.
+
+    The only bar between two mature, unretired, same-species creatures is
+    being siblings, so "is there anybody for me" reduces to "are there more of
+    them than there are of my own litter". Cheap on purpose: a park that has
+    run for a long time grows rooms where nearly everyone is related, and a
+    scan-per-creature-per-tick to conclude that nobody can pair is exactly the
+    shape of cost this whole change exists to remove.
+    """
+    if not others:
+        return False
+    mine = cat.get("parent_pair_id")
+    if mine is None:          # unknown parentage pairs with anyone
+        return True
+    return len(others) > other_families.get(mine, 0)
+
+
+def _match_bonded(males, females):
+    """Pair off longest-waiting first, skipping siblings. [(male, female)].
+
+    Females are bucketed by litter and kept in a heap by how long they've
+    waited, so a male can take the best one who isn't his sister without
+    walking past all of them. Only one litter is ever excluded, so at most two
+    buckets get inspected per male.
+    """
+    keys, lists, heads = [], [], []
+    index_of = {}
+    for f in sorted(females, key=lambda c: -_bonding_seconds(c)):
+        key = f.get("parent_pair_id")
+        if key not in index_of:
+            index_of[key] = len(keys)
+            keys.append(key)
+            lists.append([])
+            heads.append(0)
+        lists[index_of[key]].append(f)
+    heap = [(-_bonding_seconds(lst[0]), i) for i, lst in enumerate(lists)]
+    heapq.heapify(heap)
+
+    def _take(exclude):
+        """Longest-waiting female left who isn't from litter `exclude`."""
+        held, chosen = [], None
+        while heap:
+            entry = heapq.heappop(heap)
+            i = entry[1]
+            if exclude is not None and keys[i] == exclude:
+                held.append(entry)
+                continue
+            chosen = lists[i][heads[i]]
+            heads[i] += 1
+            if heads[i] < len(lists[i]):
+                heapq.heappush(heap, (-_bonding_seconds(lists[i][heads[i]]), i))
+            break
+        for entry in held:
+            heapq.heappush(heap, entry)
+        return chosen
+
+    out = []
+    for m in sorted(males, key=lambda c: -_bonding_seconds(c)):
+        f = _take(m.get("parent_pair_id"))
+        if f is not None:
+            out.append((m, f))
+    return out
+
+
+def closest_bonding_pair(state, room_id):
+    """Return (cat_a, cat_b, remaining_seconds) for the unpaired-but-eligible
+    couple in `room_id` nearest to forming a pair, or None if there isn't one.
+
+    A couple is ready when BOTH halves have waited out the bonding time, so
+    what's left for them is measured from whichever has waited less. Mirrors
+    the eligibility rules in progress_pairing, so the "still bonding" message
+    names the couple the pairing pass would actually pick.
     """
     room = find_room(state, room_id)
-    progress = state.get("pair_progress", {}) or {}
     threshold = float(SETTINGS.get("pair_formation_seconds", 1800) or 1800)
-    unpaired_m = [
-        c for c in room["creatures"]
-        if c.get("pair_id") is None and c["sex"] == "M"
-        and is_mature(c) and not is_too_old_to_breed(c)
-    ]
-    unpaired_f = [
-        c for c in room["creatures"]
-        if c.get("pair_id") is None and c["sex"] == "F"
-        and is_mature(c) and not is_too_old_to_breed(c)
-    ]
     best = None  # (remaining, cat_a, cat_b)
-    for m in unpaired_m:
-        for f in unpaired_f:
-            if not can_pair(m, f):
+    for males, females in _bonding_groups(room).values():
+        if not males or not females:
+            continue
+        family = _family_counts(females)
+        # Males longest-waiting first, so the first one with anybody available
+        # is the nearest couple in this species -- no need to look past him.
+        for m in sorted(males, key=lambda c: -_bonding_seconds(c)):
+            if not _has_eligible_partner(m, females, family):
                 continue
-            elapsed = float(progress.get(pair_key(m["id"], f["id"]), 0.0))
-            remaining = max(0.0, threshold - elapsed)
+            match = _match_bonded([m], females)
+            if not match:
+                continue
+            _, f = match[0]
+            waited = min(_bonding_seconds(m), _bonding_seconds(f))
+            remaining = max(0.0, threshold - waited)
             if best is None or remaining < best[0]:
                 best = (remaining, m, f)
+            break
     if best is None:
         return None
     remaining, cat_a, cat_b = best
@@ -4576,62 +4698,49 @@ def progress_friendships(state, delta_seconds):
 
 
 def progress_pairing(state, delta_seconds):
-    """Advance pair-formation timers; return list of (cat_a, cat_b, room_name) for newly-formed pairs."""
-    progress = state.setdefault("pair_progress", {})
+    """Advance every single's bonding clock and pair up whoever is ready.
+    Returns [(male, female, room_name)] for the pairs formed this tick.
+
+    A creature's clock runs while there's somebody in the room it could
+    actually pair with, and holds where it is when there isn't. Holding rather
+    than resetting is what lets it keep what it waited when it's moved, or when
+    the one it was waiting alongside leaves; not running on while it's alone is
+    what stops a long-lonely creature pairing the instant it meets anyone.
+
+    Both halves must have waited out the bonding time -- the same bar as the
+    couple-timers this replaced, where a couple's clock only started once both
+    of them were eligible.
+    """
+    threshold = float(SETTINGS.get("pair_formation_seconds", 1800) or 1800)
     next_num = state.get("next_pair_num", 1)
-    cats_by_id = {}
-    cat_to_room_name = {}
-    eligible_keys = set()
-
-    for room in state["rooms"]:
-        for c in room["creatures"]:
-            cats_by_id[c["id"]] = c
-            cat_to_room_name[c["id"]] = room["name"]
-        unpaired_m = [
-            c for c in room["creatures"]
-            if c.get("pair_id") is None and c["sex"] == "M"
-            and is_mature(c) and not is_too_old_to_breed(c)
-        ]
-        unpaired_f = [
-            c for c in room["creatures"]
-            if c.get("pair_id") is None and c["sex"] == "F"
-            and is_mature(c) and not is_too_old_to_breed(c)
-        ]
-        for m in unpaired_m:
-            for f in unpaired_f:
-                if not can_pair(m, f):
-                    continue
-                key = pair_key(m["id"], f["id"])
-                eligible_keys.add(key)
-                progress[key] = progress.get(key, 0.0) + delta_seconds
-
     formed = []
-    paired_now = set()
-    ripe = sorted(
-        ((k, v) for k, v in progress.items() if v >= SETTINGS["pair_formation_seconds"]),
-        key=lambda kv: -kv[1],
-    )
-    for key, _ in ripe:
-        id_a, id_b = key.split("+")
-        if id_a in paired_now or id_b in paired_now:
-            continue
-        cat_a = cats_by_id.get(id_a)
-        cat_b = cats_by_id.get(id_b)
-        if not cat_a or not cat_b:
-            continue
-        if cat_a.get("pair_id") is not None or cat_b.get("pair_id") is not None:
-            continue
-        new_pid = f"p{next_num}"
-        next_num += 1
-        cat_a["pair_id"] = new_pid
-        cat_b["pair_id"] = new_pid
-        paired_now.update([id_a, id_b])
-        formed.append((cat_a, cat_b, cat_to_room_name.get(id_a, "the room")))
-        del progress[key]
 
-    for key in list(progress.keys()):
-        if key not in eligible_keys:
-            del progress[key]
+    for room in state.get("rooms", []):
+        for males, females in _bonding_groups(room).values():
+            if not males or not females:
+                continue
+            male_families = _family_counts(males)
+            female_families = _family_counts(females)
+            for c in males:
+                if _has_eligible_partner(c, females, female_families):
+                    c["bonding_seconds"] = _bonding_seconds(c) + delta_seconds
+            for c in females:
+                if _has_eligible_partner(c, males, male_families):
+                    c["bonding_seconds"] = _bonding_seconds(c) + delta_seconds
+
+            ripe_m = [c for c in males if _bonding_seconds(c) >= threshold]
+            ripe_f = [c for c in females if _bonding_seconds(c) >= threshold]
+            if not ripe_m or not ripe_f:
+                continue
+            for cat_a, cat_b in _match_bonded(ripe_m, ripe_f):
+                new_pid = f"p{next_num}"
+                next_num += 1
+                cat_a["pair_id"] = new_pid
+                cat_b["pair_id"] = new_pid
+                # The waiting is over; they don't carry it into the pairing.
+                cat_a.pop("bonding_seconds", None)
+                cat_b.pop("bonding_seconds", None)
+                formed.append((cat_a, cat_b, room.get("name", "the room")))
 
     state["next_pair_num"] = next_num
     return formed

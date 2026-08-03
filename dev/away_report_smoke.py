@@ -77,8 +77,10 @@ def build_park(days_away, pairs=1):
                 c["born_at"] = now - 60 * 60 * 24 * 20
                 c["pair_id"] = None
                 c["sex"] = "M" if i % 2 == 0 else "F"
+                # Nobody part-way through bonding, so what this park does over
+                # the absence is decided by the absence, not by a head start.
+                c.pop("bonding_seconds", None)
     raw["last_tick"] = now - 60 * 60 * 24 * days_away
-    raw["pair_progress"] = {}
     save.write_text(json.dumps(raw), encoding="utf-8")
     return str(save)
 
