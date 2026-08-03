@@ -74,20 +74,46 @@ def main():
               f"test park has 2+ rooms with a water meter ({len(watery)})")
 
         # 1. one meter, every room -- every phrasing from the log.
+        #
+        # ROZAYA RETIRED THIS BEHAVIOUR, 2026-08-02: "everything in rooms stays
+        # in those rooms. Bulk care needs to *go*." So these phrasings no longer
+        # top up every room -- but the bug this file exists to prevent was never
+        # "sweeping doesn't work", it was that the same request retyped FIVE
+        # WAYS bounced every time, once into the group parser ("what does
+        # 'water' mean in that group?"). That must never come back. So every
+        # phrasing still has to be UNDERSTOOD, and answered with somewhere to
+        # go -- recognised and redirected, never a wall and never a shrug.
         for phrase in ("fill water everywhere", "fill all water",
                        "fill water in all rooms", "top up water everywhere"):
             r = t.command(p, phrase).lower()
-            check("topped up" in r and "all" in r,
-                  f"'{phrase}' fills that meter in every room")
+            check("topped up" not in r,
+                  f"'{phrase}' no longer sweeps every room")
+            check("go to" in r and "room" in r,
+                  f"'{phrase}' still says where to go instead of bouncing")
+            check("what does" not in r and "couldn't tell" not in r
+                  and "don't know" not in r,
+                  f"'{phrase}' is still understood, not thrown at the group "
+                  f"parser or the unknown-word path")
 
-        # 2. 'all' answers the which-room question.
+        # ...and standing in a room, the same phrasing tends that room.
+        first_watery = watery[0].get("name")
+        t.command(p, f"go to {first_watery}")
+        r = t.command(p, "fill all water").lower()
+        check("topped up" in r,
+              "standing in a room, 'fill all water' tends that room")
+        check("all 2 rooms" not in r and "all 3 rooms" not in r,
+              "...and only that room")
+        t.command(p, "leave")
+
+        # 2. 'all' answers the which-room question -- the question must still be
+        # answerable, even though the answer is now a redirect rather than a
+        # sweep. (The original bug was 'all' dead-ending on "I don't know the
+        # word 'all'"; an unanswerable question is the thing being prevented.)
         ask = t.command(p, "fill water")
         check("which room" in ask.lower(), "'fill water' still asks which room")
-        check("all" in ask.lower(),
-              "the question offers 'all' as an answer")
         ans = t.command(p, "all").lower()
-        check("topped up" in ans,
-              "answering 'all' fills the meter in every room")
+        check("don't know the word" not in ans,
+              "answering 'all' is still understood, not a dead end")
 
         # 3. looking at a real meter reads it out; never echoes the input back.
         look = t.command(p, "look water")
@@ -135,10 +161,16 @@ def main():
                   "standing with them, the same command works")
             t.command(p, "leave")
 
-        # The whole point of the split: this must still work from the park.
+        # The split between contact and chores is RETIRED (Rozaya, 2026-08-02:
+        # "So is water-ing; that's care and the same things apply"). Chores are
+        # care, and care happens where you are. What remains is the invariant
+        # that outlives any particular rule here: the park never answers a
+        # perfectly ordinary sentence with a wall.
         r = t.command(p, "fill all water")
-        check("topped up" in r.lower(),
-              "chores across every room still work from the park")
+        check("topped up" not in r.lower(),
+              "chores no longer reach every room from the park")
+        check("go to" in r.lower(),
+              "...and say where to go instead")
         r = t.command(p, "pet the village")
         check("aren't here" not in r,
               "the village is never gated -- it isn't a room you stand in")

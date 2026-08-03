@@ -6070,7 +6070,15 @@ def _care_group(state, group, mode="both", who=""):
     # (rule 2 of the areas design), and gating them behind presence would put
     # 1,557 creatures out of reach of any affection at all.
     far = []
-    if mode == "affection":
+    # 'care'/'tend' is BOTH -- cuddles as well as chores -- so it has to be
+    # gated exactly like 'pet'. Gating only the affection-only mode left the
+    # loudest case wide open: standing in Indoor 2, `care for everyone in the
+    # owl roost` cuddled 187 owls on the far side of the park while `pet
+    # everyone in the owl roost` correctly said "go there first". Rozaya, on
+    # finding that: "that's disorienting. It makes you think you're there when
+    # you're not." Which is the real cost -- not the reach, the way the reply
+    # reads as though you had walked over.
+    if mode in ("affection", "both"):
         # WHERE YOU ARE, including the village and the den -- not just a room.
         # Rozaya: "if I'm in a room, you can only reach the babies in the room".
         # It nearly did. Rooms you are not in were already excluded, but village
@@ -6232,7 +6240,7 @@ def _room_meter_aliases(room):
     return out
 
 
-def _resolve_meter_target(state, phrase):
+def _resolve_meter_target(state, phrase, who=""):
     """Detect a SINGLE-meter request -- 'refill the water in Glade 4', "top up
     Glade 4's spring", or a bare 'refill the seed' when only one room has it.
     Returns (room, meter_key), or None when it isn't a single-meter phrase (so
@@ -6258,8 +6266,18 @@ def _resolve_meter_target(state, phrase):
         if mk:
             return room, mk
         return None  # room named, but the word isn't a meter -> not a meter req
-    # Bare meter name, no room: apply to the one room that has it (ask if 2+).
+    # Bare meter name, no room. If you're STANDING in a room that has that
+    # meter, that's the one you mean -- asking "which room did you mean?" of
+    # someone who is visibly in one is the game forgetting where you are. It
+    # asked that on a bare `fill water` in a 25-room park, listing every room
+    # including the one she was standing in.
     mp = _strip_lead(p.lower(), ("the", "a", "an")).strip()
+    standing = _here_room(state, who)
+    if standing is not None:
+        mk = _room_meter_aliases(standing).get(mp)
+        if mk:
+            return standing, mk
+    # Otherwise: the one room that has it, or ask when several do.
     hits = [(r, _room_meter_aliases(r).get(mp)) for r in state.get("rooms", [])]
     hits = [(r, k) for r, k in hits if k]
     if len(hits) == 1:
@@ -6530,8 +6548,47 @@ def care(save_path, room, mode="both", who=""):
     if mode in ("both", "meters"):
         allword = _resolve_all_rooms_meter(state, room)
         if allword:
+            # Standing somewhere means THIS room's water, not all 25 rooms'.
+            # Rozaya, on the chores: "I mean to refill in that room. If you
+            # look at where I am when I refill, I'm usually in a room and, up
+            # til now, thought I was just refilling from that room. Though I
+            # thought it was a little odd that the meeters were full..."
+            #
+            # She was right about the plain forms -- across 43 refills in the
+            # play log, every one typed from inside a room touched only that
+            # room. But NAMING a meter escaped it: `fill all water` from inside
+            # Indoor 2 topped up all 25 rooms, and the only symptom was meters
+            # being full when she hadn't filled them. A command that quietly
+            # does twenty-five times what you asked is the same failure as one
+            # that quietly does a fraction of it.
+            #
+            # From the park this is unchanged -- doing the rounds with a
+            # watering can is a real thing to want, and dev/meter_scope_smoke.py
+            # exists because five phrasings for it used to dead-end. That smoke
+            # asks from the park, which is exactly where it still works.
+            # And from the PARK it doesn't sweep either. Rozaya: "everything in
+            # rooms stays in those rooms. Bulk care needs to *go*." A bare
+            # 'refill' out in the park already answers "step into a room" (see
+            # care_here_park above); only the named-meter form still swept all
+            # 25, which is the inconsistency that let it surprise her.
+            #
+            # NOTE this REVERSES an earlier decision. dev/meter_scope_smoke.py
+            # was written because five phrasings for "one meter, every room"
+            # used to dead-end, and making them work was the point. The reply
+            # here is not a dead end -- it says where to go and what to type --
+            # so the rule that mattered (never wall the player) is kept while
+            # the behaviour it protected is deliberately withdrawn.
+            _standing = _here_room(state, who)
+            if _standing is None:
+                return _say(
+                    "care_here_park",
+                    "No need to tend the whole park at once any more. Step "
+                    "into a room -- 'go to <room>' -- and a plain '{verb}' "
+                    "tends just that room. Or 'look park' to see them all.",
+                    verb=("refill" if mode == "meters"
+                          else "pet" if mode == "affection" else "care"))
             hits = [(r, _room_meter_aliases(r).get(allword))
-                    for r in state.get("rooms", [])]
+                    for r in [_standing]]
             hits = [(r, k) for r, k in hits if k]
             if hits:
                 for r, k in hits:
@@ -6549,9 +6606,23 @@ def care(save_path, room, mode="both", who=""):
     # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
     # (Skipped in affection mode: 'pet the water' is nonsensical.)
     if mode in ("both", "meters"):
-        meter_target = _resolve_meter_target(state, room)
+        meter_target = _resolve_meter_target(state, room, who)
         if meter_target is not None:
             mroom, mkey = meter_target
+            # 'fill water in the front yard' from two rooms away is the same
+            # act reaching the same distance -- naming the meter as well as the
+            # room doesn't make you any more present. Rozaya: "So is water-ing;
+            # that's care and the same things apply."
+            _standing_room = _here_room(state, who)
+            if (_standing_room is None
+                    or _standing_room.get("id") != mroom.get("id")):
+                return _say(
+                    "care_room_elsewhere",
+                    "{room_name} is somewhere else -- go there first ('go to "
+                    "{room_name}') and a plain '{verb}' tends it.",
+                    room_name=mroom.get("name", "that room"),
+                    verb=("refill" if mode == "meters"
+                          else "pet" if mode == "affection" else "care"))
             refill_meter(state, mroom["id"], mkey)
             _save(state)
             label = _meter_label(mroom.get("type", "indoor"), mkey)
@@ -6567,6 +6638,27 @@ def care(save_path, room, mode="both", who=""):
             return group["error"]
         return _care_group(state, group, mode=mode, who=who)
     target = _resolve_room(state, room)
+    # Naming a room you are not standing in doesn't reach it. Rozaya, on
+    # `refill the owl roost` answering "In the owl roost: refilled all care
+    # meters" while she stood in Indoor 2: "that's disorienting. It makes you
+    # think you're there when you're not." The reach was never the real cost --
+    # the reply saying "in the owl roost", and "here", while she was two rooms
+    # away, is what breaks your sense of where you are. For someone navigating a
+    # 27-room park by ear, that is the whole map going unreliable.
+    #
+    # Her rule: "everything in rooms stays in those rooms." Say where it is and
+    # what to type; never just refuse.
+    if target is not None:
+        _standing_room = _here_room(state, who)
+        if (_standing_room is None
+                or _standing_room.get("id") != target.get("id")):
+            return _say(
+                "care_room_elsewhere",
+                "{room_name} is somewhere else -- go there first ('go to "
+                "{room_name}') and a plain '{verb}' tends it.",
+                room_name=target.get("name", "that room"),
+                verb=("refill" if mode == "meters"
+                      else "pet" if mode == "affection" else "care"))
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
         cat, where = _resolve_creature(state, room)
@@ -6902,10 +6994,58 @@ def breed(save_path, room, who=""):
     if group is not None:
         if group.get("error"):
             return group["error"]
+        # A group that spans rooms you aren't in is the same reach as caring at
+        # a distance, so it follows the same rule. Standing somewhere narrows it
+        # to there; out in the park it points you at a room.
+        #
+        # This retires 'breed all', and the play log says that costs nothing.
+        # Before rooms existed it was how she bred at all -- 50 uses across
+        # 17-24 July, against 3 bare 'breed'. From the day you could stand
+        # somewhere, it stopped dead: 0 uses in the six days since, from her AND
+        # the kin, against 62 bare 'breed'. Rozaya: "We don't, anymore. Since
+        # rooms I've not touched it, and I've noticed that the kin don't
+        # either." The park had already voted with its feet.
+        _standing_room = _here_room(state, who)
+        _rooms = [r for r in (group.get("rooms") or []) if isinstance(r, dict)]
+        if _standing_room is not None:
+            _rooms = [r for r in _rooms
+                      if r.get("id") == _standing_room.get("id")]
+            if not _rooms:
+                return _say(
+                    "breed_group_elsewhere",
+                    "None of {label} are here in {here}. Step into the room "
+                    "they're in and say 'breed'.",
+                    label=group.get("label", "those"),
+                    here=_standing_room.get("name", "this room"))
+            group = dict(group, rooms=_rooms, pairs=[
+                (c, loc) for c, loc in (group.get("pairs") or [])
+                if isinstance(loc, dict)
+                and loc.get("id") == _standing_room.get("id")])
+        elif _rooms:
+            # Any room at all, not just several. Guarding on `> 1` left the
+            # one-candidate case breeding a room from the park and reporting
+            # "the breeding pairs HERE" -- the same lie about where you are,
+            # just harder to notice because it only shows up in a small park.
+            return _say(
+                "care_here_park",
+                "No need to tend the whole park at once any more. Step into a "
+                "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
+                "room. Or 'look park' to see them all.", verb="breed")
         return _breed_group(state, group)
     target = _resolve_room(state, room)
     if target is None:
         return _did_you_mean_room(state, room)
+    # Same rule as care: it happens in a room, so you have to be in it. From
+    # Indoor 2, `breed the owl roost` answered "The breeding pairs HERE are
+    # resting" -- 'here' being a room on the far side of the park. Rozaya:
+    # "everything in rooms stays in those rooms."
+    _standing_room = _here_room(state, who)
+    if _standing_room is None or _standing_room.get("id") != target.get("id"):
+        return _say(
+            "care_room_elsewhere",
+            "{room_name} is somewhere else -- go there first ('go to "
+            "{room_name}') and a plain '{verb}' tends it.",
+            room_name=target.get("name", "that room"), verb="breed")
     reply = _breed_one(state, target)
     _save(state)
     return reply
@@ -8060,7 +8200,19 @@ def convert(save_path, room, new_type):
 # part that said WHERE was thrown away before anything could check it. Passing
 # it through as 'into <room>' means the ordinary room checks run, including the
 # helpful ones ("isn't set up for mice yet -- but it could be").
-_HERE_IS_A_DESTINATION = frozenset({"adopt"})
+# 'move' belongs here too, and its absence was the loudest 'here' bug left.
+# The plain substitution gave `move Finny here` the tail "Finny Indoor 1", which
+# _parse_move can't split (it looks for ' to '), so the game answered with a
+# sentence that is not a command:
+#     > move Tigers here
+#       Move Tigers Indoor 1 to which room? Say: move Tigers Indoor 1 to ...
+# The comment that used to sit in _swap_here_for_room said "'move Finny here'
+# means TO here, and an 'in' there would break the destination parse" -- half
+# right, and never tested: it correctly ruled out 'in' and then emitted nothing
+# at all. 'to' is the word both verbs want (adopt accepts 'to' or 'into'), and
+# it is the most natural phrasing of the very thing Rozaya was fighting --
+# standing in the room she built and telling the game to put them here.
+_HERE_IS_A_DESTINATION = frozenset({"adopt", "move"})
 
 # Verb groups where a trailing 'here' after other words is a SCOPE, and the
 # room name has to arrive as 'in <room>' for the group parser to see the shape.
@@ -8126,7 +8278,9 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
             dest = (group in _HERE_IS_A_DESTINATION and i > 0
                     and not said_it_already)
             if dest:
-                out.append("into " + where)
+                # 'to', not 'into': it's what _parse_move splits on, and adopt
+                # accepts either. One word both destination verbs can read.
+                out.append("to " + where)
             elif scoped:
                 out.append("in " + where)
             else:
@@ -11005,6 +11159,24 @@ def _run_command(save_path, text, who=""):
                     "'here' means that room. Say 'rooms' to hear them.")
     rest = _swapped
 
+    # Every branch below must read the SAME sentence. Three of them -- rename,
+    # convert/change and give -- hand the whole line to tff_parse rather than
+    # using `rest`, and they were handing it the ORIGINAL `text`. So everything
+    # done up to this point was silently discarded for exactly those verbs:
+    #
+    #     > rename here to the snug
+    #       Which creature did you mean - Etheren, Etherelle, Etherene ...?
+    #     > convert here into a glade
+    #       There's no room called 'here'.
+    #
+    # The word never reached them, so 'here' fell through to a fuzzy creature
+    # match. This is the structural hazard in any pre-dispatch rewrite: it is
+    # invisible to whichever branch re-reads the raw input, and nothing warns
+    # you. Rebuild the line once, here, so a branch cannot opt out by accident.
+    # `text` itself stays untouched -- error messages should quote what the
+    # player actually typed, not our rewritten version of it.
+    line = (verb + " " + rest).strip() if rest else verb
+
     _g = tff_vocab.verb_word_map().get(verb)
     if _g == "go":
         # 'go east' is the same wish as a bare 'e', and deserves the same
@@ -11063,7 +11235,7 @@ def _run_command(save_path, text, who=""):
     if _g == "give":
         # Two objects joined by a little word, read by the scoped parser:
         # 'give the toy mouse to Bonny'.
-        _p = tff_parse.parse(text, verb_map=tff_vocab.verb_word_map(),
+        _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
                              number_words=_number_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_give_syntax",
@@ -11091,7 +11263,7 @@ def _run_command(save_path, text, who=""):
         # Two objects joined by a little word -- read by the scoped parser
         # (tff_parse) rather than hand-rolled string surgery. It splits on the
         # LAST separator, so a name containing 'to' still works.
-        _p = tff_parse.parse(text, verb_map=tff_vocab.verb_word_map(),
+        _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
                              number_words=_number_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_rename_syntax",
@@ -11125,7 +11297,7 @@ def _run_command(save_path, text, who=""):
         # Same two-object shape as rename, via the scoped parser: 'convert the
         # pond into a glade' -> objects ['the pond', 'glade'] (the article on the
         # destination is peeled by the parser; a trailing 'room' still is here).
-        _p = tff_parse.parse(text, verb_map=tff_vocab.verb_word_map(),
+        _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
                              number_words=_number_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_convert_syntax",
