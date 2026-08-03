@@ -99,6 +99,23 @@ def main():
         desc = tff.random_description(sp)
         check(isinstance(desc, str), f"{sp} description is a string")
 
+    # A big room of one species must not run out of names. Every shipped
+    # species has between 14 and 34 names of its own; Markov blending stretches
+    # that to a few dozen more, and then it used to start repeating -- a real
+    # park had eight creatures called Willover. The shared pool is the backstop,
+    # and it only works if it's big enough to BE one.
+    print("\nA roomful of one species all get their own name:")
+    for sp in ("sprite", "cat"):
+        taken, names = set(), []
+        for _ in range(300):
+            n = tff.random_creature_name(sp, "F", avoid=taken)
+            taken.add(n.strip().lower())
+            names.append(n)
+        check(len(set(names)) == 300,
+              f"300 {sp}s in a row, no two alike ({len(set(names))} distinct)")
+        check(not (set(names) & PLACEHOLDERS),
+              f"...and not one of them fell back to a placeholder")
+
     # --- Affection-boosted litters (opt-in per species) ---
     print("\nAffection-boosted litters (pet-me-bigger-heaps):")
     plain = {"min_babies": 2, "max_babies": 4}                        # no flag
