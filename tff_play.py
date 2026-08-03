@@ -3453,6 +3453,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_areas_path(), _AREAS_TEMPLATE)
     _seed_file(_vocab_area_phrasings_path(),
                 _AREA_PHRASINGS_TEMPLATE)
+    _seed_file(_vocab_paying_path(), _PAYING_TEMPLATE)
     _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
@@ -6955,6 +6956,10 @@ def _breed_one(state, target):
         "all_young": "The creatures here are still too young to breed.",
         "all_old": "The pairs here are past breeding age now - they've earned "
                    "a peaceful retirement, so there'll be no more litters here.",
+        # Filled in below with the actual time when the engine can say it.
+        # 'soon' and 'a little longer' are not answers -- they are the shape of
+        # an answer with the number taken out, and someone waiting on a litter
+        # has no way to tell a minute from an afternoon.
         "still_bonding": "A male and female here are still bonding - give "
                          "them a little longer and they'll pair up.",
         "still_growing": "The only possible couple here is still growing up - "
@@ -6966,6 +6971,40 @@ def _breed_one(state, target):
                     "the room first, then try again.",
     }
     if not results:
+        # tff_engine.closest_bonding_pair / closest_growing_pair exist for
+        # exactly this, and the second one's docstring even says so ("Used to
+        # make the breed_still_growing message specific"). Neither was ever
+        # called from anywhere. So the game has always known how long the wait
+        # was and told the player "soon" instead -- while the pair-level
+        # messages in tff_announcements said "about {remaining} until they
+        # pair" all along. Two answers to one question, and the vague one was
+        # on the path people actually reach by typing 'breed'.
+        if blocking == "still_bonding":
+            _near = tff_engine.closest_bonding_pair(state, target["id"])
+            if _near:
+                _a, _b, _left = _near
+                return _say(
+                    "breed_still_bonding",
+                    "{cat_a_name} and {cat_b_name} are still bonding - about "
+                    "{remaining} until they pair. They'll pair on their own; "
+                    "come back then.",
+                    cat_a_name=_a.get("name", "one of them"),
+                    cat_b_name=_b.get("name", "the other"),
+                    remaining=format_age_for_list(
+                        max(0, _left), under_minute_label="under a minute"))
+        elif blocking == "still_growing":
+            _near = tff_engine.closest_growing_pair(state, target["id"])
+            if _near:
+                _a, _b, _left = _near
+                return _say(
+                    "breed_still_growing",
+                    "{cat_a_name} and {cat_b_name} are still growing up - "
+                    "about {remaining} until they're old enough to start "
+                    "bonding.",
+                    cat_a_name=_a.get("name", "one of them"),
+                    cat_b_name=_b.get("name", "the other"),
+                    remaining=format_age_for_list(
+                        max(0, _left), under_minute_label="under a minute"))
         return messages.get(blocking, f"Couldn't breed here ({blocking}).")
     conceived = [r for r in results if r[0] == "conceived"]
     tried = len(results)                 # ready pairs actually attempted
@@ -7699,6 +7738,55 @@ def _parse_count_suffix(text):
     return text.strip(), 1, None
 
 
+def _vocab_paying_path():
+    return _vocab_dir() / "paying.txt"
+
+
+_PAYING_TEMPLATE = (
+    "# Ways of saying what you're paying WITH, when you add a slot to a room\n"
+    "# by spending something you dug up.\n"
+    "#\n"
+    "#   expand the nook WITH a treasure\n"
+    "#   expand the nook USING the old key\n"
+    "#\n"
+    "# One word or short phrase per line. Add your own -- 'via', 'by spending',\n"
+    "# whatever you actually say. Lines starting with # are ignored.\n"
+    "# Works next turn; no restart.\n"
+    "#\n"
+    "# These were hard-coded in the parser once, which meant the only way to\n"
+    "# add a word was to edit Python. A word you might say differently belongs\n"
+    "# in a file you can open.\n"
+    "#\n"
+    "with\n"
+    "using\n"
+    "for\n"
+    "by spending\n"
+    "paying with\n"
+    "in exchange for\n"
+)
+
+
+def _load_paying_words():
+    """The words that introduce what you're paying with, longest first.
+
+    Longest first because 'paying with' has to be tried before 'with' would
+    match inside it and leave 'paying' stuck on the end of the room name."""
+    path = _vocab_paying_path()
+    _seed_file(path, _PAYING_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _PAYING_TEMPLATE
+    words = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" in line:
+            continue
+        words.append(line.lower())
+    words.sort(key=len, reverse=True)
+    return words or ["with"]
+
+
 def _collectible_choices(state, section):
     """[(name, count)] for the treasures or objects a player actually holds,
     MOST PLENTIFUL FIRST.
@@ -7867,8 +7955,15 @@ def expand(save_path, room, by=1, to=None):
     # instead of commons. Split off before anything else so the room half is
     # resolved exactly as it always was, and 'with' never reaches the room name.
     pay_with = None
-    _m_with = re.search(r"^(.*?)\s+with\s+(.+)$", (room or "").strip(),
-                        flags=re.I)
+    # The paying words come from park_words/paying.txt, not from this pattern.
+    # They were 'with|using|for' in here, which meant adding a word you happen
+    # to say -- 'via', 'by spending' -- needed a Python edit. `teach` cannot
+    # help either: it only knows verbs and animals, so 'teach using = with'
+    # dead-ends on "I don't know 'with' myself".
+    _m_with = re.search(
+        r"^(.*?)\s+(?:%s)\s+(.+)$"
+        % "|".join(re.escape(w) for w in _load_paying_words()),
+        (room or "").strip(), flags=re.I)
     if _m_with:
         room, pay_with = _m_with.group(1).strip(), _m_with.group(2).strip()
         # 'expand Indoor 2 BY 6 with treasure' -- the amount sits between the
