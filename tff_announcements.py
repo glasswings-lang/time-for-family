@@ -701,6 +701,11 @@ DEFAULT_ANNOUNCEMENTS = {
     "breed_group_elsewhere":
         "None of {label} are here in {here}. Step into the room they're in and "
         "say 'breed'.",
+    "make_unknown_thing":
+        "I don't know what a '{thing}' is yet. If it's a kind of room, add a "
+        "line to create.txt saying: {thing} = room. If it's an animal: "
+        "{thing} = animal. Or say 'make a new room' / 'make a new critter' and "
+        "I'll ask from there.",
 
     # ---- "I don't understand you" misses (text layer) ----
     # The words the game says when it can't find what you meant -- the gentlest
@@ -1108,6 +1113,9 @@ _ANNOUNCEMENT_DOCS = {
     "breed_group_elsewhere":
         "{label} = the group they named; {here} = the room they're standing in. "
         "Shown when a breed group covers no one in the room you're in",
+    "make_unknown_thing":
+        "{thing} = the word they asked to make ('make a pond' -> pond). Shown "
+        "when the make-word is known but the thing-word isn't yet",
     "dym_group_filter":
         "{token} = the describing word you typed inside a group "
         "('all the belovid ones'); {options} = closest group word(s)",

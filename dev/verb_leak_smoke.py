@@ -31,8 +31,20 @@ WHAT COUNTS AS A LEAK
 ---------------------
 A function, other than the dispatcher, that:
   * reads a module-level set of canonical verb-group ids, or
-  * calls tff_vocab.verb_word_map(), or
   * takes a parameter named `verb` and branches on it.
+
+That is: a function whose behaviour depends on WHICH VERB the player typed.
+
+NOT a leak: asking whether some token is a verb at all. `verb_word_map()` was
+counted at first and it flagged two functions that ask "is this word a
+command?" of the player's input -- _breaks_out_of_walkthrough and
+_unknown_creation_noun. Neither is handed the running verb; neither behaves
+differently for pet than for adopt. Counting them would have meant exempting a
+function by name every time one legitimately consulted the verb vocabulary,
+and an exemption list that grows on every honest use is a check quietly going
+blind. The rule that survives is about what a function RECEIVES, not what it
+reads. (Verified after narrowing: it still fails on a new per-verb table, and
+still demands the budget drop at this morning's code.)
 
 Detected by walking the real syntax tree, so it cannot be dodged by moving code
 around. Adding a name to EXEMPT requires a reason a person can read.
@@ -141,10 +153,6 @@ def scan():
         stack = own.get(getattr(node, "lineno", -1))
         if isinstance(node, ast.Name) and node.id in vsets and stack:
             note(stack[-1], node.id)
-        elif isinstance(node, ast.Call):
-            fn = node.func
-            if isinstance(fn, ast.Attribute) and fn.attr == "verb_word_map" and stack:
-                note(stack[-1], "verb_word_map()")
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if any(a.arg == "verb" for a in node.args.args):
                 # only if it actually BRANCHES on it
