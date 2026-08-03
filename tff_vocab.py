@@ -209,6 +209,24 @@ VERB_GROUPS = {
     # "say: remember <room> as <name>" answered by dumping the whole help text.
     # A word the game names in its own instructions must be a word it knows.
     "nickname": ("remember", "call", "nickname"),
+    # Teaching the game a word ('teach snorgle = pet'). Same rule as nickname
+    # above, and broken for longer: tff_play.teach() was written and complete,
+    # and no word ever reached it. Nobody typing could use it -- not a player,
+    # not a kin.
+    #
+    # Meanwhile the unknown-word reply, the most-seen message in the game, ends
+    # with "or say 'teach <word> = <the word I know>'". Following that literally
+    # answered "I don't know the word 'teach' yet ... or say 'teach teach = ...'"
+    # -- an instruction that loops forever.
+    #
+    # From the live play log, the night this was found, Quill trying to name
+    # the thing it wanted to do:
+    #     22:16  > teach fuss = pet    "I don't know the word 'teach' yet."
+    #     23:20  > teach fuss = care   "I don't know the word 'teach' yet."
+    # An hour apart, the same wall, on the one command the game had just told
+    # it to use. Moss: "It didn't work for Quill just now, which is how I
+    # caught it."
+    "teach": ("teach", "teaches", "teaching"),
 }
 
 # The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only

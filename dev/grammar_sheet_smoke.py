@@ -204,8 +204,8 @@ def main():
             "creature": cr or creature, "group": "all the cats",
             "room": rm or room, "place": "the village", "animal": "cat",
             "roomtype": "indoor", "meter": "water", "thing": "a pebble",
-            "number": "2", "text": "Cosy Corner", "direction": "out",
-            "onoff": "off", "letter": "c",
+            "number": "2", "text": "snorgle", "direction": "out",
+                "onoff": "off", "letter": "c", "known": "pet",
         }
 
     for group in sorted(table):

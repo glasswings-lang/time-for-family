@@ -16,6 +16,7 @@ THE WORDS IN ANGLE BRACKETS
   <creature>       one animal, by name
   <direction>      north, south, east, west, in, out
   <group>          several animals -- 'all the cats', 'the elder ones'
+  <word I know>    a verb or a kind of animal already in the game
   <letter>         a single letter, to page through a long list
   <meter>          something a room needs -- 'water', 'food'
   <number>         a number
@@ -141,6 +142,11 @@ rooms
 species [<letter>]
     also:
       adoptable, animals
+
+teach <your own words> = <word I know>
+    your word for something the game already does
+    also:
+      teaches, teaching
 
 things
     also:
