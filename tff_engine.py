@@ -4828,6 +4828,61 @@ def reset_digs_if_new_day(state):
         state["digs_used_today"] = 0
 
 
+def soonest_due_seconds(state):
+    """Seconds until the FIRST expecting pair is due, or None if none are.
+
+    The park survey has always said "going to have babies soon" with no number,
+    on a line shown every single `look`. The number was right there in the
+    expecting records' due_at all along. 0 means due now (the next tick places
+    them), which reads as "any moment" rather than as an error.
+    """
+    now = time.time()
+    best = None
+    for rec in state.get("expecting") or []:
+        if not isinstance(rec, dict):
+            continue
+        due = rec.get("due_at")
+        if due is None:
+            continue
+        left = max(0.0, float(due) - now)
+        if best is None or left < best:
+            best = left
+    return best
+
+
+def soonest_pair_ready_seconds(state, room_id):
+    """Seconds until the first resting pair in `room_id` can breed again, or
+    None when no pair is on cooldown.
+
+    "they'll be ready to try again after their cooldown" told the player there
+    was a wait and named neither its length nor its end. The table it needs is
+    state['last_breed_per_pair'], read the same way attempt_breed reads it, so
+    the answer can never disagree with what the breeding pass will actually do.
+    """
+    room = find_room(state, room_id)
+    if not room:
+        return None
+    now = time.time()
+    table = state.get("last_breed_per_pair", {}) or {}
+    best = None
+    seen = set()
+    for c in room.get("creatures") or []:
+        pid = c.get("pair_id")
+        if pid is None or pid in seen:
+            continue
+        seen.add(pid)
+        last = table.get(pid)
+        if last is None:
+            continue
+        spec = SPECIES_DATA.get(c.get("species")) or {}
+        left = species_breed_cooldown_seconds(spec) - (now - float(last))
+        if left <= 0:
+            continue                      # this pair is ready; not a wait
+        if best is None or left < best:
+            best = left
+    return best
+
+
 def get_dig_outcome_table():
     """Build the dig outcome probability table from current SETTINGS, normalized."""
     raw = [

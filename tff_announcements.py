@@ -200,7 +200,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "{litter_label}. {pairs_status}"
     ),
     "breed_low_care": "The room needs better care first — refill the meters before trying to breed.",
-    "breed_no_litter": "No {label} this time. Try again later.",
+    "breed_no_litter":
+        "No {label} this time - it's a chance, not a wait, so you can try again "
+        "right away. Petting them helps: a beloved pair catches more often.",
 
     # Renaming + village move
     "creature_renamed": "{old_name} is now {new_name}.",
@@ -300,6 +302,14 @@ DEFAULT_ANNOUNCEMENTS = {
         "No rooms yet. Dig for materials, then 'build indoor'.",
     "rooms_overview_header": "Rooms ({count}):",
     "rooms_overview_title": "Rooms",
+    "rooms_overview_expecting_when":
+        "Expecting: {n} {pairword} going to have babies - the first in about "
+        "{remaining}.",
+    "rooms_overview_expecting_now":
+        "Expecting: {n} {pairword} due any moment now.",
+    "breed_resting_when":
+        "The pairs here are resting after a recent litter - the first is ready "
+        "again in about {remaining}.",
     "rooms_overview_expecting":
         "Expecting: {n} {pairword} going to have babies soon.",
     "rooms_overview_room":
@@ -1271,6 +1281,11 @@ _ANNOUNCEMENT_DOCS = {
         "{count} = how many rooms in the park",
     "rooms_overview_title":
         "The survey's title; the count is added automatically as 'Rooms (N)'",
+    "rooms_overview_expecting_when":
+        "{n} = how many pairs; {pairword} = is/are; {remaining} = until the "
+        "first is due",
+    "rooms_overview_expecting_now": "{n} = how many pairs; {pairword} = is/are",
+    "breed_resting_when": "{remaining} = until the first pair can breed again",
     "rooms_overview_expecting":
         "{n} = how many pairs are expecting; {pairword} = 'pair is' / 'pairs "
         "are' to match",

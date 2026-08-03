@@ -103,6 +103,42 @@ def main():
     check(("Pip" in r2 and "Nan" in r2),
           "and names the couple, so you know who to wait on", r2[:110])
 
+    # A sweep for the same fault elsewhere turned up two more places where the
+    # game knew a time and said a word instead. A third -- "no digs left, come
+    # back tomorrow" -- is unreachable: digs_per_day is 0, meaning no daily
+    # limit, so it cannot fire unless somebody turns the limit back on.
+    print("\nthe cooldown after a litter says how long")
+    st = t._load(save)
+    now2 = time.time()
+    for room in st.get("rooms", []):
+        if room.get("name") == "the nook":
+            for c in room.get("creatures") or []:
+                c["mature_at"] = now2 - 100
+                c["born_at"] = now2 - 60 * 60 * 24 * 10
+                c["pair_id"] = "smokepair"
+    st["last_breed_per_pair"] = {"smokepair": now2 - 600}
+    st["expecting"] = []
+    t._save(st)
+    r3 = t.command(save, "breed")
+    check("resting" in r3.lower(), "test setup: the pair is on cooldown", r3[:90])
+    check("cooldown" not in r3.lower(),
+          "it no longer just says 'after their cooldown'", r3[:110])
+    check(has_a_time(r3), "it names how long the rest has left", r3[:110])
+
+    print("\n'babies soon' on the park survey says when the first is due")
+    st = t._load(save)
+    st["expecting"] = [{"due_at": time.time() + 3600, "pair_id": "e1"},
+                       {"due_at": time.time() + 120, "pair_id": "e2"}]
+    t._save(st)
+    t.command(save, "leave")
+    line = ""
+    for ln in t.command(save, "look").split("\n"):
+        if "Expecting" in ln:
+            line = ln
+    check(bool(line), "the survey still has an Expecting line", line)
+    check("soon" not in line.lower(), "it doesn't say 'soon'", line)
+    check(has_a_time(line), "it says when the FIRST one is due", line)
+
     print("\nthe two replies are genuinely different messages")
     check(r.strip() != r2.strip(),
           "growing-up and bonding are not the same wait")

@@ -6950,7 +6950,16 @@ def _breed_one(state, target):
     known = {c.get("id") for c in _all_creatures(state)}
     results, blocking = attempt_breed_all(state, target["id"])
     messages = {
-        "fail": "The pairs here tried but none conceived this time - try again later.",
+        # NOT "try again later". A missed roll returns before the cooldown is
+        # ever set (attempt_breed bails at the chance check, and
+        # cooldown_table[pair_id] is only written on a conception), so there is
+        # nothing whatsoever to wait for -- "later" invented a wait and could
+        # have someone sitting on their hands for hours. Affection is the real
+        # lever: the chance is scaled 0.7x at no affection to 1.3x at beloved,
+        # so petting them is a thing you can actually DO about it.
+        "fail": "The pairs here tried but none caught this time - it's a "
+                "chance, not a wait, so you can try again right away. "
+                "Petting them helps: a beloved pair catches more often.",
         "no_pairs": "There are no breeding pairs here yet. You need an adult "
                     "male and female of the same species in this room.",
         "all_young": "The creatures here are still too young to breed.",
@@ -6979,6 +6988,15 @@ def _breed_one(state, target):
         # messages in tff_announcements said "about {remaining} until they
         # pair" all along. Two answers to one question, and the vague one was
         # on the path people actually reach by typing 'breed'.
+        if blocking == "all_resting":
+            _left = tff_engine.soonest_pair_ready_seconds(state, target["id"])
+            if _left:
+                return _say(
+                    "breed_resting_when",
+                    "The pairs here are resting after a recent litter - the "
+                    "first is ready again in about {remaining}.",
+                    remaining=format_age_for_list(
+                        _left, under_minute_label="under a minute"))
         if blocking == "still_bonding":
             _near = tff_engine.closest_bonding_pair(state, target["id"])
             if _near:
@@ -8222,10 +8240,29 @@ def _rooms_overview(save_path, state, who=""):
     expecting = state.get("expecting", [])
     if expecting:
         _ne = len(expecting)
-        foot.append(_say(
-            "rooms_overview_expecting",
-            "Expecting: {n} {pairword} going to have babies soon.",
-            n=_ne, pairword=("pair is" if _ne == 1 else "pairs are")))
+        # This line is on every single `look`, and "soon" was doing no work on
+        # it: the due_at was sitting in the expecting records the whole time.
+        # The FIRST one due is the useful number -- a tally of thirteen pairs
+        # says nothing about whether to wait around.
+        _due = tff_engine.soonest_due_seconds(state)
+        if _due is not None and _due > 0:
+            foot.append(_say(
+                "rooms_overview_expecting_when",
+                "Expecting: {n} {pairword} going to have babies - the first in "
+                "about {remaining}.",
+                n=_ne, pairword=("pair is" if _ne == 1 else "pairs are"),
+                remaining=format_age_for_list(
+                    _due, under_minute_label="under a minute")))
+        elif _due is not None:
+            foot.append(_say(
+                "rooms_overview_expecting_now",
+                "Expecting: {n} {pairword} due any moment now.",
+                n=_ne, pairword=("pair is" if _ne == 1 else "pairs are")))
+        else:
+            foot.append(_say(
+                "rooms_overview_expecting",
+                "Expecting: {n} {pairword} going to have babies soon.",
+                n=_ne, pairword=("pair is" if _ne == 1 else "pairs are")))
     nudge = _den_room_nudge(state) or _no_room_nudge(state)
     if nudge:
         foot.append(nudge)
