@@ -1,0 +1,241 @@
+"""tff_grammar.py -- what each verb takes, in one place.
+
+THE POINT OF THIS FILE
+----------------------
+Every well-built text game has a table like this. Inform writes it as
+
+    Understand "put [something] in [a container]" as inserting-it-into.
+
+TADS declares object roles per action; a MUD keeps a command table. TFF's is
+scattered through eleven thousand lines instead: each verb pulls the words apart
+its own way, tries resolvers in its own order, and keeps its own private list of
+little words to ignore. Six different orders across eight verbs is why
+"care for the cats here" filters to the cats and "look cats here" used to
+describe the whole room and drop the filter.
+
+So: one table, and -- because the only person who needs to check this game
+cannot read code -- it prints as a plain sheet anyone can read. Rozaya:
+
+    "The counter also lets through patches. It doesn't check *how* we got here.
+     it checks *if we got there*."
+
+A sheet you can read is the answer to that. Change how a verb works and a line
+she can read changes with it.
+
+WHAT IT IS AND ISN'T, TODAY
+---------------------------
+Right now this table DESCRIBES the code. It does not yet DRIVE it -- the verbs
+still take raw text and resolve it themselves (dev/raw_phrase_smoke.py counts 41
+places). A description can drift out of true, so dev/grammar_sheet_smoke.py
+holds it honest in the two ways it can:
+
+  * every verb the game dispatches has a row here, and every row names a real
+    verb -- so a new verb cannot be added without appearing on the sheet;
+  * every row's EXAMPLE is run against a real park and must not come back
+    "I don't understand" -- so a shape that stops being true is caught.
+
+Neither proves a slot's TYPE is right. That arrives with the refactor, when the
+verbs start reading their slots from here instead of parsing for themselves.
+When that lands, this docstring should lose this section.
+
+The WORDS stay Rozaya's -- verb synonyms live in park_words/actions.txt, room
+words in room_types.txt, and so on, and the sheet shows whatever she has set.
+The SHAPE is a rule, so it lives here: a typo in a word file gives you a funny
+synonym, a typo in a shape breaks a verb.
+"""
+
+# What a slot can hold. The refactor turns these into the resolvers themselves,
+# one per type -- which is the point of naming them now.
+# id -> (short name used in the shapes, what it means)
+#
+# Two names on purpose. Spelling the meaning out inside every shape produced
+# lines like "care [<one animal, by name or several animals ('all the cats',
+# 'the elder ones') or a room, by name or something a room needs>]" -- unreadable
+# on the page and considerably worse read aloud, which is how this sheet will
+# mostly be met. So the shapes stay short and the meanings are explained once.
+SLOT_TYPES = {
+    "creature":  ("creature", "one animal, by name"),
+    "group":     ("group", "several animals -- 'all the cats', 'the elder ones'"),
+    "room":      ("room", "a room, by name"),
+    "place":     ("place", "the village, the den, or the park"),
+    "animal":    ("kind of animal", "'cat', 'glimmer' -- a species, not one animal"),
+    "roomtype":  ("kind of room", "'indoor', 'aviary' -- the template rooms are built from"),
+    "meter":     ("meter", "something a room needs -- 'water', 'food'"),
+    "thing":     ("thing", "something from your pockets"),
+    "number":    ("number", "a number"),
+    "text":      ("your own words", "a name or a description, whatever you like"),
+    "direction": ("direction", "north, south, east, west, in, out"),
+    "onoff":     ("on or off", "which way to set it"),
+    "letter":    ("letter", "a single letter, to page through a long list"),
+}
+
+# One row per verb GROUP (the canonical id in tff_vocab.verb_word_map()).
+#   slots  -- (preposition_or_None, slot_type, required?)
+#   example-- a REAL command; dev/grammar_sheet_smoke.py runs every one against
+#             a throwaway park and fails if it stops being understood.
+#             {room} {creature} {animal} are filled in from that park.
+#
+# The examples were placeholders at first -- 'rooms' stood in for rename,
+# expand, convert, accepts and nickname, because a real one would change the
+# park. That checked nothing about those five verbs while looking like it did.
+# The park is a sandbox copy; it can be renamed and converted freely.
+VERBS = {
+    "look":   {"slots": [(None, "creature|group|room|meter|animal", False),
+                         ("in", "room", False)],
+               "example": "look",
+               "note": "with nothing after it, the room you're standing in"},
+    "go":     {"slots": [(None, "room|place|direction", True)],
+               "example": "go to the village"},
+    "leave":  {"slots": [], "example": "leave",
+               "note": "step back out to the park"},
+    "adopt":  {"slots": [(None, "animal", True), ("into", "room", False)],
+               "example": "adopt cats",
+               "note": "without a room, the one you're standing in"},
+    "move":   {"slots": [(None, "creature|group", True),
+                         ("to", "room|place", True)],
+               "example": "move all the cats to the village"},
+    "care":   {"slots": [(None, "creature|group|room|meter", False),
+                         ("in", "room", False)],
+               "example": "pet",
+               "note": "reaches only where you're standing"},
+    "breed":  {"slots": [(None, "room|group", False)],
+               "example": "breed",
+               "note": "the room you're standing in"},
+    "build":  {"slots": [(None, "roomtype", True), (None, "text", False)],
+               "example": "build indoor",
+               "note": "out in the park, and you need materials"},
+    "dig":    {"slots": [(None, "number", False)], "example": "dig 10"},
+    "give":   {"slots": [(None, "thing", True), ("to", "creature", True)],
+               "example": "give a pebble to {creature}",
+               "note": "give <thing> to <creature>"},
+    "rename": {"slots": [(None, "creature|room", True), ("to", "text", True)],
+               "example": "rename {room} to Cosy Corner",
+               "note": "rename <creature or room> to <new name>"},
+    "nickname": {"slots": [(None, "room", True), ("as", "text", True)],
+                 "example": "remember {room} as my little place",
+                 # tff_play only ever TEACHES this shape -- the real
+                 # 'remember X as Y' is done by the multiplayer server, so
+                 # solo play answers with the help text and always will.
+                 "prompts": "the server does this one; here it just explains it",
+                 "note": "a name only you see: remember <room> as <name>"},
+    "expand": {"slots": [(None, "room", True), ("by", "number", False)],
+               "example": "expand {room} by 2",
+               "note": "expand <room> by <number>"},
+    "convert": {"slots": [(None, "room", True), ("to", "roomtype", True)],
+                "example": "convert {room} to outdoor",
+                "note": "convert <room> to <kind of room>"},
+    "change": {"slots": [(None, "room|animal", True),
+                         ("to", "roomtype", False)],
+               "example": "change {room} into indoor",
+               "note": "either converts a room, or opens the editor"},
+    "edit":   {"slots": [(None, "animal|roomtype", True)],
+               "example": "edit {animal}",
+               "note": "edit <animal or kind of room>"},
+    "list":   {"slots": [(None, "group|room", False), ("in", "room", False)],
+               "example": "list"},
+    "accepts": {"slots": [(None, "room", True)],
+                "example": "accepts {room}",
+                "note": "which animals a room will take"},
+    "autobreed": {"slots": [(None, "onoff", False)],
+                  "example": "autobreed",
+                  "note": "with nothing after it, tells you which way it's set"},
+    "species": {"slots": [(None, "letter", False)], "example": "species"},
+    "rooms":  {"slots": [], "example": "rooms"},
+    "meters": {"slots": [], "example": "meters"},
+    "things": {"slots": [], "example": "things"},
+    "words":  {"slots": [(None, "text", False)], "example": "words"},
+    "tidy":   {"slots": [(None, "text", False)], "example": "tidy names",
+               "note": "tidy names -- gives anyone sharing a name their own"},
+    "help":   {"slots": [], "example": "help"},
+    "reload": {"slots": [], "example": "reload",
+               "note": "re-read your word and species files"},
+    "reset":  {"slots": [(None, "text", False)], "example": "reset",
+               "prompts": "asks you to confirm first, on purpose",
+               "note": "reset confirm -- starts the park over"},
+}
+
+
+def _slot_text(slot):
+    prep, kind, required = slot
+    names = " or ".join(SLOT_TYPES.get(k, (k, ""))[0] for k in kind.split("|"))
+    body = "<%s>" % names
+    if prep:
+        body = "%s %s" % (prep, body)
+    return body if required else "[%s]" % body
+
+
+def _wrap(words, indent, width):
+    """Wrap a comma list so a long synonym row doesn't become one huge line."""
+    lines, cur = [], indent
+    for i, word in enumerate(words):
+        piece = word + ("," if i < len(words) - 1 else "")
+        if len(cur) + len(piece) + 1 > width and cur.strip():
+            lines.append(cur.rstrip())
+            cur = indent
+        cur += piece + " "
+    if cur.strip():
+        lines.append(cur.rstrip())
+    return lines
+
+
+def shape(group):
+    """The shape of one verb, as plain text ('adopt <a kind of animal> ...')."""
+    row = VERBS.get(group)
+    if row is None:
+        return None
+    return " ".join([group] + [_slot_text(s) for s in row["slots"]]).strip()
+
+
+def render_sheet(verb_words=None, width=78):
+    """The whole table as a plain-text sheet, for reading or hearing.
+
+    `verb_words` is {word: group} (tff_vocab.verb_word_map(), or the player's
+    live one). Each row shows the words that reach that verb, so the sheet
+    reflects whatever is in park_words/actions.txt rather than a fixed list.
+    """
+    by_group = {}
+    for word, group in (verb_words or {}).items():
+        by_group.setdefault(group, []).append(word)
+
+    out = [
+        "WHAT YOU CAN SAY",
+        "=" * width,
+        "",
+        "One line per thing the game does. <angle brackets> are for you to fill",
+        "in; [square brackets] mean you can leave it out.",
+        "",
+        "The WORDS are yours -- they live in park_words/actions.txt and you can",
+        "add, reword or turn off any of them. The SHAPES are the game's rules.",
+        "",
+        "This sheet is written by the game from its own table, so it can't drift",
+        "out of date. If a verb changes, the line here changes with it.",
+        "",
+        "THE WORDS IN ANGLE BRACKETS",
+        "-" * width,
+    ]
+    used = set()
+    for row in VERBS.values():
+        for _prep, kind, _req in row["slots"]:
+            used.update(kind.split("|"))
+    for key in sorted(used):
+        short, meaning = SLOT_TYPES.get(key, (key, ""))
+        out.append("  %-16s %s" % ("<%s>" % short, meaning))
+    out += ["", "WHAT EACH ONE TAKES", "-" * width]
+
+    for group in sorted(VERBS):
+        row = VERBS[group]
+        out.append(shape(group))
+        if row.get("note"):
+            out.append("    " + row["note"])
+        others = sorted(w for w in by_group.get(group, []) if w != group)
+        if others:
+            out.append("    also: ")
+            out[-1] = out[-1].rstrip()
+            out += _wrap(others, "      ", width)
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+if __name__ == "__main__":            # regenerate the sheet:
+    import tff_vocab                  #   python tff_grammar.py > docs/grammar.txt
+    print(render_sheet(tff_vocab.verb_word_map()), end="")
