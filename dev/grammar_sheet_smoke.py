@@ -17,12 +17,19 @@ looks like documentation. So this holds it honest three ways:
      "I don't understand" or "I don't know the word" -- a shape that stops
      being true is caught by the game itself;
   3. docs/grammar.txt matches what the table renders now, so the committed sheet
-     is never behind the code.
+     is never behind the code;
+  4. every SLOT TYPE is exercised -- the command is built FROM the declaration
+     (declared types, declared order, declared prepositions) and run, so a row
+     that lies about what it takes fails. Verified against five deliberate
+     lies: give claiming a room-kind, expand claiming an animal-kind, accepts
+     claiming an animal-kind, convert claiming the wrong joining word, and go
+     claiming an animal-kind. All five caught.
 
-What it CANNOT check yet: that a slot's declared type is the type the verb
-actually resolves. The verbs still parse for themselves (dev/raw_phrase_smoke.py
-counts 41 places). That check becomes possible when they read their slots from
-the table instead -- and at that point this file should grow a fourth item.
+What check 4 does NOT do: prove a verb REFUSES an undeclared type. That needs a
+negative example per type per verb, and a verb quietly accepting more than it
+advertises is a far smaller harm than one advertising what it can't do. Worth
+adding when the verbs actually read their slots from here rather than parsing
+for themselves (dev/raw_phrase_smoke.py counts 41 places where they still do).
 
 Regenerate the sheet with:   python tff_grammar.py > docs/grammar.txt
 """
@@ -116,7 +123,15 @@ def main():
         return 1
     fill = {"room": room, "creature": creature, "animal": "cat"}
 
+    # The park as built, before any example or probe has touched it. Both loops
+    # restore it first: they RENAME and CONVERT things, and captured any later
+    # the baseline is already a renamed, re-typed park -- which reported adopt
+    # and move as lying when the real problem was that 'Cosy Corner' had been
+    # turned outdoor by convert's example three verbs earlier.
+    baseline = pathlib.Path(save).read_text(encoding="utf-8")
+
     for group in sorted(table):
+        pathlib.Path(save).write_text(baseline, encoding="utf-8")
         example = tff_grammar.VERBS[group].get("example")
         if not example:
             fails.append(f"{group!r} has no example, so nothing checks its shape")
@@ -153,6 +168,101 @@ def main():
                          f"verb's own syntax help, which means the shape on the "
                          f"sheet is not the shape the verb wants: {reply[:100]!r}")
         tff_play.command(save, "cancel", who=WHO)   # never leave a walkthrough open
+
+    # 4. THE SLOT TYPES THEMSELVES.
+    #
+    # Checks 1-3 prove the sheet is complete, current, and that its hand-written
+    # examples work. None of them prove the sheet tells the TRUTH about types:
+    # it could say `move` takes a <creature> when the verb only ever accepts a
+    # room, and every earlier check would pass.
+    #
+    # So build the command FROM the declaration -- one real value per declared
+    # slot type, in the declared order, with the declared prepositions -- and
+    # run it. If the row says <group> to <room>, this types 'move all the cats
+    # to Indoor 1'. A row that lies about what it takes fails here.
+    #
+    # Positive direction only, deliberately. Proving a verb REFUSES an
+    # undeclared type would need a negative example per type per verb, and a
+    # verb that quietly accepts more than it advertises is a much smaller harm
+    # than one that advertises what it can't do. Worth adding when the verbs
+    # actually read their slots from here.
+    def _samples():
+        """Fresh values every probe -- the probes CHANGE the park.
+
+        Read once up front, the rename probe renamed the room to 'Cosy Corner'
+        and every later probe then referred to a room that no longer existed:
+        seven verbs reported as lying about their types when the only thing
+        wrong was the test's own stale sample.
+        """
+        st = tff_play._load(save)
+        rm = cr = None
+        for r in st.get("rooms", []):
+            rm = rm or r.get("name")
+            for c in r.get("creatures", []):
+                cr = cr or c.get("name")
+        return {
+            "creature": cr or creature, "group": "all the cats",
+            "room": rm or room, "place": "the village", "animal": "cat",
+            "roomtype": "indoor", "meter": "water", "thing": "a pebble",
+            "number": "2", "text": "Cosy Corner", "direction": "out",
+            "onoff": "off", "letter": "c",
+        }
+
+    for group in sorted(table):
+        pathlib.Path(save).write_text(baseline, encoding="utf-8")
+        samples = _samples()
+        row = tff_grammar.VERBS[group]
+        if row.get("prompts"):
+            continue           # answers with help by design; check 2 covers it
+        if not row["slots"]:
+            continue           # nothing declared to verify
+        parts, unknown = [group], []
+        for prep, kind, _required in row["slots"]:
+            first = kind.split("|")[0]
+            value = samples.get(first)
+            if value is None:
+                unknown.append(first)
+                break
+            parts.append(("%s %s" % (prep, value)) if prep else value)
+        if unknown:
+            fails.append(f"{group!r} declares slot type {unknown[0]!r}, which "
+                         f"this smoke has no sample for -- so that slot is "
+                         f"unverified. Add one to `samples`.")
+            continue
+        probe = " ".join(parts)
+        try:
+            reply = tff_play.command(save, probe, who=WHO)
+        except Exception as exc:                      # pragma: no cover
+            fails.append(f"{group!r}: {probe!r} (built from the sheet) raised "
+                         f"{type(exc).__name__}: {exc}")
+            continue
+        low = (reply or "").lower()
+        # A wrong slot type does not produce "I don't understand" -- the verb
+        # parses fine and then can't resolve the value, so it QUOTES IT BACK.
+        #   give <roomtype>  -> "You haven't got indoor to give."
+        #   expand <animal>  -> "There's no room called 'cat'."
+        # Both slipped through when this only looked for misunderstanding, and
+        # a plain "any refusal fails" rule is useless because honest refusals
+        # are everywhere ("you need 2 more sticks", "resting after a litter").
+        # The discriminator is the value coming back unfound: we fed a REAL
+        # example of the declared type, so if the verb can't find it, the
+        # declaration is wrong.
+        unresolved = ("haven't got", "no room called", "couldn't find",
+                      "no creature called", "doesn't accept", "there's no")
+        fed = [v for _p, k, _r in row["slots"]
+               for v in [samples.get(k.split("|")[0], "")] if v]
+        quoted_back = any(m in low for m in unresolved) and any(
+            v.lower() in low for v in fed)
+        if any(m in low for m in NOT_UNDERSTOOD) or f"say: {group}" in low:
+            fails.append(f"{group!r}: the sheet says it takes "
+                         f"{tff_grammar.shape(group)!r}, but typing that -- "
+                         f"{probe!r} -- isn't accepted: {reply[:100]!r}")
+        elif quoted_back:
+            fails.append(f"{group!r}: the sheet says it takes "
+                         f"{tff_grammar.shape(group)!r}, but given a real one "
+                         f"({probe!r}) the game couldn't find it -- so that's "
+                         f"not the type it wants: {reply[:100]!r}")
+        tff_play.command(save, "cancel", who=WHO)
 
     # 3. the committed sheet matches the table
     rendered = tff_grammar.render_sheet(tff_vocab.verb_word_map())
