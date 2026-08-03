@@ -203,6 +203,33 @@ def main():
     check("used up your treasures after 2" in r,
           "and it says it ran out", r[:130])
 
+    # "using is too a thing you can say in place of with" -- and the fix for
+    # that was first written as 'with|using|for' inside the parser, which is the
+    # wrong home for it. `teach` can't help: it only knows verbs and animals, so
+    # 'teach using = with' dead-ends on "I don't know 'with' myself". So the
+    # words live in a file instead, like every other word a person might say
+    # differently.
+    print("\nseveral ways to say what you're paying with")
+    st = t._load(save)
+    st["inventory"]["common"] = {}
+    st["inventory"]["treasures"] = {"old key": {"count": 20, "description": "x"}}
+    t._save(st)
+    for phrase in ("with", "using", "for", "by spending", "paying with",
+                   "in exchange for"):
+        now = slots(save, "the nook")
+        r = t.command(save, f"expand the nook {phrase} a treasure")
+        check(slots(save, "the nook") == now + 1,
+              f"'{phrase} a treasure' pays for a slot", r[:70])
+
+    print("\nand a word YOU add works on the next line, no restart")
+    words_file = t._vocab_paying_path()
+    words_file.write_text(
+        words_file.read_text(encoding="utf-8") + "via\n", encoding="utf-8")
+    now = slots(save, "the nook")
+    r = t.command(save, "expand the nook via a treasure")
+    check(slots(save, "the nook") == now + 1,
+          "'via a treasure' works once 'via' is in the file", r[:70])
+
     print("\n'expand <room> by N' still means N slots, not a payment")
     # The sections above emptied the commons to keep them out of the way, so
     # give them back -- this check is about the commons path.
