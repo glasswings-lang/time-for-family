@@ -131,6 +131,16 @@ def _load(save_path):
     tff_engine.STATE_FILE = Path(save_path)
     state = load_state()
     apply_elapsed_time(state)
+    # Did the catch-up actually MOVE anything -- babies born, litters settled,
+    # someone grown into an elder -- or did it only advance the clock?
+    #
+    # This decides whether a turn that changes nothing itself (a `look`) may
+    # defer its write. It has to: the nesting queue is popped by the catch-up,
+    # and with the write deferred and the pending copy dropped below, a solo
+    # park delivered a batch of litters into memory and threw them away, every
+    # turn, forever. The queue sat at 1,082 and never moved.
+    if any(state.get(k) for k in _WORLD_MOVED_KEYS):
+        _WORLD_MOVED.add(key)
     # Anything still pending for this park is bookkeeping about a copy we have
     # just replaced. Writing it later would push a stale park over a fresh one
     # -- including over another process's move, since a shared park is played
@@ -144,6 +154,7 @@ def _load(save_path):
 
 def _save(state):
     path = str(tff_engine.STATE_FILE)
+    _WORLD_MOVED.discard(path)                        # it's on disk now
     _DEFERRED.pop(path, None)                         # a real save covers it
     save_state(state)
     # The park just landed, so the bookkeeping clock starts again from here.
@@ -182,6 +193,17 @@ def _save_later(state):
         _save(state)
 
 
+# The keys apply_elapsed_time stashes when a catch-up pass actually did
+# something. Any of them truthy means the world moved and the turn owes a real
+# write, however read-only the command itself was.
+_WORLD_MOVED_KEYS = (
+    "_offline_production", "_offline_pairs", "_offline_friends",
+    "_offline_breeding", "_offline_nesting", "_offline_births",
+    "_offline_dep_cleared", "_offline_den_home", "_offline_life_stages",
+    "_offline_sanctuary",
+)
+_WORLD_MOVED = set()
+
 # Parks whose ONLY unwritten change is the clock: a plain `look` advanced time
 # and nothing else happened. Separate from _DEFERRED on purpose -- see below.
 _DEFERRED_IDLE = {}
@@ -206,8 +228,16 @@ def _save_time_later(state):
     five seconds while this change was being measured, which is how the two
     came to be separate.
     """
+    path = str(tff_engine.STATE_FILE)
+    # Only the clock may wait. If the catch-up settled litters or brought
+    # babies in on the way past, this turn changed the world and owes a write.
+    #
+    # It goes in the must-land bucket rather than writing on the spot, so it
+    # still coalesces with the page marker a paged `look` records a moment
+    # later. Writing immediately made an ordinary look write the whole park
+    # TWICE, which is the shape of the cost this whole change exists to remove.
     if _LOAD_DEPTH > 0:
-        _DEFERRED_IDLE[str(tff_engine.STATE_FILE)] = state
+        (_DEFERRED if path in _WORLD_MOVED else _DEFERRED_IDLE)[path] = state
     else:
         _save(state)
 
@@ -230,6 +260,7 @@ def _flush_deferred_saves(force=False):
             tff_engine.STATE_FILE = Path(path)
             save_state(state)
             _LAST_WRITE[path] = now
+            _WORLD_MOVED.discard(path)
         except Exception:
             pass
 
@@ -7016,7 +7047,8 @@ def _breed_one(state, target):
     ready pair in the room, not just one. Caller saves."""
     before = _park_population(state)
     known = {c.get("id") for c in _all_creatures(state)}
-    results, blocking = attempt_breed_all(state, target["id"])
+    results, blocking, nesting = attempt_breed_all(
+        state, target["id"], limit=SETTINGS.get("breed_batch_size"))
     messages = {
         # NOT "try again later". A missed roll returns before the cooldown is
         # ever set (attempt_breed bails at the chance check, and
@@ -7099,9 +7131,16 @@ def _breed_one(state, target):
         # Every ready pair tried and missed its roll this time. Say so, and say
         # WHY — breeding isn't guaranteed — so a repeat isn't read as broken.
         pw = "pair" if tried == 1 else "pairs"
+        _nest = ""
+        if nesting:
+            _nest = " " + _say(
+                "breed_room_nesting",
+                "{count} more pairs in {room} are nesting - their babies will "
+                "arrive over the next little while.",
+                count=nesting, room=target["name"])
         return (f"All {tried} ready {pw} in {target['name']} tried, but none "
                 "caught this time - breeding isn't guaranteed. Breed again to "
-                "give them another go.")
+                f"give them another go.{_nest}")
     process_expecting(state)  # places babies now for zero-gestation species
     born = _park_population(state) - before
     n_litters = len(conceived)
@@ -7114,6 +7153,16 @@ def _breed_one(state, target):
                  f"breed {target['name']} again to try them.")
     else:
         retry = ""
+    # A room too big to settle in one turn says so, plainly, and the world
+    # delivers the rest while the player carries on. Not a cap and not a
+    # refusal -- every one of them is still coming.
+    nest_line = ""
+    if nesting:
+        nest_line = " " + _say(
+            "breed_room_nesting",
+            "{count} more pairs in {room} are nesting - their babies will "
+            "arrive over the next little while.",
+            count=nesting, room=target["name"])
     if born > 0:
         baby_word = "baby" if born == 1 else "babies"
         fresh = _newcomers(state, known)
@@ -7121,9 +7170,10 @@ def _breed_one(state, target):
                 f"{born} new {baby_word}:")
         body = head + (chr(10) + chr(10).join(
             "  - " + _meet_line(c) for c in fresh) if fresh else "")
-        return body + (chr(10) + retry.strip() if retry else "")
+        tail = (retry.strip() + nest_line).strip()
+        return body + (chr(10) + tail if tail else "")
     return (f"{n_litters} {litter_word} on the way in {target['name']} - the "
-            f"babies will arrive after their gestation.{retry}")
+            f"babies will arrive after their gestation.{retry}{nest_line}")
 
 
 def _cap_and_tally(names, noun):
@@ -7164,7 +7214,8 @@ def _breed_group(state, group):
     litters, expecting, quiet = [], [], 0
     for target in rooms:
         before = _park_population(state)
-        results, blocking = attempt_breed_all(state, target["id"])
+        results, blocking, _nesting = attempt_breed_all(
+            state, target["id"], limit=SETTINGS.get("breed_batch_size"))
         if not results:
             quiet += 1
             continue

@@ -915,6 +915,12 @@ DEFAULT_ANNOUNCEMENTS = {
         "then a plain 'pet' reaches everyone.",
     "care_affection_narrowed":
         "The others are in {rooms} -- go there to reach them.",
+    # A room with more ready pairs than one turn can settle. NOT a cap and not
+    # a refusal: every one of those litters is still coming, delivered by the
+    # world a batch at a time so the park stays answerable meanwhile.
+    "breed_room_nesting":
+        "{count} more pairs in {room} are nesting - their babies will arrive "
+        "over the next little while.",
     "area_set_done":
         "{room} is in {area} now.",
     "area_set_moved":
@@ -1210,6 +1216,8 @@ _ANNOUNCEMENT_DOCS = {
         "{rooms} = where those creatures are; {label} = the group they asked "
         "for (available, but it repeats the place when they named one)",
     "care_affection_narrowed": "{rooms} = rooms holding the rest of the group",
+    "breed_room_nesting":
+        "{count} = pairs still waiting their turn; {room} = the room",
     "area_set_done": "{room} = the room; {area} = the area it's now in",
     "area_set_moved":
         "{room} = the room; {old} = the area it left; {area} = the new one",

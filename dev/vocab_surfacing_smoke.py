@@ -192,6 +192,11 @@ INTERNAL = {
     # a different problem from words trapped in code.)
     "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
     "tff_playlog.py:_STUCK_MARKERS": "matches the game's own refusal replies",
+    # Internal state keys, not words. These are the names apply_elapsed_time
+    # stashes its catch-up results under, read to tell "the world moved on the
+    # way past" from "only the clock did" -- which decides whether a read-only
+    # turn may defer its write. Nobody types them and nobody reads them.
+    "tff_play.py:_WORLD_MOVED_KEYS": "save-state keys, not player words",
     # Derived from a surfaced list, or a schema for one.
     "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",

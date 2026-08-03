@@ -223,11 +223,11 @@ def main():
         ],
     }
     state.setdefault("rooms", []).append(_two_pair_room)
-    _results, _blocking = tff.attempt_breed_all(state, "twopairs")
+    _results, _blocking, _nesting = tff.attempt_breed_all(state, "twopairs")
     _conceived = [r for r in _results if r[0] == "conceived"]
     check(_blocking is None and len(_conceived) == 2,
           "both ready pairs in a room breed on one 'breed all' (not just one)")
-    _again, _blk_again = tff.attempt_breed_all(state, "twopairs")
+    _again, _blk_again, _nest_again = tff.attempt_breed_all(state, "twopairs")
     check(_blk_again == "all_resting" and not _again,
           "just-bred pairs rest -> an instant re-breed is blocked")
     # Isolate: drop this block's room + the expecting records it created so the
