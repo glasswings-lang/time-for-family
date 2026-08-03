@@ -243,3 +243,49 @@ def render_sheet(verb_words=None, width=78):
 if __name__ == "__main__":            # regenerate the sheet:
     import tff_vocab                  #   python tff_grammar.py > docs/grammar.txt
     print(render_sheet(tff_vocab.verb_word_map()), end="")
+
+
+def render_help(verb_words=None, topic="", width=76):
+    """The in-game 'help' text, built from the same table as the sheet.
+
+    Hand-maintained help drifts. The block this replaced still advertised
+    "breed all - every room at once" hours after that was deliberately retired,
+    and listed fifteen verbs when the game had twenty-eight. Moss, on the
+    short list the game offers when it doesn't know a word: "Surely it should
+    point you to help, the commands list is huge".
+
+    With `topic`, answer about ONE verb instead of listing everything -- a
+    twenty-eight line wall is the opposite of helpful when you wanted one thing.
+    """
+    by_group = {}
+    for word, group in (verb_words or {}).items():
+        by_group.setdefault(group, []).append(word)
+
+    if topic:
+        key = (topic or "").strip().lower()
+        group = (verb_words or {}).get(key, key if key in VERBS else None)
+        if group not in VERBS:
+            return None
+        row = VERBS[group]
+        out = [shape(group)]
+        if row.get("note"):
+            out.append("  " + row["note"])
+        others = sorted(w for w in by_group.get(group, []) if w != group)
+        if others:
+            out.append("  you can also say: " + ", ".join(others))
+        return "\n".join(out)
+
+    lines = ["Type a command in plain words. <angle brackets> are yours to fill "
+             "in; [square brackets] can be left out.", ""]
+    for group in sorted(VERBS):
+        row = VERBS[group]
+        text = shape(group)
+        note = row.get("note") or ""
+        if note and len(text) < 42:
+            lines.append("  %-42s - %s" % (text, note))
+        elif note:
+            lines.append("  " + text)
+            lines.append("      " + note)
+        else:
+            lines.append("  " + text)
+    return "\n".join(lines)
