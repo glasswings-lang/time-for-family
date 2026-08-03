@@ -1,0 +1,157 @@
+WHAT YOU CAN SAY
+==============================================================================
+
+One line per thing the game does. <angle brackets> are for you to fill
+in; [square brackets] mean you can leave it out.
+
+The WORDS are yours -- they live in park_words/actions.txt and you can
+add, reword or turn off any of them. The SHAPES are the game's rules.
+
+This sheet is written by the game from its own table, so it can't drift
+out of date. If a verb changes, the line here changes with it.
+
+THE WORDS IN ANGLE BRACKETS
+------------------------------------------------------------------------------
+  <kind of animal> 'cat', 'glimmer' -- a species, not one animal
+  <creature>       one animal, by name
+  <direction>      north, south, east, west, in, out
+  <group>          several animals -- 'all the cats', 'the elder ones'
+  <letter>         a single letter, to page through a long list
+  <meter>          something a room needs -- 'water', 'food'
+  <number>         a number
+  <on or off>      which way to set it
+  <place>          the village, the den, or the park
+  <room>           a room, by name
+  <kind of room>   'indoor', 'aviary' -- the template rooms are built from
+  <your own words> a name or a description, whatever you like
+  <thing>          something from your pockets
+
+WHAT EACH ONE TAKES
+------------------------------------------------------------------------------
+accepts <room>
+    which animals a room will take
+
+adopt <kind of animal> [into <room>]
+    without a room, the one you're standing in
+    also:
+      adopting, adopts
+
+autobreed [<on or off>]
+    with nothing after it, tells you which way it's set
+    also:
+      auto-breed, autobreeding
+
+breed [<room or group>]
+    the room you're standing in
+    also:
+      breeding, breeds
+
+build <kind of room> [<your own words>]
+    out in the park, and you need materials
+    also:
+      building, builds
+
+care [<creature or group or room or meter>] [in <room>]
+    reaches only where you're standing
+    also:
+      cares, caring, clean, cleans, feed, feeding, feeds, fill, filling,
+      fills, hold, holding, holds, pet, pets, petting, refill, refilling,
+      refills, tend, tending, tends, topup, water, waters
+
+change <room or kind of animal> [to <kind of room>]
+    either converts a room, or opens the editor
+    also:
+      changes, switch, switches, turn, turns
+
+convert <room> to <kind of room>
+    convert <room> to <kind of room>
+    also:
+      converts, retype, retypes
+
+dig [<number>]
+    also:
+      digging, digs
+
+edit <kind of animal or kind of room>
+    edit <animal or kind of room>
+    also:
+      adjust, adjusts, alter, alters, edits, fix, fixes, modifies, modify,
+      redo, revise, revises, tweak, tweaks, update, updates
+
+expand <room> [by <number>]
+    expand <room> by <number>
+    also:
+      enlarge, grow
+
+give <thing> to <creature>
+    give <thing> to <creature>
+    also:
+      gift, gifts, gives, giving, hand, hands, offer, offers
+
+go <room or place or direction>
+    also:
+      enter, goto, visit
+
+help
+    also:
+      ?, commands, what
+
+leave
+    step back out to the park
+    also:
+      back, exit, out, outside
+
+list [<group or room>] [in <room>]
+    also:
+      lists, show, showing, shows
+
+look [<creature or group or room or meter or kind of animal>] [in <room>]
+    with nothing after it, the room you're standing in
+    also:
+      examine, inspect, l, see, x
+
+meters
+
+move <creature or group> to <room or place>
+    also:
+      put, send
+
+nickname <room> as <your own words>
+    a name only you see: remember <room> as <name>
+    also:
+      call, remember
+
+reload
+    re-read your word and species files
+    also:
+      refresh
+
+rename <creature or room> to <your own words>
+    rename <creature or room> to <new name>
+    also:
+      renames
+
+reset [<your own words>]
+    reset confirm -- starts the park over
+
+rooms
+    also:
+      overview
+
+species [<letter>]
+    also:
+      adoptable, animals
+
+things
+    also:
+      bag, inventory, items, pockets, stuff, treasure, treasures,
+      what i have, what i've got
+
+tidy [<your own words>]
+    tidy names -- gives anyone sharing a name their own
+    also:
+      tidied, tidies, untangle, untangles
+
+words [<your own words>]
+    also:
+      vocab, vocabulary, wordlist
