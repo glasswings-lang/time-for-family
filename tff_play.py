@@ -2021,15 +2021,79 @@ def _unteachable(token):
     return (not t) or t in tff_vocab.LEADING_NOISE
 
 
+_LEARNED_HEADER = ("# Words you taught the game while playing. "
+                   "Yours to keep, reword, or delete.")
+
+
+def _append_learned_line(path, line, header=_LEARNED_HEADER):
+    """Add one taught word to a park_words file, under a marked section.
+
+    Skips a line that's already there, so teaching the same slip twice can't
+    stack up. Best-effort: a file that can't be written must never break the
+    turn -- the caller has already told the player it learned the word.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8") if path.exists() else ""
+    except OSError:
+        return False
+    if any(existing.strip().lower() == line.strip().lower()
+           for existing in raw.splitlines()):
+        return True
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            if header not in raw:
+                fh.write(("\n" if raw and not raw.endswith("\n") else "")
+                         + "\n" + header + "\n")
+            elif raw and not raw.endswith("\n"):
+                fh.write("\n")
+            fh.write(line + "\n")
+    except OSError:
+        return False
+    return True
+
+
 def _learn_alias(kind, token, canonical):
+    """Remember a word the player taught -- IN THEIR OWN WORD FILES.
+
+    It used to go into user_data/aliases.json, and Moss put her finger on why
+    that was wrong: "Shouldn't teaching the game write words to the file
+    already?" It should. A word in the JSON is one she cannot see in
+    park_words/, cannot reword, and -- the part that matters -- cannot turn off,
+    because `word = off` only works in the text files. So every word the game
+    learned from her was a word she could not un-teach without someone editing
+    JSON on her behalf, which is the exact situation park_words exists to
+    prevent.
+
+    Both kinds already had a natural home in the shape the files use:
+        verbs   -> park_words/actions.txt          'pett = pet'
+        species -> park_words/creatures/<sid>.txt  one bare nickname per line
+
+    Still writes the JSON as a fallback when the file write fails, so a
+    read-only or full disk loses nothing it used to keep.
+    """
     token = (token or "").strip().lower()
     if not token or not canonical:
         return
     if kind == "verbs" and _unteachable(token):
         return
-    data = _load_aliases()
-    data.setdefault(kind, {})[token] = canonical
-    _write_aliases(data)
+
+    wrote = False
+    try:
+        if kind == "verbs":
+            wrote = _append_learned_line(_vocab_actions_path(),
+                                         f"{token} = {canonical}")
+        elif kind == "species":
+            sid = _species_id_only(canonical) or canonical
+            path = _vocab_creature_path(sid)
+            if path is not None:
+                wrote = _append_learned_line(path, token)
+    except Exception:
+        wrote = False                 # never let vocabulary break a turn
+
+    if not wrote:
+        data = _load_aliases()
+        data.setdefault(kind, {})[token] = canonical
+        _write_aliases(data)
 
 
 # ── Hand-editable vocabulary file ──────────────────────────────────────────────
@@ -3252,11 +3316,44 @@ def _is_newcomer_word(phrase):
     return p in words or _strip_lead(p, ("a", "an", "the", "some")).strip() in words
 
 
+_MIGRATED_LEARNED = False
+
+
+def _migrate_learned_to_files():
+    """Copy anything already in aliases.json into the word files, once.
+
+    Without this, the words a park learned BEFORE teaching started writing to
+    files stay invisible forever -- on Moss's park that's `pett`, `tity`,
+    `convirt`, `audobreed`, `browny` and `trible`, six words she taught and
+    could not see or turn off. Copy, don't move: the JSON stays exactly as it
+    was, so nothing stops working if this is ever rolled back, and
+    _append_learned_line skips a line that's already present so running it
+    again is harmless.
+    """
+    global _MIGRATED_LEARNED
+    if _MIGRATED_LEARNED:
+        return
+    _MIGRATED_LEARNED = True
+    try:
+        data = _load_aliases()
+        for word, target in (data.get("verbs") or {}).items():
+            if word and target and not _unteachable(word):
+                _append_learned_line(_vocab_actions_path(), f"{word} = {target}")
+        for word, target in (data.get("species") or {}).items():
+            sid = _species_id_only(target) or target
+            path = _vocab_creature_path(sid) if sid else None
+            if word and path is not None:
+                _append_learned_line(path, word)
+    except Exception:
+        pass                          # a migration must never break a turn
+
+
 def _effective_aliases():
     """The alias maps used for RESOLVING words at read time: chat-taught
     (aliases.json) overlaid on the editable actions + creatures files, JSON
     winning a conflict. NOT used by the write path -- `_learn_alias`/`forget`/
     `taught` stay pure-JSON, so a file word never gets written into aliases.json."""
+    _migrate_learned_to_files()
     base = _load_aliases()
     va = _load_vocab_actions()
     vc = _load_vocab_creatures()
@@ -9264,6 +9361,61 @@ def _is_bare_make(text):
     return not rest.strip()
 
 
+def _unknown_creation_noun(text):
+    """The thing they asked to make, when it isn't a word the game knows yet.
+
+    `make a pond` used to answer "I don't know the word 'make' yet ... teach
+    make = ..." -- which is false twice over. `make` IS known; it's shipped in
+    park_words/create.txt and reaches every park through the top-up. The word it
+    didn't recognise was 'pond'. So the reply pointed at the wrong word AND
+    invited the player to teach the game a word it already had, which would have
+    written a pointless line into her own vocabulary file.
+
+    Returns the unknown noun, or None when this isn't that situation: no
+    creation lead at all, a bare 'make' (handled by _is_bare_make), or a noun
+    the game does know.
+    """
+    low = re.sub(r"\s+", " ", (text or "").strip().lower())
+    if not low:
+        return None
+    if not any(low.startswith(v) for v in _creation_leads()):
+        return None
+    if _creation_intent(text) or _is_bare_make(text):
+        return None
+    rest = re.sub(r"^\s*(?:please\s+)?(?:" + _creation_lead_alt() + r")\s*",
+                  "", low)
+    rest = re.sub(r"\b(?:a|an|the|some|new|another|one|me|kind of|type of|"
+                  r"sort of)\b", " ", rest)
+    rest = re.sub(r"\s+", " ", rest).strip(" .,!?")
+    if not rest:
+        return None
+    # Only a NAME-shaped leftover. 'make everyone happy' is a sentence, not a
+    # thing to build, and answering it with "add `everyone happy = room` to
+    # create.txt" is worse than the bug being fixed. So: at most two words, and
+    # none of them a word the game already uses for something else.
+    parts = rest.split(" ")
+    if len(parts) > 2:
+        return None
+    # Verbs and everyone-words, NOT species: an earlier version rejected any
+    # phrase containing a species name, which threw out 'make a glimmer pool' --
+    # naming a new room after the animals who'll live in it is the most natural
+    # thing in the world. What marks a sentence is a verb or a collective
+    # pronoun ('make everyone happy'), never a creature's name.
+    try:
+        known = set(tff_vocab.verb_word_map())
+        # The describing/collective half of the group vocabulary -- everything
+        # _group_vocabulary() knows EXCEPT the species names, which is exactly
+        # the distinction that matters here.
+        for group in (_sexw(), _stagew(), _moodw(), _bondw()):
+            known |= {w for w in group if w}
+        known |= {"everyone", "everybody", "all", "every", "each"}
+    except Exception:
+        known = set()
+    if any(p in known for p in parts):
+        return None
+    return rest
+
+
 def _bare_make_help():
     return ("Make what — a new animal or a new room? Say 'make a new critter' "
             "to invent an animal, or 'make a new room' to invent a room for "
@@ -10783,7 +10935,41 @@ def _breaks_out_of_walkthrough(text):
         words = _session_words("leave")
     except Exception:
         words = _DEFAULT_WALKTHROUGH_BREAKOUT
-    return low in (words or _DEFAULT_WALKTHROUGH_BREAKOUT)
+    if low in (words or _DEFAULT_WALKTHROUGH_BREAKOUT):
+        return True
+
+    # ...and ANY word that is already a verb. The list above is eight words, so
+    # 'look' escaped and 'breed' became the room's name -- typed while the
+    # questions were open, it was read as the answer to "what's it called?".
+    # That is how a park ends up with a room type called 'breed', or 'make a
+    # new room'.
+    #
+    # Listing every verb in session_words.txt would work and is the wrong shape:
+    # the player would have to name pet, adopt, move, care, refill, make, and
+    # remember to add each new one forever. The words are already in
+    # actions.txt; what belongs in code is the RULE -- a word the game accepts
+    # as a command is a command, not an answer. So the file keeps doing what it
+    # is good at (the extra non-verb escapes: home, park, where am i) and verbs
+    # get out on their own.
+    #
+    # A BARE verb only -- the whole line, one word. Not "starts with a verb":
+    # these questions also collect free text (a species description, a room's
+    # care meters, a name), and a description beginning "Look for them at
+    # dusk..." is an answer, not a command. play_smoke pins that exact
+    # distinction for 'look' -- "a bare 'look' leaves; a description starting
+    # 'look' does not" -- and widening it to first-word broke eight of its
+    # checks at once. So the same rule the file already used for its eight
+    # words, applied to every verb the game knows.
+    if " " in low or not low:
+        return False
+    try:
+        if tff_vocab.verb_word_map().get(low):
+            return True
+        if _effective_aliases().get("verbs", {}).get(low):
+            return True   # a verb they taught counts exactly the same
+    except Exception:
+        pass
+    return False
 
 
 def _left_walkthrough(save_path, text, who=""):
@@ -11003,6 +11189,18 @@ def _run_command(save_path, text, who=""):
     # "I don't know 'make'" (the exact wall Moss hit trying to make a room).
     if _is_bare_make(text):
         return _bare_make_help()
+    # 'make a pond' -- a make-word it knows, a thing-word it doesn't. Name the
+    # word that actually missed, and point at the file the player owns rather
+    # than offering to learn a word the game already has.
+    _unknown_make = _unknown_creation_noun(text)
+    if _unknown_make:
+        return _say(
+            "make_unknown_thing",
+            "I don't know what a '{thing}' is yet. If it's a kind of room, add "
+            "a line to create.txt saying: {thing} = room. If it's an animal: "
+            "{thing} = animal. Or say 'make a new room' / 'make a new critter' "
+            "and I'll ask from there.",
+            thing=_unknown_make)
     # A bare / incomplete 'remember' (the per-player room-nickname command) --
     # explain the shape rather than dumping help. (The actual 'remember X as Y'
     # is handled upstream by the server; here we just teach the syntax.)
