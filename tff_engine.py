@@ -107,6 +107,14 @@ DEFAULT_SETTINGS = {
     # Breeding
     "breed_success_chance": 0.6,       # 0–1, probability of a breed attempt yielding a litter
     "breed_min_care": 0.3,             # all meters must be at least this to breed
+    # How many pairs one `breed` settles on the spot. Any beyond this are
+    # nesting, and the world delivers them a batch at a time while the player
+    # carries on. A room of 828 pairs took two and a half minutes to breed in
+    # one go, and even after that was made twenty times faster it was still
+    # seven seconds of the park answering nobody. Nothing is capped or lost by
+    # this -- the same litters happen, just not all inside the one command
+    # somebody is sitting waiting on.
+    "breed_batch_size": 25,
     "min_babies": 1,
     "max_babies": 4,
     # When parents are related (full siblings, half-siblings, or one is the
@@ -2208,6 +2216,11 @@ def apply_elapsed_time(state):
     # formed pair gets a chance to breed during the same offline
     # window. No-op when AUTO_BREEDING is off — matches live behaviour.
     _safe("_offline_breeding", auto_breed_offline_catchup, state, elapsed)
+    # Settle a batch of anyone still nesting from an oversized `breed`. Here as
+    # well as in the server's heartbeat so a SOLO park -- which has no
+    # heartbeat at all -- still delivers them, a batch per turn, instead of
+    # leaving a queue that nothing ever comes back for.
+    _safe("_offline_nesting", deliver_nesting, state)
     # Independently mature any expecting records whose due_at has
     # passed. Covers the case where AUTO_BREEDING was off (the catchup
     # above early-returned and didn't process_expecting), so the
@@ -2853,19 +2866,27 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
     return ("conceived", record)
 
 
-def attempt_breed_all(state, room_id, now=None):
-    """Breed EVERY ready pair in one room, not just one — the manual
-    'breed all' / 'breed the cats' contract.
+def attempt_breed_all(state, room_id, now=None, limit=None):
+    """Breed the ready pairs in one room — the manual 'breed all' contract.
 
-    Returns (results, blocking):
+    Returns (results, blocking, nesting):
       results  — list of (status, payload) from attempt_breed, one entry per
-                 ready pair (each 'conceived' or 'fail'). Empty when nothing
-                 in the room could breed at all.
+                 pair actually settled now (each 'conceived' or 'fail'). Empty
+                 when nothing in the room could breed at all.
       blocking — None when at least one pair was ready; otherwise the single
                  room-level reason ('no_pairs' | 'all_young' | 'all_old' |
                  'still_bonding' | 'still_growing' | 'all_resting' |
                  'low_care') so the caller can explain why, exactly as
                  attempt_breed would for a one-pair call.
+      nesting  — how many ready pairs were put on the queue instead of being
+                 settled here. Zero for any ordinary room.
+
+    `limit` caps how many are settled in this call; the rest go to
+    state["nesting"] for deliver_nesting to work through a batch at a time.
+    None means all of them, which is what the automatic breeders and every
+    small room get. A room of 828 ready pairs is why the cap exists: doing
+    them all in one command is seconds of the park answering nobody, and no
+    one is owed every litter inside the turn that started them.
 
     Only the automatic breeders want one-pair-per-tick pacing; every manual
     command routes through here so a room full of ready pairs all breed.
@@ -2879,7 +2900,7 @@ def attempt_breed_all(state, room_id, now=None):
         # room-level diagnosis. Safe: with no eligible pairs it never conceives,
         # it only reports why (no_pairs / all_young / still_bonding / …).
         status, _ = attempt_breed(state, room_id, now=now)
-        return ([], status)
+        return ([], status, 0)
     # Which pairs are off cooldown right now. Mirrors attempt_breed's own
     # per-species cooldown filter — kept in step with it deliberately.
     cooldown_table = state.setdefault("last_breed_per_pair", {})
@@ -2894,9 +2915,18 @@ def attempt_breed_all(state, room_id, now=None):
         if now - cooldown_table.get(pid, 0) >= species_breed_cooldown_seconds(pair_spec):
             ready.append(pid)
     if not ready:
-        return ([], "all_resting")
+        return ([], "all_resting", 0)
     if min(room["meters"].values()) < SETTINGS["breed_min_care"]:
-        return ([], "low_care")
+        return ([], "low_care", 0)
+    # More than one command's worth? Settle the first `limit` and let the rest
+    # nest. They keep their place in the queue, so nobody is skipped.
+    nesting = 0
+    if limit is not None and len(ready) > max(1, int(limit)):
+        limit = max(1, int(limit))
+        queue = state.setdefault("nesting", [])
+        queue.extend({"room": room_id, "pair": pid} for pid in ready[limit:])
+        nesting = len(ready) - limit
+        ready = ready[:limit]
     # Breed each ready pair exactly once, handing over what we already know
     # about the room so the walk stays linear in the number of pairs. Without
     # this each call re-found the room, re-derived every eligible pair and
@@ -2909,7 +2939,50 @@ def attempt_breed_all(state, room_id, now=None):
     for pid in ready:
         results.append(attempt_breed(state, room_id, now=now, target_pair=pid,
                                      _room_ctx=ctx))
-    return (results, None)
+    return (results, None, nesting)
+
+
+def deliver_nesting(state, now=None, limit=None):
+    """Settle a batch of the pairs left nesting by an oversized `breed`.
+
+    Called from the world's own tick (the server heartbeat, and the catch-up a
+    command runs on load), so the litters keep arriving while the player gets
+    on with things. Returns the (status, payload) results for this batch.
+
+    A queued pair is re-checked, not trusted: it may have been moved, lost its
+    partner, or already bred by the time its turn comes. attempt_breed handles
+    all of that on its own -- an entry that no longer applies simply doesn't
+    conceive, and leaves the queue either way.
+    """
+    queue = state.get("nesting") or []
+    if not queue:
+        return []
+    if now is None:
+        now = time.time()
+    if limit is None:
+        limit = SETTINGS.get("breed_batch_size", 25)
+    limit = max(1, int(limit))
+    batch, state["nesting"] = queue[:limit], queue[limit:]
+    by_room = {}
+    for rec in batch:
+        if isinstance(rec, dict) and rec.get("room") and rec.get("pair"):
+            by_room.setdefault(rec["room"], []).append(rec["pair"])
+    results = []
+    for room_id, pids in by_room.items():
+        room = find_room(state, room_id)
+        if room is None:                  # room was deleted while they nested
+            continue
+        ctx = {"room": room, "pairs": eligible_pairs(state, room_id),
+               "members": _members_by_pair(room), "taken": taken_names(state)}
+        for pid in pids:
+            results.append(attempt_breed(state, room_id, now=now,
+                                         target_pair=pid, _room_ctx=ctx))
+    return results
+
+
+def nesting_count(state):
+    """How many pairs are still waiting to be settled, across the whole park."""
+    return len(state.get("nesting") or [])
 
 
 def auto_breed_village(state):

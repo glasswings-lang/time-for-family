@@ -316,6 +316,10 @@ def tick_world(state, now, timescale=1.0):
             for room in list(state.get("rooms", [])):
                 _safe(lambda room=room: E.attempt_breed(state, room["id"], now=now))
             _safe(lambda: E.auto_breed_village(state))
+    # Settle a batch of whatever is still nesting. This is what makes a big
+    # `breed` stop being a wait: the command starts the litters, the world
+    # brings them in while the player carries on.
+    _safe(lambda: E.deliver_nesting(state, now=now))
     _safe(lambda: E.process_expecting(state, now=now))
     _safe(lambda: E.life_stage_transitions_pass(state))
     # Resolve the den: overflow young that just grew up leave the nursery for

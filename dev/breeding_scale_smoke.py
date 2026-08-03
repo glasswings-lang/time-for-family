@@ -100,7 +100,7 @@ def main():
     for n, fn in originals.items():
         setattr(E, n, counted(n, fn))
     try:
-        results, blocking = E.attempt_breed_all(state, "r1")
+        results, blocking, nesting = E.attempt_breed_all(state, "r1")
     finally:
         for n, fn in originals.items():
             setattr(E, n, fn)
