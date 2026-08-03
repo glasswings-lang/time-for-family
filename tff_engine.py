@@ -335,6 +335,13 @@ def random_cat_name(sex):
 # it without end.
 _MARKOV_CACHE = {}
 _MARKOV_CACHE_MAX = 64
+# id(corpus) -> (the corpus itself, its trained chain). The tuple key below is
+# correct but not cheap: building and hashing a tuple of the whole name pool
+# costs the length of the pool on EVERY lookup, and a busy litter asks for a
+# chain dozens of times per baby. Keeping the corpus object in the value is
+# what makes keying on id() safe -- it can't be collected while we hold it, so
+# its id can't be handed to a different list underneath us.
+_MARKOV_BY_ID = {}
 
 
 def _markov_chain_for(corpus):
@@ -346,6 +353,9 @@ def _markov_chain_for(corpus):
     park trained the chain 750,000 times and took 38 seconds, past the 20s the
     console waits before it says it couldn't reach the park. Train once, reuse.
     """
+    fast = _MARKOV_BY_ID.get(id(corpus))
+    if fast is not None and fast[0] is corpus:
+        return fast[1]
     try:
         key = tuple(corpus)
     except TypeError:
@@ -353,6 +363,9 @@ def _markov_chain_for(corpus):
     if key is not None:
         hit = _MARKOV_CACHE.get(key)
         if hit is not None:
+            if len(_MARKOV_BY_ID) >= _MARKOV_CACHE_MAX:
+                _MARKOV_BY_ID.clear()
+            _MARKOV_BY_ID[id(corpus)] = (corpus, hit)
             return hit
     transitions = {}
     starts = []
@@ -373,6 +386,9 @@ def _markov_chain_for(corpus):
         if len(_MARKOV_CACHE) >= _MARKOV_CACHE_MAX:
             _MARKOV_CACHE.clear()
         _MARKOV_CACHE[key] = entry
+    if len(_MARKOV_BY_ID) >= _MARKOV_CACHE_MAX:
+        _MARKOV_BY_ID.clear()
+    _MARKOV_BY_ID[id(corpus)] = (corpus, entry)
     return entry
 
 
@@ -2563,7 +2579,27 @@ def eligible_pairs(state, room_id):
     ]
 
 
-def attempt_breed(state, room_id, now=None, target_pair=None):
+def _members_by_pair(room):
+    """{pair_id: one creature in that pair} for a room, in a single pass.
+
+    Both breeding paths used to find a pair's member with
+    `next(c for c in room["creatures"] if c.get("pair_id") == pid)`, once per
+    pair -- the square of the room. Worse, attempt_breed_all called
+    attempt_breed once for every ready pair, and each of those calls rebuilt
+    the WHOLE room's readiness before using the one pair it had been handed.
+    On a real 3,044-creature room with 828 pairs that was around two billion
+    comparisons: a single `breed` took two and a half minutes, during which
+    the park answered nobody.
+    """
+    out = {}
+    for c in room.get("creatures", []):
+        pid = c.get("pair_id")
+        if pid is not None and pid not in out:
+            out[pid] = c
+    return out
+
+
+def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
     """Returns (status, payload) where status is one of:
     'conceived' | 'fail' | 'no_pairs' | 'all_young' |
     'still_bonding' | 'still_growing' | 'all_resting' | 'low_care'.
@@ -2596,8 +2632,22 @@ def attempt_breed(state, room_id, now=None, target_pair=None):
     """
     if now is None:
         now = time.time()
-    room = find_room(state, room_id)
-    pairs = eligible_pairs(state, room_id)
+    # `_room_ctx` is attempt_breed_all handing over what it already worked out
+    # about this room, so walking 828 ready pairs doesn't re-derive the room
+    # 828 times. Everything in it is stable for the length of that walk:
+    # breeding doesn't repair anyone, and newborns go to `expecting` rather
+    # than into the room. Absent (any other caller) we work it out ourselves,
+    # exactly as before.
+    ctx = _room_ctx if _room_ctx is not None else {}
+    room = ctx.get("room") or find_room(state, room_id)
+    pairs = ctx["pairs"] if "pairs" in ctx else eligible_pairs(state, room_id)
+    # A caller that already knows which pair it wants -- attempt_breed_all,
+    # walking every ready pair in the room -- shouldn't pay to re-derive the
+    # whole room's readiness for each one. Only narrow when the target really
+    # is eligible, so a stale target still falls through to the room-level
+    # diagnosis ('all_young' / 'still_bonding' / ...) exactly as before.
+    if target_pair is not None and target_pair in pairs:
+        pairs = [target_pair]
     if not pairs:
         # Distinguish "no M+F pair structure exists" from "pairs exist but
         # at least one half is too young / too old", so the announcement
@@ -2664,11 +2714,11 @@ def attempt_breed(state, room_id, now=None, target_pair=None):
     # any member of the pair carries the right species id.
     cooldown_table = state.setdefault("last_breed_per_pair", {})
     ready = []
+    members = ctx.get("members")
+    if members is None:
+        members = _members_by_pair(room)
     for pid in pairs:
-        pair_member = next(
-            (c for c in room["creatures"] if c.get("pair_id") == pid),
-            None,
-        )
+        pair_member = members.get(pid)
         if pair_member is None:
             continue
         sid = pair_member.get("species", "cat")
@@ -2721,7 +2771,15 @@ def attempt_breed(state, room_id, now=None, target_pair=None):
 
     # Names already spoken for in this park, so a litter never arrives sharing
     # a name with someone already home (or with its own twin).
-    _taken = taken_names(state)
+    # Shared across the whole walk when attempt_breed_all supplies it, and it
+    # GROWS as babies are named. That isn't only cheaper -- it's more correct.
+    # Newborns wait in `expecting`, not in the room, so taken_names() can't see
+    # them: 828 litters conceived in one command were each named against a
+    # park that knew about none of the others, and could hand out the same name
+    # twice over.
+    _taken = ctx.get("taken")
+    if _taken is None:
+        _taken = taken_names(state)
 
     def _make_baby(sex, twin_of=None):
         baby_colors = roll_creature_colors(pair_species, parents=pair_creatures)
@@ -2826,9 +2884,9 @@ def attempt_breed_all(state, room_id, now=None):
     # per-species cooldown filter — kept in step with it deliberately.
     cooldown_table = state.setdefault("last_breed_per_pair", {})
     ready = []
+    members = _members_by_pair(room)
     for pid in pairs:
-        pair_member = next(
-            (c for c in room["creatures"] if c.get("pair_id") == pid), None)
+        pair_member = members.get(pid)
         if pair_member is None:
             continue
         sid = pair_member.get("species", "cat")
@@ -2839,12 +2897,18 @@ def attempt_breed_all(state, room_id, now=None):
         return ([], "all_resting")
     if min(room["meters"].values()) < SETTINGS["breed_min_care"]:
         return ([], "low_care")
-    # Breed each ready pair exactly once. attempt_breed re-diagnoses cheaply
-    # per call and honours target_pair; a pair that fails its roll simply
-    # doesn't conceive (it isn't retried, so no pair gets extra chances).
+    # Breed each ready pair exactly once, handing over what we already know
+    # about the room so the walk stays linear in the number of pairs. Without
+    # this each call re-found the room, re-derived every eligible pair and
+    # re-read every name in the park -- 828 times over, for a room where all of
+    # that is the same answer every time. `taken` is shared and grows as babies
+    # are named, so no two litters in one command can pick the same name.
+    ctx = {"room": room, "pairs": pairs, "members": members,
+           "taken": taken_names(state)}
     results = []
     for pid in ready:
-        results.append(attempt_breed(state, room_id, now=now, target_pair=pid))
+        results.append(attempt_breed(state, room_id, now=now, target_pair=pid,
+                                     _room_ctx=ctx))
     return (results, None)
 
 
