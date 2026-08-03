@@ -426,7 +426,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "dym_gift":
         "You haven't got '{token}'. Did you mean {options}? Say yes, or name "
         "the one you mean.",
-    "things_title": "Things you could give someone:",
+    "things_title": "Things you could give someone, or spend on a room slot:",
     "gifts_held": "Gifts: {gifts}.",
 
     # Who a creature has with them, on the single-creature view. One line,
@@ -549,6 +549,29 @@ DEFAULT_ANNOUNCEMENTS = {
 
     # Slot expansion
     "slot_added_commons": "Added a slot to {room_name} (now {total}). Used {used}.",
+    "expand_not_enough_commons":
+        "Adding a slot to {room} costs {cost} common items, and you don't have "
+        "enough. Dig in the park for more.{alt}",
+    "expand_pay_another_way":
+        " You could spend {options} instead -- say 'expand {room} with a "
+        "treasure'.",
+    "expand_no_collectibles":
+        "You haven't found any {label}s yet -- they turn up while digging in "
+        "the park. Adding a slot with common items works too.",
+    "expand_which_collectible":
+        "A few match '{typed}': {options}. Name just one.",
+    "expand_no_such_collectible":
+        "You don't have '{typed}'. You have: {options}.",
+    "slot_added_collectibles":
+        "Added {n} slots to {room_name} (now {total}). Spent {n} {label}s: "
+        "{names}.{short}",
+    "expand_collectibles_ran_out":
+        " (that used up your {label}s after {n}; there are more to find while "
+        "digging)",
+    "expand_already_big_enough":
+        "{room} already holds {n} -- no need to expand.",
+    "expand_collectible_gone":
+        "You don't have a {label} called '{name}' any more.",
     "slot_added_treasure": (
         "Added a slot to {room_name} (now {total}). "
         "Spent treasure: {treasure_name}."
@@ -1526,6 +1549,21 @@ _ANNOUNCEMENT_DOCS = {
     "birth_to_village_no_space": "{names}, {species_word}",
     "birth_to_village_no_room": "{names}, {species_word}",
     "slot_added_commons": "{room_name}, {total}, {used}",
+    "expand_not_enough_commons":
+        "{room} = the room; {cost} = commons needed; {alt} = the other ways to "
+        "pay, may be empty",
+    "expand_pay_another_way": "{options} = treasure/object counts; {room} = the room",
+    "expand_no_collectibles": "{label} = 'treasure' or 'object'",
+    "expand_which_collectible": "{typed} = what they typed; {options} = the matches",
+    "expand_no_such_collectible":
+        "{typed} = what they typed; {options} = what they actually hold",
+    "expand_collectible_gone": "{label} = treasure/object; {name} = its name",
+    "slot_added_collectibles":
+        "{n} = how many slots; {room_name} = the room; {total} = its new size; "
+        "{label} = treasure/object; {names} = what was spent; {short} = a note "
+        "if they ran out, may be empty",
+    "expand_collectibles_ran_out": "{label} = treasure/object; {n} = how many were spent",
+    "expand_already_big_enough": "{room} = the room; {n} = how many it holds",
     "slot_added_treasure": "{room_name}, {total}, {treasure_name}",
     "slot_added_object": "{room_name}, {total}, {object_name}",
     "species_added": "(no placeholders)",
