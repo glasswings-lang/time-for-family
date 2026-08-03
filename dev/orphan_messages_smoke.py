@@ -1,0 +1,105 @@
+"""orphan_messages_smoke - a RATCHET on messages the game can no longer say.
+
+announcement_registry_smoke guards one direction: every line the code speaks
+must be in the messages file, so nothing is trapped in Python. This guards the
+other direction, which nothing did.
+
+    "I don't want to keep stumbling on them"
+
+A third of announcements.txt is text the game cannot reach. When the wxPython
+GUI was retired, its announcement plumbing (`announce_event`) went with it --
+and every message that plumbing fired stayed behind, registered, documented, and
+unreachable. "Settings saved." "Time paused." "{name} is now an elder." "While
+you were away, new pairs formed." All still sitting in the file a person opens to
+reword what the park says to them.
+
+That is worse than clutter. Rewording one of them does nothing, with no
+indication why, which is a slow and private kind of confusion: you conclude the
+file doesn't work.
+
+WHAT THIS DOES, and deliberately does not do. It does not delete anything --
+these are the keeper's own editable text and some are wanted back when the
+events they describe get re-announced. It pins the COUNT. A new orphan fails
+this test, so the pile cannot grow quietly the way it grew the first time. When
+some get wired up or removed, lower the number; the failure message says so.
+
+The count is a ceiling, not a target. It should only ever go down.
+
+Run from the project root:   python dev/orphan_messages_smoke.py
+Reads source only; touches nothing. Exit 0 = clean.
+"""
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import tff_announcements as A  # noqa: E402
+
+# Measured 2026-08-03, all of them stranded by the GUI retirement. Lower this
+# as they get wired up or retired; never raise it to make a run pass.
+ALLOWED_ORPHANS = 123
+
+
+def orphans():
+    """Registered message ids that no shipping module ever names.
+
+    Counts literal occurrences across the game's own modules -- dev/ is
+    excluded on purpose, since a message only a test mentions is still one the
+    player can never hear. Two hits is the floor: the entry itself and its
+    placeholder-docs line, both in tff_announcements.
+    """
+    src = ""
+    for f in sorted(ROOT.glob("*.py")):
+        src += f.read_text(encoding="utf-8", errors="replace")
+    out = []
+    for key in A.DEFAULT_ANNOUNCEMENTS:
+        hits = len(re.findall(r'["\']' + re.escape(key) + r'["\']', src))
+        if hits <= 2:
+            out.append(key)
+    return sorted(out)
+
+
+def main():
+    found = orphans()
+    total = len(A.DEFAULT_ANNOUNCEMENTS)
+    print(f"messages the game can no longer say: {len(found)} of {total}")
+
+    # A ratchet that can't detect anything is a ratchet that passes forever.
+    # Prove the check FIRES before believing its number, by registering a
+    # message nothing calls and confirming it is spotted.
+    canary = "_orphan_smoke_canary"
+    A.DEFAULT_ANNOUNCEMENTS[canary] = "Nothing says this."
+    try:
+        caught = canary in orphans()
+    finally:
+        A.DEFAULT_ANNOUNCEMENTS.pop(canary, None)
+    if not caught:
+        print("  FAIL  the check cannot spot a known orphan -- it is blind")
+        return 1
+    print("  ok    positive control: a planted orphan is spotted")
+
+    if len(found) > ALLOWED_ORPHANS:
+        new = len(found) - ALLOWED_ORPHANS
+        print(f"\n  FAIL  {new} NEW orphan(s). A message nothing calls is text "
+              f"the player can reword to no effect.")
+        print("        Either call it, or remove it. Do not raise "
+              "ALLOWED_ORPHANS to make this pass.")
+        print("        Current list:")
+        for k in found:
+            print("          " + k)
+        return 1
+
+    if len(found) < ALLOWED_ORPHANS:
+        print(f"\n  ok    down from {ALLOWED_ORPHANS} to {len(found)} -- "
+              f"please set ALLOWED_ORPHANS = {len(found)} in this file.")
+        return 0
+
+    print(f"  ok    holding at {ALLOWED_ORPHANS}; none of them is new")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
