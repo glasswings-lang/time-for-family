@@ -144,6 +144,24 @@ check("look at village" in text,
 check("reaching the park" not in text,
       "the placeholder was replaced once the park answered")
 
+# --- 4. The transcript stays bounded, and keeps the NEWEST end ---------
+# _append used to hand the whole control back to ChangeValue on every single
+# message, which is the moment before the keeper types their next command --
+# the worst time to make the screen reader digest a fresh twenty thousand
+# characters. It appends now, and trims from the front only when it must. Both
+# halves need pinning: unbounded growth is a slow freeze, and trimming from the
+# wrong end silently throws away the reply that just arrived.
+for i in range(60):
+    frame._append("> command %d" % i, "reply %d %s" % (i, "x" * 400))
+size = frame.transcript.GetLastPosition()
+check(size <= frame.SCROLLBACK + 2000,
+      f"the transcript stays bounded however long you play ({size} chars)")
+tail = frame.transcript.GetValue()
+check("command 59" in tail and "reply 59" in tail,
+      "and keeps the newest end, not the oldest")
+check("command 0" not in tail,
+      "trimming takes from the front")
+
 frame.Destroy()
 
 print()

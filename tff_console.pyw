@@ -294,15 +294,28 @@ class ConsoleFrame(wx.Frame):
         self._jobs.put(None)
         evt.Skip()
 
+    SCROLLBACK = 20000
+
     def _append(self, echo, reply):
         """Add one command echo and its reply to the transcript, trimming the
-        scrollback so it can't grow without bound."""
-        block = "%s\n%s\n\n" % (echo, reply)
-        existing = self.transcript.GetValue()
-        combined = existing + block
-        if len(combined) > 20000:
-            combined = combined[-20000:]
-        self.transcript.ChangeValue(combined)
+        scrollback so it can't grow without bound.
+
+        APPENDS. It used to read the whole transcript back, glue the new block
+        on, and hand all twenty thousand characters to ChangeValue -- so every
+        single message rewrote the entire control from scratch. wx tells the
+        screen reader the value changed, and NVDA then has a whole new
+        twenty-thousand-character control in front of it rather than one short
+        block added at the end. That lands right where the keeper is about to
+        type the next command, which is the worst possible moment for the
+        window to be busy.
+
+        Trimming still happens, just from the front and only when it's actually
+        needed, so the common message costs one append and nothing else.
+        """
+        self.transcript.AppendText("%s\n%s\n\n" % (echo, reply))
+        over = self.transcript.GetLastPosition() - self.SCROLLBACK
+        if over > 0:
+            self.transcript.Remove(0, over)
         self.transcript.SetInsertionPointEnd()
         self.transcript.ShowPosition(self.transcript.GetLastPosition())
 
