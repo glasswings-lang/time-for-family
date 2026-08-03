@@ -42,6 +42,7 @@ from tff_engine import (
     room_type_compatible_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
     get_treasure_cost, do_dig, pluralize,
+    consume_treasure, consume_object, total_collectible_count,
     format_announcement, load_announcements, DEFAULT_ANNOUNCEMENTS,
     is_silenced as announcement_is_silenced,
     rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
@@ -7698,12 +7699,194 @@ def _parse_count_suffix(text):
     return text.strip(), 1, None
 
 
+def _collectible_choices(state, section):
+    """[(name, count)] for the treasures or objects a player actually holds,
+    MOST PLENTIFUL FIRST.
+
+    The order is the whole point, because it decides what 'with a treasure'
+    spends when the player didn't name one. Sorted by name, it spent the
+    alphabetically first kind every time -- so a lone 'antique brass button'
+    went before forty spare marbles, and one unlucky letter could spend the only
+    one of something. These are objects whose descriptions say things like "the
+    kind you keep, and never quite say why"; the default has to reach for what
+    is plentiful and leave the singletons alone. Name dropped in as tie-break so
+    the order stays predictable rather than dependent on dict insertion."""
+    inv = (state.get("inventory") or {}).get(section) or {}
+    out = []
+    for name, entry in sorted(inv.items()):
+        n = int((entry or {}).get("count", 0) or 0)
+        if n > 0:
+            out.append((name, n))
+    out.sort(key=lambda pair: (-pair[1], pair[0].lower()))
+    return out
+
+
+def _pick_collectible(state, section, wanted):
+    """Match what the player typed against their treasures or objects.
+
+    Returns (name, None), (None, "") when they named nothing specific, or
+    (None, error). Forgiving the same way room names are: exact first, then a
+    unique substring either way, so 'expand the nook with the old key' and
+    'with old key' both land."""
+    have = _collectible_choices(state, section)
+    if not have:
+        return None, None
+    want = (wanted or "").strip().lower()
+    want = _strip_lead(want, ("a", "an", "the", "one", "my")).strip()
+    if want in ("treasure", "treasures", "object", "objects", ""):
+        return None, ""                 # "with a treasure" -- pick for them
+    names = [n for n, _c in have]
+    for n in names:
+        if n.lower() == want:
+            return n, None
+    subs = [n for n in names if want in n.lower() or n.lower() in want]
+    if len(subs) == 1:
+        return subs[0], None
+    if len(subs) > 1:
+        return None, _say(
+            "expand_which_collectible",
+            "A few match '{typed}': {options}. Name just one.",
+            typed=wanted, options=_join_or(subs))
+    # Capped: a real park holds hundreds of treasures, and listing every one
+    # buries the answer in the wall it was meant to replace.
+    return None, _say(
+        "expand_no_such_collectible",
+        "You don't have '{typed}'. You have: {options}.",
+        typed=wanted, options=_cap_and_tally(
+            ["%s x%s" % (n, c) for n, c in have], "kind"))
+
+
+def _spent_summary(spent, label):
+    """'3 old keys and 3 sea glass marbles', not the same name six times.
+
+    Spending forty of one kind used to read out that kind forty times over --
+    tolerable on a screen, dreadful heard aloud, which is how this game is
+    mostly met. Counted per kind, in the order they went."""
+    order, counts = [], {}
+    for n in spent:
+        if n not in counts:
+            order.append(n)
+            counts[n] = 0
+        counts[n] += 1
+    parts = ["%s %s" % (counts[n], pluralize(n, counts[n])) for n in order]
+    return _cap_and_tally(parts, "kind")
+
+
+def _expand_with_collectible(state, save_path, target, wanted, section,
+                             want=1):
+    """Add ONE slot in exchange for one treasure or one object.
+
+    Restored from the retired GUI, where adding a slot had three ways to pay:
+    common items, one treasure, or one object. Only the commons path was rebuilt
+    for the text game, so a treasure quietly dropped to a single use -- giving it
+    to a creature -- and objects to none at all. The engine never lost the
+    ability (consume_treasure / consume_object were untouched the whole time),
+    and all three replies were still sitting registered in tff_announcements.
+    What went missing was the way in.
+
+    One item, one slot, exactly as it was. The economics are not being
+    reinvented here: 5 commons OR 1 treasure OR 1 object, which is what made a
+    treasure worth keeping for something rather than spending on the first room
+    that filled up."""
+    label = "treasure" if section == "treasures" else "object"
+    name, err = _pick_collectible(state, section, wanted)
+    if err:
+        return err
+    if name is None and err is None:
+        return _say(
+            "expand_no_collectibles",
+            "You haven't found any {label}s yet -- they turn up while digging "
+            "in the park. Adding a slot with common items works too.",
+            label=label)
+    specific_kind = name                # None means "any of them will do"
+    if name is None:                    # "with a treasure" -- take the first
+        have = _collectible_choices(state, section)
+        name = have[0][0]
+    # Spend up to `want` of them, one slot each, the way the commons path adds
+    # several at once. When the player named ONE kind, only that kind is spent
+    # and we stop when it runs out -- 'with the old key' must never quietly
+    # reach for a different treasure. When they left it open ('with a
+    # treasure'), keep taking whatever is next, so 'by 6 with a treasure' on a
+    # park holding thousands does the whole six.
+    named = specific_kind is not None
+    spent, new_total = [], int(target.get("slot_count",
+                                          len(target.get("creatures", []))))
+    for _ in range(max(1, want)):
+        pick = name if named else None
+        if pick is None:
+            have = _collectible_choices(state, section)
+            if not have:
+                break
+            pick = have[0][0]
+        consumed = (consume_treasure(state, pick) if section == "treasures"
+                    else consume_object(state, pick))
+        if consumed is None:
+            break
+        new_total = expand_room_slots(state, target["id"], 1)
+        spent.append(consumed.get("name", pick))
+    if not spent:
+        return _say("expand_collectible_gone",
+                    "You don't have a {label} called '{name}' any more.",
+                    label=label, name=name)
+    _save(state)
+    # One is the old wording, kept exactly; several gets its own line rather
+    # than reading out a list of forty buttons.
+    if len(spent) == 1:
+        if section == "treasures":
+            return _say("slot_added_treasure",
+                        "Added a slot to {room_name} (now {total}). "
+                        "Spent treasure: {treasure_name}.",
+                        room_name=target["name"], total=new_total,
+                        treasure_name=spent[0])
+        return _say("slot_added_object",
+                    "Added a slot to {room_name} (now {total}). "
+                    "Spent object: {object_name}.",
+                    room_name=target["name"], total=new_total,
+                    object_name=spent[0])
+    short = ""
+    if len(spent) < max(1, want):
+        short = _say(
+            "expand_collectibles_ran_out",
+            " (that used up your {label}s after {n}; there are more to find "
+            "while digging)", label=label, n=len(spent))
+    return _say(
+        "slot_added_collectibles",
+        "Added {n} slots to {room_name} (now {total}). Spent {n} {label}s: "
+        "{names}.{short}",
+        n=len(spent), room_name=target["name"], total=new_total,
+        label=label, names=_spent_summary(spent, label), short=short)
+
+
 def expand(save_path, room, by=1, to=None):
     """Add slot(s) to a room, paid in common items (dig for them). `by` adds
     that many at once; `to` grows the room until it holds that many -- so a
     player can say 'expand indoor 1 by 8' or 'expand indoor 1 to 16' instead of
     typing 'expand' eight times."""
     state = _load(save_path)
+    # 'expand the nook with the old key' -- paying with a treasure or an object
+    # instead of commons. Split off before anything else so the room half is
+    # resolved exactly as it always was, and 'with' never reaches the room name.
+    pay_with = None
+    _m_with = re.search(r"^(.*?)\s+with\s+(.+)$", (room or "").strip(),
+                        flags=re.I)
+    if _m_with:
+        room, pay_with = _m_with.group(1).strip(), _m_with.group(2).strip()
+        # 'expand Indoor 2 BY 6 with treasure' -- the amount sits between the
+        # room and the payment, so it has to be peeled here. The generic
+        # trailing-number peel further down never sees it: after the 'with'
+        # split the tail is 'by 6', which ends in a digit but leaves 'Indoor 2
+        # by' as the room, and that only resolved at all because room matching
+        # is forgiving. The amount was then silently dropped and exactly one
+        # slot was added, which is how 'by 6 with treasure' bought one slot
+        # while 'by 100' in commons bought twenty-four.
+        _m_by = re.search(r"^(.*?)\s+(?:by\s+(\d+)|to\s+(\d+))\s*$",
+                          room, flags=re.I)
+        if _m_by:
+            room = _m_by.group(1).strip()
+            if _m_by.group(2):
+                by = int(_m_by.group(2))
+            else:
+                to = int(_m_by.group(3))
     # Bare 'expand' with no room -> ask WHICH (with the room list), rather than
     # falling into _resolve_room('') -> "There's no room called ''" with no hint.
     # Same graceful-object-prompt as 'adopt'/'breed'; a keeper told to "expand a
@@ -7754,6 +7937,27 @@ def expand(save_path, room, by=1, to=None):
         if by <= 0:
             return f"{target['name']} already holds {current} - no need to expand."
     by = max(1, by)
+    if pay_with is not None:
+        low = pay_with.lower()
+        # Which pile they meant. A named item that is in neither pile falls to
+        # treasures, whose error lists what they actually have.
+        section = "objects" if (
+            "object" in low
+            or any(n.lower() in low or low in n.lower()
+                   for n, _c in _collectible_choices(state, "objects"))
+        ) else "treasures"
+        _want = by
+        if to is not None:
+            _cur = int(target.get("slot_count",
+                                  len(target.get("creatures", []))))
+            _want = to - _cur
+            if _want <= 0:
+                return _say(
+                    "expand_already_big_enough",
+                    "{room} already holds {n} -- no need to expand.",
+                    room=target["name"], n=_cur)
+        return _expand_with_collectible(state, save_path, target, pay_with,
+                                        section, want=max(1, _want))
     cost = int(SETTINGS.get("slot_expansion_common_cost", 5))
     added, new_count = 0, current
     for _ in range(by):
@@ -7763,8 +7967,29 @@ def expand(save_path, room, by=1, to=None):
         new_count = expand_room_slots(state, target["id"])
         added += 1
     if added == 0:
-        return (f"Adding a slot to {target['name']} costs {cost} common "
-                "items, and you don't have enough. Dig in the park for more.")
+        # Name the other two ways to pay. Someone out of commons but holding a
+        # dozen treasures used to be told only to go and dig.
+        _t = total_collectible_count(
+            (state.get("inventory") or {}).get("treasures") or {})
+        _o = total_collectible_count(
+            (state.get("inventory") or {}).get("objects") or {})
+        _alt = ""
+        if _t or _o:
+            _bits = []
+            if _t:
+                _bits.append("a treasure (%s)" % _t)
+            if _o:
+                _bits.append("an object (%s)" % _o)
+            _alt = _say(
+                "expand_pay_another_way",
+                " You could spend {options} instead -- say 'expand {room} "
+                "with a treasure'.",
+                options=_join_or(_bits), room=target["name"])
+        return _say(
+            "expand_not_enough_commons",
+            "Adding a slot to {room} costs {cost} common items, and you don't "
+            "have enough. Dig in the park for more.{alt}",
+            room=target["name"], cost=cost, alt=_alt)
     _save(state)
     plural = "s" if added != 1 else ""
     short = "" if added >= by else (

@@ -119,9 +119,11 @@ VERBS = {
                  # solo play answers with the help text and always will.
                  "prompts": "the server does this one; here it just explains it",
                  "note": "a name only you see: remember <room> as <name>"},
-    "expand": {"slots": [(None, "room", True), ("by", "number", False)],
+    "expand": {"slots": [(None, "room", True), ("by", "number", False),
+                         ("with", "thing", False)],
                "example": "expand {room} by 2",
-               "note": "expand <room> by <number>"},
+               "note": "expand <room> by <number>, or "
+                       "expand <room> with <a treasure or object>"},
     "convert": {"slots": [(None, "room", True), ("to", "roomtype", True)],
                 "example": "convert {room} to outdoor",
                 "note": "convert <room> to <kind of room>"},

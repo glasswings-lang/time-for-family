@@ -79,8 +79,8 @@ edit <kind of animal or kind of room>
       adjust, adjusts, alter, alters, edits, fix, fixes, modifies, modify,
       redo, revise, revises, tweak, tweaks, update, updates
 
-expand <room> [by <number>]
-    expand <room> by <number>
+expand <room> [by <number>] [with <thing>]
+    expand <room> by <number>, or expand <room> with <a treasure or object>
     also:
       enlarge, grow
 
