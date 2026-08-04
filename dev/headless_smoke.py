@@ -130,6 +130,25 @@ def main():
         check(not never, f"...and none is named after an article or a joining "
                          f"word ({sorted(never)[:3]})")
 
+    # A species' OWN written names get used before anything is blended or
+    # borrowed. In "markov" mode the blend used to win every time, so the names
+    # a person actually wrote never appeared at all: 0 of 500 AI names were one
+    # of the 108 in that species' file. Blending is meant to carry on AFTER the
+    # written names, not instead of them.
+    print("\nThe names a person wrote come first:")
+    for sp in ("ai", "cat"):
+        own = {n.strip().lower() for n in
+               (tff.SPECIES_DATA.get(sp, {}).get("name_pool_f") or [])}
+        if not own:
+            continue
+        taken, got = set(), []
+        for _ in range(min(len(own), 12)):
+            n = tff.random_creature_name(sp, "F", avoid=taken)
+            taken.add(n.strip().lower())
+            got.append(n.strip().lower())
+        check(all(n in own for n in got),
+              f"{sp}: the first {len(got)} names all come from its own file")
+
     # --- Affection-boosted litters (opt-in per species) ---
     print("\nAffection-boosted litters (pet-me-bigger-heaps):")
     plain = {"min_babies": 2, "max_babies": 4}                        # no flag
