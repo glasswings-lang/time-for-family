@@ -81,7 +81,7 @@ VERB_HANDLERS = {
 # legitimate way to lower MAX_GUESSING. Add it, drop the number by its count.
 CONVERTED = set()
 
-MAX_GUESSING = 41
+MAX_GUESSING = 38
 
 
 def _owners(tree):

@@ -113,6 +113,49 @@ def main():
     check(r == t.command(save, "breed the nook"),
           "and gives exactly what naming the room gives", r[:80])
 
+    # -- 5b. 'here' says WHICH ONES when a destination follows ---------------
+    # "move all here to living room" answered "I couldn't tell what 'to' means
+    # in that group." The swap that teaches every verb the word 'here' read it
+    # as the DESTINATION for move -- right for 'move Finny here', wrong when
+    # the sentence already names one. It emitted a second 'to', the line became
+    # 'move all to the nook to living room', _parse_move split at the wrong one
+    # and the spare preposition landed in the group filter. Which word got
+    # blamed depended on the room's name, which is why it looked like two bugs.
+    print("\n'here' as the ones, not the place")
+    far = ""
+    t.command(save, "leave")            # rooms are built out in the park
+    for _ in range(12):
+        far = t.command(save, "build an indoor room called the far room")
+        if "couldn't" not in far.lower() and "need" not in far.lower():
+            break
+        t.command(save, "dig 300")
+    check("far room" in far.lower(), "test setup: a second room to move to",
+          far[:70])
+
+    def _count(room_name):
+        E.STATE_FILE = pathlib.Path(save)
+        st = E.load_state()
+        for room in st.get("rooms", []):
+            if room.get("name", "").lower() == room_name:
+                return len(room.get("creatures") or [])
+        return -1
+
+    t.command(save, "go to the nook")
+    before = _count("the far room")
+    r = t.command(save, "move all here to the far room")
+    check("couldn't tell" not in r.lower(),
+          "'move all here to <room>' is understood", r[:90])
+    check(_count("the far room") > before,
+          "...and actually moves them",
+          "%d -> %d in the far room" % (before, _count("the far room")))
+
+    # The other reading has to survive: with no destination named, 'here' IS
+    # the destination, which is the whole reason the swap exists.
+    t.command(save, "go to the far room")
+    r = t.command(save, "move all here")
+    check("couldn't tell" not in r.lower() and "no room called" not in r.lower(),
+          "'move all here' still means move them TO here", r[:90])
+
     # -- 6. stopping being lonely gets said out loud --------------------------
     # Reaching 'beloved' got a callout and stopping being LONELY did not, so
     # the change a keeper most wants to hear about was only ever a mood word
