@@ -115,6 +115,13 @@ def main():
               f"300 {sp}s in a row, no two alike ({len(set(names))} distinct)")
         check(not (set(names) & PLACEHOLDERS),
               f"...and not one of them fell back to a placeholder")
+        # ...and none of them is a word the parser is BUILT from. A short pool
+        # of short names blends into short fragments, and one roll produced a
+        # creature called "The" -- which in a game you play by typing is not
+        # cosmetic: 'pet The' and 'move The to the nook' stop being readable.
+        never = {n for n in names if n.lower() in tff._name_never()}
+        check(not never, f"...and none is named after an article or a joining "
+                         f"word ({sorted(never)[:3]})")
 
     # --- Affection-boosted litters (opt-in per species) ---
     print("\nAffection-boosted litters (pet-me-bigger-heaps):")
