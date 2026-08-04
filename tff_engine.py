@@ -2141,6 +2141,81 @@ def meter_decay_seconds_for(meter_spec):
     return max(1, int(SETTINGS.get("full_decay_seconds", 3600)))
 
 
+# ----- What the animals in a room actually use up ------------------------
+#
+# A room's meters used to drain at one fixed rate whatever was in it: four
+# fish clouded the water at exactly the speed three thousand did, so the
+# meters were a clock rather than a measurement, and a room's capacity had no
+# relationship to what it could actually sustain.
+#
+# Now the rate follows the residents. Two things feed it -- HOW MANY are in
+# there, and WHAT they are, because a snail and a shoal of fish don't ask the
+# same of a room. The species says how hungry it is per meter; the room type
+# still says how long a FULL room takes to run dry.
+#
+# The scale is chosen so nobody's park gets harsher: 1.0 means a full room of
+# ordinary appetites, which is exactly the rate the room type has always
+# described. Anything below capacity now drains SLOWER than it used to, and an
+# empty room doesn't drain at all. No existing park wakes up to empty meters.
+
+
+def species_meter_draw(species_id, meter_key):
+    """How hard one creature of `species_id` pulls on the meter `meter_key`.
+
+    1.0 is an ordinary appetite and the default, so a species that says
+    nothing behaves exactly as it always did. Reads the species' `meter_draw`,
+    which a modder writes either as one number for every meter:
+
+        "meter_draw": 2.5
+
+    or per meter, with an optional fallback for the ones not named:
+
+        "meter_draw": {"power": 4, "heat": 2, "default": 1}
+    """
+    spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
+    raw = spec.get("meter_draw", 1.0)
+    if isinstance(raw, dict):
+        raw = raw.get(meter_key, raw.get("default", 1.0))
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def room_species_counts(room):
+    """{species_id: how many of them are in this room}.
+
+    Counted once per room per tick and handed to room_meter_load for each
+    meter, rather than walking the room again for every meter -- a room of
+    3,000 with four meters would otherwise be four walks where one will do.
+    """
+    counts = {}
+    for c in room.get("creatures") or []:
+        sid = c.get("species")
+        counts[sid] = counts.get(sid, 0) + 1
+    return counts
+
+
+def room_meter_load(room, meter_key, counts=None):
+    """How fast this room's `meter_key` is draining, as a multiple of the rate
+    its room type describes. 0.0 for an empty room, 1.0 for a full room of
+    ordinary appetites, higher for a roomful of hungry ones.
+    """
+    if counts is None:
+        counts = room_species_counts(room)
+    if not counts:
+        return 0.0
+    try:
+        capacity = int(room.get("slot_count") or 0)
+    except (TypeError, ValueError):
+        capacity = 0
+    if capacity <= 0:
+        capacity = sum(counts.values())
+    draw = sum(n * species_meter_draw(sid, meter_key)
+               for sid, n in counts.items())
+    return draw / max(1, capacity)
+
+
 def apply_elapsed_time(state):
     now = time.time()
     elapsed = max(0.0, now - state.get("last_tick", now))
@@ -2158,10 +2233,14 @@ def apply_elapsed_time(state):
     for room in state["rooms"]:
         type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {})
         meter_lookup = {m["key"]: m for m in type_spec.get("meters", [])}
+        counts = room_species_counts(room)
         for meter in list(room["meters"].keys()):
             # Each meter has its own decay rate (per-meter override falls
-            # back to global full_decay_seconds when not set).
-            meter_decay = elapsed / meter_decay_seconds_for(meter_lookup.get(meter, {}))
+            # back to global full_decay_seconds when not set), scaled by what
+            # is actually living in the room -- see room_meter_load.
+            meter_decay = (elapsed
+                           / meter_decay_seconds_for(meter_lookup.get(meter, {}))
+                           * room_meter_load(room, meter, counts))
             room["meters"][meter] = max(0.0, room["meters"][meter] - meter_decay)
         # Affection decays for room creatures only — pet them or it drifts
         # toward 0. Village creatures are left alone since you can't pet

@@ -460,6 +460,27 @@ What each field does:
 - **`care_action_label`** — what the pet button says ("Honor selected
   dragon" instead of "Pet selected cat"). Common choices: "Pet", "Feed",
   "Visit", "Brush".
+- **`meter_draw`** *(optional, default 1)* — how much of a room's care one
+  of them uses up. `1` is an ordinary appetite. A room FULL of ordinary
+  appetites runs its meters down at exactly the rate the room type
+  describes, so the number is relative to the room's capacity, not an
+  absolute: half-empty means half the drain, and an empty room's meters
+  hold where they are.
+
+  A snail that barely troubles the place: `0.3`. A shoal that clouds the
+  water fast: `3`.
+
+  Meters can also be given their own numbers, with an optional fallback
+  for the ones you don't name:
+
+  ```json
+  "meter_draw": {"water": 4, "power": 12, "default": 1}
+  ```
+
+  This is how a species says its needs differ from another's sharing the
+  same kind of room — fish and snails in the same tank draw on the water
+  very differently. Omit it and your species behaves exactly as every
+  species did before this existed.
 - **`twin_chance`** *(optional, default 0)* — probability per baby in a
   clutch of producing a fraternal twin (fresh sex, name, and description,
   same parent pair). Birds use `0.10`. Set to `0.0` (or omit) for species

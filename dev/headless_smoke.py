@@ -297,10 +297,21 @@ def main():
         for k in room["meters"]:
             room["meters"][k] = 1.0
         check(bool(room["meters"]), "room has care meters")
+        # An EMPTY room's meters hold: nothing is eating the food or clouding
+        # the water. Meter draw follows the residents now, so this room -- built
+        # deliberately with no starters -- is the case that proves it.
+        state["last_tick"] = time.time() - 3 * 3600
+        tff.apply_elapsed_time(state)
+        check(all(v == 1.0 for v in room["meters"].values()),
+              "an empty room's meters don't run down on their own")
+        # Put someone in it and time starts costing something again.
+        room["creatures"].append({
+            "id": "meter-canary", "name": "Canary", "species": "cat", "sex": "F",
+            "pair_id": None, "age_seconds": 10.0, "affection": 0.5})
         state["last_tick"] = time.time() - 3 * 3600
         tff.apply_elapsed_time(state)
         check(any(v < 1.0 for v in room["meters"].values()),
-              "room meters decayed after time passed")
+              "room meters decayed after time passed, with someone living there")
 
     # --- Player action cores (the de-tangled handles Phase 3 needs) ---
     print("\nPlayer action cores:")
