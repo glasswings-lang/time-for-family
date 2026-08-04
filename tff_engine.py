@@ -400,6 +400,18 @@ def _markov_chain_for(corpus):
     return entry
 
 
+def _name_never():
+    """Words a generated name must never be. The articles and joining words the
+    parser is built out of -- taken from tff_vocab so there is one list, not a
+    copy here to drift out of step with it. Imported lazily, the way the engine
+    reaches tff_vocab everywhere else."""
+    try:
+        import tff_vocab
+        return tff_vocab.LEADING_NOISE
+    except Exception:                       # pragma: no cover
+        return frozenset(("the", "a", "an", "to", "in", "of"))
+
+
 def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
     """Generate a single creature name in the style of `corpus` using a
     second-order character Markov chain. The chain itself is trained once per
@@ -443,6 +455,14 @@ def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
         if len(candidate) < min_len:
             continue
         if candidate in corpus_set:
+            continue
+        # Never hand out a name that's a structural word. A short pool of short
+        # names makes short fragments, and one roll produced a creature called
+        # "The" -- which in a game you play by TYPING is not a cosmetic problem:
+        # 'pet The', 'move The to the nook', and every other line that begins
+        # with an article become ambiguous with a real animal. Same family of
+        # hazard as a park that had 'the' taught as a verb. Cheap to refuse.
+        if candidate.lower() in _name_never():
             continue
         return candidate
     return None
