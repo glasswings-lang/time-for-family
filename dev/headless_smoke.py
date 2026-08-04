@@ -90,11 +90,18 @@ def main():
           "format_announcement resolves a template")
 
     # --- Name generator canary (the global-staleness target) ---
+    # A placeholder only MEANS "the pools went stale" if it couldn't have come
+    # from the shared pool honestly. It can now: the shared names include
+    # Sojourner and Friend, both real given names, and drawing one at random was
+    # reported as a stale-pool regression about once in a dozen runs. A flaky
+    # canary is worse than none -- it teaches you to ignore it.
+    legit = {n.strip() for n in (tff.NAMES_COMMON_F + tff.NAMES_COMMON_M)}
+    placeholders = PLACEHOLDERS - legit
     print("\nName generators (cat-leak canary):")
     for sp in SHIPPED_SPECIES:
         for sex in ("F", "M"):
             name = tff.random_creature_name(sp, sex)
-            ok = bool(name) and name not in PLACEHOLDERS
+            ok = bool(name) and name not in placeholders
             check(ok, f"{sp}/{sex} -> real name ({name!r})")
         desc = tff.random_description(sp)
         check(isinstance(desc, str), f"{sp} description is a string")
@@ -113,7 +120,7 @@ def main():
             names.append(n)
         check(len(set(names)) == 300,
               f"300 {sp}s in a row, no two alike ({len(set(names))} distinct)")
-        check(not (set(names) & PLACEHOLDERS),
+        check(not (set(names) & placeholders),
               f"...and not one of them fell back to a placeholder")
         # ...and none of them is a word the parser is BUILT from. A short pool
         # of short names blends into short fragments, and one roll produced a
