@@ -222,21 +222,28 @@ def slugify_species_id(text):
     return re.sub(r"_+", "_", cleaned).strip("_")
 
 
-def _as_lines(value):
+def _as_lines(value, prose=False):
     """Coerce a pool value into a clean list of non-empty lines. Accepts a
     list already, or a string with entries separated by newlines, semicolons
     or commas (so a kin can answer 'brown, white, grey' in one breath).
 
     A SEMICOLON anywhere means semicolons are the separator and commas are
-    just punctuation. That distinction is the whole point: a colour list is
-    fine split on commas, but a pet response is a sentence --
+    just punctuation.
 
+    `prose=True` for a pool whose entries are SENTENCES -- descriptions, pet
+    responses, disabilities. Those never split on a comma, because a comma
+    inside one is punctuation and nothing else:
+
+        "small, quick to dart at the approach of daylight"
         "{name} brushes your face so gently, and chimes"
 
-    -- and splitting that on commas tears it in half. Rozaya hit this from the
-    console, which takes one line at a time, so newlines weren't available
-    either: she separated them with ';' as any reasonable person would, and
-    the whole lot went in as one entry because nothing was looking for it.
+    Splitting those leaves you with "small" and "quick to dart...", which is
+    two wrong entries instead of one right one. Rozaya, on being told commas
+    were the fallback separator: "I'm sad commas don't get registered, that's
+    a problem." It was. A comma only separates things in a pool of NAMES or
+    COLOURS, where an entry is a word or two and never a clause.
+
+    Newlines and semicolons separate entries in every pool, prose or not.
     """
     if value is None:
         return []
@@ -244,10 +251,16 @@ def _as_lines(value):
         items = [str(v).strip() for v in value]
     else:
         text = str(value)
-        sep = ";" if ";" in text else ","
+        if ";" in text:
+            sep = ";"
+        elif prose:
+            sep = None                    # newlines only; commas are hers
+        else:
+            sep = ","
         items = []
         for line in text.splitlines():
-            items.extend(part.strip() for part in line.split(sep))
+            items.extend(part.strip() for part in
+                         (line.split(sep) if sep else [line]))
     return [it for it in items if it]
 
 
@@ -504,9 +517,9 @@ def build_and_write_species(values):
         "name_pool_f": _as_lines(values.get("names_female")) or _starter_names("F"),
         "name_pool_m": _as_lines(values.get("names_male")) or _starter_names("M"),
         "colors": _as_lines(values.get("colors")) or _new_critter_pool("colors.txt"),
-        "descriptions": _as_lines(values.get("descriptions")) or _new_critter_pool("descriptions.txt"),
-        "pet_responses": _as_lines(values.get("pet_responses")) or _new_critter_pool("pet_responses.txt"),
-        "disabilities": _as_lines(values.get("disabilities")),  # empty is fine
+        "descriptions": _as_lines(values.get("descriptions"), prose=True) or _new_critter_pool("descriptions.txt"),
+        "pet_responses": _as_lines(values.get("pet_responses"), prose=True) or _new_critter_pool("pet_responses.txt"),
+        "disabilities": _as_lines(values.get("disabilities"), prose=True),  # empty is fine
     }
 
     err = write_species_files(spec, text_pools)
@@ -651,10 +664,10 @@ def update_species(sid, values):
         pools["colors"] = _as_lines(values["colors"]) or pools["colors"]
         touched.add("colors")
     if values.get("descriptions") not in (None, ""):
-        pools["descriptions"] = _as_lines(values["descriptions"]) or pools["descriptions"]
+        pools["descriptions"] = _as_lines(values["descriptions"], prose=True) or pools["descriptions"]
         touched.add("descriptions")
     if values.get("pet_responses") not in (None, ""):
-        pools["pet_responses"] = _as_lines(values["pet_responses"]) or pools["pet_responses"]
+        pools["pet_responses"] = _as_lines(values["pet_responses"], prose=True) or pools["pet_responses"]
         touched.add("pet_responses")
     if values.get("names") not in (None, ""):
         nm = _as_lines(values["names"])
@@ -669,7 +682,7 @@ def update_species(sid, values):
         pools["name_pool_m"] = _as_lines(values["names_male"]) or pools["name_pool_m"]
         touched.add("name_pool_m")
     if values.get("disabilities") not in (None, ""):
-        pools["disabilities"] = _as_lines(values["disabilities"])
+        pools["disabilities"] = _as_lines(values["disabilities"], prose=True)
         touched.add("disabilities")
 
     err = write_species_files(spec, pools, only=touched)
