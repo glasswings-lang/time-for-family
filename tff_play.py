@@ -7135,8 +7135,8 @@ def _breed_one(state, target):
         if nesting:
             _nest = " " + _say(
                 "breed_room_nesting",
-                "{count} more pairs in {room} are nesting - their babies will "
-                "arrive over the next little while.",
+                "{count} more pairs in {room} are waiting their turn - their "
+                "litters will come through over the next little while.",
                 count=nesting, room=target["name"])
         return (f"All {tried} ready {pw} in {target['name']} tried, but none "
                 "caught this time - breeding isn't guaranteed. Breed again to "
@@ -7160,8 +7160,8 @@ def _breed_one(state, target):
     if nesting:
         nest_line = " " + _say(
             "breed_room_nesting",
-            "{count} more pairs in {room} are nesting - their babies will "
-            "arrive over the next little while.",
+            "{count} more pairs in {room} are waiting their turn - their "
+            "litters will come through over the next little while.",
             count=nesting, room=target["name"])
     if born > 0:
         baby_word = "baby" if born == 1 else "babies"

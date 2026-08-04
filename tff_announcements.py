@@ -929,9 +929,15 @@ DEFAULT_ANNOUNCEMENTS = {
     # A room with more ready pairs than one turn can settle. NOT a cap and not
     # a refusal: every one of those litters is still coming, delivered by the
     # world a batch at a time so the park stays answerable meanwhile.
+    #
+    # Says "waiting their turn", not "nesting". Moss: the first wording "leaves
+    # the impression that they're not ready to try" -- which is the opposite of
+    # true, they are ready and queued. It also can't say they've CAUGHT, because
+    # each still rolls its chance when its turn comes. A queue is the honest
+    # picture and the reassuring one.
     "breed_room_nesting":
-        "{count} more pairs in {room} are nesting - their babies will arrive "
-        "over the next little while.",
+        "{count} more pairs in {room} are waiting their turn - their litters "
+        "will come through over the next little while.",
     "area_set_done":
         "{room} is in {area} now.",
     "area_set_moved":
