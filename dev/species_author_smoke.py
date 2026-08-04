@@ -327,6 +327,29 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "a reworded question in announcements.txt takes effect", r[:70])
     do("cancel")
 
+    print("\n5) Several entries at once, from a console that takes one line:\n")
+    # The console hands the game ONE line, so newlines aren't available for
+    # separating a pool's entries -- and commas can't do it either, because a
+    # pet response is a sentence with commas IN it. Moss reached for ';' and
+    # the whole lot went in as a single entry.
+    import tff_species_author as A
+    got = A._as_lines("purrs softly; brushes your face, and chimes; sings a note")
+    check(got == ["purrs softly", "brushes your face, and chimes", "sings a note"],
+          "';' separates entries and leaves commas inside them alone", str(got))
+    check(A._as_lines("brown, white, grey") == ["brown", "white", "grey"],
+          "...and a plain comma list still works")
+    check(A._as_lines("a\nb") == ["a", "b"], "...and so do real newlines")
+
+    # And the name placeholder is forgiving. The files say {name}; square
+    # brackets are what a person writing a fill-in-the-blank by hand reaches
+    # for, and a whole set of star responses written as "[name] pulses" would
+    # otherwise have printed those five characters at her forever.
+    import tff_engine as _E
+    check(_E._fill_name("{name} purrs", "Wisp") == "Wisp purrs",
+          "{name} is filled in")
+    check(_E._fill_name("[name] pulses", "Wisp") == "Wisp pulses",
+          "...and so is [name], which is what a person actually writes")
+
 
 if __name__ == "__main__":
     main()
