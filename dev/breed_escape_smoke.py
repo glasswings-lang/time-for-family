@@ -39,7 +39,8 @@ def check(cond, label, sample=""):
 
 def _sandbox():
     sys.path.insert(0, str(ROOT))
-    import tff_play, tff_engine, tff_room_author, tff_species_author
+    import tff_play
+    import tff_play_core, tff_engine, tff_room_author, tff_species_author
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_be_smoke_"))
     atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     ud = tmp / "user_data"
@@ -58,7 +59,7 @@ def _sandbox():
     tff_engine.load_types()
     tff_engine.load_text_assets()
     tff_engine.load_announcements(td)
-    tff_play._content_loaded = True
+    tff_play_core._content_loaded = True
     return tff_play, tff_engine, tmp
 
 

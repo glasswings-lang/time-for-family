@@ -37,6 +37,7 @@ _sandbox.install()
 
 import tff_engine as E  # noqa: E402
 import tff_play as t  # noqa: E402
+import tff_play_core
 import tff_vocab as V  # noqa: E402
 
 _failures = []
@@ -110,7 +111,7 @@ def main():
     check(V.verb_word_map().get("remember") == "nickname",
           "'remember' is a verb the game knows")
     # The bug: with 'remember' unknown, a learned alias could hijack it.
-    t._ALIASES_PATH_OVERRIDE = str(tmp / "aliases.json")
+    tff_play_core._ALIASES_PATH_OVERRIDE = str(tmp / "aliases.json")
     (tmp / "aliases.json").write_text('{"verbs": {"remember": "help"}}',
                                       encoding="utf-8")
     reply = t.command(save, "remember Indoor 1 as the cottage")
@@ -118,7 +119,7 @@ def main():
           "a 'remember: help' alias can no longer hijack it", reply[:70])
     check("- describe" not in reply and "look  " not in reply,
           "and it does not dump the whole help text", reply[:70])
-    t._ALIASES_PATH_OVERRIDE = None
+    tff_play_core._ALIASES_PATH_OVERRIDE = None
 
     # -- 5. 'nursery' comes from places.txt -----------------------------------
     print("\n'nursery' for the den")

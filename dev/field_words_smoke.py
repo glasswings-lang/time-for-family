@@ -29,6 +29,7 @@ _sandbox.install()
 
 import tff_engine  # noqa: E402
 import tff_play as t  # noqa: E402
+import tff_play_core
 import tff_vocab  # noqa: E402
 
 _failures = []
@@ -46,7 +47,7 @@ def main():
     tff_engine.load_types()
     tff_engine.load_text_assets()
     tff_engine.load_announcements(tff_engine.TEXT_DIR)
-    t._content_loaded = True
+    tff_play_core._content_loaded = True
     t._edit_field_key("colours")          # force the seed
     t._edit_room_field_key("slots")
 

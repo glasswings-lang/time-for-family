@@ -104,6 +104,7 @@ def main():
 
     import tff_engine
     import tff_play
+    import tff_play_core
 
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_fumble_"))
     try:
@@ -117,12 +118,12 @@ def main():
         tff_engine.SPECIES_DIR = ty / "species"
         tff_engine.ROOM_TYPES_DIR = ty / "room_types"
         tff_engine.STATE_FILE = ud / "state.json"
-        tff_play._VOCAB_DIR_OVERRIDE = tmp / "park_words"
-        tff_play._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
+        tff_play_core._VOCAB_DIR_OVERRIDE = tmp / "park_words"
+        tff_play_core._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
         tff_engine.load_types()
         tff_engine.load_text_assets()
         tff_engine.load_announcements(td)
-        tff_play._content_loaded = True
+        tff_play_core._content_loaded = True
         save = str(ud / "state.json")
 
         # Seed a park with real content so there's something to fumble AT

@@ -38,7 +38,9 @@ sys.path.insert(0, str(ROOT / "dev"))
 import _sandbox  # noqa: E402
 UD = _sandbox.install()
 
-import tff_play  # noqa: E402
+import tff_play
+
+import tff_play_core  # noqa: E402
 
 WHO = "tester"
 WORDS = UD / "text" / "park_words"
@@ -61,7 +63,7 @@ def main():
     (UD / "aliases.json").write_text(json.dumps(
         {"verbs": {"zzpet": "pet"}, "species": {"zzcat": "cat"}}),
         encoding="utf-8")
-    tff_play._MIGRATED_LEARNED = False        # allow the one-shot to run again
+    tff_play_core._MIGRATED_LEARNED = False        # allow the one-shot to run again
     tff_play._effective_aliases()
     if "zzpet = pet" not in _lines(WORDS / "actions.txt"):
         fails.append("a verb from aliases.json never reached actions.txt -- it "
