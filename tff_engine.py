@@ -494,6 +494,12 @@ _NAME_TRIES = 24
 _COMMON_TRIES = 12
 
 
+def _species_name_pool(species_id, sex):
+    """The names a species carries for `sex`, or [] if it has none."""
+    species = SPECIES_DATA.get(species_id) or {}
+    return species.get("name_pool_f" if sex == "F" else "name_pool_m") or []
+
+
 def random_creature_name(species_id, sex, avoid=()):
     """A name for a new creature. `avoid` is the names already in use (see
     `taken_names`): we re-roll rather than hand out a duplicate.
@@ -516,6 +522,18 @@ def random_creature_name(species_id, sex, avoid=()):
     # into `avoid` covers every route out of this function at once.
     avoid = avoid | _name_never()
     if avoid:
+        # A species' OWN written names come FIRST, even when it blends.
+        #
+        # In "markov" mode _mint_creature_name always returns a blend if it can
+        # make one, so the pool was only ever a fallback that never came up:
+        # 0 of 500 AI names were one of the 108 Moss wrote, and Larch would
+        # never have met a Vesper or a Syzygy among its own Stellar-Owls. The
+        # names people write are the good ones -- blending exists to carry on
+        # AFTER them, not instead of them.
+        own = _species_name_pool(species_id, sex)
+        fresh_own = [n for n in own if n.strip().lower() not in avoid]
+        if fresh_own:
+            return random.choice(fresh_own)
         for _ in range(_NAME_TRIES):
             name = _mint_creature_name(species_id, sex)
             if name and name.strip().lower() not in avoid:
