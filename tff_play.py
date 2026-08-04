@@ -9256,6 +9256,14 @@ def _advance_species_session(save_path, session, text, who=""):
     store it, then either ask the next question or build the species. Returns
     the reply for this turn. 'cancel' anywhere abandons it."""
     answer = (text or "").strip()
+    # A kin marks its commands with '> ', and that marker rode into the
+    # answers. The care question keeps only the FIRST WORD of what you say, so
+    # "> pet" produced a species whose care word is literally ">", and whose
+    # babies are called ">" and ">s" -- see the owl made on 2026-07-23.
+    # tff_engine.tidy_pool_line has stripped this from pool files for exactly
+    # the same reason; the walkthrough's own answers never did.
+    while answer[:1] == ">":
+        answer = answer[1:].lstrip()
     if answer.lower().strip(" .,!?") in _session_words('cancel'):
         _set_species_session(save_path, None, who)
         return _say("make_animal_dropped",
