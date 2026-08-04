@@ -10419,6 +10419,17 @@ def _edit_field_current(sid, field_key):
         rooms = spec.get("compatible_room_types") or []
         names = [tff_engine.ROOM_TYPES.get(r, {}).get("name", r) for r in rooms]
         return ", ".join(names) or "nowhere yet"
+    if field_key == "meter_draw":
+        raw = spec.get("meter_draw", 1.0)
+        if isinstance(raw, dict):                 # hand-written, one per meter
+            return ", ".join("%s %g" % (k, v) for k, v in sorted(raw.items()))
+        try:
+            n = float(raw)
+        except (TypeError, ValueError):
+            n = 1.0
+        if n == 1:
+            return "an ordinary appetite (1)"
+        return ("%g -- %s than usual" % (n, "hungrier" if n > 1 else "easier"))
     if field_key == "twin_chance":
         return f"{int(round(spec.get('twin_chance', 0.0) * 100))}% chance of twins"
     if field_key == "disability_chance":
@@ -10597,6 +10608,12 @@ def _edit_values_for(field_key, value):
         if not v:
             return None, "Say a room, like 'indoor' or the name of one you made."
         return {"compatible_room_types": v}, None
+    if field_key == "meter_draw":
+        m = re.search(r"\d+(\.\d+)?", v)
+        if not m:
+            return None, ("Try a number. 1 is an ordinary appetite, 0.5 is half "
+                          "as much, 3 is three times as much.")
+        return {"meter_draw": max(0.0, float(m.group()))}, None
     if field_key in ("twin_chance", "disability_chance"):
         m = re.search(r"\d+(\.\d+)?", v)
         if not m:

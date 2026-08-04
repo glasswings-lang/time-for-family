@@ -54,6 +54,11 @@ NEW_SPECIES_DEFAULTS = {
     "elder_age_seconds": 216000,         # 60 hours — becomes an elder, retires
     "gestation_seconds": 1800,           # 30 minutes
     "mother_dependency_seconds": 3600,   # 1 hour
+    # How much of a room's care one of them uses. 1 is an ordinary appetite;
+    # a room FULL of ordinary appetites drains at the rate its room type
+    # describes. Half as hungry as a rabbit -> 0.5; a shoal that clouds the
+    # water fast -> 3. Per-meter is allowed too, as {"water": 3, "default": 1}.
+    "meter_draw": 1.0,
     "twin_chance": 0.0,
     "disability_chance": 0.0,            # opt-in; needs a filled pool to fire
     "litter_label": "litter",
@@ -566,6 +571,15 @@ def update_species(sid, values):
                 spec[key] = max(1, int(values[key]))
             except (ValueError, TypeError):
                 return None, f"'{values[key]}' isn't a whole number for {key.replace('_', ' ')}."
+
+    # How much of a room's care they use up. A plain number here; a modder
+    # hand-editing the JSON can also give one per meter.
+    if values.get("meter_draw") not in (None, ""):
+        try:
+            spec["meter_draw"] = max(0.0, float(values["meter_draw"]))
+        except (ValueError, TypeError):
+            return None, (f"'{values['meter_draw']}' isn't a number for how "
+                          "much they use. 1 is an ordinary appetite.")
     if int(spec.get("min_babies", 1)) > int(spec.get("max_babies", 1)):
         return None, "The smallest litter can't be bigger than the biggest litter."
 

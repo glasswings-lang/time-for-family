@@ -288,8 +288,12 @@ def tick_world(state, now, timescale=1.0):
     for room in state.get("rooms", []):
         spec = E.ROOM_TYPES.get(room.get("type", "indoor"), {})
         ml = {m["key"]: m for m in spec.get("meters", [])}
+        # Scaled by who's actually in the room, exactly as apply_elapsed_time
+        # does it -- two copies of this loop exist and they must not drift.
+        counts = E.room_species_counts(room)
         for meter in list(room.get("meters", {}).keys()):
-            dec = delta / E.meter_decay_seconds_for(ml.get(meter, {}))
+            dec = (delta / E.meter_decay_seconds_for(ml.get(meter, {}))
+                   * E.room_meter_load(room, meter, counts))
             room["meters"][meter] = max(0.0, room["meters"][meter] - dec)
     # Affection decays for ROOM creatures too (mirror apply_elapsed_time) --
     # without this the hosted world's affection was frozen: the heartbeat ate

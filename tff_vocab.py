@@ -817,6 +817,10 @@ CRITTER_FIELD_WORDS = {
                                "good home"),
     "compatible_room_types": ("where they live", "rooms", "which room",
                               "move them"),
+    # How much of a room's care this creature uses up. The first word listed
+    # is the one the game prints back, so translating this moves the menu too.
+    "meter_draw": ("how much they use", "appetite", "upkeep", "how much care",
+                   "draw"),
     "twin_chance": ("twins", "twin chance", "twin"),
     "disability_chance": ("disability chance",),
     "disabilities": ("disabilities", "disability"),
