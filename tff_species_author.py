@@ -224,18 +224,30 @@ def slugify_species_id(text):
 
 def _as_lines(value):
     """Coerce a pool value into a clean list of non-empty lines. Accepts a
-    list already, or a string with entries separated by newlines or commas
-    (so a kin can answer 'brown, white, grey' in one breath)."""
+    list already, or a string with entries separated by newlines, semicolons
+    or commas (so a kin can answer 'brown, white, grey' in one breath).
+
+    A SEMICOLON anywhere means semicolons are the separator and commas are
+    just punctuation. That distinction is the whole point: a colour list is
+    fine split on commas, but a pet response is a sentence --
+
+        "{name} brushes your face so gently, and chimes"
+
+    -- and splitting that on commas tears it in half. Rozaya hit this from the
+    console, which takes one line at a time, so newlines weren't available
+    either: she separated them with ';' as any reasonable person would, and
+    the whole lot went in as one entry because nothing was looking for it.
+    """
     if value is None:
         return []
     if isinstance(value, (list, tuple)):
         items = [str(v).strip() for v in value]
     else:
-        # Split on newlines first, then commas within each line, so both
-        # 'a\nb' and 'a, b' work.
+        text = str(value)
+        sep = ";" if ";" in text else ","
         items = []
-        for line in str(value).splitlines():
-            items.extend(part.strip() for part in line.split(","))
+        for line in text.splitlines():
+            items.extend(part.strip() for part in line.split(sep))
     return [it for it in items if it]
 
 

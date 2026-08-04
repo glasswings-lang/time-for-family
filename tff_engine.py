@@ -839,10 +839,27 @@ def random_pet_response(species_id, cat_name):
     if not pool:
         return ""
     template = random.choice(pool)
+    return _fill_name(template, cat_name)
+
+
+def _fill_name(template, cat_name):
+    """Put the creature's name into a written line.
+
+    Accepts [name] as well as {name}. The files say {name} and every shipped
+    pool uses it, but square brackets are what a person reaches for when
+    they're writing a fill-in-the-blank by hand -- Rozaya wrote a whole set of
+    star responses as "[name] pulses a little brighter", and every one of them
+    would have printed those five characters at her, forever, with nothing to
+    say why. Nothing else in these pools uses square brackets, so accepting
+    both costs nothing and saves a silent disappointment.
+    """
+    text = str(template)
+    if "[name]" in text:
+        text = text.replace("[name]", "{name}")
     try:
-        return template.format(name=cat_name)
+        return text.format(name=cat_name)
     except (KeyError, IndexError):
-        return template
+        return text
 
 
 # ===== User-editable text assets =====
