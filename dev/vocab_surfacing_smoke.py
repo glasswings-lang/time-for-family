@@ -197,6 +197,10 @@ INTERNAL = {
     # way past" from "only the clock did" -- which decides whether a read-only
     # turn may defer its write. Nobody types them and nobody reads them.
     "tff_play.py:_WORLD_MOVED_KEYS": "save-state keys, not player words",
+    # Which walkthrough QUESTION is open, not anything anyone types. These are
+    # the questions whose answer is a word of the player's own choosing, where
+    # a bare verb is an answer rather than a command.
+    "tff_play.py:_ANSWER_MAY_BE_A_VERB": "walkthrough field keys, not words",
     # Derived from a surfaced list, or a schema for one.
     "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play_core.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
