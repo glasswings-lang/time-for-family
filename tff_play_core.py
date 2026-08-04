@@ -1,0 +1,2252 @@
+"""
+Time for Family -- the plumbing the play layer stands on.
+
+Split out of tff_play.py, which had grown to 12,422 lines and 390 functions.
+Half the game in one file is how things get missed: ambient observations sat
+loaded and unspoken for months, and 112 written messages are still registered
+and unreachable, because nobody -- person or model -- can hold that much at
+once.
+
+This is a MOVE, not a rewrite. Every definition here is byte-identical to the
+one it replaced, in the same order. tff_play imports them all back, so not one
+call site changed.
+
+What lives here: saying things to the player (`_say`), the editable word files,
+shaping words and lists, matching what someone typed to a real room, animal or
+species, paging, and the two "did you mean" signals. 149 pieces that 186 of the
+370 remaining ones lean on.
+
+What deliberately does NOT live here: loading and saving, the turn machinery,
+and the front door. Those three share a mutable counter (`_LOAD_DEPTH`) and
+cannot be separated from each other without changing behaviour rather than
+moving code. That is the next cut, and it is a different KIND of change.
+
+Depends only on tff_engine and the vocabulary modules. Nothing here reaches
+back into tff_play -- verified by following every dependency to the bottom, and
+that acyclic direction is what makes the import safe.
+"""
+
+import difflib
+import json
+import random
+import re
+import shutil
+import time
+from pathlib import Path
+
+import tff_engine
+from tff_engine import (
+    SPECIES_DATA, ROOM_TYPES, SETTINGS,
+    new_state, load_state, save_state, apply_elapsed_time,
+    state_is_fresh, all_creatures, find_room, find_creature_by_id,
+    cat_age_seconds, is_mature, is_elder, format_age_for_list,
+    seed_village_pair, seed_room_pair, find_room_for_pair,
+    has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
+    process_expecting,
+    move_creature_to_room, move_creature_to_village,
+    refill_meter, pet_cat, pet_village_cat, pet_den_cat,
+    room_type_compatible_species,
+    get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
+    get_treasure_cost, do_dig, pluralize,
+    consume_treasure, consume_object, total_collectible_count,
+    format_announcement, load_announcements, DEFAULT_ANNOUNCEMENTS,
+    is_silenced as announcement_is_silenced,
+    rename_creature, expand_room_slots, deduct_recipe, set_auto_breeding,
+    plan_room_retype, apply_room_retype,
+    taken_names, random_creature_name,
+)
+import tff_parse
+import tff_grammar
+import tff_playlog
+import tff_vocab
+
+# Everything here is exported by name, underscores included. `import *`
+# skips leading-underscore names unless __all__ says otherwise, and almost
+# every name in this file starts with one -- without this list the import
+# back into tff_play silently brings across nothing. That failed loudly on
+# 39 of the 57 smokes, which is the good version of this mistake.
+__all__ = [
+    "_ACTIONS_TEMPLATE", "_ALIASES_PATH_OVERRIDE", "_AREAS_TEMPLATE",
+    "_AREA_PHRASINGS_TEMPLATE", "_Ambiguous", "_CREATE_TEMPLATE",
+    "_DEFAULT_ADOPT_SYNONYM_FORMS", "_DEFAULT_ANSWER_PADDING",
+    "_DEFAULT_BOND_WORDS", "_DEFAULT_CARE_SYNONYM_FORMS",
+    "_DEFAULT_COLLECTIVE_DETERMINERS", "_DEFAULT_CREATION_WORDS",
+    "_DEFAULT_CREATURE_NICKNAMES", "_DEFAULT_DIRECTION_WORDS",
+    "_DEFAULT_EDIT_DONE_WORDS", "_DEFAULT_EVERYONE_WORDS",
+    "_DEFAULT_EVERYWHERE_WORDS", "_DEFAULT_GROUP_FILLER_WORDS",
+    "_DEFAULT_LIVING_WORDS", "_DEFAULT_MOOD_WORDS",
+    "_DEFAULT_NEWCOMER_WORDS", "_DEFAULT_PHRASING_REWRITES",
+    "_DEFAULT_POLITE_LEADS", "_DEFAULT_ROOM_OFFER_YES",
+    "_DEFAULT_SEX_WORDS", "_DEFAULT_SPECIES_ABORT_WORDS",
+    "_DEFAULT_SPECIES_BACK_WORDS", "_DEFAULT_SPECIES_NONE_WORDS",
+    "_DEFAULT_SPECIES_REVIEW_WORDS", "_DEFAULT_SPECIES_SKIP_WORDS",
+    "_DEFAULT_SPELLING_FIXES", "_DEFAULT_STAGE_WORDS",
+    "_DEFAULT_TIDY_SYNONYM_FORMS", "_DEFAULT_VIEW_WORDS",
+    "_DEFAULT_WALKTHROUGH_BREAKOUT", "_DESCRIBING_CACHE",
+    "_DESCRIBING_KIND", "_DIRECTIONS_TEMPLATE", "_DidYouMean",
+    "_EVERYONE_TEMPLATE", "_EVERYWHERE_TEMPLATE", "_GROUPING_TEMPLATE",
+    "_KNOWN_VERB_TOKENS", "_LEARNED_HEADER", "_LIVING_TEMPLATE",
+    "_MIGRATED_LEARNED", "_NEWCOMERS_TEMPLATE", "_PAGE_SIZE",
+    "_PAGING_TEMPLATE", "_PAYING_TEMPLATE", "_PLACES_TEMPLATE",
+    "_POLITENESS_TEMPLATE", "_QUESTIONS_TEMPLATE", "_ROLL_CALL_MAX",
+    "_ROOMS_TEMPLATE", "_ROOM_QUALIFIERS", "_SEX_CANON", "_TOPPED_UP",
+    "_VOCAB_DIRNAME", "_VOCAB_DIR_OVERRIDE", "_actions_builtin_reference",
+    "_aliases_path", "_append_learned_line", "_bondw", "_cap_and_tally",
+    "_content_loaded", "_creature_file_content", "_den_name",
+    "_describing_template", "_disambiguate", "_effective_aliases",
+    "_ensure_content", "_first_int", "_groups_template", "_join_or",
+    "_join_readable", "_kind_words", "_known_species_names", "_letter_arg",
+    "_load_aliases", "_load_describing_words", "_load_everyone_words",
+    "_load_room_aliases", "_load_vocab_actions", "_load_vocab_creatures",
+    "_meter_word", "_meters_template", "_migrate_learned_to_files",
+    "_mood_word", "_mood_word_for", "_moodw", "_name_key",
+    "_partial_matches", "_phrasings_template", "_prefer_occupied",
+    "_prefer_occupied_pairs", "_read_word_map", "_render_page",
+    "_resolve_action_meaning", "_resolve_room", "_resolve_species",
+    "_room_types_template", "_say", "_seed_all_word_files",
+    "_seed_creatures", "_seed_file", "_session_template", "_sexw",
+    "_species_id_only", "_species_word", "_species_word_plural",
+    "_spellings_template", "_stage_word", "_stagew", "_strip_lead",
+    "_strip_room_qualifier", "_synonyms_for", "_unteachable",
+    "_views_template", "_village_name", "_vocab_actions_path",
+    "_vocab_area_phrasings_path", "_vocab_areas_path", "_vocab_create_path",
+    "_vocab_creature_path", "_vocab_creatures_dir",
+    "_vocab_describing_path", "_vocab_dir", "_vocab_directions_path",
+    "_vocab_everyone_path", "_vocab_everywhere_path",
+    "_vocab_grouping_path", "_vocab_groups_path", "_vocab_living_path",
+    "_vocab_meters_path", "_vocab_newcomers_path", "_vocab_paging_path",
+    "_vocab_paying_path", "_vocab_phrasings_path", "_vocab_places_path",
+    "_vocab_politeness_path", "_vocab_questions_path",
+    "_vocab_room_types_path", "_vocab_rooms_path", "_vocab_session_path",
+    "_vocab_spellings_path", "_vocab_views_path", "reload_content",
+    "set_vocab_dir",
+]
+
+
+_content_loaded = False
+
+def _ensure_content():
+    global _content_loaded
+    if not _content_loaded:
+        tff_engine.ensure_user_data_dir()
+        tff_engine.load_types()
+        tff_engine.load_text_assets()
+        # The text layer speaks some of its own lines (the make-a-critter /
+        # make-a-room questions) through the announcements store, so a player
+        # can reword them in announcements.txt like any other game line.
+        load_announcements(tff_engine.TEXT_DIR)
+        _content_loaded = True
+        # Every word file gets looked at once here, not the first time some
+        # command happens to read it. Otherwise a file nobody touched this run
+        # records its baseline LATER -- after we'd already shipped an addition
+        # -- and that addition is recorded as "always been there" and never
+        # offered. The snapshot has to be taken for all of them at once.
+        try:
+            _seed_all_word_files()
+        except Exception:
+            pass                  # word files must never stop the park loading
+
+def reload_content():
+    """Force a re-read of the species / room-type / text definitions from
+    disk. The game caches these in memory for the life of the process, so a
+    file edited outside the game (or by hand) isn't seen until this runs.
+    Saves are unaffected (they're re-read on every command anyway)."""
+    global _content_loaded
+    _TOPPED_UP.clear()      # `reload` re-offers shipped additions, no restart
+    tff_vocab.forget_top_ups()
+    tff_engine.ensure_user_data_dir()
+    tff_engine.load_types()
+    tff_engine.load_text_assets()
+    load_announcements(tff_engine.TEXT_DIR)
+    _content_loaded = True
+    species = ", ".join(sorted(_species_word(s) for s in SPECIES_DATA))
+    types = ", ".join(sorted(ROOM_TYPES.keys()))
+    return (f"Reloaded the game's definitions from disk. Species now loaded: "
+            f"{species or '(none)'}. Room types: {types or '(none)'}.")
+
+def _species_word(species_id):
+    spec = (SPECIES_DATA.get(species_id) or {}).get("spec", {})
+    return (spec.get("name") or species_id or "creature").lower()
+
+def _species_word_plural(species_id):
+    """The species' plural display word ('glimmers'), from its name_plural if
+    set, else the singular + 's'. For 'a home for glimmers'-style phrasing."""
+    spec = (SPECIES_DATA.get(species_id) or {}).get("spec", {})
+    plural = spec.get("name_plural")
+    return (plural or (_species_word(species_id) + "s")).lower()
+
+def _stage_word(cat):
+    if not is_mature(cat):
+        return "baby"
+    if is_elder(cat):
+        return "elder"
+    return "adult"
+
+def _mood_word_for(a, company=False):
+    """The mood tier for a raw affection value. Shared so the pet reply can
+    compare the mood BEFORE a pet against the mood after.
+
+    `company` is whether someone they know is here with them -- a partner, a
+    friend, a parent, a child, a sibling. It only affects the BOTTOM tier, and
+    that is the whole point: 'lonely' used to mean nothing but "the player
+    hasn't petted this one recently", so a dog lying beside its lifelong
+    partner in a yard full of its own family was reported as lonely because you
+    went to sleep. Loneliness is about being alone. A creature with someone
+    here is 'content' at worst -- your affection is what lifts them ABOVE
+    content, not what rescues them from despair."""
+    if a >= 0.9:
+        return "beloved"
+    if a >= 0.6:
+        return "happy"
+    if a >= 0.3:
+        return "content"
+    return "content" if company else "lonely"
+
+def _mood_word(cat, room=None, index=None):
+    """The mood word for a creature. Pass `room` (the room dict they're in) so
+    company can be taken into account; without it this falls back to the
+    affection-only reading, which is right for the village and the den.
+
+    `index` is that room's company index (tff_engine.room_company_index). Pass
+    it whenever you're asking about MANY creatures in the same room -- the park
+    overview counts the lonely ones in every room, and without an index that
+    walked the room once per resident. On a park with 2,273 creatures it was
+    most of the cost of a plain 'look'."""
+    if room is None:
+        company = False
+    else:
+        company = tff_engine.has_company(cat, room, index)
+    return _mood_word_for(cat.get("affection", 0.5), company=company)
+
+def _join_readable(items):
+    """'A' / 'A and B' / 'A, B, and C' — scales to any number of creatures
+    so caring for a full room reads as a sentence, not a wall of text."""
+    items = [i for i in items if i]
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return ", ".join(items[:-1]) + f", and {items[-1]}"
+
+# How many creatures a bulk reply names one-by-one before it summarises. A
+# warm sentence tops out around here; past it, naming everyone turns the reply
+# (and the shared feed / NVDA) into a wall of text -- the "logs get fucked"
+# problem. Small groups keep their personality; big ones get a warm summary.
+_ROLL_CALL_MAX = 6
+
+def _meter_word(value):
+    if value >= 0.95:
+        return "full"
+    if value >= 0.5:
+        return "fine"
+    if value >= 0.2:
+        return "getting low"
+    return "needs attention"
+
+def _resolve_species(name):
+    """Match a species by id or display name (case-insensitive). Returns the
+    species id, or None."""
+    if not name:
+        return None
+    key = name.strip().lower()
+    for sid, data in SPECIES_DATA.items():
+        spec = data.get("spec") or {}
+        if sid.lower() == key:
+            return sid
+        if (spec.get("name", "")).lower() == key:
+            return sid
+        # The species' OWN declared plural ('mice' -> mouse). The naive
+        # singularise pass below only unwinds regular '+s'/'+ies' plurals, so
+        # an irregular plural a species declares (name_plural) would otherwise
+        # never resolve -- 'adopt mice' / 'look at the mice' hit a wall while
+        # every regular-plural species worked. Data-driven, so any modder's
+        # irregular plural is covered too.
+        if (spec.get("name_plural", "") or "").lower() == key:
+            return sid
+    # Creature-nicknames ('bunny' -> rabbit) from the editable per-species file,
+    # plus anything chat-taught.
+    alias = _effective_aliases()["species"].get(key)
+    if alias:
+        for sid, data in SPECIES_DATA.items():
+            if (sid.lower() == alias
+                    or ((data.get("spec") or {}).get("name", "")).lower() == alias):
+                return sid
+        if alias in SPECIES_DATA:
+            return alias
+    # Plural of the species' own name ('cats' -> cat, 'chickens' -> chicken,
+    # 'bunnies' -> bunny alias). Small models pluralise the base species word,
+    # and the seeded nicknames only cover a few species, so a light singularise
+    # pass here means 'care for all cats' resolves without a per-species alias.
+    singular = None
+    if key.endswith("ies") and len(key) > 3:
+        singular = key[:-3] + "y"
+    elif key.endswith("s") and len(key) > 1:
+        singular = key[:-1]
+    if singular and singular != key:
+        return _resolve_species(singular)
+    return None
+
+_ROOM_QUALIFIERS = (
+    "the indoor room ", "the outdoor room ", "indoor room ", "outdoor room ",
+    "the room ", "indoor ", "outdoor ", "room ", "the ",
+)
+
+def _strip_room_qualifier(key):
+    """Drop a leading room-type qualifier the model likes to prepend, so
+    'indoor room Indoor 1' resolves to the room actually named 'Indoor 1'.
+    Returns the stripped key, or the original if nothing matched."""
+    for q in _ROOM_QUALIFIERS:
+        if key.startswith(q):
+            return key[len(q):].strip()
+    return key
+
+class _Ambiguous(Exception):
+    """Raised by the name resolvers when a name matches two or more distinct
+    creatures or rooms. Instead of bailing (the old behaviour), the parser
+    asks which one -- MUD-style: 'get blade' -> 'which blade?'. Carries the
+    kind ('creature' or 'room') and the candidate names; command() catches it
+    and turns it into a plain-English question the kin (or human) answers."""
+
+    def __init__(self, kind, options):
+        self.kind = kind
+        self.options = [o for o in options if o]
+        super().__init__("ambiguous %s: %s" % (kind, self.options))
+
+class _DidYouMean(Exception):
+    """Raised when a name MISSES but there are close guesses (a typo'd creature
+    or room name). Unlike _Ambiguous (two exact matches), here nothing matched
+    -- so we offer the near ones and, crucially, remember the original command
+    so the player can just TYPE one of the guesses to answer. `message` is the
+    'Did you mean ...?' line; `miss` is the word that missed (spliced out of the
+    original command on the answer); `options` are the pickable near names."""
+
+    def __init__(self, message, miss, options):
+        super().__init__(message)
+        self.message = message
+        self.miss = miss
+        self.options = [o for o in options if o]
+
+def _join_or(names):
+    """'a', 'a or b', 'a, b, or c' -- for the 'which did you mean?' prompt."""
+    names = [n for n in names if n]
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return "%s or %s" % (names[0], names[1])
+    return "%s, or %s" % (", ".join(names[:-1]), names[-1])
+
+def _say(ann_key, default, **kw):
+    """A player-visible line that lives in the words file (announcements.txt),
+    so it can be reworded in plain text -- the same treatment the walkthrough
+    questions get via `_ask_prompt`. `default` is the code-side backup used if
+    the words file hasn't loaded yet, so a message is never accidentally empty.
+    Both the file template and the backup take the same {placeholders}.
+
+    Emptying a line in the file means silence, and that is checked FIRST.
+    The backup used to cover that case too, so clearing a message you did not
+    want to hear made the game say the shipped wording instead -- indistinguish-
+    able from your edit being ignored. "Never empty" was a sensible rule about
+    accidents that had quietly grown to override a decision. An empty line is
+    not an accident; it is the only way to turn a message off, and every other
+    word file in the park already honours the same kind of opt-out.
+    """
+    if announcement_is_silenced(ann_key):
+        return ""
+    msg = format_announcement(ann_key, **kw)
+    if msg:
+        return msg
+    try:
+        return default.format(**kw)
+    except (KeyError, IndexError, ValueError):
+        return default
+
+def _disambiguate(cands):
+    """Given substring matches as (item, name) pairs, decide whether they point
+    at one thing or several. A name that is contained inside a longer matched
+    name is 'shadowed' and dropped -- so 'Indoor 1' doesn't fight 'Indoor 10'
+    and 'Mit' doesn't fight 'Mittens'. Genuinely independent names (Juna and
+    Otiscuit) both survive. Returns the survivors as (item, name), first-seen
+    order, one per distinct name."""
+    lowered = [(item, name, name.lower()) for item, name in cands if name]
+    survivors, seen = [], set()
+    for item, name, low in lowered:
+        if low in seen:
+            continue
+        if any(low != other and low in other for _, _, other in lowered):
+            continue  # shadowed by a longer matched name
+        seen.add(low)
+        survivors.append((item, name))
+    return survivors
+
+def _partial_matches(items, key):
+    """The other direction from _disambiguate: the typed word is a PARTIAL of
+    one or more full names. 'indoor' -> Indoor 1 / Indoor 2 / Indoor 10; 'wis'
+    -> Wisker / Wisp. items are (obj, name); returns distinct-by-name matches
+    in list order, one per name. No shadow logic here -- these are siblings
+    under a common partial, so all of them are equally-valid candidates. A
+    1-char key is ignored (too noisy to be a real reference)."""
+    if len(key) < 2:
+        return []
+    out, seen = [], set()
+    for obj, name in items:
+        low = name.lower()
+        if low and key in low and low not in seen:
+            seen.add(low)
+            out.append((obj, name))
+    return out
+
+# Every verb token command() understands (built-ins + standalone tokens). A
+# learned alias is only accepted if it points at one of these.
+_KNOWN_VERB_TOKENS = frozenset(tff_vocab.all_verb_tokens())
+
+# Default creature-nicknames, by species. These are NOT hard-coded meanings --
+# they seed the editable per-species creatures file (see the vocabulary section
+# below), so an operator owns them: *pets the kitties* works out of the box, and
+# the words are theirs to change, delete, or extend.
+_DEFAULT_CREATURE_NICKNAMES = {
+    "cat": ("kitty", "kitties", "kitten", "kittens"),
+    "rabbit": ("bunny", "bunnies", "bun", "buns"),
+    "dog": ("puppy", "puppies", "pup", "pups", "doggo"),
+    "chicken": ("chick", "chicks", "chickie", "birdie", "birdies"),
+}
+
+# Default "everyone" words -- a care action aimed at one of these tends EVERY
+# creature in every room at once. Also seeds an editable file (below).
+_DEFAULT_EVERYONE_WORDS = (
+    "everyone", "everybody", "all", "creature", "creatures", "animal",
+    "animals", "critter", "critters",
+)
+
+# Objectless "add someone" phrases that name no species -- 'welcome someone new'
+# (park mode hands the kin this exact wording), 'adopt a newcomer'. Adopt treats
+# these as a bare adopt and asks WHICH animal, instead of trying to learn the
+# placeholder as a creature name. Ships as an editable list (newcomers.txt) so
+# the operator can add their own ('a little one', 'a fresh face').
+_DEFAULT_NEWCOMER_WORDS = (
+    "someone", "someone new", "somebody", "somebody new", "someone else",
+    "a newcomer", "newcomer", "a new one", "a new friend", "new friends",
+    "a new family", "a pair", "a new pair",
+)
+
+# Words that widen a job from ONE room to EVERY room: 'fill water everywhere',
+# 'fill all water', 'top up water in all rooms'. These SEED
+# park_words/everywhere.txt and the file wins thereafter -- adding a phrasing is
+# a line of plain text, never a code edit.
+_DEFAULT_EVERYWHERE_WORDS = (
+    "everywhere", "all rooms", "every room", "all the rooms", "each room",
+    "all of them", "the whole park", "park wide", "all",
+)
+
+# Compass words. This IS a text adventure, so of course somebody types 'e' --
+# and every one of these used to dead-end, with 'east' offered as a WORD TO
+# TEACH AS A VERB, which is the trap that already bit this park once.
+#
+# The park has no compass. It's named places, and pretending otherwise would
+# mean inventing a map that doesn't exist. So a direction isn't a move: it's
+# taken as "I want to go somewhere", and answered with where you can actually
+# go from here -- which is the same thing an exits list is for. These SEED
+# park_words/directions.txt and the file wins thereafter, so a park that DOES
+# want to call its rooms north and south can just delete these lines.
+_DEFAULT_DIRECTION_WORDS = (
+    "n", "s", "e", "w", "ne", "nw", "se", "sw", "u", "d",
+    "north", "south", "east", "west",
+    "northeast", "northwest", "southeast", "southwest",
+    "up", "down", "in", "inside", "forward", "back", "left", "right",
+)
+
+# Trigger words for the "let mice live in the mouse house" command -- widening a
+# room's GUEST LIST so a species is welcome there (it PLACES no animals; that's
+# adopt). Structure, not a magic phrase: a line that names a species and a room
+# and carries one of these words widens the guest list. These SEED
+# park_words/living.txt and the file wins thereafter, so a little one can add
+# their own wording ('make welcome', 'can stay') in plain text -- and a
+# translator can swap the whole set -- without a code edit. The distinguishing
+# word is 'live' (vs adopt, which brings animals home). 'make room for' is left
+# out on purpose: 'make' starts the make-a-room walkthrough, and we don't want
+# to fight it. _LIVING_FRONT / _LIVING_MID below are the structural bits (lead
+# words + little joining words) the parser peels to find the species and room.
+_DEFAULT_LIVING_WORDS = (
+    "let", "allow", "admit", "permit",
+    "live", "lives", "belong", "belongs",
+    "live in", "lives in", "belong in", "belongs in",
+    "can live", "can live in", "can stay",
+)
+
+_DEFAULT_VIEW_WORDS = {
+    # Expecting -- the pairs going to have babies soon.
+    "expecting": "expecting",
+    "pregnant": "expecting",
+    "expectant": "expecting",
+    "due": "expecting",
+    # Memorial -- creatures who've grown up and gone to the wild.
+    "memorial": "memorial",
+    "remembered": "memorial",
+    "memory": "memorial",
+    "departed": "memorial",
+    "in memory": "memorial",
+    "gone": "memorial",
+    # Village -- the sanctuary; a permanent home for retirees + disabled.
+    "village": "village",
+    "sanctuary": "village",
+    # Den -- the overflow nursery where litters go if a room is full.
+    "den": "den",
+    "nursery": "den",
+    # Species catalog -- what KINDS of animal the game knows.
+    "species": "species",
+    "animals": "species",
+    "critters": "species",
+    "kinds": "species",
+    "species list": "species",
+    "animal": "species",
+    # Rooms overview -- the compact one-line-per-room list.
+    "rooms": "rooms",
+    "overview": "rooms",
+    # Room types catalog -- what KINDS of room exist.
+    "room types": "room_types",
+    "room type": "room_types",
+    "roomtypes": "room_types",
+    "kinds of room": "room_types",
+    "types of room": "room_types",
+    "builds": "room_types",
+    "buildable": "room_types",
+    # Meters overview -- who needs a top-up, room by room.
+    "meters": "meters",
+    "meter": "meters",
+    "care meters": "meters",
+    # 'care' as an OBJECT of look ('look care') meaning the meters view.
+    # It's also a verb; that's a different code path (the verb dispatcher
+    # runs before the object gets here), so no collision.
+    "care": "meters",
+}
+
+# Natural-phrasing rewrites -- English shapes a player naturally reaches for
+# ('where is Pebble', 'go to the nook', 'how many cats') translated to a real
+# verb before parsing. These SEED park_words/phrasings.txt (file wins
+# thereafter), so an operator can add their own translations ('hows about =
+# care for', 'find = look') without touching code. Each entry is
+# (phrase_prefix, real_verb) -- the loader compiles a word-boundaried
+# start-of-line regex around the phrase so it only matches at the head of the
+# command and can never eat part of a real word. Complex whole-line rewrites
+# ("what animals are there in <room>") stay in _QUESTION_LEAD below, since
+# they take capture groups a plain-text file can't reasonably express.
+_DEFAULT_PHRASING_REWRITES = (
+    ("where is", "look"),
+    ("where are", "look"),
+    ("where's", "look"),
+    ("where're", "look"),
+    ("who is", "look"),
+    ("who are", "look"),
+    ("who's", "look"),
+    ("who're", "look"),
+    ("how many", "list"),
+    # 'which species can I adopt', 'which rooms do I have' -- a natural way to
+    # ask, and the only one of the question words that fell through to "I
+    # don't know the word 'which'". Worse than a dead end: that prompt then
+    # offered to LEARN 'which' as a verb, so an ordinary question could poison
+    # the vocabulary with a word that starts a great many other questions.
+    ("which", "list"),
+    # Movement -- these USED to alias to 'look' (a peek); now they carry you
+    # INTO the room ('you are here'). Looking at the room is what stepping in
+    # shows you, so the feel is unchanged -- plus you're now standing there.
+    ("go to", "go"),
+    ("goto", "go"),
+    ("go into", "go"),
+    ("go in", "go"),
+    ("enter", "go"),
+    ("visit", "go"),
+    ("head to", "go"),
+    ("head into", "go"),
+    ("walk to", "go"),
+    ("step into", "go"),
+    ("go out", "leave"),
+    ("step out", "leave"),
+    ("head out", "leave"),
+    ("back to the park", "leave"),
+    ("top up", "care for"),
+    ("top off", "care for"),
+    ("top-up", "care for"),
+    ("top-off", "care for"),
+)
+
+# Determiners that turn a category into a group: 'all the cats', 'every rabbit',
+# 'each dog'. Combined with a category (species / room / room-type) they scope a
+# bulk action; combined with nothing they mean the whole park (handled as an
+# 'everyone' word). This is what lets 'care for all cats' and 'move all in
+# Indoor 1 to village' work instead of being read as one creature's name.
+_DEFAULT_COLLECTIVE_DETERMINERS = frozenset((
+    "all", "every", "each", "both", "whole", "entire",
+))
+
+# Attribute words a group phrase can filter on, so 'care for all the baby cats'
+# / 'move all the males to Indoor 2' / 'care for the lonely ones' work. These
+# combine with each other, with a species, and with an 'in <room>' clause -- so
+# 'all the young female rabbits in Indoor 1' is one group. Values map to what
+# the creature actually reports (_stage_word / sex / _mood_word).
+_DEFAULT_SEX_WORDS = {
+    "male": "M", "males": "M", "boy": "M", "boys": "M", "man": "M", "men": "M",
+    "gent": "M", "gents": "M", "gentleman": "M", "gentlemen": "M",
+    "female": "F", "females": "F", "girl": "F", "girls": "F", "woman": "F",
+    "women": "F", "lady": "F", "ladies": "F", "dame": "F", "dames": "F",
+}
+
+_DEFAULT_STAGE_WORDS = {
+    "baby": "baby", "babies": "baby", "newborn": "baby", "newborns": "baby",
+    "young": "baby", "youngster": "baby", "youngsters": "baby", "kit": "baby",
+    "kits": "baby", "pup": "baby", "pups": "baby", "infant": "baby",
+    "infants": "baby", "juvenile": "baby", "juveniles": "baby",
+    "cub": "baby", "cubs": "baby",
+    "adult": "adult", "adults": "adult", "grown": "adult", "grownup": "adult",
+    "grownups": "adult", "mature": "adult", "grown-up": "adult",
+    "grown-ups": "adult",
+    "elder": "elder", "elders": "elder", "old": "elder", "older": "elder",
+    "senior": "elder", "seniors": "elder", "elderly": "elder", "aged": "elder",
+    "oldest": "elder",
+}
+
+_DEFAULT_MOOD_WORDS = {
+    "lonely": "lonely", "sad": "lonely", "neglected": "lonely",
+    "unhappy": "lonely", "lonesome": "lonely", "needy": "lonely",
+    "content": "content",
+    "happy": "happy", "cheerful": "happy",
+    "beloved": "beloved", "adored": "beloved", "loved": "beloved",
+    "cherished": "beloved", "favorite": "beloved", "favourite": "beloved",
+}
+
+# Words that carry no filter meaning inside a group phrase -- 'the lonely ONES',
+# 'all the male CREATURES', 'the LITTLE bunnies'. Stripped before matching.
+_DEFAULT_GROUP_FILLER_WORDS = frozenset((
+    "the", "of", "a", "an", "and", "ones", "one", "guys", "gals", "kids",
+    "little", "creature", "creatures", "critter", "critters", "animal",
+    "animals", "pet", "pets", "room", "rooms",
+))
+
+# Relationship filter -- 'the bonded pairs', 'care for the couples', 'the
+# single ones'. 'paired' = has a living partner (pair_id set, which death
+# clears); 'single' = doesn't. Lets a kin act on exactly the creatures it
+# keeps being asked about and deferring on ("look at the bonded pairs...").
+_DEFAULT_BOND_WORDS = {
+    "paired": "paired", "bonded": "paired", "partnered": "paired",
+    "mated": "paired", "coupled": "paired", "pair": "paired",
+    "pairs": "paired", "couple": "paired", "couples": "paired",
+    "single": "single", "unpaired": "single", "solo": "single",
+    "unattached": "single",
+}
+
+# Tests / embedders can point the learned-vocabulary file elsewhere (so a test
+# run never touches a real player's vocabulary). None = the default shared file.
+_ALIASES_PATH_OVERRIDE = None
+
+def _aliases_path():
+    return _ALIASES_PATH_OVERRIDE or (tff_engine.USER_DATA_DIR / "aliases.json")
+
+def _load_aliases():
+    try:
+        with open(_aliases_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("verbs", {})
+    data.setdefault("species", {})
+    return data
+
+def _unteachable(token):
+    """True for a word that must NEVER be learned as a verb or species, however
+    a player answers a 'tell me which one you mean' prompt.
+
+    Structural words -- articles and joining words ('the', 'to', 'a') -- are the
+    scaffolding every other command is built from. A real park had 'the' taught
+    as a verb (from a loop where the game asked what the unknown word 'the'
+    meant), which lay dormant only because the action it pointed at wasn't a verb
+    yet; the day it became one, EVERY command starting with 'the' would have run
+    it. Cheap to refuse, very expensive to debug. Applied on read as well as on
+    write, so an already-poisoned alias file is neutralised without an edit."""
+    t = (token or "").strip().lower()
+    return (not t) or t in tff_vocab.LEADING_NOISE
+
+_LEARNED_HEADER = ("# Words you taught the game while playing. "
+                   "Yours to keep, reword, or delete.")
+
+def _append_learned_line(path, line, header=_LEARNED_HEADER):
+    """Add one taught word to a park_words file, under a marked section.
+
+    Skips a line that's already there, so teaching the same slip twice can't
+    stack up. Best-effort: a file that can't be written must never break the
+    turn -- the caller has already told the player it learned the word.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8") if path.exists() else ""
+    except OSError:
+        return False
+    if any(existing.strip().lower() == line.strip().lower()
+           for existing in raw.splitlines()):
+        return True
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            if header not in raw:
+                fh.write(("\n" if raw and not raw.endswith("\n") else "")
+                         + "\n" + header + "\n")
+            elif raw and not raw.endswith("\n"):
+                fh.write("\n")
+            fh.write(line + "\n")
+    except OSError:
+        return False
+    return True
+
+# Three plain-text files under a per-user folder (park_words/): actions.txt
+# (verb synonyms), creatures.txt (nicknames, grouped per species), everyone.txt
+# (collective words -> care for all). Nothing here is hard-coded meaning: every
+# file is seeded from a template on first access, then the operator owns it.
+# Read fresh each turn, so a hand-edit lands on the very next emote (no restart).
+_VOCAB_DIRNAME = "park_words"
+
+_VOCAB_DIR_OVERRIDE = None  # a host / tests point this at a real folder
+
+# The natural touch/affection words that ship ready-to-use, as editable lines.
+_DEFAULT_CARE_SYNONYM_FORMS = (
+    "cuddle", "cuddles", "cuddling", "snuggle", "snuggles", "snuggling",
+    "nuzzle", "nuzzles", "nuzzling", "comfort", "comforts", "comforting",
+    "soothe", "soothes", "soothing", "love", "loves", "loving",
+    "stroke", "strokes", "stroking", "caress", "caresses", "caressing",
+    "cradle", "cradles", "cradling", "scoop", "scoops", "scooping",
+    "gather", "gathers", "gathering", "hug", "hugs", "hugging",
+    "embrace", "embraces", "embracing", "kiss", "kisses", "kissing",
+    "rub", "rubs", "rubbing", "scratch", "scratches", "scratching",
+    "brush", "brushes", "brushing", "groom", "grooms", "grooming",
+    "carry", "carries", "carrying", "lift", "lifts", "lifting",
+    "pat", "pats", "patting", "tickle", "tickles", "tickling",
+    "reach", "reaches", "reaching",
+)
+
+# Words that ship meaning 'adopt' (welcome a new pair in). park mode's framing
+# tells a keeper to "welcome someone new", so 'welcome' has to land -- but it's
+# a WORD, not a hard rule, so it lives here as an editable seed the operator can
+# extend ('rehome', 'take-in', 'foster').
+_DEFAULT_ADOPT_SYNONYM_FORMS = (
+    "welcome", "welcomes", "welcoming",
+)
+
+# Words that ship meaning 'tidy' (give everyone sharing a name their own name
+# back). The built-in verbs live in _TIDY_VERBS; these are the editable
+# synonyms an operator can add or remove, same shape as pet / adopt synonyms.
+_DEFAULT_TIDY_SYNONYM_FORMS = (
+    "neaten", "neatens", "neatening",
+    "sort", "sorts", "sorting",
+    "straighten", "straightens", "straightening",
+    "declutter", "declutters", "decluttering",
+)
+
+def _actions_builtin_reference():
+    """The built-in verb words written into actions.txt as REAL, editable lines
+    (one 'word = action' per line), the same treatment room_types.txt gives kind
+    words. So every word the game answers to is visible and changeable in plain
+    text: add your own, turn one off ('x = off'), or translate one (turn the
+    English word off and add yours). Grouped by action, with the action's own
+    name first so the file reads as a list of what the park can do."""
+    lines = [
+        "#",
+        "# =====================================================================",
+        "# THE VERBS THE GAME SHIPS WITH -- real lines, yours to change.",
+        "#   Turn one off:      x = off",
+        "#   Translate one:     examine = off   then   regarder = look",
+        "#   Add your own:      boops = pet",
+        "# (Turning one off never breaks the action -- the other words still",
+        "#  reach it, and you can always give it a new word of your own.)",
+        "#",
+    ]
+    for group, words in tff_vocab.VERB_GROUPS.items():
+        lines.append(f"# -- {group} --")
+        for w in words:
+            lines.append(f"{w} = {group}")
+    lines += [
+        "#",
+        "# --- Asking what there is, and housekeeping ---",
+        "# The same deal: change them, turn them off, or translate them.",
+        "#   rooms   -- a quick scan of every room",
+        "#   species -- the animals you could bring home",
+        "#   accepts -- which animals a given room takes",
+        "#   meters  -- the kinds of looking-after there are",
+        "#   things  -- what you're carrying",
+        "#   words   -- where your own word files live",
+        "#   reload  -- re-read the word and critter files after an edit",
+        "#   reset   -- start the park over (asks first)",
+        "#",
+    ]
+    for group, words in tff_vocab.CATALOG_VERB_GROUPS.items():
+        lines.append(f"# -- {group} --")
+        for w in words:
+            lines.append(f"{w} = {group}")
+    return "\n".join(lines) + "\n"
+
+_ACTIONS_TEMPLATE = (
+    "# Park actions -- your word list for THINGS A KIN DOES. Hand-edit freely.\n"
+    "#\n"
+    "# Each line is:   yourword = an action the park already does\n"
+    "#   Right side is one of: pet  feed  hold  care  dig  look  adopt\n"
+    "#                         build  move  breed  tidy\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "# Editing here only changes words; the core actions always work.\n"
+    "#\n"
+    "# --- Affection & touch words (a starting set -- change/delete/add) ---\n"
+    "# They all mean 'pet' (give the creature affection) out of the box.\n"
+    + "".join(f"{w} = pet\n" for w in _DEFAULT_CARE_SYNONYM_FORMS)
+    + "#\n"
+    "# --- Welcoming words (they mean 'adopt' -- bring a new pair in) ---\n"
+    + "".join(f"{w} = adopt\n" for w in _DEFAULT_ADOPT_SYNONYM_FORMS)
+    + "#\n"
+    "# --- Tidy words (they mean 'tidy' -- give shared names their own again) ---\n"
+    "# 'tidy names' finds every creature sharing a name with another and gives\n"
+    "# the extras a fresh name from their species' pool. These are just other\n"
+    "# ways to ask for it.\n"
+    + "".join(f"{w} = tidy\n" for w in _DEFAULT_TIDY_SYNONYM_FORMS)
+    + _actions_builtin_reference()
+    + "#\n"
+    "# --- Your own action words go below ---\n"
+    "#   e.g.   boops = pet\n"
+)
+
+def _creature_file_content(sid, nicks=()):
+    """The seeded body of one species' nickname file: a header + a bare list,
+    one nickname per line. Self-contained -- the FILENAME is the species, so
+    there's no section formatting to get wrong."""
+    return (
+        f"# Nicknames for '{sid}' -- YOUR words for this animal.\n"
+        "# One per line. Lines starting with # are ignored.\n"
+        "# Delete any you don't want, or add your own. Works next turn.\n"
+        "#\n"
+        "# Anything you put here works wherever the species name does --\n"
+        f"# 'pet the <your word>', 'all the elder <your word>'.\n"
+        + "".join(f"{n}\n" for n in nicks)
+    )
+
+_EVERYONE_TEMPLATE = (
+    "# 'Everyone' words -- caring with one of these tends EVERY creature in\n"
+    "# every room at once (e.g. 'care for the critters', 'pets everyone').\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('the gang', 'my loves').\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_EVERYONE_WORDS)
+)
+
+_EVERYWHERE_TEMPLATE = (
+    "# 'Everywhere' words -- these widen a job from ONE room to EVERY room.\n"
+    "# 'fill water everywhere', 'fill all water', 'top up water in all rooms'.\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('the lot', 'all over').\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_EVERYWHERE_WORDS)
+)
+
+_DIRECTIONS_TEMPLATE = (
+    "# Compass words -- 'e', 'north', 'up', 'in'.\n"
+    "#\n"
+    "# The park isn't laid out on a compass. It's places with names, so a\n"
+    "# direction can't walk you anywhere. Typing one gets you the list of\n"
+    "# where you CAN go from where you're standing, instead of a dead end.\n"
+    "#\n"
+    "# One word per line. Lines starting with # are ignored. Delete any you'd\n"
+    "# rather use for something else -- if you name a room 'north', take the\n"
+    "# word out of here and the room wins.\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_DIRECTION_WORDS)
+)
+
+_LIVING_TEMPLATE = (
+    "# 'Let live' words -- one of these, plus a species and a room, WIDENS that\n"
+    "# room's guest list so the species is welcome there. It brings NO animals\n"
+    "# home (that's 'adopt'); it just opens the door. E.g. 'let mice live in the\n"
+    "# mouse house', 'allow rabbits in the hutch', 'mice can live in Indoor 1'.\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('make welcome', 'can stay').\n"
+    "# The key word is 'live' -- it's how the game tells this from 'adopt'.\n"
+    "# Works next turn -- no restart.\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_LIVING_WORDS)
+)
+
+_NEWCOMERS_TEMPLATE = (
+    "# 'Newcomer' words -- an ADOPT with one of these as its object names no\n"
+    "# species, so the park asks WHICH animal instead of taking the words for a\n"
+    "# creature's name (e.g. 'welcome someone new', 'adopt a newcomer').\n"
+    "#\n"
+    "# One word (or short phrase) per line. Lines starting with # are ignored.\n"
+    "# Delete any you don't want, or add your own ('a fresh face', 'a wee one').\n"
+    "#\n"
+    + "".join(f"{w}\n" for w in _DEFAULT_NEWCOMER_WORDS)
+)
+
+def _vocab_dir():
+    return _VOCAB_DIR_OVERRIDE or (tff_engine.TEXT_DIR / _VOCAB_DIRNAME)
+
+def _vocab_actions_path():
+    return _vocab_dir() / "actions.txt"
+
+def _vocab_rooms_path():
+    return _vocab_dir() / "rooms.txt"
+
+_ROOMS_TEMPLATE = (
+    "# Room nicknames -- YOUR own names for rooms. Hand-edit freely, no JSON.\n"
+    "#\n"
+    "# Each line is:   yourname = a room (its real name, OR just its number)\n"
+    "#   the cottage = Indoor 1\n"
+    "#   the glade   = 4\n"
+    "#   nursery     = Indoor 2\n"
+    "#\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "# Then 'care for the cottage', 'expand the glade', 'list nursery' all work.\n"
+    "# (You can also teach one in-game: remember Indoor 1 as the cottage)\n"
+)
+
+def _load_room_aliases():
+    """Read park_words/rooms.txt: 'nickname = room' per line -> {nickname_lower:
+    room_ref}. The right side is a real room name or a bare number, resolved
+    against the live rooms at use time. Read fresh each call; bad lines skipped."""
+    path = _vocab_rooms_path()
+    _seed_file(path, _ROOMS_TEMPLATE)
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        nick, target = line.split("=", 1)
+        # Store article-stripped ('the cottage' -> 'cottage') so it matches
+        # whether or not a command already peeled a leading 'the'.
+        nick = _strip_lead(nick.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip()
+        if nick and target:
+            out[nick] = target
+    return out
+
+def _vocab_areas_path():
+    return _vocab_dir() / "areas.txt"
+
+_AREAS_TEMPLATE = (
+    "# Areas -- which parts of the park are near each other. Optional.\n"
+    "#\n"
+    "# Each line is:   a room = an area name\n"
+    "#   the glimmer pond = waterside\n"
+    "#   the owl roost    = the aviaries\n"
+    "#   the bird house   = the aviaries\n"
+    "#\n"
+    "# Rooms sharing an area are 'nearby' each other when you look around.\n"
+    "# Area names are just words -- writing a new one on the right creates it.\n"
+    "# One area per room; naming a different one moves the room.\n"
+    "#\n"
+    "# Nothing here ever blocks you: every area can be reached from every\n"
+    "# other, 'go to <room>' still works from anywhere, and a room you never\n"
+    "# list is still reachable -- it just shows up under 'elsewhere in the\n"
+    "# park' instead of beside something.\n"
+    "#\n"
+    "# Leave this file empty and the park behaves exactly as it did before.\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+)
+
+def _vocab_groups_path():
+    return _vocab_dir() / "groups.txt"
+
+def _synonyms_for(word_dict, canonical, extra=()):
+    """Every word in `word_dict` that maps to `canonical`, plus any `extra`
+    phrase forms, as a readable comma list -- for the reference block."""
+    seen = []
+    for w, v in word_dict.items():
+        if v == canonical and w not in seen:
+            seen.append(w)
+    for w in extra:
+        if w not in seen:
+            seen.append(w)
+    return ", ".join(seen)
+
+def _groups_template():
+    """The seed content for groups.txt: instructions, then a REFERENCE of every
+    word the game already knows (generated live from the vocab tables, so it
+    can't drift), then room for the player's own words."""
+    room_types = sorted({(spec.get("name") or tid)
+                         for tid, spec in ROOM_TYPES.items()})
+    everyone = sorted(_load_everyone_words())
+    L = [
+        "# Group words -- YOUR own names for KINDS of creatures. Hand-edit freely.",
+        "#",
+        "# Each line is:   your word = a group the game knows",
+        "#   the oldies = elders",
+        "#   lads       = males",
+        "#",
+        "# =====================================================================",
+        "# WORDS THE GAME ALREADY KNOWS -- these just work; here for reference.",
+        "# (Left = a group you can point YOUR words at. Right = what already works.)",
+        "#",
+        "# AGE:",
+        "#   babies  <- " + _synonyms_for(_stagew(), "baby",
+                                          ("little ones", "wee ones")),
+        "#   adults  <- " + _synonyms_for(_stagew(), "adult", ("grown ups",)),
+        "#   elders  <- " + _synonyms_for(_stagew(), "elder", ("old timers",)),
+        "#",
+        "# BOY / GIRL:",
+        "#   males   <- " + _synonyms_for(_sexw(), "M"),
+        "#   females <- " + _synonyms_for(_sexw(), "F"),
+        "#",
+        "# MOOD:",
+        "#   lonely  <- " + _synonyms_for(_moodw(), "lonely"),
+        "#   content <- " + _synonyms_for(_moodw(), "content"),
+        "#   happy   <- " + _synonyms_for(_moodw(), "happy"),
+        "#   beloved <- " + _synonyms_for(_moodw(), "beloved"),
+        "#",
+        "# COUPLES:",
+        "#   paired  <- " + _synonyms_for(_bondw(), "paired"),
+        "#   single  <- " + _synonyms_for(_bondw(), "single"),
+        "#",
+        "# The game ALSO filters by these (already known -- no need to add):",
+        "#   species : " + ", ".join(_known_species_names()),
+        "#   rooms   : by name or number, or by room type -- " + ", ".join(room_types),
+        "#   everyone: " + ", ".join(everyone) + "   (edit these in everyone.txt)",
+        "#   counts  : a number or a word -- 'two cats', 'a couple of hens', '3 dogs'",
+        "#",
+        "# And you can STACK them: 'the lonely adult male cats',",
+        "# 'baby chickens in Outdoor 3', 'the single elder rabbits'.",
+        "# =====================================================================",
+        "#",
+        "# YOUR OWN WORDS -- add below. Right side must be one of:",
+        "#   babies  adults  elders  males  females  lonely  content  happy",
+        "#   beloved  paired  single",
+        "# (For words that mean EVERYONE, use everyone.txt instead.)",
+        "#",
+        "# wee bairns  = babies",
+        "# the oldies  = elders",
+        "# sweethearts = beloved",
+        "",
+    ]
+    return "\n".join(L) + "\n"
+
+def _vocab_creatures_dir():
+    return _vocab_dir() / "creatures"
+
+def _vocab_creature_path(sid):
+    return _vocab_creatures_dir() / f"{sid}.txt"
+
+def _vocab_everyone_path():
+    return _vocab_dir() / "everyone.txt"
+
+def _vocab_newcomers_path():
+    return _vocab_dir() / "newcomers.txt"
+
+def _vocab_everywhere_path():
+    return _vocab_dir() / "everywhere.txt"
+
+def _vocab_directions_path():
+    return _vocab_dir() / "directions.txt"
+
+def _vocab_living_path():
+    return _vocab_dir() / "living.txt"
+
+def _vocab_describing_path():
+    return _vocab_dir() / "describing.txt"
+
+def _vocab_grouping_path():
+    return _vocab_dir() / "grouping.txt"
+
+# What a describing word is allowed to mean, and which bucket it lands in.
+# The right-hand side of a describing.txt line must be one of these.
+_DESCRIBING_KIND = {
+    "baby": "stage", "adult": "stage", "elder": "stage",
+    "male": "sex", "female": "sex",
+    "lonely": "mood", "content": "mood", "happy": "mood", "beloved": "mood",
+    "paired": "bond", "single": "bond",
+}
+
+# The game stores sex as M/F internally; the file speaks plain words.
+_SEX_CANON = {"male": "M", "female": "F"}
+
+def _describing_template():
+    """Seed body for describing.txt -- every shipped age / sex / mood / bond
+    word as an editable 'word = meaning' line, grouped with headings so it
+    reads like a list rather than a config file."""
+    def block(title, pairs):
+        out = ["#", "# --- %s ---" % title]
+        out += ["%s = %s" % (w, v) for w, v in pairs]
+        return out
+    lines = [
+        "# Describing words -- YOUR words for describing creatures, so",
+        "# 'care for the wee ones', 'pet the oldies', 'move the lads' all work.",
+        "#",
+        "# Each line is:   yourword = a description the game knows",
+        "#   age:   baby   adult   elder",
+        "#   sex:   male   female",
+        "#   mood:  lonely   content   happy   beloved",
+        "#   bond:  paired   single",
+        "#",
+        "# Lines starting with # are ignored. Delete any you don't want, add",
+        "# your own. Works next turn -- no restart.",
+    ]
+    inv = {v: k for k, v in _SEX_CANON.items()}
+    lines += block("age", sorted(_DEFAULT_STAGE_WORDS.items()))
+    lines += block("sex", [(w, inv.get(v, v))
+                           for w, v in sorted(_DEFAULT_SEX_WORDS.items())])
+    lines += block("mood", sorted(_DEFAULT_MOOD_WORDS.items()))
+    lines += block("bond", sorted(_DEFAULT_BOND_WORDS.items()))
+    lines += ["#", "# --- your own words go below ---",
+              "#   e.g.   wee ones = baby", ""]
+    return "\n".join(lines)
+
+_GROUPING_TEMPLATE = (
+    "# Grouping words -- the little words that shape a group phrase.\n"
+    "#\n"
+    "# Each line is:   yourword = all       makes a category into a group\n"
+    "#                                      ('ALL cats', 'EVERY rabbit')\n"
+    "#            or:  yourword = ignore    a word with no meaning inside a\n"
+    "#                                      group phrase, skipped when matching\n"
+    "#                                      ('the lonely ONES', 'little bunnies')\n"
+    "#\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+    "#\n"
+    "# --- words that mean 'the whole lot of them' ---\n"
+    + "".join("%s = all\n" % w for w in sorted(_DEFAULT_COLLECTIVE_DETERMINERS))
+    + "#\n# --- words to skip over ---\n"
+    + "".join("%s = ignore\n" % w for w in sorted(_DEFAULT_GROUP_FILLER_WORDS))
+)
+
+# Parsed-file caches keyed on the file's modification time: an edit lands on the
+# very next command (the mtime changes), but a busy turn doesn't re-read and
+# re-parse the file for every single token it checks.
+_DESCRIBING_CACHE = {"mtime": None, "data": None}
+
+def _read_word_map(path):
+    """Read a 'word = meaning' file into a list of (word, meaning) pairs, or
+    None when it can't be read. Blank lines and #-comments skipped."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    out = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        w, v = line.split("=", 1)
+        w, v = w.strip().lower(), v.strip().lower()
+        if w and v:
+            out.append((w, v))
+    return out
+
+def _load_describing_words():
+    """Read describing.txt (seed on first access) -> (sex, stage, mood, bond)
+    dicts of word -> canonical value. Falls back to the code defaults if the
+    file is missing or empty, so the feature never silently dies."""
+    path = _vocab_describing_path()
+    _seed_file(path, _describing_template())
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _DESCRIBING_CACHE["data"] is not None and _DESCRIBING_CACHE["mtime"] == mt:
+        return _DESCRIBING_CACHE["data"]
+    pairs = _read_word_map(path)
+    sex, stage, mood, bond = {}, {}, {}, {}
+    for w, v in (pairs or []):
+        kind = _DESCRIBING_KIND.get(v)
+        if kind == "sex":
+            sex[w] = _SEX_CANON.get(v, v)
+        elif kind == "stage":
+            stage[w] = v
+        elif kind == "mood":
+            mood[w] = v
+        elif kind == "bond":
+            bond[w] = v
+    if not (sex or stage or mood or bond):
+        sex, stage, mood, bond = (dict(_DEFAULT_SEX_WORDS),
+                                  dict(_DEFAULT_STAGE_WORDS),
+                                  dict(_DEFAULT_MOOD_WORDS),
+                                  dict(_DEFAULT_BOND_WORDS))
+    data = (sex, stage, mood, bond)
+    _DESCRIBING_CACHE["mtime"], _DESCRIBING_CACHE["data"] = mt, data
+    return data
+
+def _vocab_politeness_path():
+    return _vocab_dir() / "politeness.txt"
+
+def _vocab_session_path():
+    return _vocab_dir() / "session_words.txt"
+
+def _vocab_questions_path():
+    return _vocab_dir() / "questions.txt"
+
+_QUESTIONS_TEMPLATE = (
+    "# Your own ways of asking -- turn a whole phrase into a command.\n"
+    "#\n"
+    "# Each line is:   your whole phrase = a command the game knows\n"
+    "#   what critters can i get = animals\n"
+    "#   show me the babies      = list babies\n"
+    "#   who needs feeding       = look meters\n"
+    "#\n"
+    "# Matches the WHOLE line you typed (punctuation and case don't matter).\n"
+    "# The game's own question phrasings still work; this is for yours.\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+)
+
+# The polite preambles that ship, as plain phrases (the code default used to be
+# one big regex; the file speaks phrases and the regex is rebuilt from it).
+_DEFAULT_POLITE_LEADS = (
+    "please", "pls", "plz", "kindly", "now",
+    "can you", "could you", "would you", "will you", "can u",
+    "i want to", "i wanna", "i would like to", "i'd like to",
+    "i'd like you to", "i need to", "i need you to",
+    "let's", "lets", "go ahead and", "why don't you", "would you mind",
+    "how about you", "maybe you can", "you should", "you could",
+)
+
+# Filler ignored when you ANSWER a question -- replying "i meant Indoor 2"
+# to "which room?" just means "Indoor 2". Seeds the "= answer" half of
+# politeness.txt; the file wins thereafter.
+_DEFAULT_ANSWER_PADDING = {"i", "meant", "mean", "means", "it's", "its",
+                          "the", "a", "an", "did", "you"}
+
+_POLITENESS_TEMPLATE = (
+    "# Padding words -- the filler the game politely ignores.\n"
+    "#\n"
+    "# Each line is:   yourword = command | answer\n"
+    "#   command -> peeled off the FRONT of a command, so\n"
+    "#              'please can you breed the cats' is just 'breed the cats'\n"
+    "#   answer  -> ignored when you ANSWER a question, so replying\n"
+    "#              'i meant Indoor 2' to 'which room?' just means 'Indoor 2'\n"
+    "#\n"
+    "# Apostrophes are optional when matching (i'd and id both work).\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+    "#\n"
+    "# --- peeled off a command ---\n"
+    + "".join("%s = command\n" % w for w in _DEFAULT_POLITE_LEADS)
+    + "#\n# --- ignored in an answer ---\n"
+    + "".join("%s = answer\n" % w for w in sorted(_DEFAULT_ANSWER_PADDING))
+    + "#\n# --- your own padding goes below ---\n"
+    "#   e.g.   be a dear and = command\n"
+)
+
+def _session_template():
+    """Seed body for session_words.txt -- the words that steer a walkthrough."""
+    lines = [
+        "# Walkthrough words -- what you say while the game is asking you",
+        "# questions (making a new animal, making a room, editing one).",
+        "#",
+        "# Each line is:   yourword = skip | cancel | done | back | review | none",
+        "#   skip    -> 'you pick for me' on this question",
+        "#   cancel  -> back out of the whole walkthrough",
+        "#   done    -> finished editing, that's all",
+        "#   back    -> undo my last answer, ask me that one again",
+        "#   review  -> show me everything you've got so far",
+        "#   none    -> 'they don't have any' (e.g. no disabilities)",
+        "#   leave   -> not an answer at all -- drop the questions and run",
+        "#              this as an ordinary command instead",
+        "#   yes     -> 'go on then' to an offer ('shall I make them a room?')",
+        "#",
+        "# Lines starting with # are ignored. Works next turn -- no restart.",
+        "#",
+        "# --- skip ---",
+    ]
+    lines += ["%s = skip" % w for w in sorted(_DEFAULT_SPECIES_SKIP_WORDS)]
+    lines += ["#", "# --- cancel ---"]
+    lines += ["%s = cancel" % w for w in sorted(_DEFAULT_SPECIES_ABORT_WORDS)]
+    lines += ["#", "# --- done ---"]
+    lines += ["%s = done" % w for w in sorted(_DEFAULT_EDIT_DONE_WORDS)]
+    lines += ["#", "# --- back ---"]
+    lines += ["%s = back" % w for w in sorted(_DEFAULT_SPECIES_BACK_WORDS)]
+    lines += ["#", "# --- review ---"]
+    lines += ["%s = review" % w for w in sorted(_DEFAULT_SPECIES_REVIEW_WORDS)]
+    lines += ["#", "# --- none ---"]
+    lines += ["%s = none" % w for w in sorted(_DEFAULT_SPECIES_NONE_WORDS)]
+    lines += ["#", "# --- leave ---",
+              "#   Matched only when the WHOLE line is one of these. A",
+              "#   description can start with 'look', so a first-word match",
+              "#   would eat it; a bare 'look' can't be mistaken for an answer.",
+              "#   Don't add a word someone might genuinely answer WITH."]
+    lines += ["%s = leave" % w for w in sorted(_DEFAULT_WALKTHROUGH_BREAKOUT)]
+    lines += ["#", "# --- yes ---",
+              "#   Ways of saying 'go on then' to an offer -- the game asking",
+              "#   'shall I make them a room?'. Your ordinary yes-words from",
+              "#   answers.txt work here too; these are the extra phrases that",
+              "#   only make sense as an answer to that offer."]
+    lines += ["%s = yes" % w for w in sorted(_DEFAULT_ROOM_OFFER_YES)]
+    lines += ["#", "# --- your own words go below ---", ""]
+    return "\n".join(lines)
+
+def _sexw():
+    return _load_describing_words()[0]
+
+def _stagew():
+    return _load_describing_words()[1]
+
+def _moodw():
+    return _load_describing_words()[2]
+
+def _bondw():
+    return _load_describing_words()[3]
+
+def set_vocab_dir(path):
+    """Point the hand-editable vocabulary FOLDER at `path` (or None to reset to
+    the in-game default). A host (e.g. Hearthkin) calls this to keep the files in
+    a stable, findable, per-user spot that survives the game folder being
+    updated. Standalone play leaves it unset and uses the game's own folder."""
+    global _VOCAB_DIR_OVERRIDE
+    _VOCAB_DIR_OVERRIDE = Path(path) if path else None
+
+# Word files already checked for shipped additions this run. These files are
+# read on nearly every turn, so the check must happen once per run and not once
+# per read -- reading actions.txt from disk per candidate name is exactly the
+# kind of thing that made 'tidy names' take two minutes. Cleared by
+# reload_content, so `reload` re-checks without a restart.
+_TOPPED_UP = set()
+
+def _seed_file(path, content):
+    """Write `content` to `path` if it doesn't exist yet, and -- once per run --
+    offer an existing file any word the game has started shipping since that
+    file was written.
+
+    Seeding alone meant a park made a year ago never heard about a new verb, a
+    new group word or a new spelling: the file existed, so it was left alone
+    forever. tff_engine.top_up_text_file only ever APPENDS, keeps a word the
+    player reworded, and never brings back one they deleted or switched off
+    with 'word = off'.
+
+    Best-effort throughout: a seed or top-up failure never breaks a turn (the
+    loaders fall back to the code defaults)."""
+    try:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+    except OSError:
+        return
+    key = str(path)
+    if key in _TOPPED_UP:
+        return
+    _TOPPED_UP.add(key)
+    try:
+        # A file we just wrote has no baseline, so this records one and adds
+        # nothing -- which is what we want: it already IS what we ship.
+        tff_engine.top_up_text_file(path, content)
+    except Exception:
+        pass
+
+def _species_id_only(name):
+    """Resolve a name to a real species id WITHOUT consulting the nickname file
+    (so the file loaders can't recurse). Real species id / display name, or a
+    chat-taught species alias. Returns the sid, or None."""
+    key = (name or "").strip().lower()
+    if not key:
+        return None
+    _ensure_content()  # species may not be loaded yet if called before a command
+    for sid, data in SPECIES_DATA.items():
+        if sid.lower() == key or ((data.get("spec") or {}).get("name", "")).lower() == key:
+            return sid
+    j = _load_aliases().get("species", {}).get(key)
+    if j:
+        for sid in SPECIES_DATA:
+            if sid.lower() == str(j).lower():
+                return sid
+    return None
+
+def _resolve_action_meaning(meaning):
+    """Resolve an actions-file right-hand-side ('pet') to ('verbs', token) or
+    ('species', sid). Uses built-ins + chat-taught JSON only, never the vocab
+    files -- so the loaders can't recurse. None for an unknown meaning."""
+    m = (meaning or "").strip().lower()
+    if not m:
+        return None
+    if m in _KNOWN_VERB_TOKENS:
+        return ("verbs", m)
+    jverbs = _load_aliases().get("verbs", {})
+    if jverbs.get(m) in _KNOWN_VERB_TOKENS:
+        return ("verbs", jverbs[m])
+    sid = _species_id_only(m)
+    if sid:
+        return ("species", sid)
+    return None
+
+def _load_vocab_actions():
+    """Read actions.txt (seed on first access). Each 'word = action' line adds a
+    verb (or species) alias. Returns {'verbs': {word: token}, 'species': {word:
+    sid}}. Read fresh; unparseable lines skipped."""
+    path = _vocab_actions_path()
+    _seed_file(path, _ACTIONS_TEMPLATE)
+    out = {"verbs": {}, "species": {}}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, meaning = line.split("=", 1)
+        word = word.strip().lower()
+        if not word:
+            continue
+        resolved = _resolve_action_meaning(meaning)
+        if resolved:
+            out[resolved[0]][word] = resolved[1]
+    return out
+
+def _seed_creatures(cdir):
+    """Seed one nickname file per species (creatures/<species>.txt) if it isn't
+    there -- so each species is self-contained, no headers.
+
+    EVERY loaded species, not just the four that ship with nicknames of their
+    own. Only four files existed, so the other fourteen had nowhere to put a
+    nickname: a keeper calling their AIs 'data' had no file to write it in, and
+    the word simply had no meaning. An empty file with a header is the whole
+    fix -- it's the invitation, and the place to put the answer."""
+    seen = set()
+    for sid, nicks in _DEFAULT_CREATURE_NICKNAMES.items():
+        seen.add(sid)
+        _seed_file(cdir / f"{sid}.txt", _creature_file_content(sid, nicks))
+    try:
+        species = list(tff_engine.SPECIES_DATA)
+    except Exception:
+        species = []
+    for sid in species:
+        if sid and sid not in seen:
+            _seed_file(cdir / f"{sid}.txt", _creature_file_content(sid))
+
+def _load_vocab_creatures():
+    """Read every creatures/<species>.txt file (seeding the defaults on first
+    access). The FILENAME names the species; each line is one bare nickname.
+    Returns {nickname: sid}. Read fresh; a file whose name isn't a real species
+    is skipped."""
+    cdir = _vocab_creatures_dir()
+    _seed_creatures(cdir)
+    out = {}
+    try:
+        files = sorted(cdir.glob("*.txt"))
+    except OSError:
+        return out
+    for f in files:
+        sid = _species_id_only(f.stem)
+        if not sid:
+            continue
+        try:
+            raw = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for line in raw.splitlines():
+            line = line.strip().lower()
+            if line and not line.startswith("#"):
+                out[line] = sid
+    return out
+
+def _load_everyone_words():
+    """Read everyone.txt (seed on first access) -> a set of collective words
+    that mean 'every creature in every room'. Falls back to the code defaults if
+    the file can't be read, so the feature never silently dies."""
+    path = _vocab_everyone_path()
+    _seed_file(path, _EVERYONE_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_EVERYONE_WORDS)
+    out = set()
+    for line in raw.splitlines():
+        line = line.strip().lower()
+        if line and not line.startswith("#"):
+            out.add(line)
+    return out
+
+_MIGRATED_LEARNED = False
+
+def _migrate_learned_to_files():
+    """Copy anything already in aliases.json into the word files, once.
+
+    Without this, the words a park learned BEFORE teaching started writing to
+    files stay invisible forever -- on Moss's park that's `pett`, `tity`,
+    `convirt`, `audobreed`, `browny` and `trible`, six words she taught and
+    could not see or turn off. Copy, don't move: the JSON stays exactly as it
+    was, so nothing stops working if this is ever rolled back, and
+    _append_learned_line skips a line that's already present so running it
+    again is harmless.
+    """
+    global _MIGRATED_LEARNED
+    if _MIGRATED_LEARNED:
+        return
+    _MIGRATED_LEARNED = True
+    try:
+        data = _load_aliases()
+        for word, target in (data.get("verbs") or {}).items():
+            if word and target and not _unteachable(word):
+                _append_learned_line(_vocab_actions_path(), f"{word} = {target}")
+        for word, target in (data.get("species") or {}).items():
+            sid = _species_id_only(target) or target
+            path = _vocab_creature_path(sid) if sid else None
+            if word and path is not None:
+                _append_learned_line(path, word)
+    except Exception:
+        pass                          # a migration must never break a turn
+
+def _effective_aliases():
+    """The alias maps used for RESOLVING words at read time: chat-taught
+    (aliases.json) overlaid on the editable actions + creatures files, JSON
+    winning a conflict. NOT used by the write path -- `_learn_alias`/`forget`/
+    `taught` stay pure-JSON, so a file word never gets written into aliases.json."""
+    _migrate_learned_to_files()
+    base = _load_aliases()
+    va = _load_vocab_actions()
+    vc = _load_vocab_creatures()
+    # Drop any structural word that was taught as a verb in an older session
+    # (see _unteachable) -- filtering on READ means a poisoned aliases.json can
+    # never fire, without rewriting the player's file behind their back.
+    _verbs = {**va.get("verbs", {}), **base.get("verbs", {})}
+    _verbs = {w: t for w, t in _verbs.items() if not _unteachable(w)}
+    return {
+        "verbs": _verbs,
+        "species": {**vc, **va.get("species", {}), **base.get("species", {})},
+    }
+
+def _seed_all_word_files():
+    """Create any word file that isn't there yet, and offer every one of them
+    the words the game has started shipping since it was written.
+
+    Called once as content loads (see _ensure_content), rather than leaving
+    each file to be seeded whenever some command first reads it -- a file only
+    read on the rare turn would otherwise take its baseline snapshot far too
+    late, and quietly miss everything shipped in between."""
+    _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
+    _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
+    _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
+    _seed_file(_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE)
+    _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
+    _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
+    _seed_file(_vocab_describing_path(), _describing_template())
+    _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
+    _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
+    _seed_file(_vocab_session_path(), _session_template())
+    _seed_file(_vocab_questions_path(), _QUESTIONS_TEMPLATE)
+    _seed_file(_vocab_groups_path(), _groups_template())
+    _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
+    _seed_file(_vocab_areas_path(), _AREAS_TEMPLATE)
+    _seed_file(_vocab_area_phrasings_path(),
+                _AREA_PHRASINGS_TEMPLATE)
+    _seed_file(_vocab_paying_path(), _PAYING_TEMPLATE)
+    _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
+    _seed_file(_vocab_room_types_path(), _room_types_template())
+    _seed_file(_vocab_meters_path(), _meters_template())
+    _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
+    _seed_file(_vocab_spellings_path(), _spellings_template())
+    _seed_file(_vocab_views_path(), _views_template())
+    _seed_file(_vocab_phrasings_path(), _phrasings_template())
+    _seed_file(_vocab_paging_path(), _PAGING_TEMPLATE)
+    _seed_creatures(_vocab_creatures_dir())
+    # The starter pools a brand-new critter / room type begins from --
+    # seeded here with everything else so they're visible before you need
+    # them, not on the rare turn something reads one.
+    try:
+        import tff_species_author
+        tff_species_author.seed_new_critter_pools()
+        import tff_room_author
+        tff_room_author.default_meter_labels()
+    except Exception:
+        pass
+    # tff_vocab owns the WORDS (kinds, numbers, emotes, looking, going) and
+    # seeds its own files. Give those the same top-up rather than leaving a
+    # second class of word file that never hears about anything. Reading each
+    # one is what seeds it, so this touches them all deliberately.
+    tff_vocab.TOP_UP = tff_engine.top_up_text_file
+    _vd = _vocab_dir()
+    for _reader in (tff_vocab.kind_words, tff_vocab.emote_words,
+                    tff_vocab.looking_words, tff_vocab.going_phrases,
+                    tff_vocab.number_words, tff_vocab.answer_words,
+                    tff_vocab.plural_words, tff_vocab.closeness_words,
+                    tff_vocab.pace_words, tff_vocab.leaving_words,
+                    tff_vocab.picking_words, tff_vocab.time_words,
+                    lambda d: tff_vocab.field_words(d, "critter"),
+                    lambda d: tff_vocab.field_words(d, "room")):
+        try:
+            _reader(_vd)
+        except Exception:
+            pass
+
+def _known_species_names():
+    return sorted(_species_word(s) for s in SPECIES_DATA)
+
+def _prefer_occupied(rooms):
+    """Narrow a set of candidate rooms to the ones with someone living in them.
+
+    An empty room is not an equally good answer to "take me to the aviary".
+    A park accumulates rooms -- built ahead, or emptied as animals grow up and
+    move on -- and they were competing on equal terms with the rooms actually
+    meant. In a real park, 19 of 27 rooms were empty, so 'edit indoor' offered
+    eleven rooms of which one had animals in it. The parser was behaving
+    exactly as designed and the answer was still useless. "Which room did you
+    mean?" was the single biggest cause of getting stuck in the play log --
+    29 of 97 -- and this is why.
+
+    Returns the occupied ones when there are any, otherwise everything:
+    all-empty is a real answer too, and this must never make a room
+    unreachable. A room's own NAME still wins outright, upstream of here --
+    this only ranks candidates that had already tied.
+    """
+    occupied = [r for r in rooms if r.get("creatures")]
+    return occupied if occupied else list(rooms)
+
+def _prefer_occupied_pairs(pairs):
+    """_prefer_occupied for the (room, name) pairs the name-matching branches
+    carry."""
+    occupied = [p for p in pairs if p[0].get("creatures")]
+    return occupied if occupied else list(pairs)
+
+def _resolve_room(state, name):
+    """Find a room by name or id. Forgiving on purpose: small local models
+    tend to prepend the room TYPE ('indoor room Indoor 1') or bury the room
+    name inside a longer phrase ('care for Juna and Otiscuit in Indoor 1').
+    Match exact first, then a type-qualifier strip, then a longest substring
+    match -- but never guess when two rooms are equally plausible."""
+    if not name:
+        return None
+    rooms = state.get("rooms", [])
+    key = name.strip().lower()
+    # 0. a hand-taught room nickname (park_words/rooms.txt: 'the cottage =
+    #    Indoor 1'). Resolve the mapped target ONE level -- a real name or a
+    #    number -- so nicknames can't chain into a loop.
+    alias_target = _load_room_aliases().get(
+        _strip_lead(key, ("the", "a", "an")).strip())
+    if alias_target:
+        tkey = alias_target.strip().lower()
+        for room in rooms:
+            if room.get("name", "").lower() == tkey:
+                return room
+        if tkey.isdigit():
+            for room in rooms:
+                m = re.search(r"(\d+)\s*$", room.get("name", ""))
+                if m and m.group(1) == tkey:
+                    return room
+    # 1. the NAME (or id), via the scoped parser's one resolver -- article-
+    #    agnostic, so a room really called 'the front yard' also answers to
+    #    'front yard'. tff_parse.resolve_reference owns the precedence rule (a
+    #    real name always beats a type word buried inside it), so the dispatcher
+    #    and the parser can't drift on what a phrase means. Two rooms sharing a
+    #    name-key come back as 'ambiguous' -> ask which, never guess.
+    _scope = {"rooms": rooms, "creatures": [], "places": {},
+              "kind_words": _kind_words(True)}
+    _kind, _val = tff_parse.resolve_reference({"head": name}, _scope)
+    if _kind == "room":
+        return _val
+    if _kind == "ambiguous":
+        raise _Ambiguous("room", _val)
+    # 1b. a bare number means the room with that number: '4' -> Glade 4,
+    #     'care for 2' -> Indoor 2. Rooms are numbered, so typing the number
+    #     is the obvious shortcut.
+    if key.isdigit():
+        for room in rooms:
+            m = re.search(r"(\d+)\s*$", room.get("name", ""))
+            if m and m.group(1) == key:
+                return room
+    # 1c. 'room 6' / 'the room 6' / 'room number 6' -> the room numbered 6.
+    #     Bare '6' already works; this adds the natural 'room' word people
+    #     reach for (and 'breed room 6' failed before this).
+    m = re.match(r"^(?:the\s+)?room\s*(?:number\s*|no\.?\s*|#\s*)?(\d+)$", key)
+    if m:
+        num = m.group(1)
+        for room in rooms:
+            mm = re.search(r"(\d+)\s*$", room.get("name", ""))
+            if mm and mm.group(1) == num:
+                return room
+    # 2. strip a leading room-type qualifier and retry exact.
+    stripped = _strip_room_qualifier(key)
+    if stripped and stripped != key:
+        for room in rooms:
+            if room.get("name", "").lower() == stripped:
+                return room
+    # 2b. Kind matching: the WHOLE typed phrase IS a room type ('aquatic' when
+    #     only one aquatic room exists, 'aviary' when only one aviary exists). If
+    #     a single room of that type exists, resolve to it; if several, ask
+    #     which. Symmetric with how the game announces a room's type back to the
+    #     player -- the word the game emits should be a word she can type back.
+    #     whole_only: a bare 'yard'/'outdoor' means the kind, but 'the front
+    #     yard' (already matched as a real name at step 1) never lands here.
+    type_id = tff_vocab.resolve_kind(key, _kind_words(True), whole_only=True)
+    if type_id:
+        of_type = _prefer_occupied([r for r in rooms if r.get("type") == type_id])
+        if len(of_type) == 1:
+            return of_type[0]
+        if len(of_type) >= 2:
+            raise _Ambiguous("room", [r.get("name", "") for r in of_type])
+    # 3. a room name appearing somewhere inside what they typed
+    #    ('care for Juna and Otiscuit in Indoor 1' -> Indoor 1). If two
+    #    independent room names appear, ask which one.
+    contained = [(r, r.get("name", "")) for r in rooms
+                 if r.get("name", "").lower() and r.get("name", "").lower() in key]
+    if contained:
+        survivors = _prefer_occupied_pairs(_disambiguate(contained))
+        if len(survivors) == 1:
+            return survivors[0][0]
+        raise _Ambiguous("room", [n for _, n in survivors])
+    # 4. the typed word is a PARTIAL of one or more room names
+    #    ('indoor' -> Indoor 1 / Indoor 2). One match resolves; two or more
+    #    ask which one (the common 'care for indoor' case).
+    partial = _prefer_occupied_pairs(
+        _partial_matches([(r, r.get("name", "")) for r in rooms], key))
+    if len(partial) == 1:
+        return partial[0][0]
+    if len(partial) >= 2:
+        raise _Ambiguous("room", [n for _, n in partial])
+    return None
+
+def _vocab_room_types_path():
+    return _vocab_dir() / "room_types.txt"
+
+def _vocab_views_path():
+    return _vocab_dir() / "views.txt"
+
+def _views_template():
+    """Seed for views.txt: instructions, then the shipped mappings grouped by
+    target view. Editable like every other park_words file -- add 'the fallen =
+    memorial', 'up-the-duff = expecting', 'critter kinds = species', etc."""
+    by_target = {}
+    for word, target in _DEFAULT_VIEW_WORDS.items():
+        by_target.setdefault(target, []).append(word)
+    L = [
+        "# Named views -- YOUR words for the things the game names.",
+        "#",
+        "# Each line is:   your word = a view the game already names",
+        "#   Right side is one of:  expecting  memorial  species  rooms",
+        "#                          room_types  meters  village  den",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# The game refers to these views in its own text ('X pairs are expecting',",
+        "# 'In memory ...'); this is how you teach it the words YOU use for them.",
+        "# Editing here only changes words; the views themselves always work.",
+        "#",
+        "# --- Expecting words (the pairs going to have babies soon) ---",
+    ]
+    L += [f"{w} = expecting" for w in by_target.get("expecting", [])]
+    L += ["#",
+          "# --- Memorial words (ones who've grown up and gone to the wild) ---"]
+    L += [f"{w} = memorial" for w in by_target.get("memorial", [])]
+    L += ["#",
+          "# --- Species catalog words (what KINDS of animal exist) ---"]
+    L += [f"{w} = species" for w in by_target.get("species", [])]
+    L += ["#", "# --- Rooms overview words ---"]
+    L += [f"{w} = rooms" for w in by_target.get("rooms", [])]
+    L += ["#", "# --- Room types catalog words ---"]
+    L += [f"{w} = room_types" for w in by_target.get("room_types", [])]
+    L += ["#", "# --- Meters overview words ---"]
+    L += [f"{w} = meters" for w in by_target.get("meters", [])]
+    L += ["#",
+          "# --- Village / sanctuary words (the permanent-home place) ---"]
+    L += [f"{w} = village" for w in by_target.get("village", [])]
+    L += ["#",
+          "# --- Den / nursery words (the overflow nursery place) ---"]
+    L += [f"{w} = den" for w in by_target.get("den", [])]
+    L += ["#",
+          "# --- Your own view words go below ---",
+          "#   e.g.   the fallen = memorial",
+          "#          the meadow = village",
+          ""]
+    return "\n".join(L)
+
+def _vocab_phrasings_path():
+    return _vocab_dir() / "phrasings.txt"
+
+def _phrasings_template():
+    """Seed for phrasings.txt: instructions, then the shipped rewrites grouped
+    by target verb. Same shape as actions.txt -- editable text, one pair per
+    line, phrase on the left, real verb on the right. The loader compiles a
+    start-of-line word-boundaried regex around each phrase so it only matches
+    at the head of a command."""
+    by_verb = {}
+    for phrase, verb in _DEFAULT_PHRASING_REWRITES:
+        by_verb.setdefault(verb, []).append(phrase)
+    L = [
+        "# Natural-phrasing rewrites -- YOUR ways of asking, translated to a",
+        "# real verb before parsing. So 'where is Pebble' becomes 'look Pebble',",
+        "# 'how many cats' becomes 'list cats', 'top up water' becomes 'care for",
+        "# water'. Hand-edit freely.",
+        "#",
+        "# Each line is:   your phrase = a real verb",
+        "#   Right side is one of: look  list  care for  adopt  pet",
+        "#                         (or any built-in verb)",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# The phrase is matched as a WHOLE-WORD prefix at the start of the",
+        "# command, so 'go to' rewrites 'go to Indoor 1' but never touches a",
+        "# creature named Goto.",
+        "#",
+    ]
+    for verb in sorted(by_verb):
+        L.append(f"# --- Ways of saying '{verb}' ---")
+        L += [f"{p} = {verb}" for p in by_verb[verb]]
+        L.append("#")
+    L += ["# --- Your own phrasings go below ---",
+          "#   e.g.   find = look",
+          "#          take me to = look",
+          ""]
+    return "\n".join(L)
+
+def _kind_words(include_builtin=True):
+    """The room-type ('kind') word map for THIS park, each word mapped to a room
+    type that actually exists. `include_builtin=True` merges the shipped words
+    (tff_vocab.KIND_WORDS) with the player's editable park_words/room_types.txt
+    (which may add, override, or turn a word OFF) -- the everyday case for build /
+    convert / finding a room by its kind. `include_builtin=False` returns ONLY
+    the player's own taught words, so group scoping can honour 'the burrows'
+    (taught) without a shipped word like 'wild' hijacking a creature's name.
+    Seeded + read fresh via tff_vocab so a hand-edit takes on the next turn."""
+    name_to_id = {}
+    for rid, spec in ROOM_TYPES.items():
+        name_to_id[rid.lower()] = rid
+        nm = (spec.get("name", "") or "").lower()
+        if nm:
+            name_to_id[nm] = rid
+    if include_builtin:
+        raw = tff_vocab.kind_words(_vocab_dir())
+    else:
+        # Player-taught ONLY: the file's own additions, minus the shipped words
+        # (which are written into the file as editable lines but must NOT let a
+        # synonym like 'wild'/'cozy' reinterpret a creature name or a room named
+        # 'Cozy Room' as a room-TYPE filter during group scoping).
+        overrides, _removed = tff_vocab.parse_map_file(_vocab_room_types_path())
+        raw = {w: t for w, t in overrides.items() if w not in tff_vocab.KIND_WORDS}
+    return {word: name_to_id[t] for word, t in raw.items() if t in name_to_id}
+
+def _room_types_template():
+    """Seed body for park_words/room_types.txt -- the built-in kind words as real
+    EDITABLE lines (see tff_vocab.room_types_seed). A thin wrapper so the
+    seed-all pass and the loader share one source."""
+    return tff_vocab.room_types_seed()
+
+_PLACES_TEMPLATE = (
+    "# Place names -- YOUR words for the village, the den, and the park.\n"
+    "# Hand-edit freely, no code. Each line is:   yourword = a place\n"
+    "# where a place is one of:  village, den, park\n"
+    "#   the safe place = village\n"
+    "#   home           = village\n"
+    "#   nursery        = den\n"
+    "#   outside        = park\n"
+    "#\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "# Then 'go to the safe place', 'pet home', 'care for outside' all work.\n"
+    "# You can also rename a place in-game: 'rename the village to <name>'.\n"
+    "village = village\n"
+    "sanctuary = village\n"
+    "den = den\n"
+    "nursery = den\n"
+    "park = park\n"
+    "grounds = park\n"
+    "outside = park\n"
+)
+
+def _vocab_places_path():
+    return _vocab_dir() / "places.txt"
+
+def _village_name(state):
+    """The village's display name -- the player's if they renamed it, else 'the
+    village'. ('Village' is the vestigial old default that was never actually
+    shown, so it maps back to 'the village' too.)"""
+    n = (state.get("village_name") or "").strip()
+    return n if n and n != "Village" else "the village"
+
+def _den_name(state):
+    """The den's display name -- the player's if they renamed it, else 'the den'."""
+    return (state.get("den_name") or "").strip() or "the den"
+
+def _vocab_meters_path():
+    return _vocab_dir() / "meters.txt"
+
+def _meters_template():
+    """Seed for meters.txt: instructions, then a live reference of every meter
+    word the game already prints (across all room types, so it can't drift),
+    then room for the player's own words ('grub = food')."""
+    seen, refs = set(), []
+    for tid in sorted(ROOM_TYPES):
+        for m in ROOM_TYPES[tid].get("meters", []):
+            key, label = m.get("key", ""), m.get("label", "")
+            if key and key not in seen:
+                seen.add(key)
+                refs.append(f"#   {label:<14} <- {key}")
+    L = [
+        "# Meter words -- YOUR names for a room's care meters. Hand-edit freely.",
+        "#",
+        "# Each line is:   your word = a meter the game knows (its key or label)",
+        "#   grub  = food",
+        "#   pond  = water quality",
+        "#",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "# Then 'refill the grub in Cozy Room' works. (A meter only exists in a",
+        "#  room whose type has it -- teaching a word never invents a meter.)",
+        "#",
+        "# --- Meters the game already knows (label <- key; here for reference) ---",
+    ] + refs + ["#", "# --- Your own meter words go below ---", "#   e.g.   chow = food", ""]
+    return "\n".join(L)
+
+def _cap_and_tally(names, noun):
+    """Name up to _ROLL_CALL_MAX entries, then summarise the rest as a count so
+    a bulk reply never grows without bound. `noun` labels the overflow
+    ('room' -> '3 more rooms')."""
+    if len(names) <= _ROLL_CALL_MAX:
+        return _join_readable(names)
+    # Plain commas for the named few: _join_readable would put an 'and' before
+    # the last one, and the tally adds its own -- 'Bonny, and Milo, and 56 more'
+    # reads like a stumble out loud.
+    shown = ", ".join(names[:_ROLL_CALL_MAX])
+    extra = len(names) - _ROLL_CALL_MAX
+    plural = noun if extra == 1 else noun + "s"
+    return f"{shown}, and {extra} more {plural}"
+
+def _name_key(name):
+    """The form a name is MATCHED by, not the form it's stored as.
+
+    Room lookups are deliberately article-agnostic -- 'care for cat house'
+    finds 'the cat house'. A collision check comparing raw text is therefore
+    LOOSER than the resolver it exists to protect: 'the glimmer pond' was
+    refused, but 'glimmer pond' sailed through and then answered to exactly
+    the same words as the room. Compare what the parser will really match on,
+    or the guard is stricter than the bug it's guarding against.
+    """
+    return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
+
+def _vocab_paying_path():
+    return _vocab_dir() / "paying.txt"
+
+_PAYING_TEMPLATE = (
+    "# Ways of saying what you're paying WITH, when you add a slot to a room\n"
+    "# by spending something you dug up.\n"
+    "#\n"
+    "#   expand the nook WITH a treasure\n"
+    "#   expand the nook USING the old key\n"
+    "#\n"
+    "# One word or short phrase per line. Add your own -- 'via', 'by spending',\n"
+    "# whatever you actually say. Lines starting with # are ignored.\n"
+    "# Works next turn; no restart.\n"
+    "#\n"
+    "# These were hard-coded in the parser once, which meant the only way to\n"
+    "# add a word was to edit Python. A word you might say differently belongs\n"
+    "# in a file you can open.\n"
+    "#\n"
+    "with\n"
+    "using\n"
+    "for\n"
+    "by spending\n"
+    "paying with\n"
+    "in exchange for\n"
+)
+
+def _letter_arg(rest):
+    """Pull a single starting-letter out of a browse phrase: 'c', 'starting
+    with g', 'letter m' -> that letter; anything else -> None. Lets 'animals c'
+    jump straight to the C's."""
+    r = (rest or "").strip().lower()
+    for lead in ("that start with", "starting with", "start with",
+                 "beginning with", "begin with", "starting", "letter", "with",
+                 "under", "by"):
+        if r.startswith(lead):
+            r = r[len(lead):].strip()
+            break
+    return r[:1] if r[:1].isalpha() else None
+
+def _vocab_area_phrasings_path():
+    return _vocab_dir() / "area_phrasings.txt"
+
+_AREA_PHRASINGS_TEMPLATE = (
+    "# Ways of saying which area a room is in. Hand-edit freely.\n"
+    "#\n"
+    "# Two kinds of word here, and the right-hand side says which:\n"
+    "#\n"
+    "#   <phrase> = joiner   the bit between the room and the area, as in\n"
+    "#                       'the owl roost IS IN the aviaries'\n"
+    "#   <phrase> = here     your way of saying the room you're standing in,\n"
+    "#                       as in 'THIS ROOM is in the aviaries'\n"
+    "#\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "#\n"
+    "is in = joiner\n"
+    "belongs in = joiner\n"
+    "belongs to = joiner\n"
+    "goes in = joiner\n"
+    "is part of = joiner\n"
+    "#\n"
+    "this room = here\n"
+    "this one = here\n"
+    "here = here\n"
+    "this place = here\n"
+    "#\n"
+    "#   <phrase> = filler   words to ignore in front of an area name, so\n"
+    "#                       'is in A NEW AREA CALLED the woodland' still\n"
+    "#                       names the area 'the woodland'\n"
+    "#\n"
+    "a brand new area called = filler\n"
+    "a brand new area = filler\n"
+    "a new area called = filler\n"
+    "a new area named = filler\n"
+    "a new area = filler\n"
+    "an area called = filler\n"
+    "an area named = filler\n"
+    "a new one called = filler\n"
+    "the area called = filler\n"
+    "the area = filler\n"
+    "an area = filler\n"
+    "area = filler\n"
+    "#\n"
+    "#   <phrase> = making   an attempt to create an area on its own. Areas\n"
+    "#                       aren't things you declare -- one exists as soon\n"
+    "#                       as a room is in it -- so these get pointed at\n"
+    "#                       the phrasing that works rather than refused.\n"
+    "#\n"
+    "make a new area = making\n"
+    "make an area = making\n"
+    "make area = making\n"
+    "create a new area = making\n"
+    "create an area = making\n"
+    "create area = making\n"
+    "add a new area = making\n"
+    "add an area = making\n"
+    "add area = making\n"
+    "new area = making\n"
+)
+
+def _strip_lead(text, leads):
+    """Drop leading filler words (case-insensitive), e.g. 'at the village'
+    -> 'village'."""
+    words = text.split()
+    while words and words[0].lower().strip(".,") in leads:
+        words.pop(0)
+    return " ".join(words)
+
+def _first_int(text, default=1):
+    for tok in text.replace(",", " ").split():
+        if tok.isdigit():
+            return int(tok)
+    return default
+
+_DEFAULT_SPECIES_SKIP_WORDS = frozenset((
+    "skip", "you pick", "you choose", "your pick", "your choice", "whatever",
+    "dunno", "idk", "any", "anything", "surprise me", "no preference",
+    "don't know", "dont know", "up to you", "pick one", "default",
+))
+
+_DEFAULT_SPECIES_ABORT_WORDS = frozenset((
+    "cancel", "stop", "nevermind", "never mind", "quit", "forget it",
+    "abort", "exit", "back out",
+))
+
+# ---- What can be CREATED, and the teachable words that ask for it ---------- #
+#
+# You can invent a new kind of ANIMAL (a species) or a new kind of ROOM (a room
+# type). The trigger NOUNS are a hand-editable mapper -- like groups.txt /
+# rooms.txt -- so 'make a critter', 'create a species', 'invent an animal',
+# 'make a new room', 'design a habitat' all land, and a player can add their own
+# noun in park_words/create.txt ('pond = room'). RULES (a make-verb or a
+# 'new / kind of' marker + a creation noun) stay in code; the WORDS are hers.
+_DEFAULT_CREATION_WORDS = {
+    # word -> what it makes ("animal" | "room")
+    "critter": "animal", "creature": "animal", "species": "animal",
+    "animal": "animal", "beast": "animal", "monster": "animal",
+    "room": "room", "room type": "room", "habitat": "room",
+    "enclosure": "room", "dwelling": "room", "biome": "room",
+}
+
+def _vocab_paging_path():
+    return _vocab_dir() / "paging.txt"
+
+_PAGING_TEMPLATE = (
+    "# Paging words -- how you ask for MORE of a long list. Hand-edit freely.\n"
+    "#\n"
+    "# Each line is:   yourword = next        (the next pageful)\n"
+    "#            or:  yourword = previous    (the page before)\n"
+    "#            or:  yourword = all         (dump the whole list at once)\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "#\n"
+    "# --- The words that already work (here for reference; add more below) ---\n"
+    "next = next\n"
+    "more = next\n"
+    "next page = next\n"
+    "go on = next\n"
+    "keep going = next\n"
+    "continue = next\n"
+    "and then = next\n"
+    "previous = previous\n"
+    "prev = previous\n"
+    "back a page = previous\n"
+    "page back = previous\n"
+    "the page before = previous\n"
+    "all = all\n"
+    "everyone = all\n"
+    "show me all = all\n"
+    "the whole list = all\n"
+    "#\n"
+    "# --- Your own words go below ---\n"
+    "#   e.g.   onwards = next\n"
+    "#          rewind = previous\n"
+)
+
+# How many list rows go in one page. Sized for a screen reader taking it a
+# line at a time and for Telegram's 4096-char message limit -- a page has to
+# arrive whole, not split mid-creature by the chunker.
+_PAGE_SIZE = 12
+
+def _render_page(session, page):
+    """One pageful plus a footer saying where you are and how to move."""
+    rows = session.get("rows") or []
+    title = session.get("title") or "The list"
+    total = len(rows)
+    pages = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    page = max(0, min(page, pages - 1))
+    start = page * _PAGE_SIZE
+    chunk = rows[start:start + _PAGE_SIZE]
+    # A long title is a whole sentence (the village's "a safe home for those
+    # who live here..."), and you'd hear it again on every page turn. Say it
+    # in full on the first page, then lead with just the position.
+    pos = "%d-%d of %d" % (start + 1, start + len(chunk), total)
+    if len(title) > 60 and page > 0:
+        head = "%s, %s:" % (title.split(" - ")[0].split(" (")[0], pos)
+    else:
+        head = "%s (%d), showing %d-%d:" % (title, total, start + 1,
+                                            start + len(chunk))
+    lines = [head] + list(chunk)
+    # The summary/nudge footer shows once, on the first page only.
+    footer = session.get("footer")
+    if footer and page == 0:
+        lines += ["", footer]
+    if pages > 1:
+        moves = []
+        if page + 1 < pages:
+            moves.append("'next' for more")
+        if page > 0:
+            moves.append("'back a page'")
+        moves.append("'all' for the whole list")
+        lines.append("Page %d of %d -- say %s."
+                     % (page + 1, pages, _join_readable(moves)))
+    return "\n".join(lines)
+
+def _vocab_create_path():
+    return _vocab_dir() / "create.txt"
+
+_CREATE_TEMPLATE = (
+    "# Creation words -- what 'make a ___' MAKES. Hand-edit freely, no JSON.\n"
+    "#\n"
+    "# Each line is:   yourword = animal      (starts the make-a-critter Qs)\n"
+    "#            or:  yourword = room        (starts the make-a-room Qs)\n"
+    "#            or:  yourword = start       (a word that BEGINS a make)\n"
+    "# Lines starting with # are ignored. One pair per line. Works next turn.\n"
+    "#\n"
+    "# --- The words that already work (here for reference; add more below) ---\n"
+    + "".join(f"{w} = {t}\n" for w, t in _DEFAULT_CREATION_WORDS.items())
+    + "#\n"
+    "# --- Words that BEGIN a make ('make a pond', \"let's invent an owl\") ---\n"
+    "# Turn one off with:  design = off\n"
+    + "".join(f"{w} = start\n" for w in tff_vocab.CREATION_LEAD_WORDS)
+    + "#\n"
+    "# --- Your own words go below ---\n"
+    "#   e.g.   pond = room\n"
+    "#          beastie = animal\n"
+    "#          dream up = start\n"
+)
+
+# Ways out of a walkthrough. Deliberately generous: someone who has lost track
+# reaches for whatever words come first, and every one of these used to be
+# stored as an answer.
+_DEFAULT_SPECIES_BACK_WORDS = frozenset((
+    "back", "go back", "undo", "previous", "last question", "wait",
+    "no wait", "oops", "that was wrong", "redo that",
+))
+
+_DEFAULT_SPECIES_REVIEW_WORDS = frozenset((
+    "review", "what have we got", "what have we got so far", "so far",
+    "what do we have", "show me", "show me what we have", "recap",
+    "what did i say", "where are we",
+))
+
+# 'skip' is deliberately absent: it already means "you pick for me" and is
+# checked first, so listing it here too would put one word in two kinds and
+# make the file read as if it were ambiguous.
+_DEFAULT_SPECIES_NONE_WORDS = frozenset((
+    "none", "no", "nope", "nothing", "no thanks", "none of them",
+    "not really", "no disabilities",
+))
+
+_DEFAULT_EDIT_DONE_WORDS = {"done", "finished", "finish", "stop", "nothing", "no more",
+                    "that's all", "thats all", "nevermind", "never mind", "quit",
+                    "cancel", "exit", "no"}
+
+# The little keystroke slips that never spell a real word, mended before we
+# parse ('care fro cozy room' -> '... for ...'). These are only the SHIPPED
+# defaults -- the real, growable list lives in park_words/spellings.txt, which
+# the player owns and can add to (any keyboard slips differently). Whole-word
+# only, so a genuine word is never touched.
+#
+# NOTE: this is NOT how animal / room / meter / name typos are handled -- those
+# are matched by closeness to the real word (keyboard-independent, see
+# _near_creatures / _near_meters / the did-you-mean helpers). This tiny table is
+# only for the in-between connector words that aren't park vocabulary.
+_DEFAULT_SPELLING_FIXES = {
+    "fro": "for", "foor": "for",
+    "teh": "the", "hte": "the",
+    "adn": "and", "nad": "and",
+    "yuo": "you", "wiht": "with", "taht": "that",
+}
+
+def _vocab_spellings_path():
+    return _vocab_dir() / "spellings.txt"
+
+def _spellings_template():
+    """Seed for spellings.txt: instructions + the shipped slips as a reference,
+    then room for the player's own. Same shape as the other park_words files."""
+    L = [
+        "# Spelling fixes -- YOUR little typo mends. Hand-edit freely, no code.",
+        "#",
+        "# Each line is:   whatyoutype = whatyoumeant",
+        "#   fro = for",
+        "#   teh = the",
+        "# The left word is swapped for the right one WHENEVER it appears, just",
+        "# before the game reads your line -- so only put real slips here (things",
+        "# you'd never mean on purpose), never a real animal or room name.",
+        "# Lines starting with # are ignored. One pair per line. Works next turn.",
+        "#",
+        "# You do NOT need this for animal / room / meter names -- the game",
+        "# already guesses those when they're close, on any keyboard. This is",
+        "# just for the little in-between words like 'for' and 'the'.",
+        "#",
+        "# --- Slips that already mend (here for reference; add your own below) ---",
+    ]
+    L += [f"{w} = {r}" for w, r in sorted(_DEFAULT_SPELLING_FIXES.items())]
+    L += ["#", "# --- Your own spelling fixes go below ---",
+          "#   e.g.   fer = for", ""]
+    return "\n".join(L)
+
+# Navigation / orient commands that must ALWAYS work, even mid-walkthrough.
+# A make-a-room / make-a-critter / edit walkthrough captures every line RAW as
+# an answer to its current question. The in-walkthrough abort words
+# (cancel/stop/quit/exit/back out) give a gentle "dropped, nothing saved"
+# message -- but they only help a player who KNOWS them. The other instinct is
+# to reach for a real command to break out, and that got silently swallowed:
+# Moss typed 'look' inside make-a-room to get their bearings and it became the
+# room's NAME, marching the flow on to the next question.
+#
+# Matched only when the WHOLE line is one of these bare words -- deliberately
+# NOT on the first word. The walkthroughs have freeform prose answers (a
+# species description, an "about" line) that can legitimately start with 'look'
+# or 'help', and edit selects a field literally called "where they live"; a
+# first-word match hijacked those. A bare 'look' is unambiguous. 'back' is
+# excluded on purpose -- inside a walkthrough it means "redo the last
+# question", not "leave".
+# Seeds the '= leave' half of session_words.txt; the file wins thereafter, so
+# a player can add their own way of saying "no, get me out of here" (and a
+# translator can swap the lot) without a code edit -- the same deal as every
+# other word a player types.
+# Ways of accepting the build-a-room offer beyond a plain 'yes'. Seeds the
+# '= yes' half of session_words.txt. Kept out of answers.txt on purpose: these
+# only make sense as an answer to THAT offer, and a global 'please = yes' would
+# start confirming did-you-means the player never agreed to.
+_DEFAULT_ROOM_OFFER_YES = frozenset((
+    "make one", "a room", "new room", "please",
+))
+
+_DEFAULT_WALKTHROUGH_BREAKOUT = frozenset((
+    "look", "where", "where am i", "help",
+    "rooms", "park", "home", "out",
+))

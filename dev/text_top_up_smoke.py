@@ -201,6 +201,7 @@ def main():
     # "always been there", and is never offered to anyone. So the snapshot has
     # to be taken for all of them at once, as content loads.
     import tff_play
+    import tff_play_core
     pw_home = pathlib.Path(tempfile.mkdtemp(prefix="tff_topup_words_"))
     atexit.register(shutil.rmtree, pw_home, ignore_errors=True)
     pud = pw_home / "user_data"
@@ -214,9 +215,9 @@ def main():
     tff_engine.ROOM_TYPES_DIR = pud / "types" / "room_types"
     tff_engine.ASSETS_TEXT_DIR = ROOT / "assets" / "text"
     tff_engine.ASSETS_TYPES_DIR = ROOT / "assets" / "types"
-    tff_play._content_loaded = False
+    tff_play_core._content_loaded = False
     tff_play._TOPPED_UP.clear()
-    tff_play._ALIASES_PATH_OVERRIDE = pw_home / "aliases.json"
+    tff_play_core._ALIASES_PATH_OVERRIDE = pw_home / "aliases.json"
     tff_play.command(str(pw_home / "park.json"), "look", who="T")
 
     words_dir = pud / "text" / "park_words"

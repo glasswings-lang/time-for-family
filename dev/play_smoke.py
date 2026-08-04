@@ -33,6 +33,7 @@ def main():
     import atexit
     import shutil
     import tff_play
+    import tff_play_core
     import tff_vocab
     import tff_engine
     import tff_room_author
@@ -61,7 +62,7 @@ def main():
     tff_engine.load_types()
     tff_engine.load_text_assets()
     tff_engine.load_announcements(_td)
-    tff_play._content_loaded = True
+    tff_play_core._content_loaded = True
 
     save = pathlib.Path(tempfile.gettempdir()) / "tff_play_smoke_state.json"
     if save.exists():
@@ -72,7 +73,7 @@ def main():
     aliases = pathlib.Path(tempfile.gettempdir()) / "tff_play_smoke_aliases.json"
     if aliases.exists():
         aliases.unlink()
-    tff_play._ALIASES_PATH_OVERRIDE = aliases
+    tff_play_core._ALIASES_PATH_OVERRIDE = aliases
 
     print("Playing a full loop via the text-adventure command parser:\n")
 

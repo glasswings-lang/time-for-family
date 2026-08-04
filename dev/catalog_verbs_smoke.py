@@ -45,6 +45,7 @@ def main():
     import atexit
     import tff_engine
     import tff_play
+    import tff_play_core
     import tff_room_author
     import tff_species_author
     import tff_vocab
@@ -67,7 +68,7 @@ def main():
     tff_engine.load_types()
     tff_engine.load_text_assets()
     tff_engine.load_announcements(td)
-    tff_play._content_loaded = True
+    tff_play_core._content_loaded = True
 
     save = str(tmp / "park.json")
     cmd = lambda text: tff_play.command(save, text)

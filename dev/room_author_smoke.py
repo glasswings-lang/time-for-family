@@ -34,6 +34,7 @@ def check(cond, label, sample=""):
 
 
 def _redirect_to_temp(tmp, tff_engine, tff_species_author, tff_room_author, tff_play):
+    import tff_play_core
     user_data = tmp / "user_data"
     text_dir = user_data / "text"
     types_dir = user_data / "types"
@@ -55,12 +56,12 @@ def _redirect_to_temp(tmp, tff_engine, tff_species_author, tff_room_author, tff_
     tff_room_author.SPECIES_DIR = species_dir
     tff_room_author.ROOM_TYPES_DIR = room_types_dir
     # Keep the game's learned vocabulary out of the real files too.
-    tff_play._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
-    tff_play._VOCAB_DIR_OVERRIDE = tmp / "park_words"
+    tff_play_core._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
+    tff_play_core._VOCAB_DIR_OVERRIDE = tmp / "park_words"
 
     tff_engine.load_types()
     tff_engine.load_text_assets()
-    tff_play._content_loaded = True
+    tff_play_core._content_loaded = True
     return species_dir, room_types_dir, str(user_data / "state.json")
 
 
@@ -70,6 +71,7 @@ def main():
     import tff_species_author
     import tff_room_author
     import tff_play
+    import tff_play_core
 
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_room_"))
     try:
