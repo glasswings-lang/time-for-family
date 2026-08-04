@@ -8275,6 +8275,15 @@ _SPECIES_QUESTIONS = [
     ("disabilities", "make_species_ask_disabilities"),
 ]
 
+def _species_step_field(session):
+    """Which question the walkthrough is on, as its field key -- so the
+    breakout check knows whether a bare verb is an answer here."""
+    try:
+        return _SPECIES_QUESTIONS[int((session or {}).get("step", 0))][0]
+    except Exception:
+        return None
+
+
 # When the player lists disabilities but never says how often, the list would
 # sit dead: disability_chance defaults to 0.0 and nothing ever rolls it. Pick a
 # gentle default so what they wrote actually shows up, and SAY so afterwards.
@@ -9277,7 +9286,7 @@ def _advance_species_session(save_path, session, text, who=""):
     # through mid-walkthrough: they change nothing, and no one has ever meant
     # a bare 'look' as a description. Everything else is still taken raw, so
     # prose answers are untouched.
-    if _breaks_out_of_walkthrough(_plain):
+    if _breaks_out_of_walkthrough(_plain, key):
         try:
             aside = look(save_path) if _plain != "help" else _help_text()
         except Exception:
@@ -9644,9 +9653,27 @@ def _departure_note(save_path, before_count):
 
 
 
-def _breaks_out_of_walkthrough(text):
+# Walkthrough questions whose answer is A WORD THE PLAYER CHOOSES, where a verb
+# is a perfectly good answer and must not be read as a command.
+#
+# The care question asks "do you PET them, feed them, greet them, tend them?
+# One word." -- it names four answers and every one of them is a verb. Answer
+# 'pet', the first word the game itself suggested, and the bare-verb escape
+# fired: "Nothing was saved or changed", ten minutes of description gone. It
+# happened to a kin twice, and it read as the park eating its own owls.
+#
+# The explicit ways out -- cancel, stop, the words in session_words.txt -- keep
+# working at these questions. Only the "any bare verb" rule stands down.
+_ANSWER_MAY_BE_A_VERB = frozenset({"care_action", "babies_word", "name"})
+
+
+def _breaks_out_of_walkthrough(text, field=None):
     """True if `text` is a bare navigation/orient command a player would type to
     get OUT of a walkthrough, rather than an answer to its current question.
+
+    `field` is the question being answered. At a question that asks for a word
+    of the player's own choosing (see _ANSWER_MAY_BE_A_VERB) a bare verb is an
+    ANSWER -- the explicit leave-words still work.
 
     Read from session_words.txt so it sits with its siblings (cancel / back /
     review) instead of being the one walkthrough word list trapped in code."""
@@ -9682,6 +9709,8 @@ def _breaks_out_of_walkthrough(text):
     # words, applied to every verb the game knows.
     if " " in low or not low:
         return False
+    if field in _ANSWER_MAY_BE_A_VERB:
+        return False                  # a verb IS the answer here
     try:
         if tff_vocab.verb_word_map().get(low):
             return True
@@ -9972,7 +10001,7 @@ def _run_command(save_path, text, who=""):
     # only one is ever active at a time.)
     species_session = _get_species_session(save_path, who)
     if species_session is not None:
-        if _breaks_out_of_walkthrough(text):
+        if _breaks_out_of_walkthrough(text, _species_step_field(species_session)):
             _set_species_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who)
         return _advance_species_session(save_path, species_session, text, who)

@@ -354,6 +354,39 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check(A._as_lines("brown, white, grey") == ["brown", "white", "grey"],
           "...while a colour list still splits on commas")
 
+    print("\n6) Answering a question with the word it suggested:\n")
+    # "How do you care for them -- do you PET them, feed them, greet them,
+    # tend them? One word." Every answer it names is a verb, and a bare verb
+    # was read as leaving the walkthrough: "Nothing was saved or changed."
+    # A kin lost a whole species to it twice, having answered the question
+    # exactly as asked.
+    for word in ("pet", "feed", "greet", "tend"):
+        do("cancel")
+        do("make a new critter")
+        do("stellar-owl / stellar-owls")
+        do("a small owl made of starlight")
+        do("nebula blue, comet white")
+        do("stardust trails; nebula eyes")
+        do("aviary")
+        r = do(word)
+        check("nothing was saved" not in r.lower(),
+              "answering the care question with '%s' doesn't throw it away" % word,
+              r[:70])
+        check("how fast do they grow" in r.lower(),
+              "...it's taken as the answer and moves on", r[:70])
+        do("cancel")
+
+    # The explicit ways out still work at that same question.
+    do("make a new critter")
+    do("stellar-owl")
+    do("a small owl")
+    do("nebula blue")
+    do("stardust trails")
+    do("aviary")
+    r = do("cancel")
+    check("dropped" in r.lower() or "nothing" in r.lower(),
+          "...and 'cancel' still leaves, at that very question", r[:70])
+
     # And the name placeholder is forgiving. The files say {name}; square
     # brackets are what a person writing a fill-in-the-blank by hand reaches
     # for, and a whole set of star responses written as "[name] pulses" would
