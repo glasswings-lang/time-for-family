@@ -7325,10 +7325,23 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
             # said 'in' itself.
             said_it_already = (i > 0 and words[i - 1].strip(" .,!?").lower()
                                in ("in", "at", "from", "to", "inside"))
-            scoped = (group in _HERE_IS_A_SCOPE and i > 0
-                      and not said_it_already)
+            # Does the sentence name a destination AFTER this 'here'? Then the
+            # 'here' is saying WHICH ONES, not where to put them --
+            # 'move all here to the yard' is the ones in this room, going to
+            # the yard. Reading it as the destination emitted a second 'to',
+            # so the line became 'move all to the living room to the yard',
+            # _parse_move split at the wrong one, and the leftover preposition
+            # arrived in the group filter as an unknown word. Which word got
+            # blamed depended on the room's name -- 'to' here, 'the' in
+            # Moss's park -- for one bug.
+            dest_follows = any(
+                w2.strip(" .,!?").lower() in ("to", "into")
+                for w2 in words[i + 1:])
+            scoped = (i > 0 and not said_it_already
+                      and (group in _HERE_IS_A_SCOPE
+                           or (group in _HERE_IS_A_DESTINATION and dest_follows)))
             dest = (group in _HERE_IS_A_DESTINATION and i > 0
-                    and not said_it_already)
+                    and not said_it_already and not dest_follows)
             if dest:
                 # 'to', not 'into': it's what _parse_move splits on, and adopt
                 # accepts either. One word both destination verbs can read.
