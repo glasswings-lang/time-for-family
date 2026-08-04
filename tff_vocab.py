@@ -189,6 +189,7 @@ VERB_GROUPS = {
     "breed": ("breed", "breeds", "breeding"),
     "rename": ("rename", "renames"),
     "expand": ("expand", "enlarge", "grow"),
+    "shrink": ("shrink", "shrinks", "shrinking", "downsize", "reduce"),
     "list": ("list", "lists", "show", "shows", "showing"),
     "convert": ("convert", "converts", "retype", "retypes"),
     "change": ("change", "changes", "turn", "turns", "switch", "switches"),

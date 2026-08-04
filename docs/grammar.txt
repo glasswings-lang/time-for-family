@@ -139,6 +139,11 @@ rooms
     also:
       overview
 
+shrink <room> [to <number>] [by <number>]
+    shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.
+    also:
+      downsize, reduce, shrinking, shrinks
+
 species [<letter>]
     also:
       adoptable, animals

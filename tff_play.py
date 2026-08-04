@@ -8107,6 +8107,52 @@ def _expand_with_collectible(state, save_path, target, wanted, section,
         label=label, names=_spent_summary(spent, label), short=short)
 
 
+def shrink(save_path, room, by=1, to=None):
+    """Take spaces back out of a room. 'shrink the fish tank to 100'.
+
+    The counterpart to expand, which for a long time had none: rooms could only
+    ever get bigger. That was liveable while size meant nothing but capacity,
+    and stopped being liveable once how often a room needs tending started
+    depending on how full it is.
+
+    No cost and no refund. Giving space back isn't something to charge for, and
+    paying for it would make an expand/shrink loop worth farming.
+    """
+    state = _load(save_path)
+    if not (room or "").strip():
+        return _say("shrink_which_room",
+                    "Shrink which room? Say 'shrink <room> to <number>', "
+                    "like 'shrink the fish tank to 100'.")
+    target = _resolve_room(state, room)
+    if target is None:
+        return _say("miss_room_simple",
+                    "There's no room called '{token}'.", token=room)
+    living = len(target.get("creatures") or [])
+    before = int(target.get("slot_count") or 0)
+    new_count, reason = tff_engine.shrink_room_slots(
+        state, target["id"], by=by, to=to)
+    if reason == "no_smaller":
+        return _say("shrink_not_smaller",
+                    "{room} already holds {count}. Say a smaller number to "
+                    "make it cosier.", room=target["name"], count=before)
+    if reason == "occupied":
+        return _say("shrink_occupied",
+                    "{room} has {living} living in it, so it can't go below "
+                    "that. Move some of them somewhere else first.",
+                    room=target["name"], living=living)
+    if new_count is None:
+        return _say("miss_room_simple",
+                    "There's no room called '{token}'.", token=room)
+    _save(state)
+    if new_count == living and new_count < before:
+        return _say("shrink_done_snug",
+                    "{room} is down to {count} - just enough for everyone "
+                    "living there.", room=target["name"], count=new_count)
+    return _say("shrink_done",
+                "{room} is down to {count} spaces.",
+                room=target["name"], count=new_count)
+
+
 def expand(save_path, room, by=1, to=None):
     """Add slot(s) to a room, paid in common items (dig for them). `by` adds
     that many at once; `to` grows the room until it holds that many -- so a
@@ -12216,6 +12262,9 @@ def _run_command(save_path, text, who=""):
     if _g == "expand":
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return expand(save_path, room_str, by=by, to=to)
+    if _g == "shrink":
+        room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
+        return shrink(save_path, room_str, by=by, to=to)
     if _g == "list":
         return list_group(save_path, rest, who)
     # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.
