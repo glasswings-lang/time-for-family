@@ -191,7 +191,8 @@ time-for-family/
 │       │   ├── names_male.txt
 │       │   ├── descriptions.txt
 │       │   ├── pet_responses.txt
-│       │   └── disabilities.txt
+│       │   ├── disabilities.txt
+│       │   └── closeness.txt      # how THIS species is close (empty = use the park's)
 │       ├── items_common.txt        # park-wide: common dig finds (used in recipes too)
 │       ├── items_uncommon.txt      # park-wide: uncommon dig finds
 │       ├── objects.txt             # park-wide: dig-found objects (`name | description`)
@@ -587,6 +588,22 @@ Breathes a single faint puff of smoke when surprised.
 {name} dips their head in regal acknowledgement.
 {name} blows a polite stream of warm air.
 {name} stretches their wings and yawns.
+```
+
+**`closeness.txt`** *(optional — leave it empty and dragons use the park's lines)*
+
+The park has its own `closeness.txt` of lines that fit any two animals who are
+close: curling up together, keeping near each other. They're fine for most
+creatures and wrong for some — a fish can't shuffle over to sit with anyone.
+Write lines here and they're used for two dragons instead.
+
+Only used when **both** creatures are this species. A dragon and a cat who are
+close still get the park's lines, which are written to be true of anyone.
+
+```
+# How dragons are close to each other.
+{name} and {other} have their tails wound together.
+{other} shifts a coin from their hoard onto {name}'s.
 ```
 
 ### 3. Make the matching room type
