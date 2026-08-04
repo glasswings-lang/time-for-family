@@ -340,6 +340,20 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "...and a plain comma list still works")
     check(A._as_lines("a\nb") == ["a", "b"], "...and so do real newlines")
 
+    # A comma only separates things in a pool of NAMES or COLOURS. Inside a
+    # SENTENCE it's punctuation, and splitting on it leaves two wrong entries
+    # where there was one right one. Moss: "I'm sad commas don't get
+    # registered, that's a problem."
+    prose = A._as_lines("small, quick to dart at the approach of daylight",
+                        prose=True)
+    check(prose == ["small, quick to dart at the approach of daylight"],
+          "a comma inside a description stays put", str(prose))
+    check(A._as_lines("brushes your face, and chimes; sings a note", prose=True)
+          == ["brushes your face, and chimes", "sings a note"],
+          "...and ';' still separates prose entries around it")
+    check(A._as_lines("brown, white, grey") == ["brown", "white", "grey"],
+          "...while a colour list still splits on commas")
+
     # And the name placeholder is forgiving. The files say {name}; square
     # brackets are what a person writing a fill-in-the-blank by hand reaches
     # for, and a whole set of star responses written as "[name] pulses" would
