@@ -124,6 +124,11 @@ VERBS = {
                "example": "expand {room} by 2",
                "note": "expand <room> by <number>, or "
                        "expand <room> with <a treasure or object>"},
+    "shrink": {"slots": [(None, "room", True), ("to", "number", False),
+                         ("by", "number", False)],
+               "example": "shrink {room} to 8",
+               "note": "shrink <room> to <number>, or shrink <room> by "
+                       "<number>. Never goes below what lives there."},
     "convert": {"slots": [(None, "room", True), ("to", "roomtype", True)],
                 "example": "convert {room} to outdoor",
                 "note": "convert <room> to <kind of room>"},

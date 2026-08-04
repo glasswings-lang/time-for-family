@@ -915,6 +915,17 @@ DEFAULT_ANNOUNCEMENTS = {
         "then a plain 'pet' reaches everyone.",
     "care_affection_narrowed":
         "The others are in {rooms} -- go there to reach them.",
+    "shrink_which_room":
+        "Shrink which room? Say 'shrink <room> to <number>', like "
+        "'shrink the fish tank to 100'.",
+    "shrink_not_smaller":
+        "{room} already holds {count}. Say a smaller number to make it cosier.",
+    "shrink_occupied":
+        "{room} has {living} living in it, so it can't go below that. Move "
+        "some of them somewhere else first.",
+    "shrink_done": "{room} is down to {count} spaces.",
+    "shrink_done_snug":
+        "{room} is down to {count} - just enough for everyone living there.",
     # A room with more ready pairs than one turn can settle. NOT a cap and not
     # a refusal: every one of those litters is still coming, delivered by the
     # world a batch at a time so the park stays answerable meanwhile.
@@ -1216,6 +1227,12 @@ _ANNOUNCEMENT_DOCS = {
         "{rooms} = where those creatures are; {label} = the group they asked "
         "for (available, but it repeats the place when they named one)",
     "care_affection_narrowed": "{rooms} = rooms holding the rest of the group",
+    "shrink_which_room": "(no placeholders)",
+    "shrink_not_smaller": "{room} = the room; {count} = the size it already is",
+    "shrink_occupied":
+        "{room} = the room; {living} = how many live there (the floor)",
+    "shrink_done": "{room} = the room; {count} = its new size",
+    "shrink_done_snug": "{room} = the room; {count} = its new size",
     "breed_room_nesting":
         "{count} = pairs still waiting their turn; {room} = the room",
     "area_set_done": "{room} = the room; {area} = the area it's now in",

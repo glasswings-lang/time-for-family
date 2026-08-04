@@ -2574,6 +2574,35 @@ def expand_room_slots(state, room_id, count=1):
     return room["slot_count"]
 
 
+def shrink_room_slots(state, room_id, by=1, to=None):
+    """Take spaces back out of a room. Returns (new_slot_count, reason).
+
+    A room could only ever get bigger, which stopped being a small gap the
+    moment how fast a room needs tending started depending on its size: a tank
+    expanded to a thousand spaces for fifty-five fish now looks after itself
+    for a fortnight, and there was no way back.
+
+    Never below what's actually living there -- taking the floor out from under
+    somebody is not a thing this game does. `reason` is 'occupied' when that's
+    what stopped it, so the caller can say so kindly; None on success.
+    """
+    room = find_room(state, room_id)
+    if room is None:
+        return (None, "no_room")
+    living = len(room.get("creatures") or [])
+    current = int(room.get("slot_count") or 0)
+    target = int(to) if to is not None else current - max(1, int(by))
+    floor = max(1, living)
+    if target >= current:
+        return (current, "no_smaller")
+    if target < floor:
+        target = floor
+        if target >= current:
+            return (current, "occupied")
+    room["slot_count"] = target
+    return (target, None)
+
+
 def _consume_collectible(state, section_key, name):
     """Decrement one count of `name` in inventory[section_key]. Removes
     the key entirely when the count hits zero. Returns a dict with the
