@@ -507,6 +507,14 @@ def random_creature_name(species_id, sex, avoid=()):
     repeat; only if THAT is exhausted do we allow a duplicate (better a repeat
     than no name)."""
     avoid = {str(a).strip().lower() for a in (avoid or ()) if str(a).strip()}
+    # Words the parser is built from are never available as names, whatever
+    # they came from. The Markov path guards itself, but that isn't enough:
+    # "An", "Her", "In", "My" and "The" are all real entries in the shared
+    # given-name pool, so a plain pick could hand out a creature called The.
+    # In a game you play by typing, 'pet The' and 'move In to the yard' stop
+    # being readable, with a real animal behind the ambiguity. Folding them
+    # into `avoid` covers every route out of this function at once.
+    avoid = avoid | _name_never()
     if avoid:
         for _ in range(_NAME_TRIES):
             name = _mint_creature_name(species_id, sex)
@@ -526,7 +534,12 @@ def random_creature_name(species_id, sex, avoid=()):
         fresh = [n for n in pool if n.strip().lower() not in avoid]
         if fresh:
             return random.choice(fresh)
-    return _mint_creature_name(species_id, sex)
+    # Last resort, with every pool exhausted: better a repeat than no name --
+    # but never a structural word, which is worse than a repeat.
+    last = _mint_creature_name(species_id, sex)
+    if last and last.strip().lower() in _name_never():
+        return "Newcomer"
+    return last
 
 
 def _mint_creature_name(species_id, sex):
