@@ -379,10 +379,30 @@ def _relation_to(cat, other):
     return "close to"
 
 
+def _closeness_pool_for(cat, other):
+    """The closeness lines to draw on for these two.
+
+    A species' own closeness.txt wins, but only when BOTH creatures are that
+    species -- the park-wide pool is deliberately written to be true of any two
+    animals, and it's the only honest thing to say about a pair that don't
+    share a body plan. A species with an empty file (the normal case) uses the
+    park's lines exactly as it always did.
+
+    Moss: "We need per-species bonding indicaters; AIs can't shuffle, fish
+    certainly can't."
+    """
+    park = list(getattr(tff_engine, "CLOSENESS_LINES", []) or [])
+    sid = cat.get("species", "")
+    if not sid or other.get("species", "") != sid:
+        return park
+    own = (SPECIES_DATA.get(sid) or {}).get("closeness") or []
+    return list(own) if own else park
+
+
 def _closeness_line(cat, other):
     """One line noticing that two creatures belong together, from the editable
-    closeness.txt pool. Returns '' if the pool is empty."""
-    pool = list(getattr(tff_engine, "CLOSENESS_LINES", []) or [])
+    closeness pools. Returns '' if there's nothing to draw on."""
+    pool = _closeness_pool_for(cat, other)
     if not pool:
         return ""
     line = random.choice(pool)
@@ -5126,7 +5146,59 @@ def _expecting_view(state):
 
 # ----- the verbs -------------------------------------------------------- #
 
+# Which ambient window each park last spoke in, {save path: window index}.
+# Deliberately in memory rather than on the save: a `look` writes nothing but
+# the clock, and that write is allowed to be dropped (see _save_time_later), so
+# a bookmark stored there would be unreliable exactly when it mattered. Making
+# the turn write the whole park instead would cost more than the feature is
+# worth on a park of a few thousand. Losing it on restart means one extra
+# observation after a restart, which is nothing.
+_AMBIENT_LAST_WINDOW = {}
+
+
+def _ambient_moment():
+    """One quiet observation about the park, or '' -- at most one per
+    `ambient_interval_seconds`, however often you look.
+
+    The words come from the editable ambient.txt pool, which has been loaded
+    and never spoken since the old window was retired: the pool, the setting
+    and the `ambient_moment` message all survived, and the thing that fired
+    them did not.
+
+    Moss: "there's no reason ambient events can't happen. we had that in the
+    old version of the game."
+    """
+    try:
+        interval = float(tff_engine.SETTINGS.get("ambient_interval_seconds", 1200) or 0)
+    except (TypeError, ValueError):
+        return ""
+    if interval <= 0:                       # 0 means off, as the setting says
+        return ""
+    pool = list(getattr(tff_engine, "AMBIENT_MOMENTS", []) or [])
+    if not pool:
+        return ""
+    path = str(tff_engine.STATE_FILE)
+    window = int(time.time() // interval)
+    if _AMBIENT_LAST_WINDOW.get(path) == window:
+        return ""
+    _AMBIENT_LAST_WINDOW[path] = window
+    return _say("ambient_moment", "{moment}", moment=random.choice(pool))
+
+
 def look(save_path, focus="", who=""):
+    """Describe the park (or one room / creature / the village), then -- now and
+    then -- one quiet observation about the place.
+
+    A thin wrapper around `_look`, which has many exits; the observation is
+    appended in one place rather than at each of them."""
+    reply = _look(save_path, focus=focus, who=who)
+    moment = _ambient_moment()
+    if moment and isinstance(reply, str) and reply.strip():
+        return reply.rstrip() + "\n\n" + moment
+    return reply
+
+
+def _look(save_path, focus="", who=""):
     """Describe the park (or one room / creature / the village) in plain
     English. Call with no focus for the whole park; pass a room name, a
     creature name, or 'village' to zoom in. Reading-only -- it never changes

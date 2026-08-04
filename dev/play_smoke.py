@@ -2383,6 +2383,76 @@ def main():
               "company read off the room index matches the old creature walk",
               "disagreed on: %s" % (_kbad[:4],))
 
+    # --- Ambient moments, and per-species closeness ----------------------
+    #
+    # Both of these are about the park saying what it already knows. The
+    # ambient pool, its setting and its message all survived the old window's
+    # retirement; the thing that FIRED them did not, so ambient.txt was loaded
+    # and never spoken for months. Neither `_ambient_moment` nor
+    # `_closeness_pool_for` exists at the commit before this block, so every
+    # check here fails on the old code rather than quietly passing.
+    print("\nAmbient moments and per-species closeness:")
+
+    _known_ambient = set(tff_engine.AMBIENT_MOMENTS)
+    check(bool(_known_ambient), "there are ambient lines loaded to say at all")
+
+    def _ambient_tail(save):
+        tff_play._AMBIENT_LAST_WINDOW.clear()
+        reply = tff_play.command(save, "look")
+        tail = reply.strip().splitlines()[-1].strip()
+        return tail in _known_ambient, tail
+
+    _spoke, _line = _ambient_tail(_ks)
+    check(_spoke, "a look now ends with an ambient observation", _line)
+
+    # ...and not on every single look, which is what would flood a screen
+    # reader. One per ambient_interval_seconds, however often you look.
+    _again = tff_play.command(_ks, "look").strip().splitlines()[-1].strip()
+    check(_again not in _known_ambient,
+          "...but not on the very next look -- one per interval, not one per turn",
+          _again)
+
+    # The interval must be read from the SAVE, not from the module: every
+    # _load re-syncs SETTINGS off the save, so setting it in memory measures
+    # the default twice and proves nothing. This bit the hand-check first.
+    def _set_ambient_interval(save, value):
+        _s = tff_play._load(save)
+        _s.setdefault("settings", {})["ambient_interval_seconds"] = value
+        tff_play._save(_s)
+
+    _set_ambient_interval(_ks, 0)
+    _off, _oline = _ambient_tail(_ks)
+    check(not _off, "the setting at 0 turns ambient off, as its help says", _oline)
+    _set_ambient_interval(_ks, 1200)
+    _back, _bline = _ambient_tail(_ks)
+    check(_back, "...and putting the interval back turns it on again", _bline)
+
+    # A species with an empty closeness.txt -- every shipped one -- keeps using
+    # the park-wide pool, exactly as before this file existed.
+    _sp_dir = tff_engine.TEXT_DIR / "species" / "cat"
+    check((_sp_dir / "closeness.txt").exists(),
+          "each species gets its own closeness.txt, created empty")
+    _a = {"species": "cat", "name": "Pip"}
+    _b = {"species": "cat", "name": "Bramble"}
+    check(tff_play._closeness_pool_for(_a, _b) == tff_engine.CLOSENESS_LINES,
+          "an empty species pool falls back to the park's closeness lines")
+
+    (_sp_dir / "closeness.txt").write_text(
+        "{name} wheeks, and {other} answers from across the room.\n",
+        encoding="utf-8")
+    tff_engine.load_text_assets()
+    check("wheeks" in " ".join(tff_play._closeness_pool_for(_a, _b)),
+          "...and words written for a species are used for that species")
+    check(tff_play._closeness_pool_for(_a, {"species": "dog", "name": "Fen"})
+          == tff_engine.CLOSENESS_LINES,
+          "a mixed-species pair uses the park pool -- a fish can't wheek back")
+    check(tff_play._closeness_pool_for({"species": "dog", "name": "Fen"},
+                                       {"species": "dog", "name": "Ash"})
+          == tff_engine.CLOSENESS_LINES,
+          "...and another species is left entirely alone")
+    check("Pip wheeks" in tff_play._closeness_line(_a, _b),
+          "the names really do land in the species line")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")

@@ -969,6 +969,32 @@ _TEXT_FILE_HEADERS = {
         "Lines starting with # are ignored. Empty lines are skipped.\n"
         "Say 'reload' in the game (or restart) to pick up changes."
     ),
+    # The per-species twin of closeness.txt. Kept as its own header key
+    # because both files are called closeness.txt and only differ by which
+    # folder they sit in — the lookup is by filename, so they'd collide.
+    "closeness_species.txt": (
+        "How {species_name_cap}s are close to each other. One line per\n"
+        "entry.\n"
+        "\n"
+        "Use {{name}} and {{other}} where the two {species_name}s go:\n"
+        "    {{name}} wheeks, and {{other}} answers from the next hutch.\n"
+        "\n"
+        "This file is for the things only a {species_name} does. The park's\n"
+        "own closeness.txt has lines that fit any animal — curling up\n"
+        "together, keeping close. Those are fine for most creatures, and\n"
+        "wrong for some: a fish can't shuffle over to sit with anyone.\n"
+        "\n"
+        "LEAVE THIS EMPTY and {species_name_cap}s use the park's lines, the\n"
+        "way they always have. Write even one line here and the park uses\n"
+        "yours for this species instead. Nothing is lost either way.\n"
+        "\n"
+        "The same lines cover partners, friends, parents, children and\n"
+        "siblings, so write them so they'd be true of any two {species_name}s\n"
+        "who are close.\n"
+        "\n"
+        "Lines starting with # are ignored. Empty lines are skipped.\n"
+        "Say 'reload' in the game (or restart) to pick up changes."
+    ),
     "ambient.txt": (
         "Ambient observations — short, neutral one-liners the game says\n"
         "during quiet stretches when nothing else is happening. One per\n"
@@ -1372,24 +1398,31 @@ def ensure_text_assets():
     # Headers go through _resolve_text_file_header so a freshly-modded
     # species (e.g. dragon) gets "Female dragon (queen) names" rather
     # than the inherited "Female cat names" the original code produced.
+    # (filename, defaults, header key). The header key is normally the
+    # filename; closeness.txt needs its own because the park-wide file of the
+    # same name would otherwise hand it the park-wide header.
     species_files = [
-        ("names_female.txt", []),
-        ("names_male.txt", []),
-        ("descriptions.txt", []),
-        ("pet_responses.txt", []),
-        ("disabilities.txt", []),
-        ("colors.txt", []),
+        ("names_female.txt", [], "names_female.txt"),
+        ("names_male.txt", [], "names_male.txt"),
+        ("descriptions.txt", [], "descriptions.txt"),
+        ("pet_responses.txt", [], "pet_responses.txt"),
+        ("disabilities.txt", [], "disabilities.txt"),
+        ("colors.txt", [], "colors.txt"),
+        # Ships EMPTY on purpose: an empty pool means "use the park's
+        # closeness lines", which is exactly what every species did before
+        # this file existed. Nobody's park changes until they write in it.
+        ("closeness.txt", [], "closeness_species.txt"),
     ]
     for species in SPECIES_DATA.values():
         spec = species["spec"]
         text_dir_name = spec.get("text_directory", spec["id"])
         species_dir = TEXT_DIR / "species" / text_dir_name
         species_dir.mkdir(parents=True, exist_ok=True)
-        for fname, defaults in species_files:
+        for fname, defaults, header_key in species_files:
             path = species_dir / fname
             if not path.exists():
                 _write_default_file(
-                    path, _resolve_text_file_header(fname, spec), defaults,
+                    path, _resolve_text_file_header(header_key, spec), defaults,
                 )
 
 
@@ -1419,6 +1452,10 @@ def load_text_assets():
         species["pet_responses"] = _read_lines(species_dir / "pet_responses.txt", [])
         species["disabilities"] = _read_lines(species_dir / "disabilities.txt", [])
         species["colors"] = _read_lines(species_dir / "colors.txt", [])
+        # Empty is the normal case and means "fall back to the park-wide
+        # closeness pool". Only a species someone has written words for
+        # carries its own.
+        species["closeness"] = _read_lines(species_dir / "closeness.txt", [])
         # Drop any cached parse so the next disability_blocks_* lookup
         # re-parses against the freshly-loaded pool. Cheap and avoids
         # stale flag data after a reload.
