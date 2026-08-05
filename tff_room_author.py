@@ -308,6 +308,13 @@ def update_room_type(rid, values):
                 return None, (f"'{values[key]}' isn't a whole number for "
                               f"{key.replace('_', ' ')}.")
     spec["default_slots"] = max(1, int(spec.get("default_slots", 4)))
+    # What it takes to build one, as an already-built {item: count} dict --
+    # the text layer parses the player's words, so the one writer never has to
+    # know about phrasing. An empty one is IGNORED rather than written: an edit
+    # someone backed out of must not erase a recipe they chose.
+    if isinstance(values.get("build_recipe"), dict) and values["build_recipe"]:
+        spec["build_recipe"] = {str(k): max(1, int(v))
+                                for k, v in values["build_recipe"].items()}
     if values.get("meters") not in (None, ""):
         spec["meters"] = _build_meters(values)
 

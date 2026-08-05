@@ -52,6 +52,24 @@ DEFAULT_ANNOUNCEMENTS = {
     ),
 
     # Pair formation
+    # Asked last in the make-a-room walkthrough. The old wxPython editor had a
+    # "Build recipe" box with a picker per ingredient; it went with that window
+    # and the typing version never grew a replacement, so every custom room
+    # type silently got the same four materials and there was no way -- at
+    # creation OR afterwards -- to choose.
+    "make_room_ask_recipe":
+        "Last one: what does it take to build? Something like 'moss 5, "
+        "dewdrop 4, pinecone 2' -- or say 'skip' for the usual sticks and "
+        "leaves.",
+    "make_room_recipe_unknown":
+        "I don't know of '{item}' to build with. Say 'items' to see what "
+        "there is to dig up.",
+    "make_room_recipe_unknown_near":
+        "I don't know of '{item}' to build with. Did you mean '{near}'? You "
+        "can dig for it in the park.",
+    "make_room_recipe_empty":
+        "Tell me what it takes, like 'moss 5, dewdrop 4' -- or say 'skip' to "
+        "use the usual sticks and leaves.",
     "pair_formed_one": "{cat_a_name} and {cat_b_name} have become a pair in {room_name}.",
     # Friendship is the gentler thing that happens between two creatures who
     # simply live together -- any age, any sex, related or not. It was computed
@@ -707,7 +725,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "Which animals live here? Name one or a few, like 'glimmer' or "
         "'fish, snail' -- or say 'you pick' to leave it open for now.",
     "make_room_ask_meters":
-        "Last one: what do you look after in here? A few words like 'food, "
+        "And what do you look after in here? A few words like 'food, "
         "water' or 'spring, forage' -- or say 'you pick' for food and water.",
 
     # ---- "Did you mean?" / "I don't know that word" (text layer) ----
@@ -1529,6 +1547,11 @@ _ANNOUNCEMENT_DOCS = {
     "sounds_unmuted": "(no placeholders)",
     "auto_breeding_off": "(no placeholders)",
     "auto_breeding_on": "(no placeholders)",
+    "make_room_ask_recipe": "(no placeholders)",
+    "make_room_recipe_unknown": "{item} = what they typed",
+    "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
+                                     "closest real item",
+    "make_room_recipe_empty": "(no placeholders)",
     "pair_formed_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "friendship_formed_one": "{cat_a_name} = one of them, {cat_b_name} = the "
                              "other, {room_name} = where they live",
