@@ -70,6 +70,23 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_room_recipe_empty":
         "Tell me what it takes, like 'moss 5, dewdrop 4' -- or say 'skip' to "
         "use the usual sticks and leaves.",
+    # The park's own dials. Every one of these could be turned in the retired
+    # wxPython Settings dialog; nothing replaced it, so they became unreachable
+    # and -- worse -- unreadable, which is why the header and the value wording
+    # matter as much as the change itself.
+    "settings_header": "The park's settings:",
+    "settings_how_to_change": "Say 'settings all' for the rest, or 'change "
+                              "<the one you mean>'.",
+    "settings_ask": "The {thing}. What should it be now? (right now: {current})",
+    "settings_changed": "Right -- {thing} is now {value}.",
+    "settings_left": "Left it as it was.",
+    "settings_need_value": "Tell me what it should be.",
+    "settings_bad_duration": "Try a length of time, like '3 days' or '20 minutes'.",
+    "settings_bad_number": "Try a number -- like '5%' for a chance, or '2'.",
+    "settings_bad_chance": "A chance goes from 0% to 100% -- try something in between.",
+    "settings_bad_count": "That can't be less than 0.",
+    "settings_bad_scale": "That has to be more than 0. Bigger is slower: 2 is "
+                          "twice as slow as 1, and 0.5 is twice as fast.",
     "pair_formed_one": "{cat_a_name} and {cat_b_name} have become a pair in {room_name}.",
     # Friendship is the gentler thing that happens between two creatures who
     # simply live together -- any age, any sex, related or not. It was computed
@@ -1552,6 +1569,17 @@ _ANNOUNCEMENT_DOCS = {
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",
     "make_room_recipe_empty": "(no placeholders)",
+    "settings_header": "(no placeholders)",
+    "settings_how_to_change": "(no placeholders)",
+    "settings_ask": "{thing} = the dial's name, {current} = what it is now",
+    "settings_changed": "{thing} = the dial's name, {value} = its new value",
+    "settings_left": "(no placeholders)",
+    "settings_need_value": "(no placeholders)",
+    "settings_bad_duration": "(no placeholders)",
+    "settings_bad_number": "(no placeholders)",
+    "settings_bad_chance": "(no placeholders)",
+    "settings_bad_count": "(no placeholders)",
+    "settings_bad_scale": "(no placeholders)",
     "pair_formed_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "friendship_formed_one": "{cat_a_name} = one of them, {cat_b_name} = the "
                              "other, {room_name} = where they live",

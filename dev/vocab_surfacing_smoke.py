@@ -72,6 +72,7 @@ SURFACED = {
     # --- park_words/, the words a player types ---
     "tff_play_core.py:_DEFAULT_CREATURE_NICKNAMES": "park_words/creatures/<species>.txt",
     "tff_vocab.py:PLACEHOLDER_WORDS": "park_words/placeholders.txt",
+    "tff_vocab.py:SETTING_SPECS": "park_words/settings.txt (the plain labels are the seed)",
     "tff_play_core.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
     "tff_play_core.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
     "tff_play_core.py:_DEFAULT_EVERYWHERE_WORDS": "park_words/everywhere.txt",
@@ -255,6 +256,7 @@ INTERNAL = {
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_SETTING_CACHE": "mtime/data cache dict",
     # Save-file field names, never spoken and never typed. Which kinds of
     # pending state count as "the game asked you something".
     "tff_play.py:_QUESTION_FIELDS": "save-state field names, not words",

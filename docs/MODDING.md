@@ -368,6 +368,11 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   without "the".
 - **`describing.txt`** — the filter words themselves: life stage (baby / adult
   / elder), sex, mood, and bond.
+- **`settings.txt`** — what the park's own dials are called. Say `settings` in
+  the game to see them with their values in plain words ("how fast life goes:
+  4x — 4 times SLOWER than the numbers say"), `settings all` for the rest, and
+  `change <the one you mean>` to turn one. Add `speed = lifecycle_pace` to use
+  your own word, or `yourword = off` to drop one.
 - **`placeholders.txt`** — the fill-in words (`name`, `other`, `color`,
   `color2`) you can write inside a reaction, description or closeness line.
   **Curly, square and angle brackets all work** — `{name}`, `[name]` and

@@ -3697,6 +3697,12 @@ def _look(save_path, focus="", who=""):
             _view, _view_query = "memorial", _view_remainder(_bare_focus)
     if _view == "rooms":
         return _rooms_overview(save_path, state, who)
+    if _view == "settings":
+        # 'all' is stripped off the front before the view is matched, so ask the
+        # phrase the player actually typed rather than the tidied one.
+        _all = any(w in (focus or "").lower().split()
+                   for w in ("all", "every", "everything", "rest"))
+        return _settings_overview(everything=_all)
     if _view == "meters":
         return _meters_overview(state)
     # 'look food' / 'look at the water' -> that ONE meter, room by room. Without
@@ -6927,6 +6933,103 @@ def _single_meter_overview(state, word):
     return "\n".join(lines)
 
 
+def _setting_words():
+    return tff_vocab.setting_words(_vocab_dir())
+
+
+def _setting_value_words(key, value):
+    """A dial's value in words that mean something.
+
+    'lifecycle_pace: 4.0' says nothing about a park. 'how fast life goes: 4x
+    slower than the numbers say' does. This is the whole reason the settings
+    were unreachable in practice as well as in fact -- you cannot decide to
+    change a number you can't read.
+    """
+    kind = tff_vocab.SETTING_KINDS.get(key, "scale")
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if kind == "duration":
+        return tff_engine.format_duration_human(int(v))
+    if kind == "chance":
+        pct = v * 100
+        return ("%g%%" % round(pct, 2)) if pct < 100 else "%g%%" % pct
+    if kind == "count":
+        return str(int(v))
+    if v == 1:
+        return "1x — life runs at the speed the numbers say"
+    if v > 1:
+        return "%gx — %g times SLOWER than the numbers say" % (v, v)
+    return "%gx — %g times faster than the numbers say" % (v, 1 / v)
+
+
+def _settings_overview(everything=False):
+    """The park's dials, in plain words, with what they're set to.
+
+    Everyday ones only unless asked for all of them: thirty dials read aloud at
+    once is the wall of text the roll-call cap exists to prevent, and most of
+    them are things nobody touches twice in a park's life.
+    """
+    keys = ([k for k, _kd, _l, _c in tff_vocab.SETTING_SPECS] if everything
+            else list(tff_vocab.SETTING_EVERYDAY))
+    lines = [_say("settings_header", "The park's settings:")]
+    for key in keys:
+        value = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
+        lines.append("  - %s: %s." % (tff_vocab.SETTING_LABELS.get(key, key),
+                                      _setting_value_words(key, value)))
+    lines.append("  " + _say(
+        "settings_how_to_change",
+        "Say 'change <the one you mean>' -- like 'change how fast life goes' "
+        "-- and I'll ask what it should be." if everything else
+        "Say 'settings all' for the rest, or 'change <the one you mean>' -- "
+        "like 'change how fast life goes'."))
+    return "\n".join(lines)
+
+
+def _parse_setting_value(key, text):
+    """A typed value for a dial -> the number to store, or (None, reason).
+
+    Plain language in every kind: '3 days' for a duration, '5%' or '0.05' for a
+    chance, 'twice as slow' meaning 2 for a scale. Refuses rather than guesses,
+    because a mistyped dial is silent -- the park just behaves differently and
+    nothing says why."""
+    kind = tff_vocab.SETTING_KINDS.get(key, "scale")
+    raw = (text or "").strip().strip(".!?")
+    if not raw:
+        return None, _say("settings_need_value", "Tell me what it should be.")
+    if kind == "duration":
+        try:
+            return int(tff_engine.parse_duration(raw)), None
+        except (ValueError, TypeError):
+            return None, _say(
+                "settings_bad_duration",
+                "Try a length of time, like '3 days' or '20 minutes'.")
+    m = re.search(r"-?\d+(?:\.\d+)?", raw)
+    if not m:
+        return None, _say("settings_bad_number",
+                          "Try a number -- like '5%' for a chance, or '2'.")
+    n = float(m.group())
+    if kind == "chance":
+        if "%" in raw or n > 1:
+            n = n / 100.0
+        if not 0 <= n <= 1:
+            return None, _say(
+                "settings_bad_chance",
+                "A chance goes from 0% to 100% -- try something in between.")
+        return n, None
+    if kind == "count":
+        if n < 0:
+            return None, _say("settings_bad_count", "That can't be less than 0.")
+        return int(n), None
+    if n <= 0:
+        return None, _say(
+            "settings_bad_scale",
+            "That has to be more than 0. Bigger is slower: 2 is twice as slow "
+            "as 1, and 0.5 is twice as fast.")
+    return n, None
+
+
 def _meters_overview(state):
     """A COMPACT care readout: one line per room listing its meters and how
     full each is. For 'look meters' / 'look all meters' -- the read-only
@@ -7138,6 +7241,10 @@ def list_group(save_path, phrase, who=""):
         return _adoptable_catalog(state, letter=letter)
     if _view == "room_types":
         return _room_types_catalog(state)
+    if _view == "settings":
+        return _settings_overview(
+            everything=any(w in _lb.split()
+                           for w in ("all", "every", "everything", "rest")))
     if _view == "meters":
         return _meter_kinds_catalog(state)
     if _view == "rooms":
@@ -8766,6 +8873,13 @@ def _start_edit_session(save_path, rest, who=""):
         return _say("edit_which", "What shall we change -- a critter or a room? "
                     "Say it like 'edit chinchilla' or 'edit the grain bin'.")
     low = text.lower()
+    # A park dial, if the phrase names one. Tried first because the names are
+    # distinctive sentences ('how fast life goes'), so it cannot shadow a
+    # critter or a room -- and returns None when it isn't one, falling straight
+    # through to everything below.
+    _dial = _begin_setting_edit(save_path, text, who)
+    if _dial is not None:
+        return _dial
     # Explicit kind wins, so 'edit room X' / 'edit critter X' never has to guess.
     if low.startswith("room "):
         return _begin_room_edit(save_path, text[5:].strip(), who)
@@ -8931,6 +9045,9 @@ def _advance_edit_session(save_path, session, text, who=""):
     # Waiting to be told room-or-critter (an ambiguous 'edit <name>')?
     if session.get("disambig"):
         return _resolve_edit_disambig(save_path, session, text, who)
+    # A settings session likewise.
+    if session.get("setting"):
+        return _advance_setting_session(save_path, session, text, who)
     # A room-edit session runs its own parallel handler.
     if session.get("rid"):
         return _advance_room_edit_session(save_path, session, text, who)
@@ -8981,6 +9098,46 @@ def _begin_critter_edit(save_path, phrase, who=""):
     return _edit_ask_value(sid, field) if field else _edit_menu(sid)
 
 
+def _begin_setting_edit(save_path, phrase, who=""):
+    """'change how fast life goes' -> ask what it should be.
+
+    Uses the same edit-session shape as a critter or a room type, so there is
+    one way to change a thing in this game rather than three."""
+    words = _setting_words()
+    raw = _strip_lead((phrase or "").strip().lower().strip(" .,!?"),
+                      ("the", "a", "an", "its", "our", "park's", "parks")).strip()
+    key = words.get(raw)
+    if key is None:
+        for word, k in words.items():          # 'change life pace to 2'
+            if raw.startswith(word):
+                key, raw = k, raw[len(word):].strip(" to=:")
+                break
+    if key is None:
+        return None
+    # 'change X to Y' in one line, or ask.
+    if raw and raw not in words:
+        value, err = _parse_setting_value(key, raw)
+        if err:
+            return err
+        return _apply_setting(save_path, key, value, who)
+    _set_edit_session(save_path, {"setting": key}, who)
+    cur = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
+    return _say("settings_ask", "The {thing}. What should it be now? "
+                "(right now: {current})",
+                thing=tff_vocab.SETTING_LABELS.get(key, key),
+                current=_setting_value_words(key, cur))
+
+
+def _apply_setting(save_path, key, value, who=""):
+    state = _load(save_path)
+    tff_engine.apply_settings(state, {key: value})
+    _save(state)
+    _set_edit_session(save_path, None, who)
+    return _say("settings_changed", "Right -- {thing} is now {value}.",
+                thing=tff_vocab.SETTING_LABELS.get(key, key),
+                value=_setting_value_words(key, value))
+
+
 def _begin_room_edit(save_path, phrase, who=""):
     rid, remainder = _resolve_room_type_in_phrase(phrase)
     if rid is None:
@@ -8990,6 +9147,18 @@ def _begin_room_edit(save_path, phrase, who=""):
     field = _edit_room_field_key(remainder) if remainder else None
     _set_edit_session(save_path, {"rid": rid, "field": field}, who)
     return _room_edit_ask_value(rid, field) if field else _room_edit_menu(rid)
+
+
+def _advance_setting_session(save_path, session, text, who=""):
+    key = session.get("setting")
+    low = (text or "").strip().lower().strip(" .,!?")
+    if low in _session_words('done') or low in _session_words('abort'):
+        _set_edit_session(save_path, None, who)
+        return _say("settings_left", "Left it as it was.")
+    value, err = _parse_setting_value(key, text)
+    if err:
+        return err                      # ask again, session still open
+    return _apply_setting(save_path, key, value, who)
 
 
 def _resolve_edit_disambig(save_path, session, text, who=""):
@@ -10569,6 +10738,10 @@ def _run_command(save_path, text, who=""):
         return room_accepts(save_path, rest)
     if _g == "species":
         return _adoptable_catalog(_load(save_path), letter=_letter_arg(rest))
+    if _g == "settings":
+        return _settings_overview(
+            everything=any(w in (rest or "").lower().split()
+                           for w in ("all", "every", "everything", "rest")))
     if _g == "meters":
         return list_group(save_path, "meters", who)
     if _g == "rooms":

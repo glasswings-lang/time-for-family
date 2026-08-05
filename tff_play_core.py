@@ -478,6 +478,14 @@ _DEFAULT_LIVING_WORDS = (
 )
 
 _DEFAULT_VIEW_WORDS = {
+    # Settings -- the park's own dials. Every one of these could be turned in
+    # the retired window; nothing replaced it, so they became unreachable AND
+    # unreadable at the same time.
+    "settings": "settings",
+    "setting": "settings",
+    "options": "settings",
+    "dials": "settings",
+    "preferences": "settings",
     # Expecting -- the pairs going to have babies soon.
     "expecting": "expecting",
     "pregnant": "expecting",
