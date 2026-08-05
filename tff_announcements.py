@@ -53,6 +53,12 @@ DEFAULT_ANNOUNCEMENTS = {
 
     # Pair formation
     "pair_formed_one": "{cat_a_name} and {cat_b_name} have become a pair in {room_name}.",
+    # Friendship is the gentler thing that happens between two creatures who
+    # simply live together -- any age, any sex, related or not. It was computed
+    # from the start and never spoken; the wording is deliberately quieter than
+    # a pair forming, because it happens far more often.
+    "friendship_formed_one": "{cat_a_name} and {cat_b_name} have become friends in {room_name}.",
+    "friendship_formed_many": "New friendships: {friend_descriptions}.",
     "pair_formed_many": "New pairs formed: {pair_descriptions}.",
     "away_header": "While you were away:",
     "away_births":
@@ -1524,6 +1530,10 @@ _ANNOUNCEMENT_DOCS = {
     "auto_breeding_off": "(no placeholders)",
     "auto_breeding_on": "(no placeholders)",
     "pair_formed_one": "{cat_a_name}, {cat_b_name}, {room_name}",
+    "friendship_formed_one": "{cat_a_name} = one of them, {cat_b_name} = the "
+                             "other, {room_name} = where they live",
+    "friendship_formed_many": "{friend_descriptions} = the new friendships, "
+                              "already joined into a list and capped",
     "pair_formed_many": "{pair_descriptions}",
     "away_header": "(no placeholders)",
     "away_births": "{n} = how many; {word} = was/were; {names} = the babies",

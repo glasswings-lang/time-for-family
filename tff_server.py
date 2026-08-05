@@ -215,7 +215,55 @@ def _cap_names(names):
     return "%s and %d more" % (", ".join(names[:_FEED_NAME_CAP]), rest)
 
 
-def _life_feed_lines(pairs, stages):
+def _meter_feed_lines(state):
+    """Rooms whose care has just slipped into 'getting low', as feed lines.
+
+    Nothing anywhere noticed this. The words (`meter_low_one` / `_many`) and
+    even the sound cue survived the old window's retirement; the watcher that
+    fired them did not, so meters ran down in silence and the first anyone knew
+    was a room that wouldn't breed.
+
+    The threshold is the band the game ALREADY calls low (P._meter_word), not a
+    number of its own. A separate setting could drift from the word, and then
+    the park would announce "getting low" about a meter it describes as fine.
+
+    One-shot per room+meter, remembered on the room itself so a restart doesn't
+    start the nagging again, and re-armed only when the meter genuinely
+    recovers. Without that this fires every five seconds forever."""
+    low_words = ("getting low", "needs attention")
+    names, marks = [], 0
+    for room in state.get("rooms", []):
+        noticed = room.get("meters_low_noticed")
+        if not isinstance(noticed, dict):
+            noticed = {}
+        for key, value in (room.get("meters") or {}).items():
+            try:
+                is_low = P._meter_word(float(value)) in low_words
+            except (TypeError, ValueError):
+                continue
+            if is_low and not noticed.get(key):
+                noticed[key] = True
+                marks += 1
+                names.append((P._meter_label(room.get("type", "indoor"), key),
+                              room.get("name", "a room")))
+            elif not is_low and noticed.get(key):
+                noticed.pop(key, None)      # recovered -- may speak again
+                marks += 1
+        if marks:
+            room["meters_low_noticed"] = noticed
+
+    if not names:
+        return []
+    if len(names) == 1:
+        meter, room_name = names[0]
+        return [A.format_announcement("meter_low_one",
+                                      meter=meter, room_name=room_name)]
+    return [A.format_announcement(
+        "meter_low_many",
+        summary=_cap_names(["%s in %s" % (m, r) for m, r in names]))]
+
+
+def _life_feed_lines(pairs, stages, friendships=None):
     """The park's own life, as feed lines: pairs forming, and creatures
     crossing into elderhood, retirement, or deciding a room is home.
 
@@ -243,6 +291,21 @@ def _life_feed_lines(pairs, stages):
                 pair_descriptions=_cap_names(
                     ["%s and %s" % (a.get("name", "one"), b.get("name", "another"))
                      for a, b, _r in pairs])))
+
+    # Friendship: the quieter thing, and the commoner one. Two creatures who
+    # simply live together, any age, any sex. Computed on every beat since it
+    # was written and never once spoken.
+    if friendships:
+        if len(friendships) == 1:
+            a, b, room = friendships[0]
+            lines.append(A.format_announcement(
+                "friendship_formed_one",
+                cat_a_name=a, cat_b_name=b, room_name=room))
+        else:
+            lines.append(A.format_announcement(
+                "friendship_formed_many",
+                friend_descriptions=_cap_names(
+                    ["%s and %s" % (a, b) for a, b, _r in friendships])))
 
     if stages and len(stages) == 3:
         elders, retirees, settled = stages
@@ -370,7 +433,7 @@ def tick_world(state, now, timescale=1.0):
     # Captured, not discarded: these are the park's own life and the feed is
     # how anyone hears it. Both passes already computed this on every beat.
     new_pairs = _safe(lambda: E.progress_pairing(state, delta)) or []
-    _safe(lambda: E.progress_friendships(state, delta))
+    new_friends = _safe(lambda: E.progress_friendships(state, delta)) or []
     # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
     # rate is unchanged; the world just no longer needs the app open to advance).
     # Absent means OFF -- see the same rule in E.catch_up_auto_breeding. The
@@ -400,7 +463,8 @@ def tick_world(state, now, timescale=1.0):
     _safe(lambda: E.elder_production_pass(state, now=now))
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
-    lines = _life_feed_lines(new_pairs, new_stages)
+    lines = _life_feed_lines(new_pairs, new_stages, new_friends)
+    lines.extend(_safe(lambda: _meter_feed_lines(state)) or [])
     if den_res:
         lines.extend(_den_feed_lines(state, den_res))
     return lines

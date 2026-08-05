@@ -61,6 +61,54 @@ check(S._life_feed_lines([], ([], [], [])) == [], "...and neither do empty group
 check(S._life_feed_lines(None, "garbage") == [],
       "bad input is silent, never a crash -- a beat must not stop the clock")
 
+print("\nFriendships — the quieter thing, and the commoner one:")
+lines = S._life_feed_lines([], None, [("Pip", "Bramble", "Cozy Room")])
+check(len(lines) == 1 and "Pip" in lines[0] and "friends" in lines[0],
+      "two creatures becoming friends is said")
+lines = S._life_feed_lines([], None, [("A%d" % i, "B%d" % i, "R")
+                                      for i in range(6)])
+check(len(lines) == 1 and "more" in lines[0],
+      "six friendships is one capped line -- these happen far more than pairs")
+
+print("\nMeters running low — nothing watched for this at all:")
+room = {"name": "Cozy Room", "type": "indoor",
+        "meters": {"food": 0.8, "water": 0.9}}
+state = {"rooms": [room]}
+check(S._meter_feed_lines(state) == [], "a well-kept room says nothing")
+
+room["meters"]["food"] = 0.3
+first = S._meter_feed_lines(state)
+check(len(first) == 1 and "Cozy Room" in first[0],
+      "a meter slipping low is said once, naming the room")
+
+# The check that matters. The beat runs every five seconds; without a one-shot
+# this becomes a nag forever, which is worse than the silence it replaced.
+check(S._meter_feed_lines(state) == [] and S._meter_feed_lines(state) == [],
+      "...and NOT again on the next beat, or the next")
+
+room["meters"]["food"] = 0.9
+check(S._meter_feed_lines(state) == [], "refilling it is not itself news")
+room["meters"]["food"] = 0.1
+check(len(S._meter_feed_lines(state)) == 1,
+      "...but it re-arms, so the NEXT time it dips you hear about it")
+
+check(isinstance(room.get("meters_low_noticed"), dict),
+      "the one-shot is remembered on the room, so a restart doesn't re-nag")
+
+two = S._meter_feed_lines(
+    {"rooms": [{"name": "Yard", "type": "outdoor",
+                "meters": {"food": 0.1, "water": 0.1}}]})
+check(len(two) == 1, "two low meters is ONE line, not two")
+
+# The threshold is the band the game already calls low, never a number of its
+# own -- otherwise the park announces "getting low" about a meter it describes
+# as fine, and the two drift apart with nothing to catch it.
+check(P._meter_word(0.3) == "getting low" and P._meter_word(0.8) == "fine",
+      "positive control: the band this leans on is the one it claims to use")
+
+check(S._meter_feed_lines({"rooms": [{"meters": {"food": "banana"}}]}) == [],
+      "a meter that isn't a number is skipped, not a crash")
+
 print("\nAmbient arrives on its own, once per interval:")
 E.SETTINGS["ambient_interval_seconds"] = 1200
 P._AMBIENT_LAST_WINDOW.clear()
