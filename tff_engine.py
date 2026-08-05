@@ -636,7 +636,7 @@ def random_description(species_id="cat", colors=None):
         if not color_kwargs["color3"] and colors:
             color_kwargs["color3"] = colors[-1]
     try:
-        out = template.format(**color_kwargs)
+        out = _accept_any_placeholder_brackets(template).format(**color_kwargs)
     except (KeyError, IndexError):
         # Template uses placeholders we don't pass — fall back to
         # raw template rather than crash. Modder typo guard.
@@ -871,9 +871,7 @@ def _fill_name(template, cat_name):
     say why. Nothing else in these pools uses square brackets, so accepting
     both costs nothing and saves a silent disappointment.
     """
-    text = str(template)
-    if "[name]" in text:
-        text = text.replace("[name]", "{name}")
+    text = _accept_any_placeholder_brackets(str(template))
     try:
         return text.format(name=cat_name)
     except (KeyError, IndexError):
@@ -1062,6 +1060,30 @@ _TEXT_FILE_HEADERS = {
         "Save the file and restart Time for Family to pick up changes."
     ),
 }
+
+
+
+def _accept_any_placeholder_brackets(text):
+    """Let a hand-written pool line use {name}, [name] or <name> alike.
+
+    The words themselves live in park_words/placeholders.txt, so this reads the
+    park's own file rather than a second copy of the list. tff_vocab is imported
+    lazily for the same reason the parser's noise words are -- the engine must
+    not depend on it at import time. Best-effort: a missing or unreadable file
+    falls back to the shipped words, because a line going out with its brackets
+    showing is the failure this exists to stop.
+    """
+    try:
+        import tff_vocab
+        return tff_vocab.normalize_placeholders(
+            text, tff_vocab.placeholder_words(TEXT_DIR / "park_words",
+                                              seed=False))
+    except Exception:
+        try:
+            import tff_vocab
+            return tff_vocab.normalize_placeholders(text)
+        except Exception:
+            return text
 
 
 def _resolve_text_file_header(fname, species_spec=None):

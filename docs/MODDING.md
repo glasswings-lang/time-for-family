@@ -368,6 +368,15 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   without "the".
 - **`describing.txt`** — the filter words themselves: life stage (baby / adult
   / elder), sex, mood, and bond.
+- **`placeholders.txt`** — the fill-in words (`name`, `other`, `color`,
+  `color2`) you can write inside a reaction, description or closeness line.
+  **Curly, square and angle brackets all work** — `{name}`, `[name]` and
+  `<name>` mean the same thing, so it doesn't matter which is easiest for you
+  to type or which your screen reader announces. Round brackets deliberately do
+  not, so an aside like `(a small one)` stays exactly as written, and a
+  bracketed emote like `[laughs]` is left alone because it isn't a fill-in word.
+  Add `yourword = name` to use another language, or `yourword = off` to stop
+  one being filled in.
 - **`everyone.txt`** — words meaning the WHOLE park (`care for the gang`).
 - **`everywhere.txt`** — words meaning every room.
 - **`grouping.txt`** — the "all / every / each" determiners.
