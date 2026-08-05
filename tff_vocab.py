@@ -642,6 +642,112 @@ def closeness_words(vocab_dir, seed=True):
     return merged
 
 
+# --- fill-in words -------------------------------------------------------
+#
+# The one thing separating {name} from [name] is the thing a screen reader
+# doesn't reliably say: at most punctuation levels both read as "bracket name
+# bracket", or neither is spoken. Two species' reaction pools were written with
+# square brackets and the game printed them out literally -- "[name] brushes
+# your face so gently and chimes." Nothing was wrong with the writing. The
+# format demanded a distinction its reader cannot hear.
+#
+# tff_engine already carried a one-line patch for exactly this at ONE of the
+# four places a pool line gets filled in, which is the shape of a problem that
+# wants a shared answer instead of another patch.
+#
+# Round brackets are deliberately not accepted: "(name)" is ordinary prose in a
+# way the other three aren't, and rewriting it would eat someone's aside.
+PLACEHOLDER_WORDS = ["name", "other", "color", "color2"]
+
+PLACEHOLDER_BRACKETS = (("{", "}"), ("[", "]"), ("<", ">"))
+
+_PLACEHOLDER_CACHE = {"mtime": None, "data": None}
+
+
+def _placeholder_seed():
+    L = [
+        "# Fill-in words. Write one of these inside a line and the game puts",
+        "# the real thing there when it speaks.",
+        "#",
+        "#   name    the creature being talked about",
+        "#   other   the second creature, in a closeness line",
+        "#   color   their colours, in a description",
+        "#   color2",
+        "#",
+        "# Curly, square or angle brackets all work -- whichever is easiest for",
+        "# you to type. {name} and [name] and <name> all mean the same thing.",
+        "# Round brackets do NOT, so you can still write an aside like",
+        "# (a small one) and have it stay exactly as you wrote it.",
+        "#",
+        "# To use another language, write:   yourword = name",
+        "# To stop one being filled in:      yourword = off",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+    ]
+    L += list(PLACEHOLDER_WORDS)
+    L += ["#", ""]
+    return "\n".join(L)
+
+
+def placeholder_words(vocab_dir, seed=True):
+    """{how it's written: the field the game fills in}. A bare line means the
+    word is its own field ('name' -> 'name')."""
+    path = Path(vocab_dir) / "placeholders.txt"
+    if seed:
+        seed_file(path, _placeholder_seed())
+    base = {w: w for w in PLACEHOLDER_WORDS}
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return base
+    if _PLACEHOLDER_CACHE["mtime"] == mtime and _PLACEHOLDER_CACHE["data"]:
+        return _PLACEHOLDER_CACHE["data"]
+    merged = dict(base)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return base
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            written, _, field = line.partition("=")
+            written, field = written.strip().lower(), field.strip().lower()
+            if field == "off":
+                merged.pop(written, None)
+            elif written and field:
+                merged[written] = field
+        else:
+            merged[line.lower()] = line.lower()
+    _PLACEHOLDER_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
+def normalize_placeholders(text, words=None):
+    """Rewrite every accepted way of writing a fill-in word into the one form
+    str.format understands: '[name] sings' -> '{name} sings'.
+
+    Anything that ISN'T a known fill-in word is left exactly as written, so a
+    bracketed emote ('[laughs] yeah') and a stage direction survive untouched.
+    A blind bracket rule would eat people's own words."""
+    if not text:
+        return text or ""
+    if "{" not in text and "[" not in text and "<" not in text:
+        return text
+    if words is None:
+        words = {w: w for w in PLACEHOLDER_WORDS}
+    for open_b, close_b in PLACEHOLDER_BRACKETS:
+        for written, field in words.items():
+            canon = "{" + field + "}"
+            for variant in (written, written.title(), written.upper()):
+                got = open_b + variant + close_b
+                if got in text:
+                    text = text.replace(got, canon)
+    return text
+
+
 # --------------------------------------------------------------------------
 # Plurals: the words that don't just take an '-s'. Purely words the game PRINTS
 # BACK at you ("3 leaves", "all the baby cats"), which is exactly why they were

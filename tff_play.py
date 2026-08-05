@@ -342,7 +342,8 @@ def _closeness_line(cat, other):
         return ""
     line = random.choice(pool)
     try:
-        return line.format(name=cat.get("name", "?"), other=other.get("name", "?"))
+        return normalize_placeholders(line).format(
+            name=cat.get("name", "?"), other=other.get("name", "?"))
     except (KeyError, IndexError, ValueError):
         return line
 
@@ -497,9 +498,11 @@ def _pet_pool(species_id):
 
 def _fill_pet_response(template, name):
     """Substitute the creature's name into an editable pet-response line,
-    tolerating lines that don't use the {name} placeholder."""
+    tolerating lines that don't use the {name} placeholder -- and accepting
+    whichever brackets were written round it, since {name} and [name] sound
+    identical to a screen reader."""
     try:
-        return template.format(name=name)
+        return normalize_placeholders(template).format(name=name)
     except (KeyError, IndexError, ValueError):
         return template
 

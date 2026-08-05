@@ -2454,6 +2454,51 @@ def main():
     check("Pip wheeks" in tff_play._closeness_line(_a, _b),
           "the names really do land in the species line")
 
+    # --- fill-in words: whichever brackets you wrote -----------------------
+    #
+    # {name} and [name] are indistinguishable to a screen reader at most
+    # punctuation levels, and two species' reaction pools were written with
+    # square ones. The game printed them out literally, forever, with nothing
+    # to say why. The accepted spellings now live in park_words/placeholders.txt
+    # like every other word the player owns.
+    print("\nFill-in words:")
+
+    for wrote, why in (("[name]", "square brackets"),
+                       ("<name>", "angle brackets"),
+                       ("{name}", "curly brackets, as before")):
+        got = tff_play._fill_pet_response(wrote + " sings a low note", "Vega")
+        check(got.startswith("Vega "), "%s is filled in (%s)" % (wrote, why), got)
+
+    # The rule is the WORD, never the bracket. A kin opens a reply with a
+    # bracketed emote and a keeper writes stage directions; eating those would
+    # be a worse bug than the one this fixes.
+    for keep in ("[laughs] settles in beside you",
+                 "a quiet one (a small one) dozes",
+                 "[shivers] and curls up"):
+        check(tff_play._fill_pet_response(keep, "Vega") == keep,
+              "left alone: %r" % keep)
+
+    check("{other}" in tff_vocab.normalize_placeholders("[other] shuffles over"),
+          "the second creature in a closeness line works the same way")
+
+    # Positive control: without the rule, the brackets reach the player. If this
+    # reads False the checks above prove nothing, because everything would pass.
+    _raw = "[name] sings a low note"
+    check(_raw.format(name="Vega") == _raw,
+          "positive control: untreated, the brackets really do print literally")
+
+    # The file is the player's, seeded with the rest rather than on first read.
+    _ph = tff_engine.TEXT_DIR / "park_words" / "placeholders.txt"
+    check(_ph.exists(), "placeholders.txt is seeded like every other word file")
+    _words = tff_vocab.placeholder_words(_ph.parent)
+    check(_words.get("name") == "name" and _words.get("color2") == "color2",
+          "...and it lists the fill-in words the game ships")
+    check(tff_vocab.normalize_placeholders("[glow] there", {"glow": "name"})
+          == "{name} there",
+          "a word added to that file is honoured (translation works)")
+    check(tff_vocab.normalize_placeholders("[name] there", {}) == "[name] there",
+          "...and a word turned off in it is left alone")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")

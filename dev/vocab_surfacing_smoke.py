@@ -71,6 +71,7 @@ SCANNED = (
 SURFACED = {
     # --- park_words/, the words a player types ---
     "tff_play_core.py:_DEFAULT_CREATURE_NICKNAMES": "park_words/creatures/<species>.txt",
+    "tff_vocab.py:PLACEHOLDER_WORDS": "park_words/placeholders.txt",
     "tff_play_core.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
     "tff_play_core.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
     "tff_play_core.py:_DEFAULT_EVERYWHERE_WORDS": "park_words/everywhere.txt",
@@ -253,6 +254,11 @@ INTERNAL = {
     "tff_play.py:_POLITENESS_CACHE": "mtime/data cache dict",
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
+    # The bracket PAIRS are a rule, not a word: which characters count as
+    # "this is a fill-in", not what the fill-in is called. The words inside
+    # them are surfaced (park_words/placeholders.txt) and translatable.
+    "tff_vocab.py:PLACEHOLDER_BRACKETS": "which brackets count as a fill-in -- a rule",
     "tff_vocab.py:_PLURALS_CACHE": "mtime/data cache dict",
     "tff_play.py:change|give|go": "canonical group ids skipped when building the offered-verb list, not words",
 }

@@ -100,7 +100,8 @@ __all__ = [
     "_load_room_aliases", "_load_vocab_actions", "_load_vocab_creatures",
     "_meter_word", "_meters_template", "_migrate_learned_to_files",
     "_mood_word", "_mood_word_for", "_moodw", "_name_key",
-    "_partial_matches", "_phrasings_template", "_prefer_occupied",
+    "_partial_matches", "_placeholder_words",
+    "normalize_placeholders", "_vocab_placeholders_path", "_phrasings_template", "_prefer_occupied",
     "_prefer_occupied_pairs", "_read_word_map", "_render_page",
     "_resolve_action_meaning", "_resolve_room", "_resolve_species",
     "_room_types_template", "_say", "_seed_all_word_files",
@@ -1036,6 +1037,9 @@ def _vocab_creatures_dir():
 def _vocab_creature_path(sid):
     return _vocab_creatures_dir() / f"{sid}.txt"
 
+def _vocab_placeholders_path():
+    return _vocab_dir() / "placeholders.txt"
+
 def _vocab_everyone_path():
     return _vocab_dir() / "everyone.txt"
 
@@ -1442,6 +1446,21 @@ def _load_vocab_creatures():
                 out[line] = sid
     return out
 
+def _placeholder_words():
+    """This park's fill-in words. tff_vocab owns them because tff_engine fills
+    lines in too, and the engine sits below this module."""
+    try:
+        return tff_vocab.placeholder_words(_vocab_dir())
+    except Exception:
+        return {w: w for w in tff_vocab.PLACEHOLDER_WORDS}
+
+
+def normalize_placeholders(text, words=None):
+    """Accept whichever brackets someone wrote round a fill-in word."""
+    return tff_vocab.normalize_placeholders(
+        text, words if words is not None else _placeholder_words())
+
+
 def _load_everyone_words():
     """Read everyone.txt (seed on first access) -> a set of collective words
     that mean 'every creature in every room'. Falls back to the code defaults if
@@ -1516,6 +1535,10 @@ def _seed_all_word_files():
     each file to be seeded whenever some command first reads it -- a file only
     read on the rare turn would otherwise take its baseline snapshot far too
     late, and quietly miss everything shipped in between."""
+    # placeholders.txt is seeded here with the rest rather than lazily, for the
+    # reason in the docstring: it is read only when a pool line actually has
+    # brackets in it, which may be many turns in.
+    _seed_file(_vocab_placeholders_path(), tff_vocab._placeholder_seed())
     _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
     _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
     _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
