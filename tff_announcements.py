@@ -501,6 +501,28 @@ DEFAULT_ANNOUNCEMENTS = {
     # reader in a big room.
     "company_here": "Here with them: {who}.",
 
+    # 'bonds' -- the same knowledge, said once for a whole place instead of one
+    # creature at a time. In a room it draws the shape; out in the park it names
+    # who is on their own AND where their people are, so the answer comes with
+    # something you can do about it.
+    "bonds_title": "{place} -- who's with whom.",
+    "bonds_pairs": "Together here: {pairs}.",
+    "bonds_pairs_more": "...and {n} more pairs.",
+    "bonds_company": "{n} of the {total} here have someone they know nearby.",
+    "bonds_alone_here": "On their own here: {names}.",
+    "bonds_alone_more": "...and {n} more.",
+    "bonds_nobody_alone": "Nobody here is on their own.",
+    "bonds_empty": "There's nobody in {place} yet.",
+    "bonds_park_empty": "There's nobody in the park yet.",
+    "bonds_park_none": "Everyone in the park has someone with them.",
+    "bonds_park_title": "{n} on their own right now:",
+    "bonds_alone_remedy": "{name}, in {place} -- {who}.",
+    "bonds_alone_no_kin": "{name}, in {place} -- nobody they know yet.",
+    "bonds_park_more": "...and {n} more on their own.",
+    "bonds_no_such_place":
+        "There's no place called '{name}'. Say 'rooms' to hear them, or just "
+        "'bonds' for the whole park.",
+
     # An emote -- a purr, a smile, a yawn. Changes nothing; answered warmly
     # rather than with "I don't know that word".
     "emote_ack": "*{emote}* — the park is warmer for it.",
@@ -1487,6 +1509,30 @@ _ANNOUNCEMENT_DOCS = {
     "company_here":
         "{who} = who is here with them (partner / friends / family), already "
         "joined into one readable list",
+    "bonds_title": "{place} = the room, the village or the den",
+    "bonds_pairs":
+        "{pairs} = the partnerships standing here, each already naming any of "
+        "their little ones who are here too",
+    "bonds_pairs_more": "{n} = how many more pairs there were than were named",
+    "bonds_company":
+        "{n} = how many here have someone they know nearby; {total} = how many "
+        "are here altogether",
+    "bonds_alone_here": "{names} = who here has nobody they know with them",
+    "bonds_alone_more": "{n} = how many more were on their own than were named",
+    "bonds_nobody_alone": "(no placeholders)",
+    "bonds_empty": "{place} = the place you asked about",
+    "bonds_park_empty": "(no placeholders)",
+    "bonds_park_none": "(no placeholders)",
+    "bonds_park_title": "{n} = how many are on their own across the whole park",
+    "bonds_alone_remedy":
+        "{name} = who is on their own; {place} = where they are; {who} = their "
+        "people and where THEY are, so you know who to bring",
+    "bonds_alone_no_kin":
+        "{name} = who is on their own; {place} = where they are (they have no "
+        "partner, family or friends anywhere yet)",
+    "bonds_park_more":
+        "{n} = how many more were on their own than were named",
+    "bonds_no_such_place": "{name} = the place name they typed",
     "emote_ack": "{emote} = the word the player typed (purr, smile, ...)",
     "emote_ack_here":
         "{emote} = the word typed; {room_name} = the room they're standing in",

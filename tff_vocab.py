@@ -257,6 +257,12 @@ METER_CARE_WORDS = ("fill", "fills", "filling", "refill", "refills",
 CATALOG_VERB_GROUPS = {
     # what's in the park
     "rooms": ("rooms", "overview"),
+    # Who is with whom. A question you ask, like 'rooms' -- and out in the park
+    # it answers the one that actually matters: is anyone on their own, and who
+    # would be company for them. Every creature card has always ended with
+    # "Here with them: ...", so the park knew its own shape; it just never said
+    # it anywhere but one creature at a time.
+    "bonds": ("bonds", "family", "families", "ties", "together", "who"),
     "species": ("species", "animals", "adoptable"),
     "accepts": ("accepts",),
     "meters": ("meters",),
