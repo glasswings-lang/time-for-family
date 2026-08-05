@@ -7030,6 +7030,44 @@ def _parse_setting_value(key, text):
     return n, None
 
 
+# A species' life stages, in the order a life happens. Editable at last: the
+# growth-pace answer is NOT stored -- it multiplies these once when the species
+# is made and the word is thrown away -- so without these a species made
+# "normal" was stuck normal, and nothing could tell you what it was.
+_LIFE_STAGE_KEYS = ("breeding_age_seconds", "elder_age_seconds",
+                    "breed_cooldown_seconds", "gestation_seconds",
+                    "mother_dependency_seconds")
+
+_LIFE_STAGE_LABELS = {
+    "breeding_age_seconds": "grown up at",
+    "elder_age_seconds": "an elder at",
+    "breed_cooldown_seconds": "rest between litters",
+    "gestation_seconds": "expecting for",
+    "mother_dependency_seconds": "babies need their mother for",
+}
+
+
+def _life_stage_words(spec):
+    """A species' life, in plain time. What "however you set it" should have
+    said. Global pace is named too, because it multiplies all of this and is
+    the commonest reason a number doesn't match what the park feels like."""
+    parts = []
+    for key in _LIFE_STAGE_KEYS:
+        secs = spec.get(key)
+        if secs:
+            parts.append("%s %s" % (_LIFE_STAGE_LABELS[key],
+                                    tff_engine.format_duration_human(int(secs))))
+    if not parts:
+        return "not set yet"
+    pace = tff_engine.lifecycle_pace()
+    tail = ("" if pace == 1 else
+            _say("critter_life_pace_note",
+                 " (and the park's own pace makes all of it {pace}x "
+                 "{direction})", pace=("%g" % (pace if pace > 1 else 1 / pace)),
+                 direction="slower" if pace > 1 else "faster"))
+    return _join_readable(parts) + tail
+
+
 def _meters_overview(state):
     """A COMPACT care readout: one line per room listing its meters and how
     full each is. For 'look meters' / 'look all meters' -- the read-only
@@ -8801,7 +8839,14 @@ def _edit_field_current(sid, field_key):
     if field_key == "care_action_label":
         return spec.get("care_action_label", "Pet")
     if field_key == "growth_pace":
-        return "however you set it"
+        # Was literally "however you set it", which answers nothing. The pace
+        # word is not stored -- it multiplies the stages once and is discarded
+        # -- so the honest answer is the stages themselves.
+        return _life_stage_words(spec)
+    if field_key in _LIFE_STAGE_KEYS:
+        secs = spec.get(field_key)
+        return (tff_engine.format_duration_human(int(secs)) if secs
+                else "not set yet")
     if field_key == "name_generation":
         return "whole names" if spec.get("name_generation") == "pool" else "blended names"
     if field_key == "litter_size":
@@ -8980,6 +9025,13 @@ def _edit_values_for(field_key, value):
         sing = parts[0]
         plur = parts[1] if len(parts) > 1 else _pluralize_word(sing)
         return {"litter_label": sing, "litter_label_plural": plur}, None
+    if field_key in _LIFE_STAGE_KEYS:
+        try:
+            return {field_key: int(tff_engine.parse_duration(v))}, None
+        except (ValueError, TypeError):
+            return None, _say(
+                "critter_bad_duration",
+                "Try a length of time, like '2 hours' or '3 days'.")
     if field_key == "growth_pace":
         low = v.lower()
         pace = ("fast" if any(w in low for w in ("fast", "quick", "speedy", "rapid"))

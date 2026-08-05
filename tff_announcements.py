@@ -74,6 +74,9 @@ DEFAULT_ANNOUNCEMENTS = {
     # wxPython Settings dialog; nothing replaced it, so they became unreachable
     # and -- worse -- unreadable, which is why the header and the value wording
     # matter as much as the change itself.
+    "critter_bad_duration": "Try a length of time, like '2 hours' or '3 days'.",
+    "critter_life_pace_note": " (and the park's own pace makes all of it "
+                              "{pace}x {direction})",
     "settings_header": "The park's settings:",
     "settings_how_to_change": "Say 'settings all' for the rest, or 'change "
                               "<the one you mean>'.",
@@ -1569,6 +1572,9 @@ _ANNOUNCEMENT_DOCS = {
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",
     "make_room_recipe_empty": "(no placeholders)",
+    "critter_bad_duration": "(no placeholders)",
+    "critter_life_pace_note": "{pace} = the multiplier, {direction} = "
+                              "'slower' or 'faster'",
     "settings_header": "(no placeholders)",
     "settings_how_to_change": "(no placeholders)",
     "settings_ask": "{thing} = the dial's name, {current} = what it is now",

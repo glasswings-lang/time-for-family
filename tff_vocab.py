@@ -919,6 +919,20 @@ CRITTER_FIELD_WORDS = {
     "babies_word": ("babies word", "babies", "baby word"),
     "care_action_label": ("care word", "care", "care action"),
     "growth_pace": ("how they grow", "growth", "grow"),
+    # The individual life stages. Editable at last: the growth-pace answer is
+    # NOT stored -- it multiplies these six once when the species is made and
+    # the word is discarded -- so without these a species made "normal" was
+    # stuck normal forever, with nothing able to tell you what it was.
+    "breeding_age_seconds": ("when they can breed", "breeding age",
+                             "when they grow up", "grown up at"),
+    "elder_age_seconds": ("when they become an elder", "elder age",
+                          "when they get old", "old at"),
+    "breed_cooldown_seconds": ("rest between litters", "breeding rest",
+                               "litter cooldown", "cooldown"),
+    "gestation_seconds": ("how long a pregnancy lasts", "pregnancy",
+                          "gestation", "expecting for"),
+    "mother_dependency_seconds": ("how long babies need their mother",
+                                  "baby dependency", "nursing"),
     "name_generation": ("name style", "names style"),
     "litter_size": ("litter size", "litter", "how many babies"),
     "affection_litter_bonus": ("love boost", "cuddle boost", "affection boost",
