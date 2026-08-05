@@ -121,6 +121,49 @@ check(P._setting_value_words("lifecycle_pace", 4.0)
       != P._setting_value_words("max_babies", 4.0),
       "positive control: a scale and a count are not shown the same way")
 
+print("")
+print("A species' own life stages:")
+import tff_species_author as SA
+
+
+def _cat(key):
+    return json.load(open(_ty / "species" / "cat.json", encoding="utf-8"))[key]
+
+
+C("edit cat")
+_shown = C("how they grow")
+check("elder at" in _shown, "'how they grow' shows the real stages in plain time",
+      _shown[:70])
+check("however you set it" not in _shown,
+      "...not the placeholder that answered nothing")
+C("done")
+
+# The data loss. Pace used to re-derive from the GENERIC preset, so setting a
+# cat to 'slow' replaced the cat's timings with somebody else's doubled: elder
+# 72,000 -> 432,000, starter age 25,920 -> 3,600. A shipped or hand-tuned
+# species lost its character to one word, silently, while the editor showed
+# "however you set it" as the current value.
+_before = {k: _cat(k) for k in SA._PACE_SCALED_KEYS}
+C("edit cat"); C("how they grow"); C("slow"); C("done")
+_after = {k: _cat(k) for k in SA._PACE_SCALED_KEYS}
+check(all(abs(_after[k] / _before[k] - 2.0) < 0.01 for k in _before),
+      "'slow' doubles the species' OWN stages, every one of them")
+check(_after["elder_age_seconds"]
+      != SA.NEW_SPECIES_DEFAULTS["elder_age_seconds"] * 2,
+      "...and does NOT land on the generic preset, which is the old bug")
+check(_before["elder_age_seconds"]
+      != SA.NEW_SPECIES_DEFAULTS["elder_age_seconds"],
+      "positive control: cat's own elder age differs from the preset")
+
+C("edit cat"); C("when they become an elder"); C("5 days"); C("done")
+check(_cat("elder_age_seconds") == 432000,
+      "a single stage can be set in plain time", str(_cat("elder_age_seconds")))
+C("edit cat"); C("rest between litters")
+_bad = C("bananas")
+C("done")
+check("length of time" in _bad.lower(),
+      "...and something that isn't a time is refused", _bad[:60])
+
 print("\n" + "=" * 48)
 if _fails:
     print("FAILED: %d check(s): %s" % (len(_fails), _fails))

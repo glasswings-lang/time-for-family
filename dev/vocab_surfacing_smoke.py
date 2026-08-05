@@ -260,6 +260,8 @@ INTERNAL = {
     # Save-file field names, never spoken and never typed. Which kinds of
     # pending state count as "the game asked you something".
     "tff_play.py:_QUESTION_FIELDS": "save-state field names, not words",
+    "tff_play.py:_LIFE_STAGE_KEYS": "spec field names, not words",
+    "tff_play.py:_LIFE_STAGE_LABELS": "how each stage reads inside one sentence -- the words you EDIT with are in critter_fields.txt",
     # The bracket PAIRS are a rule, not a word: which characters count as
     # "this is a fill-in", not what the fill-in is called. The words inside
     # them are surfaced (park_words/placeholders.txt) and translatable.

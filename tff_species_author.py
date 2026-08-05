@@ -583,12 +583,34 @@ def update_species(sid, values):
 
     # Growth pace re-derives the life-stage timings from the preset (so
     # "make them grow slower" is predictable, off the same base the maker uses).
+    # Growth pace scales THIS SPECIES' OWN timings, not the generic preset.
+    #
+    # It used to re-derive from NEW_SPECIES_DEFAULTS, which silently threw away
+    # whatever the species actually had. Setting a cat to "slow" did not make
+    # the cat slower: its elder age went 72,000 -> 432,000 and its starter age
+    # went 25,920 -> 3,600, because those are the generic numbers doubled, not
+    # the cat's. A shipped or hand-tuned species lost its character to one
+    # word, and the editor showed "however you set it" as the current value, so
+    # nothing anywhere said it had happened.
+    #
+    # Scaling what's there means "slower" means slower THAN IT IS, which is
+    # what the word says. It compounds if you say it twice -- that is now
+    # legible rather than surprising, and the individual stages are editable
+    # for anyone who wants exact numbers.
     pace = str(values.get("growth_pace", "")).strip().lower()
     factor = _pace_factor(pace)
-    if factor:
+    if factor and factor != 1.0:
         for k in _PACE_SCALED_KEYS:
-            base = NEW_SPECIES_DEFAULTS.get(k, spec.get(k, 0))
+            base = spec.get(k) or NEW_SPECIES_DEFAULTS.get(k, 0)
             spec[k] = max(1, int(round(base * factor)))
+
+    # The individual life stages, in seconds, already parsed by the text layer.
+    for k in _PACE_SCALED_KEYS + ("breed_cooldown_seconds",):
+        if values.get(k) not in (None, ""):
+            try:
+                spec[k] = max(1, int(values[k]))
+            except (ValueError, TypeError):
+                return None, f"'{values[k]}' isn't a length of time."
 
     for key in ("min_babies", "max_babies"):
         if values.get(key) not in (None, ""):
