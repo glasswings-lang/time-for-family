@@ -8589,6 +8589,37 @@ def get_player_state(save_path, field, who=""):
     return pending
 
 
+# The pending states that mean "the game asked this player something and is
+# waiting for the answer". `_pending_page` is deliberately NOT one of them: it
+# is a bookmark saying which page of a long list you last read, not a question.
+# Counting it would make every paged `look` look like an open form, and the
+# thing this exists to inform -- a kin's per-turn move ceiling -- would stop
+# applying to anyone who had ever read a second page.
+_QUESTION_FIELDS = ("_pending_species", "_pending_room", "_pending_edit",
+                    "_pending_room_offer", "_pending_learn")
+
+
+def awaiting_answer(save_path, who=""):
+    """Is the game holding an open question for this player?
+
+    A kin part-way through the twelve-question make-a-creature walkthrough is
+    not wandering around the park -- it is filling in a form the game asked it
+    to fill in. The harness that limits how many moves a kin may take per turn
+    had no way to tell those apart, so a species could never be finished in one
+    turn: the allowance ran out halfway, every time, and the half-made animal
+    was lost when the kin was prompted back in and started over.
+
+    Per-player, so one player's open question never makes another player's turn
+    look like an answer. Best-effort: an unreadable save answers False, because
+    the cost of guessing wrong here is a kin that never stops, and the cost of
+    guessing wrong the other way is only the ceiling it already had."""
+    try:
+        return any(get_player_state(save_path, f, who=who)
+                   for f in _QUESTION_FIELDS)
+    except Exception:
+        return False
+
+
 def set_player_state(save_path, field, value, who=""):
     """Open/close THIS player's interaction under `field`, leaving everyone
     else's untouched."""

@@ -578,7 +578,18 @@ def make_handler(park, password):
                 who = (data.get("name") or "someone").strip() or "someone"
                 text = data.get("text") or ""
                 reply = park.run_command(who, text, data.get("say"))
-                return self._send(200, {"reply": reply})
+                # `awaiting` says the game is holding an open question for this
+                # player -- mid-walkthrough, mid-edit, or asked something it
+                # wants a yes to. A harness that limits how many moves a kin
+                # may take per turn needs this to tell "still filling in the
+                # form I asked for" from "wandering the park", and the reply
+                # text alone can't say it. Extra key, so an older client that
+                # only reads "reply" is unaffected.
+                return self._send(200, {
+                    "reply": reply,
+                    "awaiting": bool(_safe(
+                        lambda: P.awaiting_answer(park.save_path, who))),
+                })
             return self._send(404, {"error": "no such path"})
 
     return Handler

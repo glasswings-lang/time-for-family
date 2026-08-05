@@ -255,6 +255,9 @@ INTERNAL = {
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
+    # Save-file field names, never spoken and never typed. Which kinds of
+    # pending state count as "the game asked you something".
+    "tff_play.py:_QUESTION_FIELDS": "save-state field names, not words",
     # The bracket PAIRS are a rule, not a word: which characters count as
     # "this is a fill-in", not what the fill-in is called. The words inside
     # them are surfaced (park_words/placeholders.txt) and translatable.
