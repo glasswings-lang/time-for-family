@@ -260,6 +260,9 @@ CATALOG_VERB_GROUPS = {
     "species": ("species", "animals", "adoptable"),
     "accepts": ("accepts",),
     "meters": ("meters",),
+    # The park's own dials. A bare word, like 'rooms' and 'species', because
+    # "what is this park set to?" is a question you ask, not a place you look.
+    "settings": ("settings", "options", "dials", "preferences"),
     # What you're carrying. 'treasures' belongs here: you go and DIG for
     # treasures, so it's the obvious word for "show me what I found", and it
     # dead-ended on "I don't know the word 'treasures'".
@@ -948,6 +951,101 @@ ROOM_FIELD_WORDS = {
                      "materials", "ingredients", "what it costs to build",
                      "build cost"),
 }
+
+# --- the park's own dials -------------------------------------------------
+#
+# Every one of these could be turned in the retired wxPython Settings dialog.
+# When that window went, nothing replaced it: there is no settings verb, and
+# `apply_settings` is never called from the typing layer, so the only way to
+# change any of them became hand-editing JSON inside a save file. Which is
+# exactly the thing this project says nobody should have to do.
+#
+# Worse than unreachable, they were unREADABLE. "lifecycle_pace: 4.0" tells you
+# nothing about your park, and a dial you can't read is worse than one you
+# can't turn -- you can't even tell whether it's the thing that's wrong.
+#
+# (key, kind, plain label, everyday?)  kind decides how the value is shown and
+# how a typed one is understood: a duration in plain time, a chance as a
+# percentage, a scale as a plain number.
+SETTING_SPECS = [
+    ("lifecycle_pace", "scale", "how fast life goes", True),
+    ("wild_emigration_chance", "chance", "chance an old one leaves for the wild", True),
+    ("breed_success_chance", "chance", "chance a breeding tries succeeds", True),
+    ("breed_cooldown_seconds", "duration", "rest between litters", True),
+    ("breed_min_care", "chance", "how well kept a room must be to breed", True),
+    ("pair_formation_seconds", "duration", "how long before two become a pair", True),
+    ("friendship_formation_seconds", "duration", "how long before two become friends", True),
+    ("low_meter_threshold", "chance", "when a meter counts as low", True),
+    ("full_decay_seconds", "duration", "how long a full meter lasts", True),
+    ("affection_decay_seconds", "duration", "how long affection lasts", True),
+    ("ambient_interval_seconds", "duration", "how often the park says something", True),
+    ("auto_breed_interval_seconds", "duration", "how often auto-breeding tries", False),
+    ("elder_production_seconds", "duration", "how often elders make something", False),
+    ("wild_emigration_check_seconds", "duration", "how often leaving is rolled", False),
+    ("color_mutation_chance", "chance", "chance of a surprise colour", False),
+    ("inbreeding_disability_mult", "scale", "how much close kin raises the roll", False),
+    ("min_babies", "count", "smallest litter", False),
+    ("max_babies", "count", "biggest litter", False),
+    ("max_friends", "count", "how many friends one creature keeps", False),
+    ("digs_per_day", "count", "digs allowed per day (0 = no limit)", False),
+    ("slot_expansion_common_cost", "count", "what one more space costs", False),
+    ("dig_chance_nothing", "chance", "chance a dig finds nothing", False),
+    ("dig_chance_common", "chance", "chance a dig finds something common", False),
+    ("dig_chance_uncommon", "chance", "chance a dig finds something uncommon", False),
+    ("dig_chance_object", "chance", "chance a dig finds an object", False),
+    ("dig_chance_treasure", "chance", "chance a dig finds treasure", False),
+    ("ambient_quiet_seconds", "duration", "quiet needed before the park speaks", False),
+    ("breed_batch_size", "count", "pairs settled per breeding turn", False),
+    ("friendship_samples_per_room", "count", "how many friendships are checked at once", False),
+]
+
+SETTING_KINDS = {k: kind for k, kind, _l, _c in SETTING_SPECS}
+SETTING_LABELS = {k: label for k, _kind, label, _c in SETTING_SPECS}
+SETTING_EVERYDAY = [k for k, _kind, _l, common in SETTING_SPECS if common]
+
+_SETTING_CACHE = {"mtime": None, "data": None}
+
+
+def _setting_seed():
+    L = ["# What the park's dials are called. Each line is:",
+         "#     your words = the dial",
+         "#",
+         "# Change a word, or add your own -- 'speed = lifecycle_pace' means you",
+         "# can say 'change speed'. Turn one off with 'yourword = off'.",
+         "#",
+         "# Say 'settings' in the game to see them all with their values.",
+         "#"]
+    for key, _kind, label, _common in SETTING_SPECS:
+        L.append("%s = %s" % (label, key))
+    L += ["#", ""]
+    return "\n".join(L)
+
+
+def setting_words(vocab_dir, seed=True):
+    """{what you can call it: the dial}. Seeded from the plain labels above, so
+    a park with no file still understands 'how fast life goes'."""
+    path = Path(vocab_dir) / "settings.txt"
+    if seed:
+        seed_file(path, _setting_seed())
+    base = {label.lower(): key for key, _k, label, _c in SETTING_SPECS}
+    for key in SETTING_KINDS:                 # the raw name always works too
+        base[key.lower()] = key
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return base
+    if _SETTING_CACHE["mtime"] == mtime and _SETTING_CACHE["data"]:
+        return _SETTING_CACHE["data"]
+    merged = dict(base)
+    overrides, removed = parse_map_file(path)
+    for word, key in overrides.items():
+        if key in SETTING_KINDS:
+            merged[word.lower()] = key
+    for word in removed:
+        merged.pop(word.lower(), None)
+    _SETTING_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
 
 _FIELD_SETS = {
     "critter": ("critter_fields.txt", CRITTER_FIELD_WORDS,
