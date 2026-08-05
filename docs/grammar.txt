@@ -42,6 +42,11 @@ autobreed [<on or off>]
     also:
       auto-breed, autobreeding
 
+bonds [<room or place>]
+    who is with whom. Out in the park: who is on their own, and where their people are
+    also:
+      families, family, ties, together, who
+
 breed [<room or group>]
     the room you're standing in
     also:
@@ -138,6 +143,11 @@ reset [<your own words>]
 rooms
     also:
       overview
+
+settings [<your own words>]
+    the park's own dials; 'settings all' for every one
+    also:
+      dials, options, preferences
 
 shrink <room> [to <number>] [by <number>]
     shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.

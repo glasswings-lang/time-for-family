@@ -149,6 +149,12 @@ VERBS = {
                   "note": "with nothing after it, tells you which way it's set"},
     "species": {"slots": [(None, "letter", False)], "example": "species"},
     "rooms":  {"slots": [], "example": "rooms"},
+    "bonds":  {"slots": [(None, "room|place", False)],
+               "example": "bonds",
+               "note": "who is with whom. Out in the park: who is on their "
+                       "own, and where their people are"},
+    "settings": {"slots": [(None, "text", False)], "example": "settings",
+                 "note": "the park's own dials; 'settings all' for every one"},
     "meters": {"slots": [], "example": "meters"},
     "things": {"slots": [], "example": "things"},
     "teach":  {"slots": [(None, "text", True), ("=", "known", True)],

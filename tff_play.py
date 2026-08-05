@@ -401,6 +401,202 @@ def _company_summary(cat, room):
                 who=_join_readable(parts))
 
 
+# ---------------------------------------------------------------------- #
+# 'bonds' -- who is with whom, in one read.
+#
+# Every creature card already ends with "Here with them: ...", so the park has
+# always known its own social shape. It just never said it anywhere but one
+# creature at a time, which meant the shape only existed if you looked up every
+# name in turn and held them all in your head at once -- and holding a roster in
+# your head is the exact thing this game is careful never to require. Found by a
+# player working out, card by card, who was standing with a newborn:
+#
+#     "I'm sad that the only indicater of these things is when you sift through
+#      list after list of names and look per-name."
+#
+# In a place it draws the shape. Out in the park it answers the question that
+# actually matters -- is anyone on their own -- and names who would BE company
+# for them, because the park already knows who each creature counts as company;
+# that is the same list it uses to decide they're lonely in the first place.
+# Reporting sadness without the remedy would be the harder half done and the
+# useful half left out.
+# ---------------------------------------------------------------------- #
+
+def _bonds_places(state):
+    """Every place a creature can be standing, as (name, creatures) -- the same
+    three tff_engine.all_creatures walks: rooms, the village, the den."""
+    for room in state.get("rooms", []) or []:
+        yield (room.get("name") or "a room", room.get("creatures") or [])
+    village = state.get("village") or []
+    if village:
+        yield (_village_name(state), village)
+    den = state.get("den") or []
+    if den:
+        yield (_den_name(state), den)
+
+
+def _bonds_pairs_in(creatures):
+    """The partnerships standing in one place, each with any of their little
+    ones who are here too. A pair only counts as a pair HERE when both halves
+    are in the room -- half a couple is one of the ways to be alone, not a
+    partnership, and saying otherwise would hide exactly what we're looking for."""
+    by_pair = {}
+    for cat in creatures:
+        pid = cat.get("pair_id")
+        if pid:
+            by_pair.setdefault(pid, []).append(cat)
+    bits = []
+    for pid, members in by_pair.items():
+        if len(members) < 2:
+            continue
+        bit = _join_readable([m.get("name", "?") for m in members[:2]])
+        kids = [c.get("name", "?") for c in creatures
+                if c.get("parent_pair_id") == pid]
+        if kids:
+            shown = kids[:_ROLL_CALL_MAX]
+            bit += ", with their %s %s" % (
+                "little one" if len(shown) == 1 else "little ones",
+                _join_readable(shown))
+            if len(kids) > len(shown):
+                bit += " and %d more" % (len(kids) - len(shown))
+        bits.append(bit)
+    return bits
+
+
+def _bonds_here(state, place_name, creatures):
+    """The social shape of ONE place, aggregated. Never a line per creature --
+    this park holds thousands in the village and a line each is the wall of text
+    the roll-call cap exists to prevent."""
+    if not creatures:
+        return _say("bonds_empty", "There's nobody in {place} yet.",
+                    place=place_name)
+    container = {"creatures": creatures}
+    index = tff_engine.room_company_index(container)
+    alone = [c.get("name", "?") for c in creatures
+             if not tff_engine.has_company(c, container, index)]
+    lines = [_say("bonds_title", "{place} -- who's with whom.",
+                  place=place_name)]
+    pairs = _bonds_pairs_in(creatures)
+    if pairs:
+        shown = pairs[:_ROLL_CALL_MAX]
+        # Semicolons between couples, NOT _join_readable. Each bit already ends
+        # in a list of its own ('Three and Arift, with their little one Scree'),
+        # so joining them with 'and' ran two families together into one:
+        # "...their little one Scree and Hammonkin and Thistrell" reads as three
+        # babies belonging to the first couple. A separator has to outrank the
+        # punctuation already inside the things it separates.
+        line = _say("bonds_pairs", "Together here: {pairs}.",
+                    pairs="; ".join(shown))
+        if len(pairs) > len(shown):
+            line += " " + _say("bonds_pairs_more",
+                               "...and {n} more pairs.", n=len(pairs) - len(shown))
+        lines.append(line)
+    together = len(creatures) - len(alone)
+    # Only worth a count when it's a PROPORTION. With nobody alone, "5 of the 5
+    # here have someone nearby" is the next line said twice, in worse words.
+    if together and alone:
+        lines.append(_say(
+            "bonds_company",
+            "{n} of the {total} here have someone they know nearby.",
+            n=together, total=len(creatures)))
+    if alone:
+        shown = alone[:_ROLL_CALL_MAX]
+        line = _say("bonds_alone_here", "On their own here: {names}.",
+                    names=_join_readable(shown))
+        if len(alone) > len(shown):
+            line += " " + _say("bonds_alone_more", "...and {n} more.",
+                               n=len(alone) - len(shown))
+        lines.append(line)
+    else:
+        lines.append(_say("bonds_nobody_alone", "Nobody here is on their own."))
+    return "\n".join(l for l in lines if l)
+
+
+def _bonds_park(state):
+    """The whole park's exception report: who is on their own, and who would be
+    company for them. Out here you don't want the roster read at you -- you want
+    the ones that need you, and something you can DO about it."""
+    everyone = list(tff_engine.all_creatures(state))
+    if not everyone:
+        return _say("bonds_park_empty", "There's nobody in the park yet.")
+    where, lonely = {}, []
+    for place_name, creatures in _bonds_places(state):
+        if not creatures:
+            continue
+        container = {"creatures": creatures}
+        # One index per place, asked once per creature standing in it -- the
+        # walk-per-creature version is every-creature-times-every-creature, and
+        # this park's village alone would make that thousands squared.
+        index = tff_engine.room_company_index(container)
+        for cat in creatures:
+            if cat.get("id"):
+                where[cat["id"]] = place_name
+            if not tff_engine.has_company(cat, container, index):
+                lonely.append((cat, place_name))
+    if not lonely:
+        return _say("bonds_park_none",
+                    "Everyone in the park has someone with them.")
+    lines = [_say("bonds_park_title", "{n} on their own right now:",
+                  n=len(lonely))]
+    # Only the ones we're about to NAME cost a park-wide walk for their people.
+    all_of_them = {"creatures": everyone}
+    for cat, place_name in lonely[:_ROLL_CALL_MAX]:
+        name = cat.get("name", "?")
+        kin = tff_engine.companions_present(cat, all_of_them)
+        if not kin:
+            lines.append("  " + _say(
+                "bonds_alone_no_kin",
+                "{name}, in {place} -- nobody they know yet.",
+                name=name, place=place_name))
+            continue
+        spots = {}
+        for other in kin:
+            spots.setdefault(where.get(other.get("id")) or "somewhere",
+                             []).append(other.get("name", "?"))
+        bits = []
+        for spot, names in list(spots.items())[:_ROLL_CALL_MAX]:
+            bits.append("%s in %s" % (
+                _join_readable(names[:_ROLL_CALL_MAX]), spot))
+        lines.append("  " + _say(
+            "bonds_alone_remedy", "{name}, in {place} -- {who}.",
+            name=name, place=place_name, who=_join_readable(bits)))
+    if len(lonely) > _ROLL_CALL_MAX:
+        lines.append(_say("bonds_park_more", "...and {n} more on their own.",
+                          n=len(lonely) - _ROLL_CALL_MAX))
+    return "\n".join(l for l in lines if l)
+
+
+def _bonds_view(save_path, rest, who=""):
+    """'bonds' -- the shape of where you're standing, or the park's lonely ones
+    when you're out in it. 'bonds <place>' asks about somewhere by name."""
+    state = _load(save_path)
+    arg = _strip_lead((rest or "").strip().lower(), ("in", "the", "at", "of"))
+    if arg:
+        # Both sides of this come out of the player's own word files -- the
+        # place words (park / grounds / outside) and the collective words
+        # (everyone / everywhere / the gang). A tuple of them written here
+        # would be four words nobody could translate or turn off, which is the
+        # thing dev/vocab_surfacing_smoke.py exists to catch, and it did.
+        if _load_place_words().get(arg) == "park" or _is_everyone_word(arg):
+            return _bonds_park(state)
+        for place_name, creatures in _bonds_places(state):
+            if _name_key(place_name) == _name_key(arg):
+                return _bonds_here(state, place_name, creatures)
+        return _say("bonds_no_such_place",
+                    "There's no place called '{name}'. Say 'rooms' to hear "
+                    "them, or just 'bonds' for the whole park.", name=arg)
+    kind, place = _here_kind(state, who)
+    if kind == "room" and place is not None:
+        return _bonds_here(state, place.get("name") or "here",
+                           place.get("creatures") or [])
+    if kind == "village":
+        return _bonds_here(state, _village_name(state),
+                           state.get("village") or [])
+    if kind == "den":
+        return _bonds_here(state, _den_name(state), state.get("den") or [])
+    return _bonds_park(state)
+
+
 
 
 def _an(word):
@@ -10798,6 +10994,8 @@ def _run_command(save_path, text, who=""):
         return list_group(save_path, "meters", who)
     if _g == "rooms":
         return _rooms_overview(save_path, _load(save_path), who)
+    if _g == "bonds":
+        return _bonds_view(save_path, rest, who)
     if _g == "edit":
         return _start_edit_session(save_path, _strip_lead(rest, ("a", "an", "the")), who)
     if _g == "change" and " into " not in rest.lower():
