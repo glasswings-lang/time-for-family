@@ -199,6 +199,69 @@ def _join_names(names):
     return "%s, and %s" % (", ".join(names[:-1]), names[-1])
 
 
+_FEED_NAME_CAP = 4
+
+
+def _cap_names(names):
+    """Names for a feed line, capped and tallied. A line that names all forty
+    is the wall of text the roll-call cap exists to stop, arriving unasked and
+    read aloud."""
+    names = [n for n in names if n]
+    if len(names) <= _FEED_NAME_CAP:
+        return _join_names(names)
+    # Commas only for the named ones -- _join_names would put an 'and' before
+    # the last, and "A, B, C, and D and 2 more" is a sentence nobody can hear.
+    rest = len(names) - _FEED_NAME_CAP
+    return "%s and %d more" % (", ".join(names[:_FEED_NAME_CAP]), rest)
+
+
+def _life_feed_lines(pairs, stages):
+    """The park's own life, as feed lines: pairs forming, and creatures
+    crossing into elderhood, retirement, or deciding a room is home.
+
+    Every one of these was already computed on each beat and thrown away. The
+    wording comes from announcements.txt keys that have been registered and
+    unreachable since the old window was retired -- `pair_formed_one` and its
+    five siblings -- so this gives them a way to be said rather than inventing
+    new ones.
+
+    ONE line per kind of event, however many creatures it covers. A line each
+    is what floods a screen reader, and these arrive unasked."""
+    lines = []
+
+    if pairs:
+        if len(pairs) == 1:
+            a, b, room = pairs[0]
+            lines.append(A.format_announcement(
+                "pair_formed_one",
+                cat_a_name=a.get("name", "one"),
+                cat_b_name=b.get("name", "another"),
+                room_name=room))
+        else:
+            lines.append(A.format_announcement(
+                "pair_formed_many",
+                pair_descriptions=_cap_names(
+                    ["%s and %s" % (a.get("name", "one"), b.get("name", "another"))
+                     for a, b, _r in pairs])))
+
+    if stages and len(stages) == 3:
+        elders, retirees, settled = stages
+        for group, one_key, many_key in (
+            (elders, "creature_became_elder_one", "creature_became_elder_many"),
+            (retirees, "creature_retired_one", "creature_retired_many"),
+            (settled, "creature_settled_one", "creature_settled_many"),
+        ):
+            names = [n for n, _sp in (group or []) if n]
+            if not names:
+                continue
+            if len(names) == 1:
+                lines.append(A.format_announcement(one_key, name=names[0]))
+            else:
+                lines.append(A.format_announcement(
+                    many_key, names=_cap_names(names)))
+    return [l for l in lines if l]
+
+
 def _den_feed_lines(state, result):
     """Turn a den_homecoming_pass result into warm feed lines using the game's
     own announcement wording, so what NVDA hears on the console matches what the
@@ -304,7 +367,9 @@ def tick_world(state, now, timescale=1.0):
     for room in state.get("rooms", []):
         for c in room.get("creatures", []):
             c["affection"] = max(0.0, c.get("affection", 0.5) - aff_dec)
-    _safe(lambda: E.progress_pairing(state, delta))
+    # Captured, not discarded: these are the park's own life and the feed is
+    # how anyone hears it. Both passes already computed this on every beat.
+    new_pairs = _safe(lambda: E.progress_pairing(state, delta)) or []
     _safe(lambda: E.progress_friendships(state, delta))
     # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
     # rate is unchanged; the world just no longer needs the app open to advance).
@@ -325,7 +390,7 @@ def tick_world(state, now, timescale=1.0):
     # brings them in while the player carries on.
     _safe(lambda: E.deliver_nesting(state, now=now))
     _safe(lambda: E.process_expecting(state, now=now))
-    _safe(lambda: E.life_stage_transitions_pass(state))
+    new_stages = _safe(lambda: E.life_stage_transitions_pass(state))
     # Resolve the den: overflow young that just grew up leave the nursery for
     # the wild (or the village if a disability keeps them from the wild); the
     # ones still growing stay, and a keep-cue fires once when they arrive. (The
@@ -335,7 +400,10 @@ def tick_world(state, now, timescale=1.0):
     _safe(lambda: E.elder_production_pass(state, now=now))
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
-    return _den_feed_lines(state, den_res) if den_res else []
+    lines = _life_feed_lines(new_pairs, new_stages)
+    if den_res:
+        lines.extend(_den_feed_lines(state, den_res))
+    return lines
 
 
 class Heartbeat(threading.Thread):
@@ -387,6 +455,16 @@ class Heartbeat(threading.Thread):
             # verbatim -- only the author name needs the file-edit hook.
             for line in events:
                 park.feed.append({"who": _voice, "text": line})
+            # A quiet observation, on its own, without being asked. This is
+            # what an ambient moment was always meant to be: hanging it off a
+            # `look` made it something you had to go and fetch. The console
+            # already paints, chimes and speaks anything that lands here, so
+            # the whole delivery problem was solved before this line existed.
+            # Rate-limited by ambient_interval_seconds, shared with the `look`
+            # path so a park can't say the same thing twice.
+            moment = _safe(lambda: P._ambient_moment(park.save_path))
+            if moment:
+                park.feed.append({"who": _voice, "text": moment})
 
 
 def make_handler(park, password):

@@ -22,6 +22,7 @@ shape with its own separate park.
 
 import difflib
 import json
+import os
 import random
 import re
 import shutil
@@ -3585,7 +3586,7 @@ def _expecting_view(state):
 _AMBIENT_LAST_WINDOW = {}
 
 
-def _ambient_moment():
+def _ambient_moment(save_path=None):
     """One quiet observation about the park, or '' -- at most one per
     `ambient_interval_seconds`, however often you look.
 
@@ -3606,8 +3607,22 @@ def _ambient_moment():
     pool = list(getattr(tff_engine, "AMBIENT_MOMENTS", []) or [])
     if not pool:
         return ""
-    path = str(tff_engine.STATE_FILE)
+    # Normalised through Path, and case-folded: the heartbeat hands us a
+    # string and the `look` path reads a Path object, and on Windows those
+    # stringify differently ('/tmp/p.json' vs '\\tmp\\p.json'). Keyed on the raw
+    # string the two never matched, so the marker they share to keep from
+    # repeating each other did nothing at all.
+    try:
+        path = os.path.normcase(str(Path(save_path or tff_engine.STATE_FILE)))
+    except (TypeError, ValueError):
+        path = str(save_path or tff_engine.STATE_FILE)
     window = int(time.time() // interval)
+    # First caller in a window wins, and there are two: a `look`, and (on a
+    # served park) the heartbeat pushing one into the shared feed without being
+    # asked. They share this marker deliberately -- both run in the server
+    # process, and the same observation arriving twice is worse than either way
+    # of delivering it. The heartbeat gets there first in practice, which is
+    # the one that reads like the park speaking rather than answering.
     if _AMBIENT_LAST_WINDOW.get(path) == window:
         return ""
     _AMBIENT_LAST_WINDOW[path] = window
