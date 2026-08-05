@@ -2499,6 +2499,70 @@ def main():
     check(tff_vocab.normalize_placeholders("[name] there", {}) == "[name] there",
           "...and a word turned off in it is left alone")
 
+    # --- what it takes to build a room you invented ------------------------
+    #
+    # The retired wxPython editor had a "Build recipe" box with a picker per
+    # ingredient. It went with that window, and the typing walkthrough never
+    # grew a replacement -- so every custom room type silently got the same
+    # four materials, and `build_recipe` appeared NOWHERE in the text layer:
+    # not at creation, not in the list of things `edit` can change. A real
+    # park had four hand-made room types, all costing stick 4 / leaf 4 /
+    # stone 3 / moss 2, none of it chosen.
+    print("\nWhat it takes to build:")
+    import json as _json
+
+    _rp = pathlib.Path(tempfile.mkdtemp(prefix="tff_recipe_"))
+    atexit.register(shutil.rmtree, _rp, ignore_errors=True)
+    _rs = str(_rp / "park.json")
+
+    def _R(text):
+        return tff_play.command(_rs, text, who="Recipe")
+
+    def _recipe(rid):
+        try:
+            return _json.load(open(tff_engine.ROOM_TYPES_DIR / (rid + ".json"),
+                                   encoding="utf-8")).get("build_recipe")
+        except Exception:
+            return None
+
+    _R("look")
+    _R("make a room"); _R("Moss Hollow"); _R("cat"); _R("food, water")
+    _typo = _R("moss 5, dewdrp 4")
+    check("dewdrop" in _typo,
+          "a typo'd material is caught with the real name suggested", _typo[:60])
+    check(_recipe("moss_hollow") is None,
+          "...and nothing is written while it's still being asked")
+    _bad = _R("unobtainium 3")
+    check("unobtainium" in _bad,
+          "a material that doesn't exist is refused by name", _bad[:60])
+    _R("moss 5, dewdrop 4, pinecone 2")
+    check(_recipe("moss_hollow") == {"moss": 5, "dewdrop": 4, "pinecone": 2},
+          "the recipe you gave is what gets saved", str(_recipe("moss_hollow")))
+
+    # The half that matters for rooms that already exist: changing it after.
+    _R("edit moss hollow"); _R("recipe"); _R("dewdrop 9, 2 moss")
+    check(_recipe("moss_hollow") == {"dewdrop": 9, "moss": 2},
+          "it can be changed afterwards, so old rooms needn't be remade",
+          str(_recipe("moss_hollow")))
+    # The number may lead or follow -- '2 moss' above, 'dewdrop 9' beside it.
+    check(_recipe("moss_hollow").get("moss") == 2,
+          "...and the count is understood either side of the word")
+
+    _R("edit moss hollow"); _R("name"); _R("Mossy Hollow")
+    check(_recipe("moss_hollow") == {"dewdrop": 9, "moss": 2},
+          "changing something else leaves the recipe alone")
+    _R("done")
+
+    _R("make a room"); _R("Star Nook"); _R("cat"); _R("food"); _R("skip")
+    check(_recipe("star_nook") == {"stick": 4, "leaf": 4, "stone": 3, "moss": 2},
+          "'skip' still gives the sensible default, as it always did")
+
+    # Positive control: without the question the walkthrough is three long, and
+    # every check above would pass against a room type nobody chose the cost of.
+    check(len(tff_play._ROOM_QUESTIONS) == 4
+          and tff_play._ROOM_QUESTIONS[-1][0] == "build_recipe",
+          "the question is the LAST one -- inserting it would re-point sessions")
+
     print("\n" + "=" * 48)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s): {_failures}")

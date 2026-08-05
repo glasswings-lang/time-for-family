@@ -942,6 +942,11 @@ ROOM_FIELD_WORDS = {
     "treasure_cost": ("cost", "treasure", "treasure cost"),
     "meters": ("what you look after", "care", "meters", "look after",
                "care for"),
+    # The first word listed is the one the game prints back, so this reads as
+    # "what it takes to build" in the menu rather than as a jargon word.
+    "build_recipe": ("what it takes to build", "recipe", "build recipe",
+                     "materials", "ingredients", "what it costs to build",
+                     "build cost"),
 }
 
 _FIELD_SETS = {

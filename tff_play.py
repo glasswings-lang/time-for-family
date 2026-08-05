@@ -9049,6 +9049,8 @@ def _room_edit_field_current(rid, key):
         return str(spec.get("default_slots", 4))
     if key == "treasure_cost":
         return str(spec.get("treasure_cost", 0))
+    if key == "build_recipe":
+        return _recipe_words(spec.get("build_recipe"))
     return "not set yet"
 
 
@@ -9080,6 +9082,12 @@ def _room_edit_values_for(field_key, value):
         return {"description": v}, None
     if field_key == "meters":
         return {"meters": v}, None
+    if field_key == "build_recipe":
+        # Wrapped under the field name: the updater looks for
+        # values["build_recipe"], so handing back the bare recipe made it find
+        # nothing, change nothing, and still say "changed".
+        parsed, err = _parse_build_recipe(v)
+        return (None, err) if err else ({"build_recipe": parsed}, None)
     if field_key in ("default_slots", "treasure_cost"):
         m = re.search(r"\d+", v)
         if not m:
@@ -9140,8 +9148,89 @@ _ROOM_QUESTIONS = [
     ("name", "make_room_ask_name"),
     ("species", "make_room_ask_species"),
     ("meters", "make_room_ask_meters"),
+    # Appended, never inserted: the step is an INDEX, so a question added in
+    # the middle re-points every session already in flight -- the exact silent
+    # mis-filing _heal_species_step exists to undo next door.
+    ("build_recipe", "make_room_ask_recipe"),
 ]
 _ROOM_QUESTION_BY_KEY = {key: ann for key, ann in _ROOM_QUESTIONS}
+
+
+def _known_build_items():
+    """Every item a recipe may name, lowercased -> the pool's own spelling.
+    Both dig pools, because a recipe may ask for either."""
+    out = {}
+    for pool in (getattr(tff_engine, "ITEMS_COMMON", []) or [],
+                 getattr(tff_engine, "ITEMS_UNCOMMON", []) or []):
+        for item in pool:
+            name = str(item).strip()
+            if name:
+                out.setdefault(name.lower(), name)
+    return out
+
+
+def _parse_build_recipe(text):
+    """'moss 5, dewdrop 4, pinecone 2' -> ({'moss': 5, ...}, None).
+
+    Returns (None, plain-English reason) if it can't. Deliberately forgiving in
+    the ways someone actually types: the number may come first ('5 moss'), a
+    part with no number means one of it, and the items are matched against the
+    real dig pools so a typo is caught HERE, with a suggestion, rather than
+    written into a room type nobody can ever build.
+
+    Multi-word items are the reason this isn't a one-line split: 'fabric scrap'
+    and 'mushroom cap' are both real, so the count is peeled off each part and
+    whatever is left is the item's name.
+    """
+    known = _known_build_items()
+    recipe, misses = {}, []
+    for part in re.split(r"[,;]+|\band\b", str(text or "")):
+        part = part.strip().strip(".!?")
+        if not part:
+            continue
+        count = 1
+        m = re.match(r"^(\d+)\s+(.*)$", part) or re.match(r"^(.*?)\s+(\d+)$", part)
+        if m:
+            a, b = m.group(1), m.group(2)
+            count = int(a) if a.isdigit() else int(b)
+            part = (b if a.isdigit() else a).strip()
+        part = _strip_lead(part.lower(), ("a", "an", "the", "some")).strip()
+        if not part:
+            continue
+        name = known.get(part) or known.get(part.rstrip("s"))
+        if not name:
+            # difflib rather than _partial_matches: a typo ('dewdrp') is a
+            # near-MISS, not a partial of anything, so prefix matching finds
+            # nothing. Items are short and the pool is small, so this is cheap.
+            close = difflib.get_close_matches(part, list(known), n=1, cutoff=0.7)
+            misses.append((part, known[close[0]] if close else ""))
+            continue
+        recipe[name] = max(1, min(99, count))
+    if misses:
+        first, near = misses[0]
+        if near:
+            return None, _say(
+                "make_room_recipe_unknown_near",
+                "I don't know of '{item}' to build with. Did you mean "
+                "'{near}'? You can dig for it in the park.",
+                item=first, near=near)
+        return None, _say(
+            "make_room_recipe_unknown",
+            "I don't know of '{item}' to build with. Say 'items' to see what "
+            "there is to dig up.", item=first)
+    if not recipe:
+        return None, _say(
+            "make_room_recipe_empty",
+            "Tell me what it takes, like 'moss 5, dewdrop 4' -- or say 'skip' "
+            "to use the usual sticks and leaves.")
+    return recipe, None
+
+
+def _recipe_words(recipe):
+    """A recipe as the game says it back: 'moss 5, dewdrop 4'."""
+    if not isinstance(recipe, dict) or not recipe:
+        return "nothing yet"
+    return _join_readable(["%s %d" % (k, v) for k, v in recipe.items()])
 
 
 def _room_author_id(name):
@@ -9235,6 +9324,15 @@ def _advance_room_session(save_path, session, text, who=""):
     elif key == "meters":
         if not _is_skip(answer) and answer:
             answers["meters"] = answer
+    elif key == "build_recipe":
+        # Same skip test the other three use -- one way to say "you pick".
+        if not answer or _is_skip(answer):
+            answers["build_recipe"] = {}      # {} -> the author's usual default
+        else:
+            parsed, err = _parse_build_recipe(answer)
+            if err:
+                return err                    # ask again, same step
+            answers["build_recipe"] = parsed
 
     # Advance, skipping any question already answered (e.g. a preset species).
     step += 1

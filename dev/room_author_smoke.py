@@ -148,8 +148,14 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     check("look after" in r.lower() or "food" in r.lower(),
           "species answered -> asks what you look after", r[:70])
     r = do("food, water")
+    check("build" in r.lower() and ("moss" in r.lower() or "skip" in r.lower()),
+          "meters answered -> asks what it takes to build one", r[:90])
+    # The walkthrough gained this fourth question when it turned out there was
+    # no way, at creation OR afterwards, to choose what a room you invented
+    # costs -- the old window's "Build recipe" box went with the window.
+    r = do("moss 5, dewdrop 4")
     check("build grotto" in r.lower() or "you can build" in r.lower(),
-          "meters answered -> the room type is finished", r[:90])
+          "recipe answered -> the room type is finished", r[:90])
     check("grotto" in tff_engine.ROOM_TYPES,
           "the walked-through room type loaded into ROOM_TYPES")
     check(set(tff_engine.room_type_compatible_species("grotto")) == {"fish", "snail"},
@@ -199,7 +205,8 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     check("glimmer" in r.lower() and "called" in r.lower(),
           "'yes' opens the room wizard pre-set to the new species", r[:90])
     do("Glimmer Pool")
-    r = do("you pick")  # species was preset, so meters is the last question
+    do("you pick")      # species was preset, so meters comes next
+    r = do("skip")      # ...then what it takes to build
     check("build glimmer pool" in r.lower(),
           "the auto-paired room finishes and is buildable", r[:90])
     check("glimmer_pool" in

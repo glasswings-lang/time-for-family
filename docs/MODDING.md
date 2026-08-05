@@ -377,6 +377,12 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   bracketed emote like `[laughs]` is left alone because it isn't a fill-in word.
   Add `yourword = name` to use another language, or `yourword = off` to stop
   one being filled in.
+- **`room_fields.txt`** — what `edit <a room type>` can change, including
+  **what it takes to build** (`recipe`, `materials`, `build recipe`). Say a
+  recipe as `moss 5, dewdrop 4, pinecone 2`; the number can come either side of
+  the word, and a part with no number means one of it. Materials are checked
+  against what's actually diggable, so a typo is caught with a suggestion
+  instead of being written into a room nobody can build.
 - **`everyone.txt`** — words meaning the WHOLE park (`care for the gang`).
 - **`everywhere.txt`** — words meaning every room.
 - **`grouping.txt`** — the "all / every / each" determiners.
