@@ -37,8 +37,8 @@ adopt <kind of animal> [into <room>]
     also:
       adopting, adopts
 
-autobreed [<on or off>]
-    with nothing after it, tells you which way it's set
+autobreed [<room>] [<on or off>]
+    with nothing after it, tells you which way it's set. Name a room to set just that one; add 'follow the park' to hand it back
     also:
       auto-breed, autobreeding
 

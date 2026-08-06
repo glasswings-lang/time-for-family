@@ -8155,29 +8155,171 @@ def where_can_i_go(save_path, word, who=""):
                 "them all.", places=where)
 
 
-def autobreed_status(save_path):
-    """Say which way auto-breeding is set, without changing it."""
+def _autobreed_exceptions_line(state):
+    """The rooms that have been given their own answer, as one line, or ''.
+
+    The status readout has to name these. A park-wide 'ON' while the mouse
+    house is quietly switched off is a lie by omission, and the whole reason
+    the bare 'autobreed' reports at all is that a switch you can't read is a
+    switch that lies to you."""
+    overrides = tff_engine.rooms_overriding_auto_breeding(state)
+    if not overrides:
+        return ""
+    on = [r.get("name", "?") for r, v in overrides if v]
+    off = [r.get("name", "?") for r, v in overrides if not v]
+    parts = []
+    if on:
+        parts.append(_say("autobreed_rooms_on", "breeding on their own: {rooms}",
+                          rooms=_join_readable(on[:_ROLL_CALL_MAX])))
+    if off:
+        parts.append(_say("autobreed_rooms_off", "held still: {rooms}",
+                          rooms=_join_readable(off[:_ROLL_CALL_MAX])))
+    return _say("autobreed_exceptions",
+                "Rooms with their own answer — {parts}.",
+                parts=_join_readable(parts))
+
+
+def autobreed_status(save_path, room=None):
+    """Say which way auto-breeding is set, without changing it. With a room,
+    says how that one room is set and whether that's its own answer or the
+    park's."""
     state = _load(save_path)
+    if room is not None:
+        effective = tff_engine.room_auto_breeding(state, room)
+        own = room.get("auto_breeding") is not None
+        name, word = room.get("name", "that room"), "ON" if effective else "OFF"
+        # Four literal keys rather than one built by string interpolation.
+        # A key assembled at run time is invisible to anything that scans the
+        # source, so dev/orphan_messages_smoke.py correctly reported all four
+        # as text the player could reword to no effect -- it had no way to see
+        # them being called.
+        if own and effective:
+            return _say("autobreed_room_status_own_on",
+                        "{room} has its own answer: auto-breeding is {word} "
+                        "there. Say 'autobreed follow the park in {room}' to hand "
+                        "it back.", room=name, word=word)
+        if own:
+            return _say("autobreed_room_status_own_off",
+                        "{room} has its own answer: auto-breeding is {word} "
+                        "there. Say 'autobreed follow the park in {room}' to hand "
+                        "it back.", room=name, word=word)
+        if effective:
+            return _say("autobreed_room_status_inherited_on",
+                        "{room} follows the park, so auto-breeding is {word} "
+                        "there. Say 'autobreed off in {room}' to give it its own "
+                        "answer.", room=name, word=word)
+        return _say("autobreed_room_status_inherited_off",
+                    "{room} follows the park, so auto-breeding is {word} "
+                    "there. Say 'autobreed on in {room}' to give it its own "
+                    "answer.", room=name, word=word)
+    extra = _autobreed_exceptions_line(state)
     if state.get("auto_breeding", False):
-        return _say("autobreed_status_on",
+        line = _say("autobreed_status_on",
                     "Auto-breeding is ON — pairs will have babies on their "
                     "own over time, even while you're away. Say 'autobreed "
                     "off' to stop that.")
-    return _say("autobreed_status_off",
-                "Auto-breeding is OFF — nobody will have babies unless you "
-                "say 'breed <room>'. Say 'autobreed on' if you'd like them to.")
+    else:
+        line = _say("autobreed_status_off",
+                    "Auto-breeding is OFF — nobody will have babies unless you "
+                    "say 'breed <room>'. Say 'autobreed on' if you'd like them to.")
+    return (line + " " + extra).strip() if extra else line
 
 
-def autobreed(save_path, on):
-    """Turn auto-breeding on or off for this park."""
+def autobreed(save_path, on, room=None):
+    """Turn auto-breeding on or off — for the whole park, or for one room.
+
+    With a room, `on` may also be None, meaning "stop having your own answer
+    and follow the park again"."""
     state = _load(save_path)
+    if room is not None:
+        effective = tff_engine.set_room_auto_breeding(state, room, on)
+        _save(state)
+        name = room.get("name", "that room")
+        if on is None:
+            return _say("autobreed_room_follow",
+                        "{room} follows the park again — auto-breeding is "
+                        "{word} there.", room=name,
+                        word="ON" if effective else "OFF")
+        if on:
+            return _say("autobreed_room_on",
+                        "Auto-breeding is ON in {room} — its pairs will have "
+                        "babies on their own, whatever the rest of the park "
+                        "is doing.", room=name)
+        return _say("autobreed_room_off",
+                    "Auto-breeding is OFF in {room} — nothing there will "
+                    "breed unless you say 'breed {room}'. The rest of the "
+                    "park is unaffected.", room=name)
     set_auto_breeding(state, on)
     _save(state)
+    extra = _autobreed_exceptions_line(state)
     if on:
-        return ("Auto-breeding is ON - bonded pairs will have babies on their "
+        line = ("Auto-breeding is ON - bonded pairs will have babies on their "
                 "own over time, even between your visits.")
-    return ("Auto-breeding is OFF - pairs will only breed when you say "
-            "'breed <room>'.")
+    else:
+        line = ("Auto-breeding is OFF - pairs will only breed when you say "
+                "'breed <room>'.")
+    return (line + " " + extra).strip() if extra else line
+
+
+def _autobreed_parse(state, rest):
+    """Read 'autobreed [<room>] [on|off|follow the park]'.
+
+    Returns (room_or_None, verdict) where verdict is True (on), False (off),
+    None (follow the park again) or the string 'status' for "just tell me".
+
+    The room is found by looking for any of the park's actual room names in
+    the text, longest first so 'the mouse house' isn't claimed by a room
+    called 'House'. Matching against the save rather than a pattern means
+    this needs no word list of its own and works for whatever anyone named
+    their rooms.
+
+    A room named with no on/off word REPORTS rather than switching. The old
+    parser read "anything that isn't an off-word" as ON, so 'autobreed the
+    mouse house' would silently turn it on when the person was plainly asking
+    a question -- the same dead end that made a bare 'autobreed' answer worth
+    having in the first place.
+    """
+    text = " ".join((rest or "").lower().split())
+    room, best_key = None, ""
+    for r in (state.get("rooms") or []):
+        name = " ".join((r.get("name") or "").lower().split())
+        # A leading article is optional on both sides. A room called "the
+        # mouse house" must answer to 'mouse house' -- it said "there's no
+        # room called 'mouse house'" while listing "the mouse house" as one of
+        # the rooms you could name, which is the game arguing with itself.
+        for key in (name, _strip_lead(name, ("the", "a", "an")).strip()):
+            if key and key in text and len(key) > len(best_key):
+                room, best_key = r, key
+    if best_key:
+        text = " ".join(text.replace(best_key, " ", 1).split())
+    # Whole words, never substrings. 'on' lives inside 'moon' and 'no' inside
+    # 'nothing', so a substring test on a room name we failed to match would
+    # read 'autobreed the moon pool' as "switch the entire park on".
+    ordered = [w.strip(".,!?'\"") for w in text.split()]
+    words = {w for w in ordered if w}
+    follow = words & {"follow", "follows", "default", "inherit", "clear", "park"}
+    off = words & {"off", "stop", "disable", "no", "none"}
+    on = words & {"on", "yes", "enable", "start"}
+    filler = {"the", "a", "an", "in", "for", "to", "of", "and", "room", "again",
+              "please", "back", "it", "its", "this", "that"}
+    accounted = follow | off | on | filler
+    # In the order they typed it. A set here quietly alphabetises, so a
+    # mistyped 'mose house' came back as "there's no room called 'house mose'"
+    # -- which reads as the game garbling you on top of not finding it.
+    leftover = [w for w in ordered if w and w not in accounted]
+    # Something we couldn't account for, and no room matched: almost certainly
+    # a mistyped room name. Say so rather than quietly doing it park-wide --
+    # switching the whole park because a name was misspelled is the worst
+    # place this could land.
+    if room is None and leftover:
+        return "unknown", " ".join(leftover)
+    if follow:
+        return room, (None if room is not None else "status")
+    if off:
+        return room, False
+    if on:
+        return room, True
+    return room, "status"
 
 
 def _backup_before_reset(save_path):
@@ -9360,6 +9502,67 @@ def _begin_setting_edit(save_path, phrase, who=""):
             if raw.startswith(word):
                 key, raw = k, raw[len(word):].strip(" to=:")
                 break
+    if key is None and raw:
+        # Partial names. The settings list ends by telling you to say
+        # "change <the one you mean>", and then only accepted the label
+        # verbatim -- so 'change life pace', which is what the dial is
+        # actually called, fell all the way through to "I couldn't find a
+        # critter or a room called 'life pace'". An instruction the game
+        # gives you and then doesn't understand is worse than no instruction.
+        #
+        # Longest name-portion first, so whatever is left over is the value
+        # ('change life pace to 2'). Candidates are collected as KEYS, not
+        # labels, because a dial answers to both its sentence and its raw
+        # name -- 'life' hits "how fast life goes" and "lifecycle_pace", and
+        # those are one dial, not an ambiguity.
+        # Whole words, never substrings -- 'pace' lives inside 'space', so a
+        # substring test matched 'life pace' against "what one more space
+        # costs" and called it ambiguous. Raw keys are split on underscore too,
+        # so 'pace' reaches lifecycle_pace by its own name as well as by its
+        # sentence.
+        def _toks_of(phrase):
+            return {t for t in phrase.replace("_", " ").split() if t}
+
+        # No joiner word list here on purpose: 'to' is not a word any dial's
+        # name uses, so the `probe <= known` test below already refuses to
+        # swallow it, and the remainder gets stripped of it downstream. A
+        # three-word tuple written here would be three more player words
+        # trapped in code -- which dev/vocab_surfacing_smoke.py caught.
+        toks = raw.split()
+        # Every word of a dial's name is a word some dial actually uses. A
+        # token that matches nothing anywhere is the VALUE, so a cut that
+        # swallows it is too long -- without this, 'change life pace to 2'
+        # ate the 2 into the name and then stopped to ask what the value
+        # should be, having just been told.
+        known = set()
+        for word in words:
+            known |= _toks_of(word)
+        for cut in range(len(toks), 0, -1):
+            probe = set(toks[:cut])
+            if not probe <= known:
+                continue
+            scored = {}
+            for word, k in words.items():
+                hit = len(probe & _toks_of(word))
+                if hit:
+                    scored[k] = max(scored.get(k, 0), hit)
+            if not scored:
+                continue
+            # Best match wins outright when it matches more of what they typed
+            # than anything else. 'breeding chance' hits two words of "chance a
+            # breeding tries succeeds" and one of every other dial with the
+            # word 'chance' in it -- that is an answer, not an ambiguity.
+            best = max(scored.values())
+            winners = [k for k, v in scored.items() if v == best]
+            if len(winners) == 1:
+                key = winners[0]
+                raw = " ".join(toks[cut:]).strip(" to=:")
+                break
+            if cut == len(toks):
+                labels = sorted({tff_vocab.SETTING_LABELS.get(k, k) for k in winners})
+                return _say("settings_which",
+                            "Which one do you mean — {options}?",
+                            options=_join_readable(labels[:_ROLL_CALL_MAX]))
     if key is None:
         return None
     # 'change X to Y' in one line, or ask.
@@ -11027,8 +11230,22 @@ def _run_command(save_path, text, who=""):
         # can't read is a switch that lies to you.
         if not low:
             return autobreed_status(save_path)
-        return autobreed(save_path,
-                         not any(w in low for w in ("off", "stop", "disable", "no")))
+        # A room may carry its own answer, because one switch is the wrong
+        # grain: mice fill a room faster than you can build slots for them
+        # while something slower sits at two pairs for days.
+        _room, _verdict = _autobreed_parse(_load(save_path), low)
+        if _room == "unknown":
+            _names = [r.get("name", "") for r in _load(save_path).get("rooms", [])
+                      if r.get("name")]
+            return _say("autobreed_no_such_room",
+                        "There's no room called '{name}'. Say 'autobreed on' "
+                        "or 'autobreed off' for the whole park, or name a "
+                        "room: {rooms}.",
+                        name=_verdict, rooms=", ".join(_names[:_ROLL_CALL_MAX])
+                        or "you haven't built any yet")
+        if _verdict == "status":
+            return autobreed_status(save_path, room=_room)
+        return autobreed(save_path, _verdict, room=_room)
     if _g == "reset":
         return reset(save_path, "confirm" in rest.lower())
     if _g == "reload":
