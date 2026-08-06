@@ -3341,7 +3341,10 @@ def auto_breed_offline_catchup(state, elapsed_seconds):
     # there -- one real park reached a thousand animals in a single room that
     # way, and its keeper believed the whole time that it "came turned off".
     # Nothing that fills a park behind someone's back gets to be the default.
-    if not state.get("auto_breeding", False) or elapsed_seconds <= 0:
+    # A park switched off can still hold one room that was switched on, so the
+    # gate asks about the park AND its rooms. The per-room check happens again
+    # inside the loop below; this one only decides whether there's any work.
+    if not any_auto_breeding(state) or elapsed_seconds <= 0:
         return [], []
     interval = max(60, int(SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
     n_intervals = min(168, int(elapsed_seconds // interval))
@@ -3366,10 +3369,16 @@ def auto_breed_offline_catchup(state, elapsed_seconds):
     for _ in range(n_intervals):
         sim_now += interval
         for room in state["rooms"]:
+            if not room_auto_breeding(state, room):
+                continue
             status, payload = attempt_breed(state, room["id"], now=sim_now)
             if status == "conceived" and payload is not None:
                 conceptions_during_catchup.append((room["name"], payload))
-        village_births.extend(auto_breed_village(state))
+        # The village isn't a room and has no switch of its own, so it follows
+        # the park. Without this it would keep breeding while the park was off
+        # merely because one room had been switched on.
+        if state.get("auto_breeding", False):
+            village_births.extend(auto_breed_village(state))
         # Mature any expecting records whose due_at has passed by this
         # iteration's simulated time. Each becomes a birth record.
         for birth in process_expecting(state, now=sim_now):
@@ -5187,6 +5196,63 @@ def set_auto_breeding(state, on):
     value = bool(on)
     state["auto_breeding"] = value
     return value
+
+
+# --- per-room auto-breeding ------------------------------------------- #
+#
+# One park-wide switch is the wrong grain, because species aren't. Mice fill
+# a room faster than you can build slots for them; something slower can sit
+# at two pairs for days. With a single switch your only options are "the mice
+# overrun everything" or "nothing grows at all", and the price of the first
+# is paid in materials -- twenty minutes of digging to build enough slots for
+# a population that grew while you weren't asking it to.
+#
+# So a room may carry its own answer. Absent means "follow the park", which is
+# what every existing save has, so nothing changes for anyone who hasn't asked
+# for it.
+
+def room_auto_breeding(state, room):
+    """Whether THIS room breeds on its own. The room's own setting wins when
+    it has one; otherwise the park-wide setting applies."""
+    own = (room or {}).get("auto_breeding")
+    if own is None:
+        return bool(state.get("auto_breeding", False))
+    return bool(own)
+
+
+def set_room_auto_breeding(state, room, on):
+    """Give one room its own answer, or hand it back to the park.
+
+    `on` True/False sets the room's own setting; None clears it so the room
+    follows the park again. Returns the effective value afterwards.
+    """
+    if room is None:
+        return bool(state.get("auto_breeding", False))
+    if on is None:
+        room.pop("auto_breeding", None)
+    else:
+        room["auto_breeding"] = bool(on)
+    return room_auto_breeding(state, room)
+
+
+def rooms_overriding_auto_breeding(state):
+    """(room, effective_bool) for every room that has been given its own
+    answer -- what the status readout has to name, because a switch you can't
+    read is a switch that lies to you."""
+    out = []
+    for room in state.get("rooms", []) or []:
+        if room.get("auto_breeding") is not None:
+            out.append((room, bool(room["auto_breeding"])))
+    return out
+
+
+def any_auto_breeding(state):
+    """True when the park or any single room breeds on its own. The gate for
+    whether the catch-up pass has any work at all -- a park switched off can
+    still have one room that was switched on."""
+    if state.get("auto_breeding", False):
+        return True
+    return any(r.get("auto_breeding") for r in (state.get("rooms") or []))
 
 
 def apply_settings(state, new_settings):

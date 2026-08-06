@@ -81,6 +81,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "settings_how_to_change": "Say 'settings all' for the rest, or 'change "
                               "<the one you mean>'.",
     "settings_ask": "The {thing}. What should it be now? (right now: {current})",
+    # A partial dial name that fits more than one. Asks rather than guessing,
+    # and rather than dead-ending on "that isn't a critter".
+    "settings_which": "Which one do you mean — {options}?",
     "settings_changed": "Right -- {thing} is now {value}.",
     "settings_left": "Left it as it was.",
     "settings_need_value": "Tell me what it should be.",
@@ -1029,6 +1032,36 @@ DEFAULT_ANNOUNCEMENTS = {
         "Auto-breeding is OFF — nobody will have babies unless you say "
         "'breed <room>'. Say 'autobreed on' if you'd like them to.",
 
+    # ---- a single room holding its own answer ----
+    # One switch is the wrong grain: mice fill a room faster than you can build
+    # slots for them while something slower sits at two pairs for days.
+    "autobreed_room_on":
+        "Auto-breeding is ON in {room} — its pairs will have babies on their "
+        "own, whatever the rest of the park is doing.",
+    "autobreed_room_off":
+        "Auto-breeding is OFF in {room} — nothing there will breed unless you "
+        "say 'breed {room}'. The rest of the park is unaffected.",
+    "autobreed_room_follow":
+        "{room} follows the park again — auto-breeding is {word} there.",
+    "autobreed_room_status_own_on":
+        "{room} has its own answer: auto-breeding is {word} there. Say "
+        "'autobreed follow the park in {room}' to hand it back.",
+    "autobreed_room_status_own_off":
+        "{room} has its own answer: auto-breeding is {word} there. Say "
+        "'autobreed follow the park in {room}' to hand it back.",
+    "autobreed_room_status_inherited_on":
+        "{room} follows the park, so auto-breeding is {word} there. Say "
+        "'autobreed off in {room}' to give it its own answer.",
+    "autobreed_room_status_inherited_off":
+        "{room} follows the park, so auto-breeding is {word} there. Say "
+        "'autobreed on in {room}' to give it its own answer.",
+    "autobreed_exceptions": "Rooms with their own answer — {parts}.",
+    "autobreed_rooms_on": "breeding on their own: {rooms}",
+    "autobreed_rooms_off": "held still: {rooms}",
+    "autobreed_no_such_room":
+        "There's no room called '{name}'. Say 'autobreed on' or 'autobreed "
+        "off' for the whole park, or name a room: {rooms}.",
+
     # ---- a crowded room, in a couple of lines instead of a roll call ----
     "room_glance_who":
         "{who} live here.",
@@ -1093,9 +1126,14 @@ DEFAULT_ANNOUNCEMENTS = {
     "edit_no_room":
         "I couldn't find a room called '{token}' to change. Your rooms are: "
         "{options}.",
+    # Names all THREE kinds of thing 'change' can act on. It used to name only
+    # critters and rooms, so someone following the settings list -- which ends
+    # by saying "change <the one you mean>" -- got told their park dial wasn't
+    # a critter, which is true and no help at all.
     "edit_no_target":
-        "I couldn't find a critter or a room called '{token}'. Your critters: "
-        "{crit}. Your rooms: {rooms}.",
+        "I couldn't find a critter, a room or a park setting called '{token}'. "
+        "Your critters: {crit}. Your rooms: {rooms}. Say 'settings' to hear "
+        "the park's dials.",
     "edit_room_or_type":
         "'{token}' is your room. Renaming just that one: 'rename {token} to "
         "<new name>' -- or 'remember {token} as <name>' for a name only you "
@@ -1319,6 +1357,26 @@ _ANNOUNCEMENT_DOCS = {
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
     "autobreed_status_on": "(no placeholders)",
+    "autobreed_room_on": "{room} = the room being switched on",
+    "autobreed_room_off": "{room} = the room being switched off",
+    "autobreed_room_follow":
+        "{room} = the room handed back to the park; {word} = ON or OFF, which "
+        "way the park is set",
+    "autobreed_room_status_own_on":
+        "{room} = the room asked about; {word} = ON or OFF",
+    "autobreed_room_status_own_off":
+        "{room} = the room asked about; {word} = ON or OFF",
+    "autobreed_room_status_inherited_on":
+        "{room} = the room asked about; {word} = ON or OFF (the park's answer)",
+    "autobreed_room_status_inherited_off":
+        "{room} = the room asked about; {word} = ON or OFF (the park's answer)",
+    "autobreed_exceptions":
+        "{parts} = the on-list and off-list, already joined into one readable "
+        "phrase",
+    "autobreed_rooms_on": "{rooms} = rooms switched on by themselves",
+    "autobreed_rooms_off": "{rooms} = rooms switched off by themselves",
+    "autobreed_no_such_room":
+        "{name} = the room name they typed; {rooms} = the rooms that do exist",
     "autobreed_status_off": "(no placeholders)",
     "room_glance_who": "{who} = the kinds and how many, e.g. '282 tribbles'",
     "room_glance_all_well": "(no placeholders)",
@@ -1624,6 +1682,7 @@ _ANNOUNCEMENT_DOCS = {
     "settings_header": "(no placeholders)",
     "settings_how_to_change": "(no placeholders)",
     "settings_ask": "{thing} = the dial's name, {current} = what it is now",
+    "settings_which": "{options} = the dial names the partial name could mean",
     "settings_changed": "{thing} = the dial's name, {value} = its new value",
     "settings_left": "(no placeholders)",
     "settings_need_value": "(no placeholders)",

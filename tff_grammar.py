@@ -144,9 +144,11 @@ VERBS = {
     "accepts": {"slots": [(None, "room", True)],
                 "example": "accepts {room}",
                 "note": "which animals a room will take"},
-    "autobreed": {"slots": [(None, "onoff", False)],
+    "autobreed": {"slots": [(None, "room", False), (None, "onoff", False)],
                   "example": "autobreed",
-                  "note": "with nothing after it, tells you which way it's set"},
+                  "note": "with nothing after it, tells you which way it's "
+                          "set. Name a room to set just that one; add 'follow "
+                          "the park' to hand it back"},
     "species": {"slots": [(None, "letter", False)], "example": "species"},
     "rooms":  {"slots": [], "example": "rooms"},
     "bonds":  {"slots": [(None, "room|place", False)],
