@@ -198,7 +198,10 @@ INTERNAL = {
     # refusal from something that actually happened. Nobody types them.
     # (They ARE coupled to the shipped wording -- reword those lines heavily in
     # announcements.txt and detection could stop matching. A real fragility, but
-    # a different problem from words trapped in code.)
+    # a different problem from words trapped in code. Written up properly in
+    # docs/design/refusals-by-name-not-by-wording.md, 2026-08-09: the fix is to
+    # ask WHICH message was sent rather than what it said, since every one of
+    # them already has a name that survives rewording. Not a one-sitting job.)
     "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
     "tff_playlog.py:_STUCK_MARKERS": "matches the game's own refusal replies",
     # Internal state keys, not words. These are the names apply_elapsed_time
