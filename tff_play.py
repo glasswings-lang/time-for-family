@@ -2929,6 +2929,47 @@ def _load_view_words():
 
 
 
+def _phrase_pattern(phrase):
+    """Turn one phrasings.txt phrase into a start-of-line pattern.
+
+    Two markers, and no more, because the person writing this file is not a
+    programmer:
+
+        the word          must be there
+        [the word]        may be there
+        one|of|these      must be there, any one of them
+        [one|of|these]    may be there, any one of them
+
+    That is enough to say a whole family of questions on one readable line:
+
+        what [animals|species|critters] [are] [there] in   = look
+
+    which is the same 1,280 phrasings the code used to hold as a regex nobody
+    outside the source could see, let alone change. Writing them out as plain
+    lines would have produced a file too long to read, which is why this
+    earned a syntax rather than an enumeration.
+
+    A phrase with neither marker compiles exactly as it always did, so every
+    line already in anyone's file behaves identically.
+    """
+    parts = []
+    for tok in (phrase or "").strip().split():
+        optional = tok.startswith("[") and tok.endswith("]")
+        body = tok[1:-1] if optional else tok
+        alts = [a for a in body.split("|") if a]
+        if not alts:
+            continue
+        group = "|".join(re.escape(a) for a in alts)
+        if len(alts) > 1:
+            group = "(?:%s)" % group
+        parts.append(r"(?:%s\s+)?" % group if optional else group + r"\s+")
+    if not parts:
+        # An empty phrase would otherwise compile to "matches everything" and
+        # rewrite every command the player typed.
+        return r"(?!)"
+    return r"^\s*" + "".join(parts) + r"(?=\S)"
+
+
 def _load_phrasing_rewrites():
     """Read park_words/phrasings.txt (seed on first access): 'phrase = verb'
     per line -> list of (compiled_regex, replacement_string). Each regex is
@@ -2938,9 +2979,7 @@ def _load_phrasing_rewrites():
     path = _vocab_phrasings_path()
     _seed_file(path, _phrasings_template())
     def _compile(phrase, verb):
-        return (re.compile(r"^\s*" + re.escape(phrase.strip()) + r"\s+(?=\S)",
-                           re.I),
-                verb.strip() + " ")
+        return (re.compile(_phrase_pattern(phrase), re.I), verb.strip() + " ")
 
     def _force_movement(pairs):
         """Pin the movement phrases to navigation (they used to mean 'look'),
@@ -2968,7 +3007,7 @@ def _load_phrasing_rewrites():
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError:
-        return _force_movement(_DEFAULT_PHRASING_REWRITES)
+        return _force_movement(tff_play_core.shipped_phrasings())
     pairs = []
     for line in raw.splitlines():
         line = line.strip()
@@ -2979,7 +3018,7 @@ def _load_phrasing_rewrites():
         verb = verb.strip().lower()
         if phrase and verb:
             pairs.append((phrase, verb))
-    return _force_movement(pairs or list(_DEFAULT_PHRASING_REWRITES))
+    return _force_movement(pairs or list(tff_play_core.shipped_phrasings()))
 
 
 
@@ -10303,21 +10342,10 @@ _DEFAULT_POLITE_LEAD_RE = re.compile(
 # The SIMPLE prefix rewrites ('where is', 'how many', 'go to', 'top up') live
 # in park_words/phrasings.txt so operators can add their own -- see
 # _load_phrasing_rewrites.
-_QUESTION_LEAD = (
-    # 'what animals are there IN the nook' -> look at that room. The bare forms
-    # ('what animals are there') are whole-line catalog questions above; the
-    # moment a room is named it's really a look, and used to fall off a cliff
-    # into the help text.
-    (re.compile(r"^\s*wh(?:at|o)(?:'?s)?\s+(?:animals?|species|critters?|"
-                r"creatures?|pets?)?\s*(?:are|is|'?s)?\s*(?:there\s+)?"
-                r"(?:live|living|lives)?\s*in\s+(?=\S)", re.I), "look "),
-    # 'what can I adopt INTO Glade 6' / 'what can live in the nook' -> which
-    # animals that room actually takes.
-    (re.compile(r"^\s*wh(?:at|o)\s+(?:animals?|species|critters?|creatures?)?"
-                r"\s*(?:can|could|may)\s+(?:i\s+)?"
-                r"(?:adopt|put|keep|have|welcome|go|live|stay)\s+"
-                r"(?:in|into|inside)\s+(?=\S)", re.I), "accepts "),
-)
+# The 'what animals are there IN <room>' family now lives in
+# park_words/phrasings.txt as eight readable lines, using the
+# [optional] / this|or|that markers _phrase_pattern understands.
+# See tff_play_core._question_lead_lines.
 
 # The whole-line "what's available?" questions used to be six patterns here.
 # They are now plain lines seeded into park_words/questions.txt (see
@@ -10396,11 +10424,6 @@ def _normalize_input(text):
         if pat.match(t):
             t = pat.sub(repl, t, count=1).strip()
             break
-    else:
-        for pat, repl in _QUESTION_LEAD:
-            if pat.match(t):
-                t = pat.sub(repl, t, count=1).strip()
-                break
     return t or (text or "").strip()
 
 

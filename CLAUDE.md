@@ -124,7 +124,7 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
   not on the `_*_VERBS` frozensets (those are derived, kept for the ratchet test).
 - **`dev/vocab_surfacing_smoke.py` is a RATCHET** on player words trapped in
   code. Its `MAX_TODO` may only go DOWN. Surfacing a list means moving it to
-  `SURFACED` and lowering the number. Currently **7**.
+  `SURFACED` and lowering the number. Currently **6**.
   **It read 4 until 2026-07-28, and that number was false** — the old scan
   regex-matched `tff_play.py` only, for a fixed list of name suffixes, assigned
   only to `frozenset(`/`(`, only at module level. Everything in `tff_vocab` /

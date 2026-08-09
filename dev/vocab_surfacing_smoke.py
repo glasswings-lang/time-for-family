@@ -186,7 +186,6 @@ TODO_SURFACE = {
 
 
     # --- question shapes with player phrasings baked into regexes.
-    "tff_play.py:_QUESTION_LEAD": "'what animals are there IN <room>' sub-clause forms",
 
     # --- second copies that have already drifted from the real word lists.
     # These are the BUG hardcoding causes, not just an editability problem.
@@ -299,7 +298,7 @@ INTERNAL = {
 # and the growing-up words -> 17. Leaving words, time words, picking words,
 # and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
 # real verb tokens in actions.txt -> 10.
-MAX_TODO = 7
+MAX_TODO = 6
 
 
 # --- the census ---------------------------------------------------------------
