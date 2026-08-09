@@ -1690,6 +1690,7 @@ def _seed_all_word_files():
     _vd = _vocab_dir()
     for _reader in (tff_vocab.kind_words, tff_vocab.emote_words,
                     tff_vocab.little_words, tff_vocab.joining_words,
+                    tff_vocab.off_words,
                     tff_vocab.looking_words, tff_vocab.going_phrases,
                     tff_vocab.number_words, tff_vocab.answer_words,
                     tff_vocab.plural_words, tff_vocab.closeness_words,
