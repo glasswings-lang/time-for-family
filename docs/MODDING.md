@@ -381,6 +381,11 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   and put your own in, one per line. A room's own name always wins over
   anything on this list, so a room called `the front yard` stays findable
   whatever you do here.
+- **`room_wordiness.txt`** — extra words you can put in front of a room's
+  name. A room called `Indoor 1` is also found as `the indoor room Indoor 1`
+  or `the room Indoor 1`. Add your own, or turn one off. The room's real name
+  is always tried first, so a room you actually called `The Room Upstairs` is
+  found as itself and nothing here can eat it.
 - **`living_frame.txt`** — the shape of `let mice live in the barn`: the words
   it may begin with (`yourword = start`) and the word between the animal and
   the room (`yourword = middle`). Turning one off is how you get a name back —

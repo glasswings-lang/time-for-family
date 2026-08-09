@@ -117,6 +117,8 @@ __all__ = [
     "_vocab_everyone_path", "_vocab_everywhere_path",
     "_vocab_grouping_path", "_vocab_groups_path", "_vocab_living_path",
     "_vocab_living_frame_path", "_LIVING_FRAME_TEMPLATE",
+    "_vocab_room_wordiness_path", "_ROOM_WORDINESS_TEMPLATE",
+    "_load_room_qualifiers",
     "_DEFAULT_LIVING_FRONT", "_DEFAULT_LIVING_MID",
     "_vocab_meters_path", "_vocab_newcomers_path", "_vocab_paging_path",
     "_vocab_paying_path", "_vocab_phrasings_path", "_vocab_places_path",
@@ -293,17 +295,92 @@ def _resolve_species(name):
     return None
 
 _ROOM_QUALIFIERS = (
-    "the indoor room ", "the outdoor room ", "indoor room ", "outdoor room ",
-    "the room ", "indoor ", "outdoor ", "room ", "the ",
+    "the indoor room", "the outdoor room", "indoor room", "outdoor room",
+    "the room", "indoor", "outdoor", "room", "the",
 )
 
+_ROOM_WORDINESS_TEMPLATE = (
+    "# Extra words people put in FRONT of a room's name.\n"
+    "#\n"
+    "# A room called 'Indoor 1' is found by all of these:\n"
+    "#\n"
+    "#   move Pebble to Indoor 1\n"
+    "#   move Pebble to the indoor room Indoor 1\n"
+    "#   move Pebble to the room Indoor 1\n"
+    "#\n"
+    "# because the words in this file are stepped over when the name alone\n"
+    "# doesn't match anything. Add your own, or turn one off:\n"
+    "#\n"
+    "#   das zimmer          (add your own -- one per line, spaces are fine)\n"
+    "#   outdoor = off       (turn a shipped one off)\n"
+    "#\n"
+    "# The room's REAL name is always tried first, so a room you actually\n"
+    "# called 'The Room Upstairs' is found as itself and nothing here can\n"
+    "# eat it. These only ever get a second try after the plain name failed.\n"
+    "#\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+    "#\n"
+    "# --- The ones the game ships with ---\n"
+    + "".join("%s\n" % w for w in _ROOM_QUALIFIERS)
+)
+
+_ROOM_WORDINESS_CACHE = {"mtime": None, "data": None}
+
+
+def _vocab_room_wordiness_path():
+    return _vocab_dir() / "room_wordiness.txt"
+
+
+def _load_room_qualifiers():
+    """The extra words allowed in front of a room name, longest first.
+
+    Longest first is load-bearing: 'the indoor room' has to be tried before
+    'the', or the longer phrase never matches and 'indoor room Indoor 1'
+    becomes 'indoor room Indoor 1' minus 'the' -- still not a room.
+    """
+    path = _vocab_room_wordiness_path()
+    _seed_file(path, _ROOM_WORDINESS_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _ROOM_WORDINESS_CACHE["data"] is not None and _ROOM_WORDINESS_CACHE["mtime"] == mt:
+        return _ROOM_WORDINESS_CACHE["data"]
+    import tff_vocab
+    words = set(_ROOM_QUALIFIERS)
+    off = tff_vocab.off_words(_vocab_dir())
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = ""
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = (x.strip().lower() for x in line.split("=", 1))
+            if w and t in off:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    data = tuple(sorted(words, key=len, reverse=True))
+    _ROOM_WORDINESS_CACHE["mtime"], _ROOM_WORDINESS_CACHE["data"] = mt, data
+    return data
+
+
 def _strip_room_qualifier(key):
-    """Drop a leading room-type qualifier the model likes to prepend, so
-    'indoor room Indoor 1' resolves to the room actually named 'Indoor 1'.
-    Returns the stripped key, or the original if nothing matched."""
-    for q in _ROOM_QUALIFIERS:
-        if key.startswith(q):
-            return key[len(q):].strip()
+    """Drop a leading room-type qualifier so 'indoor room Indoor 1' resolves
+    to the room actually named 'Indoor 1'. Returns the stripped key, or the
+    original if nothing matched.
+
+    Only ever reached AFTER an exact name match has failed, so a room really
+    called 'The Room Upstairs' is found as itself and nothing here can eat it.
+    """
+    for q in _load_room_qualifiers():
+        if key.startswith(q + " "):
+            return key[len(q) + 1:].strip()
     return key
 
 class _Ambiguous(Exception):
@@ -1704,6 +1781,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_describing_path(), _describing_template())
     _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
     _seed_file(_vocab_living_frame_path(), _LIVING_FRAME_TEMPLATE)
+    _seed_file(_vocab_room_wordiness_path(), _ROOM_WORDINESS_TEMPLATE)
     _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
     _seed_file(_vocab_session_path(), _session_template())
     _seed_file(_vocab_questions_path(), _questions_template())

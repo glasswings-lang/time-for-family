@@ -69,7 +69,7 @@ Each UI module pulls the names it needs via `import X` + `globals().update({k:v 
 - `assets/text/`, `assets/types/` — **factory** copies of modder-editable content. Read-only after first launch.
 - `user_data/text/`, `user_data/types/` — **live** copies. On first launch `ensure_user_data_dir()` copies the assets/ trees here; from then on every read and write goes through user_data/. Path constants `TEXT_DIR`, `TYPES_DIR`, `SPECIES_DIR`, `ROOM_TYPES_DIR` all point under user_data/. `ASSETS_TEXT_DIR` / `ASSETS_TYPES_DIR` are read-only originals; only `ensure_user_data_dir()` reads them.
 - `state.json` / `<save>.json` — saved game state, auto-saved as the player plays. Moss's live park is `user_data/server_park.json` (multiplayer host); solo saves live in the project root or per-kin dirs.
-- `park_words/*.txt` — hand-editable vocabulary for the text parser. `_load_*_words()` helpers read them; `_DEFAULT_*` in code (and the tables in `tff_vocab`) are the seeds. ~34 files; `docs/MODDING.md` lists them all with examples. Note `critter_fields.txt` / `room_fields.txt` carry BOTH halves of a field's vocabulary — the first word listed for a key is the one the game prints back, so a translation moves the menu too. Don't reintroduce a separate label list.
+- `park_words/*.txt` — hand-editable vocabulary for the text parser. `_load_*_words()` helpers read them; `_DEFAULT_*` in code (and the tables in `tff_vocab`) are the seeds. ~35 files; `docs/MODDING.md` lists them all with examples. Note `critter_fields.txt` / `room_fields.txt` carry BOTH halves of a field's vocabulary — the first word listed for a key is the one the game prints back, so a translation moves the menu too. Don't reintroduce a separate label list.
 
 **Shipped content:**
 
@@ -124,7 +124,7 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
   not on the `_*_VERBS` frozensets (those are derived, kept for the ratchet test).
 - **`dev/vocab_surfacing_smoke.py` is a RATCHET** on player words trapped in
   code. Its `MAX_TODO` may only go DOWN. Surfacing a list means moving it to
-  `SURFACED` and lowering the number. Currently **3**.
+  `SURFACED` and lowering the number. Currently **2**.
   **It read 4 until 2026-07-28, and that number was false** — the old scan
   regex-matched `tff_play.py` only, for a fixed list of name suffixes, assigned
   only to `frozenset(`/`(`, only at module level. Everything in `tff_vocab` /
