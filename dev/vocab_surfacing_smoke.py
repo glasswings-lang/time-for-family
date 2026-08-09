@@ -145,8 +145,16 @@ TODO_SURFACE = {
     # not a straight surfacing -- don't move them just to lower the number.
     "tff_play_core.py:_ROOM_QUALIFIERS": "prefix-strip shapes ('the indoor room ')",
     "tff_play.py:_KIND_MARKERS": "'a KIND OF' markers",
-    "tff_play.py:_LIVING_FRONT": "'LET mice live in X' frame; merges with living.txt",
-    "tff_play.py:_LIVING_MID": "'let mice LIVE IN X' frame; merges with living.txt",
+    # HALF DONE, deliberately still listed. The frame now unions these with
+    # living.txt AND with park_words/little_words.txt (front) and
+    # joining_words.txt (middle), so a player who adds their own article or
+    # joining word has it peeled here too -- translation in the ADDITIVE
+    # direction works. What is still stuck is removal: these tuples are fixed,
+    # so a shipped English word ('some', 'stay') cannot be turned off if it
+    # collides with something a player has named. Clearing the entry means
+    # making that possible, not adding another union.
+    "tff_play.py:_LIVING_FRONT": "'LET mice live in X' frame; adds work, removal doesn't",
+    "tff_play.py:_LIVING_MID": "'let mice LIVE IN X' frame; adds work, removal doesn't",
 
     # The catalog verbs themselves were surfaced 2026-07-28 (see SURFACED,
     # tff_vocab.CATALOG_VERB_GROUPS). This last one is a different namespace:

@@ -4505,7 +4505,7 @@ def _living_lead_words():
     the species ('mice live in the mouse house'). A trigger a player ADDS ('may
     live in') contributes its own lead the same way, which is why this reads the
     file rather than naming the four English words we happen to ship."""
-    mid = set(_LIVING_MID)
+    mid = set(_LIVING_MID) | set(_joining_words())
     return {w.split()[0] for w in _load_living_words() if w.split()} - mid
 
 
@@ -4518,8 +4518,18 @@ def _letlive_split(low):
     code-side structural words (articles, prepositions) UNION the words from
     living.txt, so a hand-added trigger word peels just like a built-in one."""
     living = _living_token_set()
-    front = set(_LIVING_FRONT) | living
-    mid = set(_LIVING_MID) | living
+    # The structural halves read the SAME files the rest of the parser reads.
+    # _LIVING_FRONT's articles and _LIVING_MID's prepositions were a second
+    # copy of words that now live in park_words/little_words.txt and
+    # joining_words.txt -- so a translator who put their articles in one file
+    # found this frame still peeling English ones. Unioned rather than
+    # replaced: the code tuples carry lead verbs ('let', 'permit') and shapes
+    # ('can', 'stay') the little-word files have no business holding.
+    #
+    # little_words goes to FRONT only, deliberately. Articles are not peeled
+    # from the middle, so a room actually named 'the mouse house' survives.
+    front = set(_LIVING_FRONT) | living | set(_little_words())
+    mid = set(_LIVING_MID) | living | set(_joining_words())
     after = _strip_front_tokens(low, front)
     words = after.split()
     for i, w in enumerate(words):
