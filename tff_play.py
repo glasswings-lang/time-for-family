@@ -2087,14 +2087,29 @@ def _load_question_map():
     Whole-line matches only, so a phrase can't accidentally eat part of a real
     command. Empty file = nothing extra, which is the shipped state."""
     path = _vocab_questions_path()
-    _seed_file(path, _QUESTIONS_TEMPLATE)
+    _seed_file(path, _questions_template())
     try:
         mt = path.stat().st_mtime
     except OSError:
         mt = None
     if _QUESTIONS_CACHE["data"] is not None and _QUESTIONS_CACHE["mtime"] == mt:
         return _QUESTIONS_CACHE["data"]
-    data = {w.strip(" .,!?"): v for w, v in (_read_word_map(path) or [])}
+    # The shipped questions are the base, and the file overlays them: a line
+    # changes one, a new line adds one, 'phrase = off' removes one. Before
+    # this they were patterns in code and the file could only ADD -- so the
+    # forty-odd ways of asking the game already knew were invisible and
+    # permanent, which is the opposite of what a file of your own phrasings is
+    # for.
+    data = {p.strip(" .,!?").lower(): c
+            for p, c in tff_play_core.DEFAULT_CATALOG_QUESTIONS}
+    for w, v in (_read_word_map(path) or []):
+        key = (w or "").strip(" .,!?").lower()
+        if not key:
+            continue
+        if (v or "").strip().lower() in tff_vocab.OFF_TARGETS:
+            data.pop(key, None)
+        else:
+            data[key] = v
     _QUESTIONS_CACHE["mtime"], _QUESTIONS_CACHE["data"] = mt, data
     return data
 
@@ -10304,22 +10319,13 @@ _QUESTION_LEAD = (
                 r"(?:in|into|inside)\s+(?=\S)", re.I), "accepts "),
 )
 
-# Natural "what's available?" questions -> the catalog commands. Whole-line
-# rewrites (the WHOLE phrase is the question), so they map to a bare catalog
-# verb. Tried before the verb parse.
-_CATALOG_QUESTIONS = (
-    (re.compile(r"^\s*what\s+(?:kinds?\s+of\s+)?rooms?\s+can\s+i\s+build\??\s*$",
-                re.I), "list room types"),
-    (re.compile(r"^\s*what\s+can\s+i\s+build\??\s*$", re.I), "list room types"),
-    (re.compile(r"^\s*(?:room|kinds?\s+of\s+room)\s+types?\??\s*$", re.I),
-     "list room types"),
-    (re.compile(r"^\s*what\s+(?:animals?|species|critters?)\s+"
-                r"(?:can\s+i\s+(?:have|adopt|get|welcome)|are\s+"
-                r"(?:there|available))\??\s*$", re.I), "list species"),
-    (re.compile(r"^\s*what\s+can\s+i\s+adopt\??\s*$", re.I), "list species"),
-    (re.compile(r"^\s*what\s+meters?\s+(?:are\s+there|exist)\??\s*$", re.I),
-     "list meters"),
-)
+# The whole-line "what's available?" questions used to be six patterns here.
+# They are now plain lines seeded into park_words/questions.txt (see
+# tff_play_core.DEFAULT_CATALOG_QUESTIONS), read by _load_question_map.
+#
+# Removed rather than kept as a fallback, deliberately: a fallback would
+# quietly overrule 'what can i build = off', so the file would appear to do
+# nothing and there would be no way to find out why.
 
 
 
@@ -10378,15 +10384,12 @@ def _normalize_input(text):
     t = re.sub(r"(?:[\s,]+(?:please|thanks|thank\s+you|ty))?[\s.!?]*$", "", t,
                flags=re.I).strip()
     # Whole-line "what can I build / adopt" questions -> a catalog command.
-    # The player's OWN phrasings first (park_words/questions.txt: 'what critters
-    # can i get = animals'). Whole-line match, so it can never eat part of a real
-    # command.
+    # Every one of them, shipped and player-added alike, comes from
+    # park_words/questions.txt now (see _load_question_map). Whole-line match,
+    # so a phrase here can never eat part of a real command.
     _own = _load_question_map().get(t.strip().lower().strip(" .,!?"))
     if _own:
         return _own
-    for pat, repl in _CATALOG_QUESTIONS:
-        if pat.match(t):
-            return repl
     # Simple prefix rewrites first (park_words/phrasings.txt), then the
     # complex whole-line question forms that still live in code.
     for pat, repl in _load_phrasing_rewrites():

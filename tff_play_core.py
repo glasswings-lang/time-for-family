@@ -88,7 +88,8 @@ __all__ = [
     "_KNOWN_VERB_TOKENS", "_LEARNED_HEADER", "_LIVING_TEMPLATE",
     "_MIGRATED_LEARNED", "_NEWCOMERS_TEMPLATE", "_PAGE_SIZE",
     "_PAGING_TEMPLATE", "_PAYING_TEMPLATE", "_PLACES_TEMPLATE",
-    "_POLITENESS_TEMPLATE", "_QUESTIONS_TEMPLATE", "_ROLL_CALL_MAX",
+    "_POLITENESS_TEMPLATE", "_questions_template",
+    "DEFAULT_CATALOG_QUESTIONS", "_ROLL_CALL_MAX",
     "_ROOMS_TEMPLATE", "_ROOM_QUALIFIERS", "_SEX_CANON", "_TOPPED_UP",
     "_VOCAB_DIRNAME", "_VOCAB_DIR_OVERRIDE", "_actions_builtin_reference",
     "_aliases_path", "_append_learned_line", "_bondw", "_cap_and_tally",
@@ -1194,18 +1195,78 @@ def _vocab_session_path():
 def _vocab_questions_path():
     return _vocab_dir() / "questions.txt"
 
-_QUESTIONS_TEMPLATE = (
-    "# Your own ways of asking -- turn a whole phrase into a command.\n"
-    "#\n"
-    "# Each line is:   your whole phrase = a command the game knows\n"
-    "#   what critters can i get = animals\n"
-    "#   show me the babies      = list babies\n"
-    "#   who needs feeding       = look meters\n"
-    "#\n"
-    "# Matches the WHOLE line you typed (punctuation and case don't matter).\n"
-    "# The game's own question phrasings still work; this is for yours.\n"
-    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
-)
+def _catalog_questions_seed_pairs():
+    """The whole-line questions the game ships, as plain (phrase, command).
+
+    Built from parts rather than typed out, because the shapes are regular and
+    a hand-written list of forty lines drifts. These used to be six patterns
+    in tff_play, which meant a player could ADD a way of asking but could
+    never see or change the ones already there -- and "what can i build" is
+    exactly the sort of phrase somebody wants to reword or translate.
+    """
+    pairs = []
+    kinds = ("", "kind of", "kinds of")
+    for k in kinds:
+        for r in ("room", "rooms"):
+            lead = (" ".join(x for x in ("what", k, r) if x))
+            pairs.append((lead + " can i build", "list room types"))
+    pairs.append(("what can i build", "list room types"))
+    for k in kinds:
+        for r in ("room", "rooms"):
+            phrase = " ".join(x for x in (k, r) if x)
+            pairs.append((phrase + " type", "list room types"))
+            pairs.append((phrase + " types", "list room types"))
+
+    # Singular AND plural: the patterns these replace accepted 'what animal
+    # can i adopt' as well as 'what animals', and dropping the singular would
+    # have been a silent narrowing that no test would have caught.
+    for noun in ("animal", "animals", "species", "critter", "critters"):
+        for verb in ("have", "adopt", "get", "welcome"):
+            pairs.append(("what %s can i %s" % (noun, verb), "list species"))
+        for tail in ("are there", "are available"):
+            pairs.append(("what %s %s" % (noun, tail), "list species"))
+    pairs.append(("what can i adopt", "list species"))
+
+    for m in ("meter", "meters"):
+        for tail in ("are there", "exist"):
+            pairs.append(("what %s %s" % (m, tail), "list meters"))
+
+    seen, out = set(), []
+    for phrase, cmd in pairs:
+        if phrase not in seen:
+            seen.add(phrase)
+            out.append((phrase, cmd))
+    return tuple(out)
+
+
+DEFAULT_CATALOG_QUESTIONS = _catalog_questions_seed_pairs()
+
+
+def _questions_template():
+    """Seed for questions.txt: the shipped questions as real editable lines,
+    then room for the player's own."""
+    L = [
+        "# Ways of ASKING -- a whole phrase turned into a command.",
+        "#",
+        "# Each line is:   your whole phrase = a command the game knows",
+        "#   what critters can i get = list species",
+        "#   show me the babies      = list babies",
+        "#   who needs feeding       = look meters",
+        "#",
+        "# Matches the WHOLE line you typed (punctuation and case don't",
+        "# matter), so a phrase here can never eat part of a real command.",
+        "#",
+        "# Turn one off with:   what can i build = off",
+        "#",
+        "# Lines starting with # are ignored. Works next turn -- no restart.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    L += ["%s = %s" % (phrase, cmd)
+          for phrase, cmd in DEFAULT_CATALOG_QUESTIONS]
+    L += ["#", "# --- Your own ways of asking go below ---",
+          "#   e.g.   whats in the barn = look the barn", ""]
+    return "\n".join(L)
 
 # The polite preambles that ship, as plain phrases (the code default used to be
 # one big regex; the file speaks phrases and the regex is rebuilt from it).
@@ -1557,7 +1618,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
     _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
     _seed_file(_vocab_session_path(), _session_template())
-    _seed_file(_vocab_questions_path(), _QUESTIONS_TEMPLATE)
+    _seed_file(_vocab_questions_path(), _questions_template())
     _seed_file(_vocab_groups_path(), _groups_template())
     _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
     _seed_file(_vocab_areas_path(), _AREAS_TEMPLATE)
