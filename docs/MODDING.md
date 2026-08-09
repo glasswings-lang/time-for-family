@@ -373,6 +373,14 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   4x — 4 times SLOWER than the numbers say"), `settings all` for the rest, and
   `change <the one you mean>` to turn one. Add `speed = lifecycle_pace` to use
   your own word, or `yourword = off` to drop one.
+- **`little_words.txt`** — the small words the game steps over when it reads
+  what you typed: `the`, `a`, `into`, `at`, `my` and about twenty more. They
+  are why `pet the grey cat` and `pet grey cat` mean the same thing, and why
+  `look at the memorial` finds the memorial. **This is the file to open if you
+  want the game to understand another language** — turn the English ones off
+  and put your own in, one per line. A room's own name always wins over
+  anything on this list, so a room called `the front yard` stays findable
+  whatever you do here.
 - **`placeholders.txt`** — the fill-in words (`name`, `other`, `color`,
   `color2`) you can write inside a reaction, description or closeness line.
   **Curly, square and angle brackets all work** — `{name}`, `[name]` and

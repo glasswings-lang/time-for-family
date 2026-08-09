@@ -72,10 +72,16 @@ def classify(token, *, verb_map=None, kind_map=None, number_words=None):
     return out
 
 
-def _peel_leading_noise(tokens):
-    """Drop leading article/preposition/possessive words from a token list."""
+def _peel_leading_noise(tokens, little_words=None):
+    """Drop leading article/preposition/possessive words from a token list.
+
+    `little_words` is the player's file-backed set when a caller passes one;
+    the built-in is only the fallback, so a park playing in another language
+    peels its own articles rather than English ones."""
+    little_words = (little_words if little_words is not None
+                    else tff_vocab.LEADING_NOISE)
     i = 0
-    while i < len(tokens) and tokens[i].lower().strip(".,!?") in tff_vocab.LEADING_NOISE:
+    while i < len(tokens) and tokens[i].lower().strip(".,!?") in little_words:
         i += 1
     return tokens[i:]
 
@@ -95,11 +101,11 @@ def _peel_quantifier(tokens, number_words):
     return None, tokens
 
 
-def _make_phrase(tokens, number_words):
+def _make_phrase(tokens, number_words, little_words=None):
     """Build a Phrase from a run of object tokens: peel a leading article/prep,
     then a leading quantifier; keep both the raw and the article-stripped head."""
     raw = " ".join(tokens).strip()
-    body = _peel_leading_noise(tokens)
+    body = _peel_leading_noise(tokens, little_words)
     quant, body = _peel_quantifier(body, number_words)
     return {"raw": raw, "head": " ".join(body).strip(), "quantifier": quant}
 
@@ -117,13 +123,16 @@ def _split_two_objects(tokens):
     return tokens[:last], tokens[last].lower().strip(".,!?"), tokens[last + 1:]
 
 
-def parse(text, *, verb_map=None, kind_map=None, number_words=None):
+def parse(text, *, verb_map=None, kind_map=None, number_words=None,
+          little_words=None):
     """Read one line into the structured command described in the module
     docstring. Pure: pass merged, file-aware maps in (verb_map, kind_map,
     number_words) at wire-in time; they default to the built-ins here."""
     verb_map = verb_map if verb_map is not None else tff_vocab.verb_word_map()
     number_words = (number_words if number_words is not None
                     else tff_vocab.NUMBER_WORDS)
+    little_words = (little_words if little_words is not None
+                    else tff_vocab.LEADING_NOISE)
     raw_tokens = tokenize(text)
     result = {"verb": None, "verb_word": None, "rest": "",
               "objects": [], "separator": None}
@@ -146,11 +155,13 @@ def parse(text, *, verb_map=None, kind_map=None, number_words=None):
         left, sep, right = _split_two_objects(rest_tokens)
         if sep is not None:
             result["separator"] = sep
-            result["objects"] = [_make_phrase(left, number_words),
-                                 _make_phrase(right, number_words)]
+            result["objects"] = [
+                _make_phrase(left, number_words, little_words),
+                _make_phrase(right, number_words, little_words)]
             return result
         # No separator typed yet (e.g. bare 'move Mittens'): one object so far.
-    result["objects"] = [_make_phrase(rest_tokens, number_words)]
+    result["objects"] = [_make_phrase(rest_tokens, number_words,
+                                      little_words)]
     return result
 
 

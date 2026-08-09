@@ -1397,6 +1397,13 @@ def _number_words():
     return tff_vocab.number_words(_vocab_dir())
 
 
+def _little_words():
+    """The little words the parser steps over ('the', 'into', 'my'), merged
+    with the editable park_words/little_words.txt. Read fresh each call so a
+    hand-edit lands next turn, like every other word file."""
+    return tff_vocab.little_words(_vocab_dir())
+
+
 def _peel_count(tokens):
     """If `tokens` leads with a count -- a digit ('3'), a number word ('two',
     'a few') or 'a couple of' -- return (limit, remaining_tokens); else
@@ -2241,7 +2248,7 @@ def _view_lead_noise():
     look verbs -- all three already live in files, so adding 'ze' to the little
     words or turning 'examine' off is reflected here rather than needing this
     one spot edited too."""
-    return (set(tff_vocab.LEADING_NOISE)
+    return (set(_little_words())
             | _load_grouping_words()[0]
             | {w for w in tff_vocab.VERB_GROUPS["look"]
                if w not in _disabled_verbs()})
@@ -11124,7 +11131,8 @@ def _run_command(save_path, text, who=""):
         # Two objects joined by a little word, read by the scoped parser:
         # 'give the toy mouse to Bonny'.
         _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
-                             number_words=_number_words())
+                             number_words=_number_words(),
+                             little_words=_little_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_give_syntax",
                         "Say: give <thing> to <creature>. For example: give "
@@ -11166,7 +11174,8 @@ def _run_command(save_path, text, who=""):
         # (tff_parse) rather than hand-rolled string surgery. It splits on the
         # LAST separator, so a name containing 'to' still works.
         _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
-                             number_words=_number_words())
+                             number_words=_number_words(),
+                             little_words=_little_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_rename_syntax",
                         "Say: rename <creature or room> to <new name>.")
@@ -11209,7 +11218,8 @@ def _run_command(save_path, text, who=""):
         # pond into a glade' -> objects ['the pond', 'glade'] (the article on the
         # destination is peeled by the parser; a trailing 'room' still is here).
         _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
-                             number_words=_number_words())
+                             number_words=_number_words(),
+                             little_words=_little_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_convert_syntax",
                         "Say: convert <room> to <room type>.")
