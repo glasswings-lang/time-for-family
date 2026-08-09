@@ -8578,7 +8578,7 @@ def _creation_leads():
     for word, tgt in _load_create_words(include_starts=True).items():
         if tgt == "start":
             out.add(word)
-    return out
+    return out - _create_off_words()
 
 
 def _creation_lead_alt(*extra):
@@ -8611,7 +8611,10 @@ def _peel_creation_lead(text, *extra):
     if not m:
         return False, low
     return True, low[m.end():]
-_KIND_MARKERS = (" new ", " kind of ", " type of ", " sort of ")
+# The markers now live in park_words/create.txt as 'word = marker' lines,
+# seeded from _DEFAULT_KIND_MARKERS. Read through _creation_markers(), padded
+# with spaces at match time -- see that function for why the padding is not
+# stored in the file.
 
 
 
@@ -8737,22 +8740,79 @@ def _load_create_words(include_starts=False):
         raw = path.read_text(encoding="utf-8")
     except OSError:
         return out
+    removed = set()
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         word, tgt = line.split("=", 1)
         word, tgt = word.strip().lower(), tgt.strip().lower()
-        _ok = ("animal", "room", "start") if include_starts else ("animal", "room")
-        if word and tgt in _ok:
+        if not word:
+            continue
+        # This file's own header has always said "Turn one off with:
+        # design = off". It never worked: 'off' is not one of the targets
+        # below, so the line was skipped and the shipped word stayed. A file
+        # that documents a feature it does not have is worse than one that
+        # says nothing.
+        if tgt in tff_vocab.off_words(_vocab_dir()):
+            removed.add(word)
+            continue
+        _ok = (("animal", "room", "start", "marker") if include_starts
+               else ("animal", "room"))
+        if tgt in _ok:
             out[word] = tgt
+    for word in removed:
+        out.pop(word, None)
     return out
+
+
+def _create_off_words():
+    """Words a player has turned OFF in create.txt.
+
+    Separate from _load_create_words because removals also have to apply to
+    the SHIPPED words, which never appear in that map -- _creation_leads
+    starts from tff_vocab.CREATION_LEAD_WORDS and merges the file on top, so
+    without this a 'design = off' line could only remove a word the player had
+    added themselves, which is not what anyone means by turning one off.
+    """
+    off = set()
+    try:
+        raw = _vocab_create_path().read_text(encoding="utf-8")
+    except OSError:
+        return off
+    live = tff_vocab.off_words(_vocab_dir())
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, tgt = (x.strip().lower() for x in line.split("=", 1))
+        if word and tgt in live:
+            off.add(word)
+    return off
 
 
 def _creation_words():
     words = dict(_DEFAULT_CREATION_WORDS)
     words.update(_load_create_words())
+    for word in _create_off_words():
+        words.pop(word, None)
     return words
+
+
+def _creation_markers():
+    """The live 'a KIND of thing' markers -- 'new', 'kind of', 'type of' --
+    built-ins merged with any 'word = marker' lines in create.txt.
+
+    Returned BARE. Callers pad with a space either side, which is the whole
+    boundary rule: ' new ' matches 'a new cat' and cannot match the middle of
+    a word. Storing the padding in the file would put the guarantee in
+    invisible whitespace a hand-edit would lose.
+    """
+    out = set(_DEFAULT_KIND_MARKERS)
+    for word, tgt in _load_create_words(include_starts=True).items():
+        if tgt == "marker":
+            out.add(word)
+    return out - _create_off_words()
 
 
 def _creation_intent(text):
@@ -8769,7 +8829,7 @@ def _creation_intent(text):
             break
     has_lead = any(low.lstrip().startswith(v) or (" " + v + " ") in low
                    for v in _creation_leads())
-    has_kind = any(k in low for k in _KIND_MARKERS)
+    has_kind = any((" %s " % k) in low for k in _creation_markers())
     if not target:
         # 'invent/design an owl' -- a make-verb + a bare noun that isn't one of
         # our creation words still means a new ANIMAL (the historical shorthand).

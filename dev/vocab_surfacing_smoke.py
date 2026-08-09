@@ -82,6 +82,7 @@ SURFACED = {
     "tff_play_core.py:_DEFAULT_LIVING_FRONT": "park_words/living_frame.txt (= start)",
     "tff_play_core.py:_DEFAULT_LIVING_MID": "park_words/living_frame.txt (= middle)",
     "tff_play_core.py:_ROOM_QUALIFIERS": "park_words/room_wordiness.txt",
+    "tff_play_core.py:_DEFAULT_KIND_MARKERS": "park_words/create.txt (= marker)",
     "tff_vocab.py:SETTING_SPECS": "park_words/settings.txt (the plain labels are the seed)",
     "tff_play_core.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
     "tff_play_core.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
@@ -151,7 +152,6 @@ TODO_SURFACE = {
     # --- grammar FRAMES: the shape around a surfaced list, not a word choice.
     # Each has one call site. Moving these is a design judgement about grammar,
     # not a straight surfacing -- don't move them just to lower the number.
-    "tff_play.py:_KIND_MARKERS": "'a KIND OF' markers",
     # HALF DONE, deliberately still listed. The frame now unions these with
     # living.txt AND with park_words/little_words.txt (front) and
     # joining_words.txt (middle), so a player who adds their own article or
@@ -301,7 +301,7 @@ INTERNAL = {
 # and the growing-up words -> 17. Leaving words, time words, picking words,
 # and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
 # real verb tokens in actions.txt -> 10.
-MAX_TODO = 1
+MAX_TODO = 0
 
 
 # --- the census ---------------------------------------------------------------
