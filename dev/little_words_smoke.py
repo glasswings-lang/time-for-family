@@ -140,6 +140,29 @@ def main():
     check(species == "mice",
           "an article added to little_words.txt is peeled here too")
 
+    print("\n  and its own words are a file now, both directions:")
+    frame = tmp / "living_frame.txt"
+    tff_play._load_living_frame()
+    check(frame.exists(), "living_frame.txt is created on first use")
+
+    with open(frame, "a", encoding="utf-8") as fh:
+        fh.write("\nlass = start\n")
+    tff_play._LIVING_FRAME_CACHE["mtime"] = None
+    species, _ = tff_play._letlive_split("lass the mice live in the mouse house")
+    check(species == "mice", "a start word you add begins the sentence")
+
+    # The reason removal matters: a word the sentence steps over is a word a
+    # room or creature cannot be found by inside that sentence. Turning it off
+    # is how a player gets their name back -- the same shape as the Wisp
+    # collision, one layer up, and until now there was no way out of it.
+    with open(frame, "a", encoding="utf-8") as fh:
+        fh.write("\nsome = off\n")
+    tff_play._LIVING_FRAME_CACHE["mtime"] = None
+    start, mid = tff_play._load_living_frame()
+    check("some" not in start, "a word you turn off is no longer stepped over")
+    check("let" in start and "live" in mid,
+          "...and the rest of the frame is untouched (control)")
+
     tff_play_core.set_vocab_dir(None)
 
     print()

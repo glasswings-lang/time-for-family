@@ -56,6 +56,9 @@ def _off_words_seed():
     return "\n".join(lines)
 
 
+_OFF_WORDS_CACHE = {"key": None, "data": None}
+
+
 def off_words(vocab_dir, seed=True):
     """The words that mean "remove this entry", merged with the editable
     park_words/turning_off.txt.
@@ -74,10 +77,22 @@ def off_words(vocab_dir, seed=True):
     path = Path(vocab_dir) / "turning_off.txt"
     if seed:
         seed_file(path, _off_words_seed())
+    # Cached on (path, modified time). Every other word file asks this
+    # function what a removal looks like, so without a cache one read of one
+    # file became two -- which showed up as a timing failure on a path that
+    # touches 900 creatures, not as anything a person would have called a bug.
+    try:
+        key = (str(path), path.stat().st_mtime)
+    except OSError:
+        key = (str(path), None)
+    if _OFF_WORDS_CACHE["key"] == key and _OFF_WORDS_CACHE["data"] is not None:
+        return _OFF_WORDS_CACHE["data"]
     try:
         raw = Path(path).read_text(encoding="utf-8")
     except OSError:
-        return frozenset(words)
+        out = frozenset(words)
+        _OFF_WORDS_CACHE["key"], _OFF_WORDS_CACHE["data"] = key, out
+        return out
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -92,7 +107,9 @@ def off_words(vocab_dir, seed=True):
                 words.add(w)
         else:
             words.add(line.lower())
-    return frozenset(words or OFF_TARGETS)
+    out = frozenset(words or OFF_TARGETS)
+    _OFF_WORDS_CACHE["key"], _OFF_WORDS_CACHE["data"] = key, out
+    return out
 
 
 def _off_set(path):

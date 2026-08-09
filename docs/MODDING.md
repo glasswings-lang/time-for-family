@@ -381,6 +381,12 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   and put your own in, one per line. A room's own name always wins over
   anything on this list, so a room called `the front yard` stays findable
   whatever you do here.
+- **`living_frame.txt`** — the shape of `let mice live in the barn`: the words
+  it may begin with (`yourword = start`) and the word between the animal and
+  the room (`yourword = middle`). Turning one off is how you get a name back —
+  a word the sentence steps over is a word a room or creature can't be found by
+  inside that sentence. Articles are start-words only, so a room called
+  `the mouse house` still resolves.
 - **`turning_off.txt`** — the words that mean "take this one away". Every
   other file lets you remove something the game ships with by writing
   `yard = off`; this is the list of words allowed on the right. Add your own,
