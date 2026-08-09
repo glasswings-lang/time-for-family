@@ -526,6 +526,51 @@ TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename", "give"))
 # The little words that JOIN two objects in a two-object command.
 OBJECT_SEPARATORS = frozenset(("to", "into", "onto"))
 
+
+def _joining_words_seed():
+    lines = [
+        "# The words that JOIN two things in one command.",
+        "#",
+        "#   move Mittens TO Indoor 1",
+        "#   convert the pond INTO a glade",
+        "#   rename Indoor 1 TO the cat cottage",
+        "#",
+        "# Without one of these the game only sees a single thing, so 'move",
+        "# Mittens Indoor 1' can't tell what is being moved where.",
+        "#",
+        "# If you are playing in another language, put your own joining word",
+        "# here -- this and little_words.txt are the two files that decide",
+        "# whether a whole sentence can be read.",
+        "#",
+        "#   nach            (add your own -- one word per line)",
+        "#   onto = off      (turn a shipped one off)",
+        "#",
+        "# Careful with names: the command is split on the LAST joining word,",
+        "# so a room called 'the room to the left' still works, but adding a",
+        "# very common word here will make names containing it harder to use.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    lines += sorted(OBJECT_SEPARATORS)
+    lines += ["#", "# --- Your own joining words go below ---",
+              "#   e.g.   nach", ""]
+    return "\n".join(lines)
+
+
+def joining_words(vocab_dir, seed=True):
+    """The two-object separator set: built-ins plus anything added in
+    park_words/joining_words.txt, minus anything turned off.
+
+    Same reason as little_words: hard-coded, these three English prepositions
+    were the only way to express "A goes to B", so no other language could say
+    it at all.
+    """
+    return _merged_set(OBJECT_SEPARATORS,
+                       Path(vocab_dir) / "joining_words.txt",
+                       _joining_words_seed(), seed)
+
 # Leading noise stripped from the front of an object phrase: articles,
 # common leading prepositions, and possessives. ("the front yard" -> "front
 # yard"; "for the cats" -> "cats"; "into a glade" -> "glade".) This is the union

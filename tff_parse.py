@@ -110,13 +110,15 @@ def _make_phrase(tokens, number_words, little_words=None):
     return {"raw": raw, "head": " ".join(body).strip(), "quantifier": quant}
 
 
-def _split_two_objects(tokens):
+def _split_two_objects(tokens, joining_words=None):
     """Split "A <sep> B" on the LAST separator (matching how rename/convert use
     rfind(' to ') so a name containing a little word survives). Returns
     (left_tokens, sep_word, right_tokens), or (tokens, None, None) if no sep."""
+    joining_words = (joining_words if joining_words is not None
+                     else tff_vocab.OBJECT_SEPARATORS)
     last = None
     for i, tok in enumerate(tokens):
-        if tok.lower().strip(".,!?") in tff_vocab.OBJECT_SEPARATORS:
+        if tok.lower().strip(".,!?") in joining_words:
             last = i
     if last is None:
         return tokens, None, None
@@ -124,7 +126,7 @@ def _split_two_objects(tokens):
 
 
 def parse(text, *, verb_map=None, kind_map=None, number_words=None,
-          little_words=None):
+          little_words=None, joining_words=None):
     """Read one line into the structured command described in the module
     docstring. Pure: pass merged, file-aware maps in (verb_map, kind_map,
     number_words) at wire-in time; they default to the built-ins here."""
@@ -133,6 +135,8 @@ def parse(text, *, verb_map=None, kind_map=None, number_words=None,
                     else tff_vocab.NUMBER_WORDS)
     little_words = (little_words if little_words is not None
                     else tff_vocab.LEADING_NOISE)
+    joining_words = (joining_words if joining_words is not None
+                     else tff_vocab.OBJECT_SEPARATORS)
     raw_tokens = tokenize(text)
     result = {"verb": None, "verb_word": None, "rest": "",
               "objects": [], "separator": None}
@@ -152,7 +156,7 @@ def parse(text, *, verb_map=None, kind_map=None, number_words=None,
         return result
 
     if result["verb"] in tff_vocab.TWO_OBJECT_VERBS:
-        left, sep, right = _split_two_objects(rest_tokens)
+        left, sep, right = _split_two_objects(rest_tokens, joining_words)
         if sep is not None:
             result["separator"] = sep
             result["objects"] = [
