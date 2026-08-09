@@ -169,10 +169,10 @@ TODO_SURFACE = {
     # Deleting it means adding 'room', 'park' and 'creature park' to views.txt
     # -- and 'park = rooms' collides with looking.txt, where a bare 'park'
     # already means "look at the whole park". That collision needs deciding
-    # before the words move, so it is not a straight surfacing.
-    "tff_play.py:creature park|overview|park": "'list <target>' words; belongs in "
-                                               "views.txt, but 'park' collides "
-                                               "with looking.txt",
+    # (The 'list <target>' words moved into park_words/views.txt. The feared
+    # collision was not one: the park IS its rooms, so 'look park' and 'list
+    # park' meaning the same thing is the right answer, not a conflict. There
+    # is no literal left here for the census to find.)
 
     # --- yes / no / picking one of the offered guesses.
     # answers.txt exists but the loader UNIONs it with these, so 'no = off'
@@ -301,7 +301,7 @@ INTERNAL = {
 # and the growing-up words -> 17. Leaving words, time words, picking words,
 # and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
 # real verb tokens in actions.txt -> 10.
-MAX_TODO = 2
+MAX_TODO = 1
 
 
 # --- the census ---------------------------------------------------------------

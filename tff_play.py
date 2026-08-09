@@ -2947,6 +2947,8 @@ def _load_view_words():
         raw = path.read_text(encoding="utf-8")
     except OSError:
         return dict(_DEFAULT_VIEW_WORDS)
+    off = tff_vocab.off_words(_vocab_dir())
+    removed = set()
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -2954,8 +2956,18 @@ def _load_view_words():
         word, target = line.split("=", 1)
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         target = target.strip().lower()
-        if word and target in _VALID_VIEW_TARGETS:
+        if not word:
+            continue
+        # 'overview = off' removes a shipped view word, the way every other
+        # word file works. Before this it was simply an unrecognised target
+        # and got skipped -- so the shipped line stayed and the removal
+        # silently did nothing, which is the worst of both.
+        if target in off:
+            removed.add(word)
+        elif target in _VALID_VIEW_TARGETS:
             out[word] = target
+    for word in removed:
+        out.pop(word, None)
     return out or dict(_DEFAULT_VIEW_WORDS)
 
 
@@ -7564,8 +7576,15 @@ def list_group(save_path, phrase, who=""):
     state = _load(save_path)
     p = _strip_lead((phrase or "").strip(), ("me", "us", "my")).strip()
     low = p.lower()
-    # Bare 'list' and 'list rooms' -> the COMPACT room scan, not every animal.
-    if not low or low in ("rooms", "room", "overview", "park", "creature park"):
+    # Bare 'list' -> the COMPACT room scan.
+    #
+    # The WORDS that used to sit beside it here ('rooms', 'park', 'overview'
+    # ...) were a duplicate of the 'rooms' view, which already routes to this
+    # same function. They now live in park_words/views.txt with every other
+    # view word, so they can be translated and added to. A side effect worth
+    # having: they are now matched after 'the'/'all' are stripped, so
+    # 'list the park' works too, which it never did.
+    if not low:
         return _rooms_overview(save_path, state, who)
     # Named views (park_words/views.txt): memorial / expecting / species /
     # rooms / room_types / meters. Full-phrase mapping wins over first-word so
