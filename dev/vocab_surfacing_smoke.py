@@ -72,6 +72,7 @@ SURFACED = {
     # --- park_words/, the words a player types ---
     "tff_play_core.py:_DEFAULT_CREATURE_NICKNAMES": "park_words/creatures/<species>.txt",
     "tff_vocab.py:PLACEHOLDER_WORDS": "park_words/placeholders.txt",
+    "tff_vocab.py:LEADING_NOISE": "park_words/little_words.txt",
     "tff_vocab.py:SETTING_SPECS": "park_words/settings.txt (the plain labels are the seed)",
     "tff_play_core.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
     "tff_play_core.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
@@ -172,8 +173,7 @@ TODO_SURFACE = {
 
     # --- the little joining words. Arguable as grammar, but they are also what
     # blocks translation outright: nothing works in another language while
-    # these are English-only.
-    "tff_vocab.py:LEADING_NOISE": "the/a/an/to/into/for/with/my ... (25)",
+    # these are English-only. (LEADING_NOISE is done -- little_words.txt.)
     "tff_vocab.py:OBJECT_SEPARATORS": "to / into / onto -- joins two objects",
 
     # --- question shapes with player phrasings baked into regexes.
@@ -291,7 +291,7 @@ INTERNAL = {
 # and the growing-up words -> 17. Leaving words, time words, picking words,
 # and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
 # real verb tokens in actions.txt -> 10.
-MAX_TODO = 10
+MAX_TODO = 9
 
 
 # --- the census ---------------------------------------------------------------

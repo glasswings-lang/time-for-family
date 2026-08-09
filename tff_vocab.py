@@ -355,28 +355,8 @@ def emote_words(vocab_dir, seed=True):
     """The emote word set: built-ins plus any bare words added in
     park_words/emotes.txt, minus any turned off with 'word = off'. Bare lines
     (no '=') are additions; read fresh each call."""
-    path = Path(vocab_dir) / "emotes.txt"
-    if seed:
-        seed_file(path, _emotes_seed())
-    words = set(EMOTE_WORDS)
-    try:
-        raw = Path(path).read_text(encoding="utf-8")
-    except OSError:
-        return words
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = line.split("=", 1)
-            w, t = w.strip().lower(), t.strip().lower()
-            if w and t in OFF_TARGETS:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    return words
+    return _merged_set(EMOTE_WORDS, Path(vocab_dir) / "emotes.txt",
+                       _emotes_seed(), seed)
 
 
 # --------------------------------------------------------------------------
@@ -474,6 +454,38 @@ def _going_seed():
     return "\n".join(lines)
 
 
+def _merged_set(builtin, path, seed_text, seed=True):
+    """A built-in word SET overlaid with an editable file: a bare line adds a
+    word, 'word = off' removes one, anything else on the right adds it too.
+
+    The set counterpart to _merged (which does word -> value maps). Extracted
+    from emote_words when little_words needed the identical body -- a second
+    copy of this loop is a second place for the 'word = off' contract to drift,
+    and that contract is the only way a player can remove a shipped word.
+    """
+    if seed:
+        seed_file(path, seed_text)
+    words = set(builtin)
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return words
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = line.split("=", 1)
+            w, t = w.strip().lower(), t.strip().lower()
+            if w and t in OFF_TARGETS:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    return words
+
+
 def _merged(builtin, path, valid, seed_text, seed=True):
     """Built-in map overlaid with an editable file: a line adds or changes a
     word, 'word = off' removes one, and only the listed target values count."""
@@ -525,6 +537,47 @@ LEADING_NOISE = frozenset((
     "from", "over", "toward", "towards", "inside", "up",
     "my", "our", "their", "its", "his", "her",
 ))
+
+
+def _little_words_seed():
+    lines = [
+        "# The little words the game steps over when it reads what you typed.",
+        "#",
+        "# 'pet the grey cat' and 'pet grey cat' mean the same thing, because",
+        "# 'the' is on this list. So do 'move Mittens INTO the pond' and",
+        "# 'look AT the memorial'.",
+        "#",
+        "# These are the words that make the game understand ENGLISH. If you",
+        "# want it to understand another language, this is the file: turn the",
+        "# English ones off and put your own in.",
+        "#",
+        "#   ze              (add your own -- one word per line)",
+        "#   up = off        (turn a shipped one off)",
+        "#",
+        "# A room's own name always wins over anything here, so a room called",
+        "# 'the front yard' stays findable whatever this file says.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    lines += sorted(LEADING_NOISE)
+    lines += ["#", "# --- Your own little words go below ---",
+              "#   e.g.   ze", ""]
+    return "\n".join(lines)
+
+
+def little_words(vocab_dir, seed=True):
+    """The leading-noise word set: built-ins plus anything added in
+    park_words/little_words.txt, minus anything turned off with 'word = off'.
+
+    File-backed because these are the words that decide whether the parser can
+    read a sentence at all -- and therefore the first thing anyone playing in
+    another language has to be able to change. Hard-coded, they made the game
+    permanently English.
+    """
+    return _merged_set(LEADING_NOISE, Path(vocab_dir) / "little_words.txt",
+                       _little_words_seed(), seed)
 
 
 # --------------------------------------------------------------------------
