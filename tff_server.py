@@ -14,6 +14,10 @@ Every request must carry the password (query param on GET, JSON field on POST):
 
 The feed lives in memory (it resets if the server restarts); the PARK itself is
 saved to disk by the game engine as usual, so the world persists.
+
+Request bodies are capped at MAX_BODY_BYTES and the cap is enforced before the
+password is looked at -- it has to be, since the password arrives inside the
+body. See dev/server_body_limit_smoke.py for what that prevents.
 """
 
 import hmac
@@ -359,6 +363,17 @@ class Heartbeat(threading.Thread):
                 park.feed.append({"who": _voice, "text": line})
 
 
+# The largest request body we will read. A real command is a short line of
+# text ("breed Chinchilla Nook 7"); 64 KB is enormous next to that and small
+# next to anything that could trouble the machine.
+#
+# It exists because the size was previously whatever the CLIENT claimed, and
+# both checks below happen before the password is looked at -- so anyone able
+# to reach the port could hang a handler thread forever by promising bytes
+# that never arrived. See dev/server_body_limit_smoke.py.
+MAX_BODY_BYTES = 64 * 1024
+
+
 def make_handler(park, password):
     pw_bytes = password.encode("utf-8")
 
@@ -387,19 +402,47 @@ def make_handler(park, password):
             if u.path == "/ping":
                 return self._send(200, {"ok": True})
             if u.path == "/feed":
-                since = int((q.get("since") or ["0"])[0])
-                entries, count = park.feed_since(since)
+                # A client that sends nonsense here used to take the handler
+                # thread down with it: int() raised and nothing caught it, so
+                # the caller got a dropped socket instead of an answer.
+                try:
+                    since = int((q.get("since") or ["0"])[0])
+                except (TypeError, ValueError):
+                    return self._send(400, {"error": "since must be a number"})
+                entries, count = park.feed_since(max(0, since))
                 return self._send(200, {"entries": entries, "count": count})
             if u.path == "/hint":
                 return self._send(200, {"hint": park.hint()})
             return self._send(404, {"error": "no such path"})
 
         def do_POST(self):
-            length = int(self.headers.get("Content-Length", 0))
+            # Everything in this block runs BEFORE the password is checked,
+            # because it has to: we cannot read the password out of a body we
+            # are refusing to read. So it is all written to be safe from an
+            # unauthenticated stranger.
             try:
-                data = json.loads(self.rfile.read(length) or b"{}")
+                length = int(self.headers.get("Content-Length", 0))
+            except (TypeError, ValueError):
+                self.close_connection = True
+                return self._send(400, {"error": "bad content-length"})
+            if length < 0 or length > MAX_BODY_BYTES:
+                # Answered without reading a byte of it. The connection is
+                # closed rather than kept alive: we are deliberately leaving
+                # an unread body on the wire, and a reused connection would
+                # then start parsing it as the next request.
+                self.close_connection = True
+                return self._send(413, {"error": "body too large"})
+            try:
+                raw_body = self.rfile.read(length)
+            except OSError:
+                self.close_connection = True
+                return self._send(400, {"error": "could not read body"})
+            try:
+                data = json.loads(raw_body or b"{}")
             except ValueError:
                 return self._send(400, {"error": "bad json"})
+            if not isinstance(data, dict):
+                return self._send(400, {"error": "expected a json object"})
             if not _ok(data.get("password")):
                 return self._send(401, {"error": "bad or missing password"})
             if urlparse(self.path).path == "/command":
