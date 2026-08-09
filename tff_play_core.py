@@ -543,6 +543,32 @@ _DEFAULT_VIEW_WORDS = {
 # command and can never eat part of a real word. Complex whole-line rewrites
 # ("what animals are there in <room>") stay in _QUESTION_LEAD below, since
 # they take capture groups a plain-text file can't reasonably express.
+def _question_lead_lines():
+    """'what animals are there IN the nook' and friends, as readable lines.
+
+    These were two regexes in tff_play covering roughly 1,280 phrasings
+    between them. Enumerating those as plain lines would have made a file
+    nobody could read, so phrasings.txt learned two markers instead --
+    [optional] and this|or|that -- and the whole family fits on eight lines a
+    player can see, reword and translate.
+
+    One line per opening word rather than [what|whats|who]: an optional
+    opener would also match a bare 'in the barn', which is not a question and
+    should not silently become a look.
+    """
+    animals = "[animals|animal|species|critters|critter|creatures|creature|pets|pet]"
+    out = []
+    for lead in ("what", "whats", "what's", "who", "whos", "who's"):
+        out.append(("%s %s [are|is|s|'s] [there] [live|living|lives] in"
+                    % (lead, animals), "look"))
+    takes = "[animals|animal|species|critters|critter|creatures|creature]"
+    for lead in ("what", "who"):
+        out.append(("%s %s can|could|may [i] "
+                    "adopt|put|keep|have|welcome|go|live|stay in|into|inside"
+                    % (lead, takes), "accepts"))
+    return tuple(out)
+
+
 _DEFAULT_PHRASING_REWRITES = (
     ("where is", "look"),
     ("where are", "look"),
@@ -1242,6 +1268,18 @@ def _catalog_questions_seed_pairs():
 DEFAULT_CATALOG_QUESTIONS = _catalog_questions_seed_pairs()
 
 
+def shipped_phrasings():
+    """Every phrasing the game ships: the generated question families first,
+    then the hand-written list.
+
+    Kept separate from _DEFAULT_PHRASING_REWRITES on purpose. That name holds
+    a literal tuple, which is what dev/vocab_surfacing_smoke.py takes its
+    census from -- folding a function call into it made the words invisible to
+    the guard, and the guard's no-ghosts check said so.
+    """
+    return _question_lead_lines() + _DEFAULT_PHRASING_REWRITES
+
+
 def _questions_template():
     """Seed for questions.txt: the shipped questions as real editable lines,
     then room for the player's own."""
@@ -1853,7 +1891,7 @@ def _phrasings_template():
     start-of-line word-boundaried regex around each phrase so it only matches
     at the head of a command."""
     by_verb = {}
-    for phrase, verb in _DEFAULT_PHRASING_REWRITES:
+    for phrase, verb in shipped_phrasings():
         by_verb.setdefault(verb, []).append(phrase)
     L = [
         "# Natural-phrasing rewrites -- YOUR ways of asking, translated to a",
@@ -1869,6 +1907,21 @@ def _phrasings_template():
         "# The phrase is matched as a WHOLE-WORD prefix at the start of the",
         "# command, so 'go to' rewrites 'go to Indoor 1' but never touches a",
         "# creature named Goto.",
+        "#",
+        "# Two markers let one line cover a whole family of questions:",
+        "#",
+        "#   the word        must be there",
+        "#   [the word]      may be there",
+        "#   this|or|that    must be there, any one of them",
+        "#   [this|or|that]  may be there, any one of them",
+        "#",
+        "# So this one line:",
+        "#",
+        "#   what [animals|species] [are] [there] in = look",
+        "#",
+        "# covers 'what animals are there in the nook', 'what species are in",
+        "# the nook', 'what in the nook' and everything between. A phrase with",
+        "# no markers behaves exactly as it always did.",
         "#",
     ]
     for verb in sorted(by_verb):
