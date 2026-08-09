@@ -1404,6 +1404,12 @@ def _little_words():
     return tff_vocab.little_words(_vocab_dir())
 
 
+def _joining_words():
+    """The words that join two things in one command ('move X TO Y'), merged
+    with the editable park_words/joining_words.txt."""
+    return tff_vocab.joining_words(_vocab_dir())
+
+
 def _peel_count(tokens):
     """If `tokens` leads with a count -- a digit ('3'), a number word ('two',
     'a few') or 'a couple of' -- return (limit, remaining_tokens); else
@@ -11132,7 +11138,8 @@ def _run_command(save_path, text, who=""):
         # 'give the toy mouse to Bonny'.
         _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
                              number_words=_number_words(),
-                             little_words=_little_words())
+                             little_words=_little_words(),
+                             joining_words=_joining_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_give_syntax",
                         "Say: give <thing> to <creature>. For example: give "
@@ -11175,7 +11182,8 @@ def _run_command(save_path, text, who=""):
         # LAST separator, so a name containing 'to' still works.
         _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
                              number_words=_number_words(),
-                             little_words=_little_words())
+                             little_words=_little_words(),
+                             joining_words=_joining_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_rename_syntax",
                         "Say: rename <creature or room> to <new name>.")
@@ -11219,7 +11227,8 @@ def _run_command(save_path, text, who=""):
         # destination is peeled by the parser; a trailing 'room' still is here).
         _p = tff_parse.parse(line, verb_map=tff_vocab.verb_word_map(),
                              number_words=_number_words(),
-                             little_words=_little_words())
+                             little_words=_little_words(),
+                             joining_words=_joining_words())
         if _p["separator"] is None or len(_p["objects"]) != 2:
             return _say("say_convert_syntax",
                         "Say: convert <room> to <room type>.")

@@ -20,6 +20,7 @@ Pinned here:
   3. the built-ins still work when the file is untouched (control)
   4. the file is actually created on first use, with the shipped words in it
   5. a room's own name still wins over a little word inside it
+  6. the same for joining_words.txt -- the words that split "A to B"
 
 Checks 1 and 2 are the ones that would have been impossible before. Check 3 is
 the control: without it, a change that broke peeling entirely would make 2
@@ -105,6 +106,28 @@ def main():
     raw = (p.get("objects") or [{}])[0].get("raw", "")
     check("front yard" in raw,
           "the whole phrase is still available for name matching")
+
+    print("\n  and the joining words are a file too:")
+    jpath = tmp / "joining_words.txt"
+    joins = tff_vocab.joining_words(tmp)
+    check(jpath.exists(), "joining_words.txt is created on first use")
+    p = tff_parse.parse("move Mittens to Indoor 1", joining_words=joins)
+    check(p["separator"] == "to", "'to' still splits two objects (control)")
+
+    with open(jpath, "a", encoding="utf-8") as fh:
+        fh.write("\nnach\n")
+    joins = tff_vocab.joining_words(tmp)
+    p = tff_parse.parse("move Mittens nach Indoor 1", joining_words=joins)
+    check(p["separator"] == "nach",
+          "a joining word you add splits a command the same way")
+    check([o["head"] for o in p["objects"]] == ["Mittens", "Indoor 1"],
+          "...and both sides come out whole")
+
+    with open(jpath, "a", encoding="utf-8") as fh:
+        fh.write("\nonto = off\n")
+    joins = tff_vocab.joining_words(tmp)
+    check("onto" not in joins, "a joining word you turn off is gone")
+    check("to" in joins, "...and the others are untouched (control)")
 
     tff_play_core.set_vocab_dir(None)
 

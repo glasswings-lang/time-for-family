@@ -381,6 +381,12 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   and put your own in, one per line. A room's own name always wins over
   anything on this list, so a room called `the front yard` stays findable
   whatever you do here.
+- **`joining_words.txt`** — the words that join two things in one command:
+  `move Mittens TO Indoor 1`, `convert the pond INTO a glade`. Without one of
+  these the game only sees a single thing. Along with `little_words.txt`, this
+  is what has to change for the game to read sentences in another language.
+  The command splits on the *last* joining word, so a room called `the room to
+  the left` still works.
 - **`placeholders.txt`** — the fill-in words (`name`, `other`, `color`,
   `color2`) you can write inside a reaction, description or closeness line.
   **Curly, square and angle brackets all work** — `{name}`, `[name]` and
