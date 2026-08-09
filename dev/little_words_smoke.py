@@ -129,6 +129,17 @@ def main():
     check("onto" not in joins, "a joining word you turn off is gone")
     check("to" in joins, "...and the others are untouched (control)")
 
+    print("\n  and the 'let X live in Y' frame reads the same files:")
+    import tff_play
+    species, room = tff_play._letlive_split("let the mice live in the mouse house")
+    check((species, room) == ("mice", "the mouse house"),
+          "the shipped frame still splits species from room (control)")
+    check(room.startswith("the "),
+          "...keeping the room's article, so 'the mouse house' resolves")
+    species, room = tff_play._letlive_split("let ze mice live in the mouse house")
+    check(species == "mice",
+          "an article added to little_words.txt is peeled here too")
+
     tff_play_core.set_vocab_dir(None)
 
     print()
