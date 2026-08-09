@@ -79,6 +79,8 @@ SURFACED = {
     "tff_vocab.py:LEADING_NOISE": "park_words/little_words.txt",
     "tff_vocab.py:OBJECT_SEPARATORS": "park_words/joining_words.txt",
     "tff_vocab.py:OFF_TARGETS": "park_words/turning_off.txt (never empties)",
+    "tff_play_core.py:_DEFAULT_LIVING_FRONT": "park_words/living_frame.txt (= start)",
+    "tff_play_core.py:_DEFAULT_LIVING_MID": "park_words/living_frame.txt (= middle)",
     "tff_vocab.py:SETTING_SPECS": "park_words/settings.txt (the plain labels are the seed)",
     "tff_play_core.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
     "tff_play_core.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
@@ -158,8 +160,6 @@ TODO_SURFACE = {
     # so a shipped English word ('some', 'stay') cannot be turned off if it
     # collides with something a player has named. Clearing the entry means
     # making that possible, not adding another union.
-    "tff_play.py:_LIVING_FRONT": "'LET mice live in X' frame; adds work, removal doesn't",
-    "tff_play.py:_LIVING_MID": "'let mice LIVE IN X' frame; adds work, removal doesn't",
 
     # The catalog verbs themselves were surfaced 2026-07-28 (see SURFACED,
     # tff_vocab.CATALOG_VERB_GROUPS). This last one is a different namespace:
@@ -258,6 +258,8 @@ INTERNAL = {
     # Cache scaffolding that happens to hold two string keys.
     "tff_play_core.py:_DESCRIBING_CACHE": "mtime/data cache dict",
     "tff_play.py:_GROUPING_CACHE": "mtime/data cache dict",
+    "tff_play.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_OFF_WORDS_CACHE": "mtime/data cache dict",
     "tff_play.py:_QUESTIONS_CACHE": "mtime/data cache dict",
     "tff_play.py:_POLITENESS_CACHE": "mtime/data cache dict",
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
@@ -298,7 +300,7 @@ INTERNAL = {
 # and the growing-up words -> 17. Leaving words, time words, picking words,
 # and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
 # real verb tokens in actions.txt -> 10.
-MAX_TODO = 5
+MAX_TODO = 3
 
 
 # --- the census ---------------------------------------------------------------

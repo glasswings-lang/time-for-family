@@ -1343,14 +1343,48 @@ _HELP_VERBS = frozenset(tff_vocab.VERB_GROUPS["help"])
 
 
 
-# Little words the parser peels off the FRONT (before the species) and the
-# MIDDLE (between species and room). Kept in code, not the file: they're
-# structural glue, and articles ('the') are deliberately NOT stripped from the
-# middle so a room actually named 'the mouse house' still resolves.
-_LIVING_FRONT = ("let", "allow", "admit", "permit", "please",
-                 "the", "a", "an", "some")
-_LIVING_MID = ("live", "lives", "living", "belong", "belongs", "belonging",
-               "can", "could", "now", "stay", "in", "into", "to", "for", "and")
+# The structural words of 'let mice live in the barn' now live in
+# park_words/living_frame.txt (seeded from _DEFAULT_LIVING_FRONT /
+# _DEFAULT_LIVING_MID in tff_play_core). Read through _load_living_frame.
+_LIVING_FRAME_CACHE = {"mtime": None, "data": None}
+
+
+def _load_living_frame():
+    """Read living_frame.txt -> (start_words, middle_words).
+
+    Falls back to the shipped defaults if the file is missing or says nothing,
+    so a park with an empty file still understands 'let mice live in the barn'
+    rather than silently losing the sentence.
+    """
+    path = _vocab_living_frame_path()
+    _seed_file(path, _LIVING_FRAME_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _LIVING_FRAME_CACHE["data"] is not None and _LIVING_FRAME_CACHE["mtime"] == mt:
+        return _LIVING_FRAME_CACHE["data"]
+    # Start from the shipped words so a REMOVAL has something to remove. Read
+    # as a pure list of additions, 'some = off' would simply be an unrecognised
+    # target and get skipped -- which is what the first version did, and it
+    # looked like it worked because adding still did.
+    start, mid = set(_DEFAULT_LIVING_FRONT), set(_DEFAULT_LIVING_MID)
+    off = tff_vocab.off_words(_vocab_dir())
+    for w, v in (_read_word_map(path) or []):
+        v = (v or "").strip().lower()
+        if v in off:
+            # Removing a word here is how you get a NAME back: a word the
+            # sentence steps over is a word a room or creature cannot be
+            # found by in that sentence.
+            start.discard(w)
+            mid.discard(w)
+        elif v == "start":
+            start.add(w)
+        elif v == "middle":
+            mid.add(w)
+    data = (frozenset(start), frozenset(mid))
+    _LIVING_FRAME_CACHE["mtime"], _LIVING_FRAME_CACHE["data"] = mt, data
+    return data
 
 # Named views the game ALREADY talks about in its announcements ('X pairs are
 # expecting', 'In memory ...') plus the catalogs 'look' and 'list' surface --
@@ -4559,7 +4593,7 @@ def _living_lead_words():
     the species ('mice live in the mouse house'). A trigger a player ADDS ('may
     live in') contributes its own lead the same way, which is why this reads the
     file rather than naming the four English words we happen to ship."""
-    mid = set(_LIVING_MID) | set(_joining_words())
+    mid = set(_load_living_frame()[1]) | set(_joining_words())
     return {w.split()[0] for w in _load_living_words() if w.split()} - mid
 
 
@@ -4582,8 +4616,9 @@ def _letlive_split(low):
     #
     # little_words goes to FRONT only, deliberately. Articles are not peeled
     # from the middle, so a room actually named 'the mouse house' survives.
-    front = set(_LIVING_FRONT) | living | set(_little_words())
-    mid = set(_LIVING_MID) | living | set(_joining_words())
+    _start, _mid = _load_living_frame()
+    front = set(_start) | living | set(_little_words())
+    mid = set(_mid) | living | set(_joining_words())
     after = _strip_front_tokens(low, front)
     words = after.split()
     for i, w in enumerate(words):

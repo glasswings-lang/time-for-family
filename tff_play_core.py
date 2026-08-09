@@ -116,6 +116,8 @@ __all__ = [
     "_vocab_describing_path", "_vocab_dir", "_vocab_directions_path",
     "_vocab_everyone_path", "_vocab_everywhere_path",
     "_vocab_grouping_path", "_vocab_groups_path", "_vocab_living_path",
+    "_vocab_living_frame_path", "_LIVING_FRAME_TEMPLATE",
+    "_DEFAULT_LIVING_FRONT", "_DEFAULT_LIVING_MID",
     "_vocab_meters_path", "_vocab_newcomers_path", "_vocab_paging_path",
     "_vocab_paying_path", "_vocab_phrasings_path", "_vocab_places_path",
     "_vocab_politeness_path", "_vocab_questions_path",
@@ -1139,6 +1141,53 @@ def _describing_template():
               "#   e.g.   wee ones = baby", ""]
     return "\n".join(lines)
 
+# The structural words of the 'let mice live in the barn' sentence: what it may
+# BEGIN with, and the word in the MIDDLE that separates the animal from the
+# room. Moved here from tff_play so the file template can be built beside every
+# other one.
+#
+# Articles sit in the START half only, deliberately. They are not stripped from
+# the middle, so a room actually named 'the mouse house' survives.
+_DEFAULT_LIVING_FRONT = ("let", "allow", "admit", "permit", "please",
+                         "the", "a", "an", "some")
+_DEFAULT_LIVING_MID = ("live", "lives", "living", "belong", "belongs",
+                       "belonging", "can", "could", "now", "stay",
+                       "in", "into", "to", "for", "and")
+
+_LIVING_FRAME_TEMPLATE = (
+    "# The shape of 'let mice live in the barn'.\n"
+    "#\n"
+    "# The game finds the animal and the room by stepping over the words\n"
+    "# around them. This file is those words.\n"
+    "#\n"
+    "# Each line is:   yourword = start    a word the sentence may BEGIN with\n"
+    "#                                     ('LET mice live in the barn')\n"
+    "#            or:  yourword = middle   the word BETWEEN animal and room\n"
+    "#                                     ('let mice LIVE IN the barn')\n"
+    "#\n"
+    "# Add your own, or turn one off:   some = off\n"
+    "#\n"
+    "# Worth knowing: a word here is stepped over, so if you name a room or a\n"
+    "# creature one of these words, that sentence will not find it. Turning\n"
+    "# the word off here is how you get the name back.\n"
+    "#\n"
+    "# Articles ('the', 'a') are START words only. They are deliberately NOT\n"
+    "# stepped over in the middle, so a room actually called 'the mouse\n"
+    "# house' still resolves.\n"
+    "#\n"
+    "# Lines starting with # are ignored. Works next turn -- no restart.\n"
+    "#\n"
+    "# --- words the sentence may begin with ---\n"
+    + "".join("%s = start\n" % w for w in sorted(_DEFAULT_LIVING_FRONT))
+    + "#\n# --- words that sit between the animal and the room ---\n"
+    + "".join("%s = middle\n" % w for w in sorted(_DEFAULT_LIVING_MID))
+)
+
+
+def _vocab_living_frame_path():
+    return _vocab_dir() / "living_frame.txt"
+
+
 _GROUPING_TEMPLATE = (
     "# Grouping words -- the little words that shape a group phrase.\n"
     "#\n"
@@ -1654,6 +1703,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
     _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
+    _seed_file(_vocab_living_frame_path(), _LIVING_FRAME_TEMPLATE)
     _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
     _seed_file(_vocab_session_path(), _session_template())
     _seed_file(_vocab_questions_path(), _questions_template())
