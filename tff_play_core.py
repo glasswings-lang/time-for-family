@@ -118,6 +118,7 @@ __all__ = [
     "_vocab_grouping_path", "_vocab_groups_path", "_vocab_living_path",
     "_vocab_living_frame_path", "_LIVING_FRAME_TEMPLATE",
     "_vocab_room_wordiness_path", "_ROOM_WORDINESS_TEMPLATE",
+    "_DEFAULT_KIND_MARKERS",
     "_load_room_qualifiers",
     "_DEFAULT_LIVING_FRONT", "_DEFAULT_LIVING_MID",
     "_vocab_meters_path", "_vocab_newcomers_path", "_vocab_paging_path",
@@ -2409,6 +2410,12 @@ def _render_page(session, page):
 def _vocab_create_path():
     return _vocab_dir() / "create.txt"
 
+# The words that mark "a KIND of thing" in 'make a new kind of cat'. Stored
+# BARE: they are matched with a space either side, and a trailing space in a
+# text file is invisible to the person editing it and the first thing a
+# hand-edit loses.
+_DEFAULT_KIND_MARKERS = ("new", "kind of", "type of", "sort of")
+
 _CREATE_TEMPLATE = (
     "# Creation words -- what 'make a ___' MAKES. Hand-edit freely, no JSON.\n"
     "#\n"
@@ -2424,10 +2431,16 @@ _CREATE_TEMPLATE = (
     "# Turn one off with:  design = off\n"
     + "".join(f"{w} = start\n" for w in tff_vocab.CREATION_LEAD_WORDS)
     + "#\n"
+    "# --- Words that mark 'a KIND of thing' ---\n"
+    "# 'make a NEW cat' and 'make a KIND OF cat' invent a species; without one\n"
+    "# of these, 'make a cat' is read as wanting a cat, not a new kind of one.\n"
+    + "".join(f"{w} = marker\n" for w in _DEFAULT_KIND_MARKERS)
+    + "#\n"
     "# --- Your own words go below ---\n"
     "#   e.g.   pond = room\n"
     "#          beastie = animal\n"
     "#          dream up = start\n"
+    "#          variety of = marker\n"
 )
 
 # Ways out of a walkthrough. Deliberately generous: someone who has lost track
