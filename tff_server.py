@@ -30,7 +30,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-sys.path.insert(0, r"C:\git-src\tff")
+# This file's own folder, so the sibling game modules import no matter where
+# the server is started from or who checked it out. It used to be one
+# machine's absolute path, which meant the line did nothing on any other
+# computer -- and worse than nothing on a computer that happened to have a
+# folder by that name, where it would quietly load somebody else's copy of the
+# game ahead of the one being run.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tff_play as P
 import tff_aliases
 import tff_announcements as A
