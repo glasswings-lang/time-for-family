@@ -2106,7 +2106,7 @@ def _load_question_map():
         key = (w or "").strip(" .,!?").lower()
         if not key:
             continue
-        if (v or "").strip().lower() in tff_vocab.OFF_TARGETS:
+        if (v or "").strip().lower() in tff_vocab.off_words(_vocab_dir()):
             data.pop(key, None)
         else:
             data[key] = v
@@ -2332,7 +2332,7 @@ def _disabled_verbs():
             continue
         word, target = line.split("=", 1)
         word = word.strip().lower()
-        if word and target.strip().lower() in tff_vocab.OFF_TARGETS:
+        if word and target.strip().lower() in tff_vocab.off_words(_vocab_dir()):
             off.add(word)
     return off
 

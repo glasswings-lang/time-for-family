@@ -22,6 +22,88 @@ from pathlib import Path
 OFF_TARGETS = frozenset(("off", "-", "none", "remove", "delete", "x", "no"))
 
 
+def _off_words_seed():
+    lines = [
+        "# The words that mean 'take this one away'.",
+        "#",
+        "# Everywhere else in these files you can remove a word the game ships",
+        "# with by writing:",
+        "#",
+        "#   yard = off",
+        "#",
+        "# This file is the list of words allowed on the right-hand side. Any",
+        "# of them does the same job, so you can use whichever reads best:",
+        "#",
+        "#   yard = none      yard = remove      yard = -",
+        "#",
+        "# You can change this list too -- add your own word, or turn one of",
+        "# these off using another one:",
+        "#",
+        "#   weg             (add your own)",
+        "#   off = none      (stop 'off' meaning off, using 'none' to do it)",
+        "#",
+        "# THE ONE RULE: you cannot remove the last one. If a change here would",
+        "# leave no way of turning anything off, the game keeps the words it",
+        "# ships with instead -- otherwise you would have locked the door and",
+        "# posted the key through it.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    lines += sorted(OFF_TARGETS)
+    lines += ["#", "# --- Your own go below ---", "#   e.g.   weg", ""]
+    return "\n".join(lines)
+
+
+def off_words(vocab_dir, seed=True):
+    """The words that mean "remove this entry", merged with the editable
+    park_words/turning_off.txt.
+
+    Parsed here by hand rather than through _merged_set, for two reasons. It
+    would be circular -- _merged_set asks THIS function what a removal looks
+    like -- and the bootstrap has to be answerable: a line in this file is
+    read using the words the game ships with, so 'off = none' can be
+    understood before we know whether 'off' still counts.
+
+    Never returns empty. Emptying it would remove the only way to remove
+    anything, from every word file at once, with no way back except an editor
+    -- the one edit a person cannot undo from inside the game.
+    """
+    words = set(OFF_TARGETS)
+    path = Path(vocab_dir) / "turning_off.txt"
+    if seed:
+        seed_file(path, _off_words_seed())
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return frozenset(words)
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = line.split("=", 1)
+            w, t = w.strip().lower(), t.strip().lower()
+            # The SHIPPED words decide what a removal looks like here.
+            if w and t in OFF_TARGETS:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    return frozenset(words or OFF_TARGETS)
+
+
+def _off_set(path):
+    """The live off-words for the file at `path` (its folder's word files).
+    Seeding is off: whoever is reading a word file has already seeded."""
+    try:
+        return off_words(Path(path).parent, seed=False)
+    except Exception:
+        return OFF_TARGETS
+
+
 # --------------------------------------------------------------------------
 # Room-type ("kind") words: a friendly word -> a room-type id. These SEED
 # park_words/room_types.txt as real, editable lines; the file wins thereafter.
@@ -107,7 +189,7 @@ def parse_map_file(path):
         target = target.strip().lower()
         if not word or not target:
             continue
-        if target in OFF_TARGETS:
+        if target in _off_set(path):
             removed.add(word)
         else:
             overrides[word] = target
@@ -465,6 +547,7 @@ def _merged_set(builtin, path, seed_text, seed=True):
     """
     if seed:
         seed_file(path, seed_text)
+    _off_live = _off_set(path)
     words = set(builtin)
     try:
         raw = Path(path).read_text(encoding="utf-8")
@@ -477,7 +560,7 @@ def _merged_set(builtin, path, seed_text, seed=True):
         if "=" in line:
             w, t = line.split("=", 1)
             w, t = w.strip().lower(), t.strip().lower()
-            if w and t in OFF_TARGETS:
+            if w and t in _off_live:
                 words.discard(w)
             elif w:
                 words.add(w)
@@ -988,7 +1071,7 @@ def answer_words(vocab_dir, seed=True):
         word, val = word.strip().lower(), val.strip().lower()
         if not word:
             continue
-        if val in ANSWER_OFF_TARGETS:
+        if val in (_off_set(path) - {'no'}):
             out["yes"].discard(word)
             out["no"].discard(word)
         elif val in ("yes", "no"):
@@ -1293,6 +1376,7 @@ def leaving_words(vocab_dir, seed=True):
     path = Path(vocab_dir) / "leaving.txt"
     if seed:
         seed_file(path, _leaving_seed())
+    _off_live = _off_set(path)
     words = set(LEAVING_WORDS)
     try:
         raw = Path(path).read_text(encoding="utf-8")
@@ -1304,7 +1388,7 @@ def leaving_words(vocab_dir, seed=True):
             continue
         if "=" in line:
             w, t = (x.strip().lower() for x in line.split("=", 1))
-            if w and t in OFF_TARGETS:
+            if w and t in _off_live:
                 words.discard(w)
             elif w:
                 words.add(w)

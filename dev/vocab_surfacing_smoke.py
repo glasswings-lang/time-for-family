@@ -78,6 +78,7 @@ SURFACED = {
     "tff_vocab.py:PLACEHOLDER_WORDS": "park_words/placeholders.txt",
     "tff_vocab.py:LEADING_NOISE": "park_words/little_words.txt",
     "tff_vocab.py:OBJECT_SEPARATORS": "park_words/joining_words.txt",
+    "tff_vocab.py:OFF_TARGETS": "park_words/turning_off.txt (never empties)",
     "tff_vocab.py:SETTING_SPECS": "park_words/settings.txt (the plain labels are the seed)",
     "tff_play_core.py:_DEFAULT_EVERYONE_WORDS": "park_words/everyone.txt",
     "tff_play_core.py:_DEFAULT_NEWCOMER_WORDS": "park_words/newcomers.txt",
@@ -182,7 +183,6 @@ TODO_SURFACE = {
     # --- answering the make-a-critter walkthrough.
 
     # --- time words, and the words used to edit the word files themselves.
-    "tff_vocab.py:OFF_TARGETS": "off/none/remove/x -- how you turn a word off",
 
 
     # --- question shapes with player phrasings baked into regexes.
@@ -298,7 +298,7 @@ INTERNAL = {
 # and the growing-up words -> 17. Leaving words, time words, picking words,
 # and 'nursery' (already in places.txt) -> 11. The room-nickname verbs became
 # real verb tokens in actions.txt -> 10.
-MAX_TODO = 6
+MAX_TODO = 5
 
 
 # --- the census ---------------------------------------------------------------

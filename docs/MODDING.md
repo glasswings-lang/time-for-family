@@ -381,6 +381,12 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   and put your own in, one per line. A room's own name always wins over
   anything on this list, so a room called `the front yard` stays findable
   whatever you do here.
+- **`turning_off.txt`** — the words that mean "take this one away". Every
+  other file lets you remove something the game ships with by writing
+  `yard = off`; this is the list of words allowed on the right. Add your own,
+  or swap them for your language's. **You cannot remove the last one** — if a
+  change here would leave no way of turning anything off, the game keeps the
+  words it ships with instead.
 - **`joining_words.txt`** — the words that join two things in one command:
   `move Mittens TO Indoor 1`, `convert the pond INTO a glade`. Without one of
   these the game only sees a single thing. Along with `little_words.txt`, this
