@@ -592,8 +592,16 @@ _DEFAULT_VIEW_WORDS = {
     "species list": "species",
     "animal": "species",
     # Rooms overview -- the compact one-line-per-room list.
+    #
+    # 'park' is here AND in looking.txt, and that is not a clash. The park IS
+    # its rooms: 'look park' and 'list park' already produced the same scan
+    # before either word was in a file, so the word meaning the same thing to
+    # two verbs is the correct answer rather than a problem to resolve.
     "rooms": "rooms",
     "overview": "rooms",
+    "room": "rooms",
+    "park": "rooms",
+    "creature park": "rooms",
     # Room types catalog -- what KINDS of room exist.
     "room types": "room_types",
     "room type": "room_types",
