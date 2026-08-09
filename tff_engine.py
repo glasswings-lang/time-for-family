@@ -401,15 +401,52 @@ def _markov_chain_for(corpus):
 
 
 def _name_never():
-    """Words a generated name must never be. The articles and joining words the
-    parser is built out of -- taken from tff_vocab so there is one list, not a
-    copy here to drift out of step with it. Imported lazily, the way the engine
-    reaches tff_vocab everywhere else."""
+    """Words a generated name must never be.
+
+    The articles and joining words the parser is built out of -- taken from
+    tff_vocab so there is one list, not a copy here to drift out of step with
+    it. Imported lazily, the way the engine reaches tff_vocab everywhere else.
+
+    AND every species' SEX LABELS, which is the half this used to miss. A
+    species can rename its sexes: sprites have no males and females, they have
+    wisps. That word then means "this group of sprites" to the parser -- and
+    "Wisp" is also in the shared name pool, so the game would now and then
+    name a mouse Wisp and quietly make it unreachable. Typing
+    'move Wisp to the barn' selected every wisp-sexed sprite instead, and
+    answered "no one to move".
+
+    Found because dev/play_smoke.py failed about one run in ten and looked
+    like a flaky test. It was not flaky about anything; it was catching this,
+    and the rate was just the odds of that name coming up.
+
+    Species NAMES are excluded on the same grounds -- 'Mouse' as a creature's
+    name is the same collision one step along -- and it costs the pool almost
+    nothing, since a name pool has little use for the word 'mouse'.
+    """
+    words = set()
     try:
         import tff_vocab
-        return tff_vocab.LEADING_NOISE
+        words |= set(tff_vocab.LEADING_NOISE)
     except Exception:                       # pragma: no cover
-        return frozenset(("the", "a", "an", "to", "in", "of"))
+        words |= {"the", "a", "an", "to", "in", "of"}
+    try:
+        for sid, entry in (SPECIES_DATA or {}).items():
+            # A loaded species keeps its JSON body under "spec"; the rest of
+            # the entry is text pools. Reading the entry directly finds the
+            # id and nothing else, which is how a first version of this
+            # blocked 'sprite' and still let 'Wisp' through.
+            spec = (entry or {}).get("spec") or entry or {}
+            for key in ("sex_label_male", "sex_label_female", "name"):
+                val = (spec.get(key) or "").strip().lower()
+                if val:
+                    words.add(val)
+                    # 'wisps' is as much a group word as 'wisp'.
+                    words.add(val + "s")
+            if sid:
+                words.add(str(sid).strip().lower())
+    except Exception:                       # pragma: no cover
+        pass
+    return frozenset(words)
 
 
 def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
