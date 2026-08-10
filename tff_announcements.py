@@ -194,13 +194,13 @@ DEFAULT_ANNOUNCEMENTS = {
     "meter_low_many": "Meters getting low — {summary}.",
     "meter_low_returning_one": "While you were away, {meter} ran low in {room_name}.",
     "meter_low_returning_many": "While you were away, meters ran low — {summary}.",
-    "meter_refilled": "{verb} {meter}.",
+    "meter_refilled": "Topped up {meter} in {place}.",
     "meters_all_refilled": "Refilled all care in {room_name}.",
 
     # Pet / care actions
     "pet_with_response": "{response} Affection now {affection_pct}%.",
     "pet_no_response": "{care} {name}. Affection now {affection_pct}%.",
-    "pet_everyone_done": "Petted {n} {plural} in {room_name}.",
+    "pet_everyone_done": "In {room_name}: {lead}{reactions}.",
     "pet_everyone_empty": "No one to pet in {room_name} yet.",
     "pet_den_done": "Gave the family at {den_name} some love — {n} little one{s}.",
     "pet_den_empty": "No family at {den_name} to visit right now.",
@@ -613,7 +613,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "walkthrough_left":
         "Okay -- I've left those questions. Nothing was saved or changed.",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
-    "village_renamed": "Renamed {old_name} to {new_name}.",
+    "village_renamed":
+        "Renamed {old_name} to {new_name}. (That's its real name, so "
+        "everyone sees it. You can still say '{word}'.)",
 
     # Elder production
     "elders_produced": "Elders produced: {summary}.",
@@ -621,7 +623,10 @@ DEFAULT_ANNOUNCEMENTS = {
 
     # Room edit (each is one part of a composite save announcement —
     # blank a line to drop it from the announcement).
-    "room_edit_renamed": "Renamed {old_name} to {new_name}.",
+    "room_edit_renamed":
+        "Renamed {old_name} to {new_name}. (That's the room's real name, "
+        "so everyone sees it. To give it a name only YOU use, say: "
+        "remember {new_name} as <your name for it>.)",
     "room_edit_type_changed": "Changed room type to {type_name}.",
     "room_edit_allowed_changed": "Updated allowed species.",
     "room_edit_creatures_moved": "Moved {names} to {village_name}.",
@@ -818,13 +823,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "stay unambiguous.",
     "rename_ask_new_name":
         "What should the new name be? Say: rename {name} to <new name>.",
-    "rename_room_done":
-        "Renamed {old_name} to {new_name}. (That's the room's real name, so "
-        "everyone sees it. To give it a name only YOU use, say: remember "
-        "{new_name} as <your name for it>.)",
-    "rename_place_done":
-        "Renamed {old_name} to {new_name}. (That's its real name, so everyone "
-        "sees it. You can still say '{word}'.)",
     "rename_rooms_too":
         " I can rename rooms too — yours are: {rooms}. (For a name only YOU "
         "use: remember <room> as <your name for it>.)",
@@ -832,8 +830,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "Renamed one of the {count} creatures called {old_name} to "
         "{new_name}. {left} still {shares} that name — say it again to rename "
         "the next one.",
-    "rename_done":
-        "Renamed {old_name} to {new_name}.",
 
     # ---- Moving creatures about (text layer) ----
     # Same story as the renaming lines above: plain strings until 2026-08-09,
@@ -848,8 +844,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "{place} doesn't accept {names}.",
     "move_group_failed":
         "Couldn't move {names}.",
-    "move_to_village_done":
-        "Moved {name} to {village_name}.",
     "move_no_such_room":
         "There's no room called '{token}'. Build one first, or move to "
         "'village'.",
@@ -857,8 +851,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "{name} is already in {room_name}.",
     "move_welcomed_in":
         "Welcomed {name} from {place} into {room_name}.",
-    "move_done":
-        "Moved {name} to {room_name}.",
     "move_still_nursing":
         "{name} is a baby still nursing - move its mother instead and the "
         "baby comes along.",
@@ -873,22 +865,14 @@ DEFAULT_ANNOUNCEMENTS = {
         "to give them affection, or 'care' to do both.",
     "care_group_meters_done":
         "Refilled all the care meters in {names}.",
-    "care_meter_topped_up":
-        "Topped up {meter} in {place}.",
     "care_meter_topped_up_everywhere":
         "Topped up {meter} in all {count} rooms that have one — {places}.",
     "care_meter_full_now":
         "Topped up {meter} in {room_name} — it's full now.",
     "care_room_no_meters":
         "{room_name} has no care meters to refill.",
-    "care_room_meters_done":
-        "In {room_name}: refilled all care meters.",
-    "care_room_nobody_to_pet":
-        "There's no one in {room_name} to pet yet.",
     "care_room_nothing_yet":
         "{room_name} has nothing to care for yet.",
-    "care_room_reactions":
-        "In {room_name}: {lead}{reactions}.",
     "care_was_lonely_beat":
         " They'd clearly been craving the company.",
     "care_meters_none_yet":
@@ -1810,37 +1794,26 @@ _ANNOUNCEMENT_DOCS = {
     "rename_room_name_taken": "{name} - the room already using it",
     "rename_creature_name_taken": "{name} - the creature already using it",
     "rename_ask_new_name": "{name} - what it's called right now",
-    "rename_room_done": "{old_name}, {new_name}",
-    "rename_place_done": "{old_name}, {new_name}, {word} - 'village' or 'den'",
     "rename_rooms_too": "{rooms} - your room names, comma-separated",
     "rename_one_of_several":
         "{count}, {old_name}, {new_name}, {left} - how many still share it, "
         "{shares} - 'shares' or 'share'",
-    "rename_done": "{old_name}, {new_name}",
     "move_none_needed": "{place} - where they already are",
     "move_group_done": "{names}, {place}",
     "move_group_no_room": "{names}, {place}",
     "move_group_wrong_species": "{place}, {names}",
     "move_group_failed": "{names}",
-    "move_to_village_done": "{name}, {village_name}",
     "move_no_such_room": "{token} - the room name that was typed",
     "move_already_there": "{name}, {room_name}",
     "move_welcomed_in": "{name}, {place} - where they came from, {room_name}",
-    "move_done": "{name}, {room_name}",
     "move_still_nursing": "{name}",
     "move_failed": "{name}, {reason}",
     "care_group_not_rooms": "(no placeholders)",
     "care_group_meters_done": "{names} - the rooms that were refilled",
-    "care_meter_topped_up": "{meter}, {place}",
     "care_meter_topped_up_everywhere": "{meter}, {count}, {places}",
     "care_meter_full_now": "{meter}, {room_name}",
     "care_room_no_meters": "{room_name}",
-    "care_room_meters_done": "{room_name}",
-    "care_room_nobody_to_pet": "{room_name}",
     "care_room_nothing_yet": "{room_name}",
-    "care_room_reactions":
-        "{room_name}, {lead} - 'refilled all care meters; ' or nothing, "
-        "{reactions} - how the animals responded",
     "care_was_lonely_beat": "(no placeholders)",
     "care_meters_none_yet": "(no placeholders)",
     "make_room_recipe_unknown": "{item} = what they typed",
@@ -1895,11 +1868,13 @@ _ANNOUNCEMENT_DOCS = {
     "meter_low_many": "{summary}",
     "meter_low_returning_one": "{meter}, {room_name}",
     "meter_low_returning_many": "{summary}",
-    "meter_refilled": "{verb}, {meter}",
+    "meter_refilled": "{meter}, {place}",
     "meters_all_refilled": "{room_name}",
     "pet_with_response": "{response}, {affection_pct}",
     "pet_no_response": "{care}, {name}, {affection_pct}",
-    "pet_everyone_done": "{n}, {plural}, {room_name}",
+    "pet_everyone_done":
+        "{room_name}, {lead} - 'refilled all care meters; ' or nothing, "
+        "{reactions} - how the animals responded",
     "pet_everyone_empty": "{room_name}",
     "pet_den_done": "{n}, {den_name}, {s}",
     "pet_den_empty": "{den_name}",
@@ -1949,7 +1924,7 @@ _ANNOUNCEMENT_DOCS = {
     "sanctuary_arrival_one": "{name}, {village_name}",
     "sanctuary_arrival_many": "{names}, {village_name}",
     "village_villagers_added": "{count}, {species_word}, {names}, {village_name}",
-    "village_renamed": "{old_name}, {new_name}",
+    "village_renamed": "{old_name}, {new_name}, {word} - 'village' or 'den'",
     "elders_produced": "{summary}",
     "elders_produced_offline": "{summary}",
     "room_edit_renamed": "{old_name}, {new_name}",
@@ -2150,8 +2125,28 @@ def load_announcements(text_dir):
         if key in baseline and theirs == baseline[key]:
             ANNOUNCEMENTS[key] = shipped_now
             refreshed.append(key)
+    # Retire: a message the game no longer HAS should not sit in the player's
+    # file forever, unreachable, waiting to waste an afternoon of rewording.
+    # Until now nothing could remove a line -- the top-up only ever adds -- so
+    # consolidating two messages into one always left the loser behind as a
+    # dead entry, and the honest fix for a duplicate was unavailable.
+    #
+    # Same proof as the refresh, and it has to be: we may only take away a line
+    # we can show the player never touched. Still exactly as we last shipped it
+    # -> ours to retire. Differs by a comma -> theirs, and it stays, even
+    # though the game no longer says it. Their words outlive our tidying.
+    #
+    # No baseline means no proof, so nothing is removed -- the same cautious
+    # branch the refresh leans on, and load-bearing for the same reason.
+    retired = []
+    for key in sorted(file_keys):
+        if key in DEFAULT_ANNOUNCEMENTS:
+            continue
+        if key in baseline and ANNOUNCEMENTS.get(key) == baseline[key]:
+            ANNOUNCEMENTS.pop(key, None)
+            retired.append(key)
     missing = any(k not in file_keys for k in DEFAULT_ANNOUNCEMENTS)
-    if missing or refreshed:
+    if missing or refreshed or retired:
         try:
             _write_announcements_file(path, dict(ANNOUNCEMENTS))
         except OSError:

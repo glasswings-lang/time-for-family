@@ -28,6 +28,17 @@ def check(cond, label, sample=""):
         _failures.append(label)
 
 
+def _is_named(name):
+    """True when some creature in the park really is called `name`.
+
+    The invariant a rename check should test. Reading the reply's
+    English tests the wording instead, and the wording is editable."""
+    import tff_engine          # imported inside main(), so fetch it here
+    low = name.strip().lower()
+    return any(c.get("name", "").strip().lower() == low
+               for c in tff_engine.all_creatures(tff_engine.load_state()))
+
+
 def main():
     sys.path.insert(0, str(ROOT))
     # Never touch the real player's user_data -- see dev/_sandbox.py.
@@ -472,7 +483,11 @@ def main():
 
     # --- the added gameplay verbs ---
     r = do(f"rename {villager} to Pebble")
-    check("renamed" in r.lower() and "pebble" in r.lower(),
+    # Pinned to the FACT, not the wording: the reply names the new name and a
+    # creature really is called it now. The old check looked for the word
+    # "renamed", which lives in announcements.txt and is the keeper's to
+    # change -- the same trap reworded_refusals_smoke exists to close.
+    check("pebble" in r.lower() and _is_named("Pebble"),
           "'rename <creature> to Pebble' -> renamed", r[:80])
 
     # A typo'd name now offers a guess AND lets you answer by typing it: the
@@ -481,7 +496,7 @@ def main():
     check("did you mean" in r.lower() and "pebble" in r.lower(),
           "typo'd name -> 'did you mean Pebble?'", r[:70])
     r = do("Pebble")                      # answer the did-you-mean by typing it
-    check("renamed" in r.lower() and "rocky" in r.lower(),
+    check("rocky" in r.lower() and _is_named("Rocky"),
           "typing the guessed name answers it -> the rename happens", r[:70])
     do("rename Rocky to Pebble")          # restore the name for later checks
     # 'no' backs out gracefully instead of "I don't know the word 'no'".
@@ -494,7 +509,7 @@ def main():
           "'no' to a did-you-mean backs out gently (not 'I don't know no')", r[:70])
     do("rename Pebbel to Zzz")            # -> did you mean Pebble?
     r = do("the first one")
-    check("renamed" in r.lower() and "zzz" in r.lower(),
+    check("zzz" in r.lower() and _is_named("Zzz"),
           "'the first one' picks the guess", r[:70])
     do("rename Zzz to Pebble")            # restore for later checks
     # conversational correction: 'no, I meant <other>' re-runs with the fix
@@ -504,7 +519,7 @@ def main():
     if _second:
         do("rename Pebbel to Zzz")        # -> did you mean Pebble?
         r = do(f"no, I meant {_second}")
-        check("renamed" in r.lower() and _second.lower() in r.lower()
+        check(_is_named("Zzz") and _second.lower() in r.lower()
               and "zzz" in r.lower(),
               "'no, I meant <other>' re-runs with the correction spliced in", r[:75])
         do(f"rename Zzz to {_second}")    # restore
@@ -1019,7 +1034,7 @@ def main():
               "hand-added 'mhm = yes' / 'buzz off = no' load")
         do("rename Pebbel to Zzz")          # -> did you mean Pebble?
         r = do("mhm")                       # answer with the TAUGHT yes-word
-        check("renamed" in r.lower() and "zzz" in r.lower(),
+        check("zzz" in r.lower() and _is_named("Zzz"),
               "a taught yes-word ('mhm') answers a did-you-mean", r[:70])
         do("rename Zzz to Pebble")          # restore
     finally:

@@ -154,6 +154,47 @@ def main():
         check(A.ANNOUNCEMENTS[plain] == "Mine.\nWith a break I chose.",
               "...and it is still theirs on the next launch")
 
+        print("\na message the game stops having is retired -- unless it's "
+              "theirs:")
+        # Nothing could REMOVE a line until 2026-08-09: the top-up only ever
+        # adds. So consolidating two messages into one always left the loser
+        # behind in the player's file, dead, editable to no effect -- the
+        # exact confusion this whole file exists to prevent, created by the
+        # act of tidying. Retirement closes that, on the same proof as the
+        # refresh: we may only take away a line we can show they never
+        # touched. The second check is the one that matters.
+        retire_dead, retire_kept = "_smoke_retire_dead", "_smoke_retire_kept"
+        A.DEFAULT_ANNOUNCEMENTS[retire_dead] = "Soon to be retired."
+        A.DEFAULT_ANNOUNCEMENTS[retire_kept] = "Also soon to be retired."
+        try:
+            A.load_announcements(tmp)          # ship them, and record a baseline
+            check(line_in(tmp, retire_dead) == "Soon to be retired.",
+                  "a new message arrives as usual")
+            # they reword one of the two, and leave the other alone
+            path = tmp / "announcements.txt"
+            path.write_text(
+                path.read_text(encoding="utf-8").replace(
+                    retire_kept + ": Also soon to be retired.",
+                    retire_kept + ": Words I chose myself."),
+                encoding="utf-8")
+            # the game stops having both
+            A.DEFAULT_ANNOUNCEMENTS.pop(retire_dead, None)
+            A.DEFAULT_ANNOUNCEMENTS.pop(retire_kept, None)
+            A.load_announcements(tmp)
+            check(line_in(tmp, retire_dead) is None,
+                  "an untouched line the game no longer has is retired")
+            check(line_in(tmp, retire_kept) == "Words I chose myself.",
+                  "...but a line THEY reworded stays, game or no game")
+            # and nothing else went with them
+            still = [k for k in A.DEFAULT_ANNOUNCEMENTS
+                     if line_in(tmp, k) is None]
+            check(not still,
+                  "no shipped message was retired by accident"
+                  + (f" (missing: {still[:4]})" if still else ""))
+        finally:
+            A.DEFAULT_ANNOUNCEMENTS.pop(retire_dead, None)
+            A.DEFAULT_ANNOUNCEMENTS.pop(retire_kept, None)
+
         print("\nevery shipped message survives a write-then-read round trip:")
         fresh = pathlib.Path(tempfile.mkdtemp())
         try:

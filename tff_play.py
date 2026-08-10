@@ -5026,14 +5026,16 @@ def move(save_path, creature, destination):
             cat["moved_to_village_at"] = time.time()
             state.setdefault("village", []).append(cat)
             _save(state)
-            return _say("move_to_village_done",
-                        "Moved {name} to {village_name}.",
+            return _say("creature_to_village",
+                        "{name} has gone to live in {village_name}. You can "
+                        "visit them any time.",
                         name=cat["name"], village_name=_village_name(state))
         moved, reason = move_creature_to_village(state, where["id"], cat["id"])
         if moved:
             _save(state)
-            return _say("move_to_village_done",
-                        "Moved {name} to {village_name}.",
+            return _say("creature_to_village",
+                        "{name} has gone to live in {village_name}. You can "
+                        "visit them any time.",
                         name=cat["name"], village_name=_village_name(state))
         return _move_refusal(cat, reason)
 
@@ -5085,7 +5087,7 @@ def move(save_path, creature, destination):
         state, where["id"], dest_room["id"], cat["id"])
     if moved:
         _save(state)
-        return _say("move_done", "Moved {name} to {room_name}.",
+        return _say("creature_moved", "{name} moved to {room_name}.",
                     name=cat["name"], room_name=dest_room["name"])
     return _move_refusal(cat, reason)
 
@@ -5659,7 +5661,7 @@ def care(save_path, room, mode="both", who=""):
                 # One room reads as a plain sentence: "all 1 room that have one"
                 # is clumsy on the page and worse read aloud.
                 if n == 1:
-                    return _say("care_meter_topped_up",
+                    return _say("meter_refilled",
                                 "Topped up {meter} in {place}.",
                                 meter=label, place=where)
                 return _say("care_meter_topped_up_everywhere",
@@ -5795,17 +5797,17 @@ def care(save_path, room, mode="both", who=""):
             return _say("care_room_no_meters",
                         "{room_name} has no care meters to refill.",
                         room_name=target["name"])
-        return _say("care_room_meters_done",
-                    "In {room_name}: refilled all care meters.",
+        return _say("meters_all_refilled",
+                    "Refilled all care in {room_name}.",
                     room_name=target["name"])
     # Affection-only reply (pet / hold).
     if mode == "affection":
         if not all_creatures:
-            return _say("care_room_nobody_to_pet",
-                        "There's no one in {room_name} to pet yet.",
+            return _say("pet_everyone_empty",
+                        "No one to pet in {room_name} yet.",
                         room_name=target["name"])
         reactions = _pet_reactions_phrase(petted)
-        return (_say("care_room_reactions", "In {room_name}: {lead}{reactions}.",
+        return (_say("pet_everyone_done", "In {room_name}: {lead}{reactions}.",
                      room_name=target["name"], lead="", reactions=reactions)
                 + _beloved_callout(petted, before_map))
     # Both (care / tend).
@@ -5814,14 +5816,14 @@ def care(save_path, room, mode="both", who=""):
                     "{room_name} has nothing to care for yet.",
                     room_name=target["name"])
     if not all_creatures:
-        return _say("care_room_meters_done",
-                    "In {room_name}: refilled all care meters.",
+        return _say("meters_all_refilled",
+                    "Refilled all care in {room_name}.",
                     room_name=target["name"])
     # A reaction for each creature, scaling readably to a full room, so the
     # bulk command the kins actually use still shows every animal responding.
     reactions = _pet_reactions_phrase(petted)
     lead = "refilled all care meters; " if all_meters else ""
-    return (_say("care_room_reactions", "In {room_name}: {lead}{reactions}.",
+    return (_say("pet_everyone_done", "In {room_name}: {lead}{reactions}.",
                  room_name=target["name"], lead=lead, reactions=reactions)
             + _beloved_callout(petted, before_map))
 
@@ -6357,7 +6359,7 @@ def rename(save_path, creature, new_name):
             old = room["name"]
             room["name"] = new_name
             _save(state)
-            return _say("rename_room_done",
+            return _say("room_edit_renamed",
                         "Renamed {old_name} to {new_name}. (That's the room's "
                         "real name, so everyone sees it. To give it a name "
                         "only YOU use, say: remember {new_name} as <your name "
@@ -6381,7 +6383,7 @@ def rename(save_path, creature, new_name):
             old = _village_name(state) if _pk == "village" else _den_name(state)
             state["%s_name" % _pk] = new_name
             _save(state)
-            return _say("rename_place_done",
+            return _say("village_renamed",
                         "Renamed {old_name} to {new_name}. (That's its real "
                         "name, so everyone sees it. You can still say "
                         "'{word}'.)", old_name=old, new_name=new_name, word=_pk)
@@ -6425,7 +6427,7 @@ def rename(save_path, creature, new_name):
                     "again to rename the next one.",
                     count=sharing, old_name=old, new_name=new_name, left=left,
                     shares=("shares" if left == 1 else "share"))
-    return _say("rename_done", "Renamed {old_name} to {new_name}.",
+    return _say("creature_renamed", "{old_name} is now {new_name}.",
                 old_name=old, new_name=new_name)
 
 

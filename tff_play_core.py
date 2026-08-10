@@ -444,7 +444,13 @@ def _say(ann_key, default, **kw):
     if announcement_is_silenced(ann_key):
         return ""
     _TURN_KEYS.append(ann_key)
-    if len(_TURN_KEYS) > _TURN_KEYS_CAP:
+    # Trim in batches, not on every line. Trimming the moment the cap is passed
+    # means a slice-delete per call from then on, which is the whole list each
+    # time: 'tidy names' in a room of 900 says thousands of lines in one turn
+    # and went quadratic on the bookkeeping alone (caught by play_smoke's
+    # eight-second budget for that command). Letting it grow to twice the cap
+    # and then halving it costs the same work spread over as many calls.
+    if len(_TURN_KEYS) > _TURN_KEYS_CAP * 2:
         del _TURN_KEYS[:-_TURN_KEYS_CAP]
     msg = format_announcement(ann_key, **kw)
     if msg:
