@@ -5904,6 +5904,16 @@ def _breed_one(state, target):
     known = {c.get("id") for c in _all_creatures(state)}
     results, blocking, nesting = attempt_breed_all(
         state, target["id"], limit=SETTINGS.get("breed_batch_size"))
+    # (announcement key, the wording we ship) per blocking reason -- NOT the
+    # finished sentences. Only the one actually chosen goes through `_say`,
+    # because `_say` notes the key of every line it produces and building all
+    # nine would tell the play log that a breed refused nine ways every time
+    # one succeeded. Same reason the sound cue is careful about it.
+    #
+    # The keys are the OLD ones wherever the game already had a message for
+    # this (breed_no_pairs, breed_all_old...), stranded since the window went.
+    # The WORDING is the one the text game grew, which is warmer and doesn't
+    # say "Select one" at a player who has nothing to select.
     messages = {
         # NOT "try again later". A missed roll returns before the cooldown is
         # ever set (attempt_breed bails at the chance check, and
@@ -5912,27 +5922,36 @@ def _breed_one(state, target):
         # have someone sitting on their hands for hours. Affection is the real
         # lever: the chance is scaled 0.7x at no affection to 1.3x at beloved,
         # so petting them is a thing you can actually DO about it.
-        "fail": "The pairs here tried but none caught this time - it's a "
-                "chance, not a wait, so you can try again right away. "
-                "Petting them helps: a beloved pair catches more often.",
-        "no_pairs": "There are no breeding pairs here yet. You need an adult "
-                    "male and female of the same species in this room.",
-        "all_young": "The creatures here are still too young to breed.",
-        "all_old": "The pairs here are past breeding age now - they've earned "
-                   "a peaceful retirement, so there'll be no more litters here.",
+        "fail": ("breed_no_litter",
+                 "The pairs here tried but none caught this time - it's a "
+                 "chance, not a wait, so you can try again right away. "
+                 "Petting them helps: a beloved pair catches more often."),
+        "no_pairs": ("breed_no_pairs",
+                     "There are no breeding pairs here yet. You need an adult "
+                     "male and female of the same species in this room."),
+        "all_young": ("breed_all_young",
+                      "The creatures here are still too young to breed."),
+        "all_old": ("breed_all_old",
+                    "The pairs here are past breeding age now - they've earned "
+                    "a peaceful retirement, so there'll be no more litters "
+                    "here."),
         # Filled in below with the actual time when the engine can say it.
         # 'soon' and 'a little longer' are not answers -- they are the shape of
         # an answer with the number taken out, and someone waiting on a litter
         # has no way to tell a minute from an afternoon.
-        "still_bonding": "A male and female here are still bonding - give "
-                         "them a little longer and they'll pair up.",
-        "still_growing": "The only possible couple here is still growing up - "
-                         "they'll be old enough to bond soon.",
-        "all_resting": "The breeding pairs here are resting after a recent "
-                       "litter - they'll be ready to try again after their "
-                       "cooldown.",
-        "low_care": "The care meters here are too low to breed - care for "
-                    "the room first, then try again.",
+        "still_bonding": ("breed_all_still_bonding",
+                          "A male and female here are still bonding - give "
+                          "them a little longer and they'll pair up."),
+        "still_growing": ("breed_all_still_growing",
+                          "The only possible couple here is still growing up "
+                          "- they'll be old enough to bond soon."),
+        "all_resting": ("breed_all_resting_many",
+                        "The breeding pairs here are resting after a recent "
+                        "litter - they'll be ready to try again after their "
+                        "cooldown."),
+        "low_care": ("breed_low_care",
+                     "The care meters here are too low to breed - care for "
+                     "the room first, then try again."),
     }
     if not results:
         # tff_engine.closest_bonding_pair / closest_growing_pair exist for
@@ -5978,7 +5997,12 @@ def _breed_one(state, target):
                     cat_b_name=_b.get("name", "the other"),
                     remaining=format_age_for_list(
                         max(0, _left), under_minute_label="under a minute"))
-        return messages.get(blocking, f"Couldn't breed here ({blocking}).")
+        chosen = messages.get(blocking)
+        if chosen is None:
+            return _say("breed_failed_here",
+                        "Couldn't breed here ({reason}).",
+                        reason=blocking)
+        return _say(chosen[0], chosen[1])
     conceived = [r for r in results if r[0] == "conceived"]
     tried = len(results)                 # ready pairs actually attempted
     misses = tried - len(conceived)      # tried, but the chance-roll missed

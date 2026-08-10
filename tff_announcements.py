@@ -226,15 +226,14 @@ DEFAULT_ANNOUNCEMENTS = {
     "build_success": "Built {room_name}! Used {used}.",
 
     # Breeding (manual)
-    "breed_no_pairs": "No breeding pairs in this room.",
-    "breed_all_young": (
-        "The pairs in this room are still too young to breed. "
-        "Select one to see how long until they're ready."
-    ),
-    "breed_all_old": (
-        "The pairs in this room have retired from breeding — "
-        "they're past their species' elder age."
-    ),
+    "breed_no_pairs":
+        "There are no breeding pairs here yet. You need an adult male and "
+        "female of the same species in this room.",
+    "breed_all_young":
+        "The creatures here are still too young to breed.",
+    "breed_all_old":
+        "The pairs here are past breeding age now - they've earned a "
+        "peaceful retirement, so there'll be no more litters here.",
     # Standing OUT in the park. Distinct from breed_group_elsewhere,
     # which is for standing IN a room while they are in another --
     # reusing that key here made a silent duplicate, and the later
@@ -255,14 +254,27 @@ DEFAULT_ANNOUNCEMENTS = {
         "Pair {pair_id} is resting after a recent {litter_label} — "
         "ready to try again in {remaining}."
     ),
-    "breed_all_resting_many": (
-        "All breeding pairs in this room are resting after a recent "
-        "{litter_label}. {pairs_status}"
-    ),
-    "breed_low_care": "The room needs better care first — refill the meters before trying to breed.",
+    "breed_all_resting_many":
+        "The breeding pairs here are resting after a recent litter - "
+        "they'll be ready to try again after their cooldown.",
+    "breed_low_care":
+        "The care meters here are too low to breed - care for the room "
+        "first, then try again.",
     "breed_no_litter":
-        "No {label} this time - it's a chance, not a wait, so you can try again "
-        "right away. Petting them helps: a beloved pair catches more often.",
+        "The pairs here tried but none caught this time - it's a chance, "
+        "not a wait, so you can try again right away. Petting them helps: "
+        "a beloved pair catches more often.",
+    # The vague twins of breed_still_bonding / breed_still_growing. Those two
+    # name the pair and the wait; these are what the room says when the engine
+    # can't work out which couple is closest, so they can't be the same line.
+    "breed_all_still_bonding":
+        "A male and female here are still bonding - give them a little "
+        "longer and they'll pair up.",
+    "breed_all_still_growing":
+        "The only possible couple here is still growing up - they'll be old "
+        "enough to bond soon.",
+    "breed_failed_here":
+        "Couldn't breed here ({reason}).",
 
     # Renaming + village move
     "creature_renamed": "{old_name} is now {new_name}.",
@@ -1898,9 +1910,12 @@ _ANNOUNCEMENT_DOCS = {
     "breed_still_bonding": "{cat_a_name}, {cat_b_name}, {remaining}",
     "breed_still_growing": "{cat_a_name}, {cat_b_name}, {remaining}",
     "breed_all_resting_one": "{pair_id}, {litter_label}, {remaining}",
-    "breed_all_resting_many": "{litter_label}, {pairs_status}",
+    "breed_all_resting_many": "(no placeholders)",
     "breed_low_care": "(no placeholders)",
-    "breed_no_litter": "{label}",
+    "breed_no_litter": "(no placeholders)",
+    "breed_all_still_bonding": "(no placeholders)",
+    "breed_all_still_growing": "(no placeholders)",
+    "breed_failed_here": "{reason} - why the engine refused, in its own words",
     "creature_renamed": "{old_name}, {new_name}",
     "creature_renamed_saved": "{old_name}, {new_name}, {sex_word}, {species_word}",
     "creature_to_village": "{name}, {village_name}",

@@ -60,6 +60,8 @@ sys.path.insert(0, str(ROOT / "dev"))
 import _sandbox  # noqa: E402
 _sandbox.install()
 
+import tff_announcements as A  # noqa: E402
+
 # Every module that talks to a player. A module missing from here is a place
 # the rule stops applying -- which is exactly how the vocabulary backlog stayed
 # hidden at "4" for months while the real number was 50.
@@ -69,7 +71,7 @@ SPEAKING = (
 )
 
 # Measured 2026-08-09, the day the hole was found. Only ever lower this.
-MAX_HARDCODED = 126
+MAX_HARDCODED = 117
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.
@@ -112,7 +114,17 @@ FORWARDERS = ("_crossing_callout",)
 
 
 def _editable_strings(tree):
-    """Strings handed to `_say` / `_ask_prompt` -- already the player's."""
+    """Strings handed to `_say` / `_ask_prompt` -- already the player's.
+
+    Also `("some_key", "the wording")` pairs, where the first half is a
+    REGISTERED announcement key. Several replies are chosen from a table --
+    the nine reasons a room can't breed, say -- and the table can't call
+    `_say` for every row: `_say` notes the key of each line it produces, so
+    building all nine would tell the play log that one breed refused nine
+    different ways. The table therefore holds the key beside its wording and
+    only the chosen row is spoken. That sentence is as editable as any other,
+    and requiring the first half to be a real key is what keeps this from
+    excusing any old two-string tuple."""
     out = set()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -121,6 +133,13 @@ def _editable_strings(tree):
                 for sub in ast.walk(arg):
                     if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                         out.add(id(sub))
+        elif isinstance(node, ast.Tuple) and len(node.elts) == 2:
+            first, second = node.elts
+            if (isinstance(first, ast.Constant) and isinstance(first.value, str)
+                    and isinstance(second, ast.Constant)
+                    and isinstance(second.value, str)
+                    and first.value in A.DEFAULT_ANNOUNCEMENTS):
+                out.add(id(second))
     return out
 
 
