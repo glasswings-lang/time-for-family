@@ -221,9 +221,16 @@ DEFAULT_ANNOUNCEMENTS = {
 
     # Build
     "build_no_type": "No room type selected.",
-    "build_failed_missing": "Couldn't build {type_name} — {reason}",
-    "build_failed": "Couldn't build {type_name}.",
-    "build_success": "Built {room_name}! Used {used}.",
+    "build_failed_missing":
+        "Can't build {kind_phrase} yet - you {reason}. (Full recipe: "
+        "{recipe}.) Dig in the park to gather materials.",
+    "build_failed":
+        "Couldn't build the {type_name} - something was missing at the "
+        "last moment.",
+    "build_success":
+        "Built {room_name} ({kind_phrase} room, {slots} slots). It can "
+        "house: {species}. Move a creature in with: move <creature> to "
+        "{room_name}.",
 
     # Breeding (manual)
     "breed_no_pairs":
@@ -275,6 +282,34 @@ DEFAULT_ANNOUNCEMENTS = {
         "enough to bond soon.",
     "breed_failed_here":
         "Couldn't breed here ({reason}).",
+
+    # ---- Building, rooms and converting (text layer) ----
+    "build_no_such_type":
+        "There's no room type called '{token}'. Available types: {types}.",
+    "convert_no_such_type":
+        "There's no room type called '{token}'. Types: {types}.",
+    "convert_already":
+        "{room_name} is already {kind_phrase} room.",
+    "convert_no_species_left":
+        "Converting {room_name} to {kind} would leave it with no species "
+        "allowed, so I didn't.",
+    "convert_failed":
+        "Couldn't convert {room_name} ({reason}).",
+    "convert_moved_out":
+        " Moved out (didn't fit the new type): {names}.",
+    "room_is_full_build_another":
+        "{room_name} is full ({slots} slots). Free a slot or build another "
+        "room.",
+    "expand_already_that_big":
+        "{room_name} already holds {count} - no need to expand.",
+    "room_can_house":
+        "{room_name} can house: {species}. {count} free slot{s} right now. "
+        "Welcome a pair with 'adopt {one} into {room_name}'.",
+    "room_takes_nobody":
+        "{room_name} doesn't take any animals yet -- no species is set up to "
+        "live in a {kind} room.",
+    "room_types_build_hint":
+        "Build one with 'build <kind>' (dig for the materials first).",
 
     # Renaming + village move
     "creature_renamed": "{old_name} is now {new_name}.",
@@ -639,7 +674,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "Renamed {old_name} to {new_name}. (That's the room's real name, "
         "so everyone sees it. To give it a name only YOU use, say: "
         "remember {new_name} as <your name for it>.)",
-    "room_edit_type_changed": "Changed room type to {type_name}.",
+    "room_edit_type_changed":
+        "Converted {room_name} to {kind_phrase} room.",
     "room_edit_allowed_changed": "Updated allowed species.",
     "room_edit_creatures_moved": "Moved {names} to {village_name}.",
 
@@ -708,7 +744,10 @@ DEFAULT_ANNOUNCEMENTS = {
     ),
 
     # Mod menu — room types
-    "room_type_added": "Room type added.",
+    "room_type_added":
+        "Done -- the {kind} is a room you can build now, a home for "
+        "{species}. Say 'build {kind_lower}' to raise one (dig for "
+        "materials first if you're short).",
     "room_type_saved": "Room type saved.",
     "room_type_deleted": "Room type deleted.",
     "room_type_deleted_with_purge": "Room type deleted ({n} room(s) removed).",
@@ -1899,9 +1938,9 @@ _ANNOUNCEMENT_DOCS = {
     "dig_object": "{name}, {description}",
     "dig_treasure": "{name}, {description}",
     "build_no_type": "(no placeholders)",
-    "build_failed_missing": "{type_name}, {reason}",
+    "build_failed_missing": "{kind_phrase}, {reason}, {recipe}",
     "build_failed": "{type_name}",
-    "build_success": "{room_name}, {used}",
+    "build_success": "{room_name}, {kind_phrase}, {slots}, {species}",
     "breed_no_pairs": "(no placeholders)",
     "breed_all_young": "(no placeholders)",
     "breed_all_old": "(no placeholders)",
@@ -1916,6 +1955,19 @@ _ANNOUNCEMENT_DOCS = {
     "breed_all_still_bonding": "(no placeholders)",
     "breed_all_still_growing": "(no placeholders)",
     "breed_failed_here": "{reason} - why the engine refused, in its own words",
+    "build_no_such_type": "{token}, {types}",
+    "convert_no_such_type": "{token}, {types}",
+    "convert_already": "{room_name}, {kind_phrase} - 'an indoor', 'a glade'",
+    "convert_no_species_left": "{room_name}, {kind}",
+    "convert_failed": "{room_name}, {reason}",
+    "convert_moved_out": "{names} - who had to leave",
+    "room_is_full_build_another": "{room_name}, {slots}",
+    "expand_already_that_big": "{room_name}, {count}",
+    "room_can_house":
+        "{room_name}, {species}, {count}, {s} - 's' unless there is one, "
+        "{one} - a species to suggest",
+    "room_takes_nobody": "{room_name}, {kind}",
+    "room_types_build_hint": "(no placeholders)",
     "creature_renamed": "{old_name}, {new_name}",
     "creature_renamed_saved": "{old_name}, {new_name}, {sex_word}, {species_word}",
     "creature_to_village": "{name}, {village_name}",
@@ -1943,7 +1995,7 @@ _ANNOUNCEMENT_DOCS = {
     "elders_produced": "{summary}",
     "elders_produced_offline": "{summary}",
     "room_edit_renamed": "{old_name}, {new_name}",
-    "room_edit_type_changed": "{type_name}",
+    "room_edit_type_changed": "{room_name}, {kind_phrase}",
     "room_edit_allowed_changed": "(no placeholders)",
     "room_edit_creatures_moved": "{names}",
     "birth_kept_in_room": "{names}, {room_name}",
@@ -1976,7 +2028,7 @@ _ANNOUNCEMENT_DOCS = {
     "species_saved": "(no placeholders)",
     "species_deleted": "(no placeholders)",
     "species_deleted_with_purge": "{name}, {n}",
-    "room_type_added": "(no placeholders)",
+    "room_type_added": "{kind}, {species}, {kind_lower}",
     "room_type_saved": "(no placeholders)",
     "room_type_deleted": "(no placeholders)",
     "room_type_deleted_with_purge": "{n}",

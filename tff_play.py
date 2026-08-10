@@ -4464,17 +4464,21 @@ def build(save_path, room_type, name="", who=""):
                     "Try 'build indoor'.", options=names)
     tid = _resolve_room_type(room_type)
     if tid is None:
-        return (f"There's no room type called '{room_type}'. "
-                f"Available types: {names}.")
+        return _say("build_no_such_type",
+                    "There's no room type called '{token}'. Available "
+                    "types: {types}.", token=room_type, types=names)
     type_spec = ROOM_TYPES.get(tid, {})
     recipe = get_room_recipe(type_spec)
     missing = recipe_shortfall(state, recipe, type_spec=type_spec)
     if missing:
         _tn = type_spec.get('name', tid)
-        return (f"Can't build {_an(_tn)} {_tn} yet - you "
-                f"{format_shortfall(missing)}. (Full recipe: "
-                f"{format_recipe(recipe, type_spec=type_spec)}.) Dig in the "
-                "park to gather materials.")
+        return _say("build_failed_missing",
+                    "Can't build {kind_phrase} yet - you {reason}. (Full "
+                    "recipe: {recipe}.) Dig in the park to gather "
+                    "materials.",
+                    kind_phrase="%s %s" % (_an(_tn), _tn),
+                    reason=format_shortfall(missing),
+                    recipe=format_recipe(recipe, type_spec=type_spec))
     # Treasure-gated types (the Glade) need a treasure picked; for the AI
     # we just spend any available one of the cheapest kind.
     treasure_name = None
@@ -4486,14 +4490,20 @@ def build(save_path, room_type, name="", who=""):
         add_starters=False, treasure_name=treasure_name,
     )
     if room is None:
-        return (f"Couldn't build the {type_spec.get('name', tid)} - "
-                "something was missing at the last moment.")
+        return _say("build_failed",
+                    "Couldn't build the {type_name} - something was "
+                    "missing at the last moment.",
+                    type_name=type_spec.get("name", tid))
     _save(state)
     compat = ", ".join(_species_word(s) for s in room_type_compatible_species(tid))
-    return (f"Built {room['name']} ({_an(tid)} {tid} room, "
-            f"{room.get('slot_count', 4)} "
-            f"slots). It can house: {compat or 'no species yet'}. Move a "
-            "creature in with: move <creature> to " + room["name"] + ".")
+    return _say("build_success",
+                "Built {room_name} ({kind_phrase} room, {slots} slots). It "
+                "can house: {species}. Move a creature in with: move "
+                "<creature> to {room_name}.",
+                room_name=room["name"],
+                kind_phrase="%s %s" % (_an(tid), tid),
+                slots=room.get("slot_count", 4),
+                species=(compat or "no species yet"))
 
 
 def _move_group(state, save_path, group, destination):
@@ -5066,8 +5076,11 @@ def move(save_path, creature, destination):
             "build one.",
             room_name=dest_room["name"], word_pl=_wpl)
     if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
-        return (f"{dest_room['name']} is full ({dest_room['slot_count']} "
-                "slots). Free a slot or build another room.")
+        return _say("room_is_full_build_another",
+                    "{room_name} is full ({slots} slots). Free a slot or "
+                    "build another room.",
+                    room_name=dest_room["name"],
+                    slots=dest_room["slot_count"])
     # Offstage sources (village / den) have no source-room, so place the
     # creature directly (mirrors how the engine seeds creatures into rooms).
     # Claiming a youngster out of the den is the "keep this one" path — it
@@ -7083,7 +7096,10 @@ def expand(save_path, room, by=1, to=None):
     if to is not None:
         by = to - current
         if by <= 0:
-            return f"{target['name']} already holds {current} - no need to expand."
+            return _say("expand_already_that_big",
+                        "{room_name} already holds {count} - no need to "
+                        "expand.",
+                        room_name=target["name"], count=current)
     by = max(1, by)
     if pay_with is not None:
         low = pay_with.lower()
@@ -7333,12 +7349,16 @@ def room_accepts(save_path, room):
     house = sorted(_species_word(s) for s in room_type_compatible_species(tid))
     free = int(target.get("slot_count", 0)) - len(target.get("creatures", []))
     if not house:
-        return ("%s doesn't take any animals yet -- no species is set up to live "
-                "in a %s room." % (target["name"], tid))
-    return ("%s can house: %s. %d free slot%s right now. Welcome a pair with "
-            "'adopt %s into %s'."
-            % (target["name"], _join_readable(house), free,
-               "" if free == 1 else "s", house[0], target["name"]))
+        return _say("room_takes_nobody",
+                    "{room_name} doesn't take any animals yet -- no species "
+                    "is set up to live in a {kind} room.",
+                    room_name=target["name"], kind=tid)
+    return _say("room_can_house",
+                "{room_name} can house: {species}. {count} free slot{s} "
+                "right now. Welcome a pair with 'adopt {one} into "
+                "{room_name}'.",
+                room_name=target["name"], species=_join_readable(house),
+                count=free, s=("" if free == 1 else "s"), one=house[0])
 
 
 def _single_meter_overview(state, word):
@@ -7649,7 +7669,9 @@ def _room_types_catalog(state):
     if len(tids) > _CATALOG_MAX:
         lines.append("  ...and %d more kinds." % (len(tids) - _CATALOG_MAX))
     lines.append("")
-    lines.append("Build one with 'build <kind>' (dig for the materials first).")
+    lines.append(_say("room_types_build_hint",
+                      "Build one with 'build <kind>' (dig for the "
+                      "materials first)."))
     return "\n".join(lines)
 
 
@@ -7812,21 +7834,34 @@ def convert(save_path, room, new_type):
     if tid is None:
         names = ", ".join(sorted(
             (s.get("name") or t) for t, s in ROOM_TYPES.items()))
-        return f"There's no room type called '{new_type}'. Types: {names}."
+        return _say("convert_no_such_type",
+                    "There's no room type called '{token}'. Types: "
+                    "{types}.", token=new_type, types=names)
     plan = plan_room_retype(state, target["id"], new_type=tid)
     status = plan.get("status")
     if status == "no_change":
-        return f"{target['name']} is already {_an(tid)} {tid} room."
+        return _say("convert_already", "{room_name} is already "
+                    "{kind_phrase} room.", room_name=target["name"],
+                    kind_phrase="%s %s" % (_an(tid), tid))
     if status == "no_allowed_species":
-        return (f"Converting {target['name']} to {tid} would leave it with no "
-                "species allowed, so I didn't.")
+        return _say("convert_no_species_left",
+                    "Converting {room_name} to {kind} would leave it with "
+                    "no species allowed, so I didn't.",
+                    room_name=target["name"], kind=tid)
     if status != "ok":
-        return f"Couldn't convert {target['name']} ({status})."
+        return _say("convert_failed",
+                    "Couldn't convert {room_name} ({reason}).",
+                    room_name=target["name"], reason=status)
     moved = apply_room_retype(state, target["id"], plan)
     _save(state)
-    msg = f"Converted {target['name']} to {_an(tid)} {tid} room."
+    msg = _say("room_edit_type_changed",
+               "Converted {room_name} to {kind_phrase} room.",
+               room_name=target["name"],
+               kind_phrase="%s %s" % (_an(tid), tid))
     if moved:
-        msg += " Moved out (didn't fit the new type): " + ", ".join(moved) + "."
+        msg += _say("convert_moved_out",
+                    " Moved out (didn't fit the new type): {names}.",
+                    names=", ".join(moved))
     return msg
 
 
@@ -10348,10 +10383,11 @@ def _advance_room_session(save_path, session, text, who=""):
     # NOT `who` -- that's the PLAYER now (sessions are per-player).
     dwellers = (_join_readable([_species_word_plural(s) for s in house])
                 if house else "any animal you'd like to add later")
-    return (f"Done -- the {name} is a room you can build now, a home for "
-            f"{dwellers}. "
-            f"Say 'build {name.lower()}' to raise one (dig for materials first "
-            "if you're short).")
+    return _say("room_type_added",
+                "Done -- the {kind} is a room you can build now, a home "
+                "for {species}. Say 'build {kind_lower}' to raise one "
+                "(dig for materials first if you're short).",
+                kind=name, species=dwellers, kind_lower=name.lower())
 
 
 def _heal_species_step(session):
