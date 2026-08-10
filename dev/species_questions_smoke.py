@@ -1,0 +1,202 @@
+"""Smoke test: making a critter asks about everything you can change.
+
+There are 24 things a critter has that a player may set. The walkthrough asked
+12 of them. The other twelve -- how its names are made, what it calls its two
+sexes, how much care it uses, four life-stage lengths, twins, the two litter
+bonuses, how often a disability comes up -- could only be reached afterwards,
+by typing `edit <critter> <thing>`, which means only by somebody who already
+knew to go looking. Nobody knew. A made critter silently kept the defaults.
+
+This matters most for a KIN, which has no other way in at all. The first fix
+proposed was a short walkthrough with an optional "finer details" half, and
+Moss rejected it in one line: a kin that hears "that's everything I need"
+takes it literally and stops. So all 24 are asked straight through, and the
+check below is the structural one --
+
+    every field the `edit` flow can change must be a question the
+    walkthrough asks.
+
+That is a ratchet: add a new critter field and this fails until the
+walkthrough asks about it. It is the only kind of check that would have caught
+the original gap, because nothing was broken -- there was simply nothing there.
+
+Also pinned, because they are what makes 24 questions bearable:
+
+  * a wrong answer RE-ASKS with a hint, rather than storing junk;
+  * `back` really does go back one -- it used to abandon the whole
+    walkthrough, because 'back' is also a way to walk around the park and the
+    bare-verb escape caught it three checks before its own handler. Following
+    the game's own printed instruction ("Say 'back' to redo the last one")
+    threw away the half-made critter;
+  * a bare `look` still LEAVES, which is the behaviour the back fix must not
+    break.
+
+Run from the project root:   python dev/species_questions_smoke.py
+Builds its own park in a temp dir. Exit 0 = clean.
+"""
+
+import json
+import pathlib
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+# Never touch the real player's user_data -- see dev/_sandbox.py.
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
+
+import tff_engine as E  # noqa: E402
+import tff_play as t  # noqa: E402
+import tff_vocab  # noqa: E402
+
+_failures = []
+
+
+def check(ok, label):
+    print(("  ok   " if ok else "  FAIL ") + label)
+    if not ok:
+        _failures.append(label)
+
+
+# The twelve questions the walkthrough always had, and the editable field each
+# one fills. The other twelve declare their own mapping in the source, so this
+# only has to know about the originals.
+ORIGINAL = {
+    "name": "name", "about": "description", "colors": "colors",
+    "description": "descriptions", "names": "names",
+    "room_type": "compatible_room_types", "care_action": "care_action_label",
+    "growth_pace": "growth_pace", "litter": "litter_size",
+    "babies_word": "babies_word", "reactions": "pet_responses",
+    "disabilities": "disabilities",
+}
+
+# One full pass, in question order. Everything here should end up on disk.
+ANSWERS = [
+    ("name", "glimmerfox"),
+    ("about", "a small bright fox that hums"),
+    ("colors", "amber, dusk"),
+    ("description", "quick and curious; soft-footed"),
+    ("names", "Ember, Vesper for girls; Rook, Tamsin for boys"),
+    ("name_style", "blended names"),
+    ("sex_words", "vixen, tod"),
+    ("room_type", "glade"),
+    ("care_action", "greet"),
+    ("meter_draw", "0.5"),
+    ("growth_pace", "slow"),
+    ("breeding_age", "3 hours"),
+    ("elder_age", "6 days"),
+    ("mother_dependency", "90 minutes"),
+    ("litter", "1 to 3"),
+    ("babies_word", "a shimmer"),
+    ("gestation", "40 minutes"),
+    ("breed_cooldown", "5 hours"),
+    ("twins", "12"),
+    ("affection_bonus", "2"),
+    ("condition_bonus", "1"),
+    ("reactions", "*hums a low bright note*; *leans into your palm*"),
+    ("disabilities", "cloudy eyes, a shorter leg"),
+    ("disability_chance", "8"),
+]
+
+# What each of those should look like in the finished species file.
+EXPECTED = {
+    "name_generation": "markov",
+    "sex_label_female": "vixen", "sex_label_male": "tod",
+    "meter_draw": 0.5,
+    "breeding_age_seconds": 3 * 3600,
+    "elder_age_seconds": 6 * 86400,
+    "mother_dependency_seconds": 90 * 60,
+    "gestation_seconds": 40 * 60,
+    "breed_cooldown_seconds": 5 * 3600,
+    "twin_chance": 0.12,
+    "affection_litter_bonus": 2,
+    "condition_litter_bonus": 1,
+    "disability_chance": 0.08,
+    "min_babies": 1, "max_babies": 3,
+    "litter_label": "shimmer",
+    "compatible_room_types": ["glade"],
+}
+
+
+def fresh_park():
+    save = str(pathlib.Path(tempfile.mkdtemp(prefix="tff_species_q_")) / "park.json")
+    t.command(save, "look")
+    return save
+
+
+def main():
+    print("\n-- 1. nothing you can change goes unasked --")
+    # getattr, not a plain attribute: on code where the later twelve don't
+    # exist yet this must FAIL a check, not die on an import error partway
+    # through and leave the rest of the file unrun.
+    later = getattr(t, "_SPECIES_FINE_DETAIL_FIELDS", {})
+    asked = set(ORIGINAL.values()) | set(later.values())
+    editable = set(tff_vocab.CRITTER_FIELD_WORDS)
+    unasked = sorted(editable - asked)
+    check(not unasked,
+          f"all {len(editable)} editable fields are asked about"
+          + ("" if not unasked else f" -- never asked: {', '.join(unasked)}"))
+    # ...and the question list really does cover both halves, in case the
+    # mapping above drifts from the questions themselves.
+    keys = [k for k, _ in t._SPECIES_QUESTIONS]
+    check(set(ORIGINAL) | set(later) == set(keys),
+          f"the {len(keys)} questions are exactly the fields this test knows")
+
+    print("\n-- 2. a whole run-through lands on disk --")
+    save = fresh_park()
+    t.command(save, "make a new critter")
+    for _, answer in ANSWERS:
+        t.command(save, answer)
+    spec_path = E.SPECIES_DIR / "glimmerfox.json"
+    check(spec_path.exists(), "the critter was written")
+    if spec_path.exists():
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        wrong = {k: (spec.get(k), v) for k, v in EXPECTED.items()
+                 if spec.get(k) != v}
+        check(not wrong,
+              f"all {len(EXPECTED)} answers landed"
+              + ("" if not wrong else f" -- wrong: {wrong}"))
+
+    print("\n-- 3. a wrong answer is re-asked, not swallowed --")
+    save = fresh_park()
+    t.command(save, "make a new critter")
+    # A different name: species live in the shared content dir, not the save,
+    # so re-using 'glimmerfox' here would collide with the one just made.
+    for field, answer in ANSWERS[:9]:  # up to and including 'greet'
+        t.command(save, "mothcat" if field == "name" else answer)
+    bad = t.command(save, "loads and loads")       # meter_draw wants a number
+    check("number" in bad.lower(), "an unreadable number is explained")
+    good = t.command(save, "2")
+    check("grow up" in good.lower(),
+          "...and a good answer then moves on to the next question")
+
+    print("\n-- 4. 'back' goes back one, and doesn't drop the critter --")
+    reply = t.command(save, "back")
+    check("one step back" in reply.lower(),
+          "'back' steps back rather than abandoning the questions")
+    check("care" in reply.lower() and "saved or changed" not in reply.lower(),
+          "...and re-asks the question before it")
+    recap = t.command(save, "review")
+    check("mothcat" in recap, "the half-made critter is still there")
+    check("Females are: vixen" in recap,
+          "and the recap shows the later answers too")
+
+    print("\n-- 5. ...but a bare 'look' still leaves --")
+    left = t.command(save, "look")
+    check("saved or changed" in left.lower(),
+          "'look' still walks out of the walkthrough")
+
+    print()
+    if _failures:
+        print(f"FAILED: {len(_failures)} check(s)")
+        for f in _failures:
+            print("   - " + f)
+        return 1
+    print("ALL PASS -- the walkthrough asks about everything a critter has.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

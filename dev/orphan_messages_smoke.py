@@ -44,7 +44,7 @@ import tff_announcements as A  # noqa: E402
 
 # Measured 2026-08-03, all of them stranded by the GUI retirement. Lower this
 # as they get wired up or retired; never raise it to make a run pass.
-ALLOWED_ORPHANS = 102
+ALLOWED_ORPHANS = 87
 
 
 def orphans():
@@ -52,16 +52,30 @@ def orphans():
 
     Counts literal occurrences across the game's own modules -- dev/ is
     excluded on purpose, since a message only a test mentions is still one the
-    player can never hear. Two hits is the floor: the entry itself and its
-    placeholder-docs line, both in tff_announcements.
+    player can never hear.
+
+    The question asked is "does any module OTHER than tff_announcements name
+    this key" -- because tff_announcements is where a message is declared, and
+    naming it there is not using it. That is exact.
+
+    It used to count hits across every module including tff_announcements and
+    call anything with two or fewer an orphan, on the reasoning that two is the
+    floor: the entry plus its placeholder-docs line. That floor was wrong for a
+    whole family of messages. The walkthrough questions are loaded by
+    `_ask_prompt`, which needs no placeholder docs, so each one had exactly two
+    hits -- its entry, and its real use in `_SPECIES_QUESTIONS`. All 24 of them
+    counted as messages the game can never say, while the game was busily
+    saying them. Found when twelve questions were added and the ratchet
+    reported twelve new orphans that were nothing of the sort.
     """
     src = ""
     for f in sorted(ROOT.glob("*.py")):
+        if f.name == "tff_announcements.py":
+            continue
         src += f.read_text(encoding="utf-8", errors="replace")
     out = []
     for key in A.DEFAULT_ANNOUNCEMENTS:
-        hits = len(re.findall(r'["\']' + re.escape(key) + r'["\']', src))
-        if hits <= 2:
+        if not re.search(r'["\']' + re.escape(key) + r'["\']', src):
             out.append(key)
     return sorted(out)
 

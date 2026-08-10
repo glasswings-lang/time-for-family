@@ -194,33 +194,60 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check("like" in r.lower() or "profile" in r.lower(),
           "colours answered -> asks for a description", r[:70])
 
+    # The order changed on 2026-08-09 when the walkthrough went from asking 12
+    # of a critter's 24 settings to asking all of them, grouped by idea: who
+    # they are, then where they live, then growing up, then babies. 'you pick'
+    # takes the default on the ones this test isn't about --
+    # species_questions_smoke walks every one of them with a real answer.
     r = do("quick and bright-eyed, always watching")
+    check("name" in r.lower(),
+          "description answered -> asks for a couple of names", r[:70])
+
+    r = do("Chirp, Pip, Sky")
+    check("whole names" in r.lower() or "blend" in r.lower(),
+          "names answered -> asks how names are made", r[:70])
+
+    r = do("you pick")
+    check("sexes" in r.lower() or "female first" in r.lower(),
+          "name style answered -> asks the boy/girl words", r[:70])
+
+    r = do("you pick")
     check("live" in r.lower(),
-          "description answered -> asks where they live", r[:70])
+          "sex words answered -> asks where they live", r[:70])
 
     r = do("an aviary")
     check("care for them" in r.lower() or "pet them" in r.lower(),
           "home answered -> asks how you care for them", r[:70])
 
     r = do("greet")
+    check("care do they use" in r.lower() or "appetite" in r.lower(),
+          "care verb answered -> asks how much care they use", r[:70])
+
+    r = do("you pick")
     check("grow" in r.lower(),
-          "care verb answered -> asks growth pace", r[:70])
+          "appetite answered -> asks growth pace", r[:70])
 
     r = do("fast")
-    check("name" in r.lower(),
-          "pace answered -> asks for a couple of names", r[:70])
+    check("grown up enough" in r.lower(),
+          "pace answered -> asks how old before babies", r[:70])
 
-    r = do("Chirp, Pip, Sky")
+    for _ in range(3):        # breeding age, elder age, mother dependency
+        r = do("you pick")
     check("babies" in r.lower() or "how many" in r.lower(),
-          "names answered -> asks litter size", r[:70])
+          "the growing-up questions answered -> asks litter size", r[:70])
 
     r = do("2 to 3")
     check("call their babies" in r.lower() or "clutch" in r.lower(),
           "litter size answered -> asks what the babies are called", r[:70])
 
     r = do("a clutch")
+    check("expecting" in r.lower() or "litter arrives" in r.lower(),
+          "babies-word answered -> asks how long they're expecting", r[:90])
+
+    for _ in range(5):   # gestation, rest between litters, twins, both bonuses
+        r = do("you pick")
     check("hello" in r.lower() or "reaction" in r.lower() or "do they do" in r.lower(),
-          "babies-word answered -> asks what they do when greeted", r[:90])
+          "the baby questions answered -> asks what they do when greeted", r[:90])
 
     # Reactions + disabilities: the wx editor could always set these, the text
     # walkthrough could not, so a text-only player (or a kin, which has no
@@ -231,8 +258,12 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "reactions answered -> asks about disabilities", r[:90])
 
     r = do("a wing that doesn't fold right, one cloudy eye")
+    check("how often" in r.lower(),
+          "disabilities answered -> asks how often that happens", r[:90])
+
+    r = do("you pick")
     check("live in your park" in r.lower() or "done" in r.lower(),
-          "disabilities answered -> species is finished", r[:90])
+          "the last question answered -> species is finished", r[:90])
 
     # The finished species is real and adoptable.
     check("sparrowling" in tff_engine.SPECIES_DATA,
@@ -371,12 +402,15 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         do("a small owl made of starlight")
         do("nebula blue, comet white")
         do("stardust trails; nebula eyes")
+        do("Vega, Lyra")          # names
+        do("you pick")            # how names are made
+        do("you pick")            # boy/girl words
         do("aviary")
         r = do(word)
         check("nothing was saved" not in r.lower(),
               "answering the care question with '%s' doesn't throw it away" % word,
               r[:70])
-        check("how fast do they grow" in r.lower(),
+        check("care do they use" in r.lower() or "appetite" in r.lower(),
               "...it's taken as the answer and moves on", r[:70])
         do("cancel")
 

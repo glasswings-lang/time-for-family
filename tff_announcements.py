@@ -757,10 +757,50 @@ DEFAULT_ANNOUNCEMENTS = {
         "What do they do when you say hello to them? A few, one per line, like "
         "'*hoots softly and blinks at you*'. (Or 'you pick'.)",
     "make_species_ask_disabilities":
-        "Last one, and it's optional: are some of them born with something "
+        "This one's optional: are some of them born with something "
         "that makes life a bit different -- cloudy eyes, a wing that doesn't "
         "fold right? List any you'd like, separated by commas. They'll be part "
         "of who those ones are, not something to fix. (Or say 'none'.)",
+    "make_species_ask_name_style":
+        "Should they use the whole names you gave -- or blend those into new "
+        "made-up ones in the same style, once the written ones are taken? Say "
+        "'whole names' or 'blended names'. (Or 'you pick'.)",
+    "make_species_ask_sex_words":
+        "What do you call the two sexes -- 'hen, rooster'? 'doe, buck'? "
+        "'girl, boy'? Female first. (Or 'you pick'.)",
+    "make_species_ask_meter_draw":
+        "How much of a room's care do they use up? 1 is an ordinary appetite, "
+        "0.5 is half as much, 3 is three times as much. (Or 'you pick'.)",
+    "make_species_ask_breeding_age":
+        "How old before they're grown up enough for babies? A length of time, "
+        "like '2 hours' or '3 days'. (Or 'you pick'.)",
+    "make_species_ask_elder_age":
+        "And how old before they're an elder, taking things gently? Like "
+        "'5 days'. (Or 'you pick'.)",
+    "make_species_ask_mother_dependency":
+        "How long do babies stay close to their mother? Like '2 hours'. "
+        "(Or 'you pick'.)",
+    "make_species_ask_gestation":
+        "How long are they expecting, before a litter arrives? Like "
+        "'30 minutes'. (Or 'you pick'.)",
+    "make_species_ask_breed_cooldown":
+        "How long do they rest between litters? Like '4 hours'. "
+        "(Or 'you pick'.)",
+    "make_species_ask_twins":
+        "How often do they have twins? A percent like '10', or 0 for never. "
+        "(Or 'you pick'.)",
+    "make_species_ask_affection_bonus":
+        "Does being well loved give them bigger litters? Say how many extra "
+        "babies a fully-petted pair can add -- 0 means affection makes no "
+        "difference either way. (Or 'you pick'.)",
+    "make_species_ask_condition_bonus":
+        "And does a well-kept room give them bigger litters? Again, how many "
+        "extra babies -- 0 means it makes no difference. (Or 'you pick'.)",
+    "make_species_ask_disability_chance":
+        "Last one. How often is one of them born with something from that "
+        "list? A percent like '8', or 0 for never. (Or 'you pick'.)",
+    "make_species_retry":
+        "{hint} (Or 'you pick' to leave it be, or 'back'.)",
 
     # ---- "Make a new room" walkthrough (text layer) ----
     "make_room_ask_name":
@@ -1672,6 +1712,7 @@ _ANNOUNCEMENT_DOCS = {
     "auto_breeding_off": "(no placeholders)",
     "auto_breeding_on": "(no placeholders)",
     "make_room_ask_recipe": "(no placeholders)",
+    "make_species_retry": "{hint} - why the answer couldn't be read",
     "make_room_recipe_unknown": "{item} = what they typed",
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",

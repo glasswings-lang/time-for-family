@@ -191,18 +191,33 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     print("\n4) Auto-pair: a new species offers a room of its own:\n")
 
     do("make a new critter")
+    # The walkthrough asks all 24 of a critter's settings since 2026-08-09,
+    # grouped by idea; only the two this test cares about (where they live, and
+    # a big litter to fill a room) get real answers.
     do("Glimmer / Glimmers")   # name
     do("you pick")             # what they are (species write-up)
     do("silver, gold")         # colours
     do("you pick")             # description
+    do("you pick")             # names
+    do("you pick")             # how names are made
+    do("you pick")             # boy/girl words
     do("the water")            # where they live
     do("you pick")             # care action
+    do("you pick")             # how much care they use
     do("fast")                 # growth pace
-    do("you pick")             # names
+    do("you pick")             # grown up at
+    do("you pick")             # an elder at
+    do("you pick")             # babies stay with mum
     do("3 to 20")              # litter size
     do("you pick")             # babies word
+    do("you pick")             # expecting for
+    do("you pick")             # rest between litters
+    do("you pick")             # twins
+    do("you pick")             # affection bonus
+    do("you pick")             # good-care bonus
     do("you pick")             # reactions
-    r = do("none")             # disabilities -> species finished
+    do("none")                 # disabilities
+    r = do("you pick")         # how often -> species finished
     check("room of their own" in r.lower() or "yes / no" in r.lower(),
           "finishing a species offers to make it a room", r[:100])
     r = do("yes")
@@ -220,8 +235,14 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
 
     # Declining is graceful too.
     do("make a new critter")
-    for a in ("Nubbin / Nubbins", "you pick", "brown", "you pick", "indoors", "you pick",
-              "normal", "you pick", "1 to 2", "you pick", "you pick", "none"):
+    answers = ["Nubbin / Nubbins", "you pick", "brown", "you pick",   # who
+               "you pick", "you pick", "you pick",                    # names, style, sexes
+               "indoors", "you pick", "you pick",                     # home, care, appetite
+               "normal", "you pick", "you pick", "you pick",          # growing up
+               "1 to 2", "you pick", "you pick", "you pick",          # babies
+               "you pick", "you pick", "you pick",
+               "you pick", "none", "you pick"]                        # themselves
+    for a in answers:
         do(a)
     r = do("no")
     check("adopt nubbin" in r.lower() or "no problem" in r.lower(),

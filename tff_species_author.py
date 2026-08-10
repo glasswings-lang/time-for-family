@@ -487,6 +487,17 @@ def build_and_write_species(values):
                 "the condition litter bonus."
             )
 
+    # How hard this animal leans on a room's care meters -- a multiple of the
+    # room type's own rate, where 1 is an ordinary appetite. The one field the
+    # walkthrough can now ask about that the builder couldn't set, so a
+    # text-made critter always ate exactly like everything else.
+    if values.get("meter_draw") not in (None, ""):
+        try:
+            spec["meter_draw"] = max(0.0, float(values["meter_draw"]))
+        except (ValueError, TypeError):
+            return None, (f"'{values['meter_draw']}' isn't a number for how "
+                          "much care they use.")
+
     for key in ("twin_chance", "disability_chance"):
         if values.get(key) not in (None, ""):
             try:

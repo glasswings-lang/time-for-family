@@ -203,6 +203,13 @@ INTERNAL = {
     # code can't be reworded. Landed 2026-08-09; the reasoning is in
     # docs/design/refusals-by-name-not-by-wording.md and the guarantee is
     # pinned by dev/reworded_refusals_smoke.py.
+    # Not words either. These are the walkthrough's own machinery: which
+    # question fills which field, and which GROUPS in session_words.txt count
+    # as the walkthrough's own control words. Both are lists of internal keys
+    # and group names -- the words a player actually says live in
+    # critter_fields.txt and session_words.txt, and are edited there.
+    "tff_play.py:_SPECIES_FINE_DETAIL_FIELDS": "question -> field map, not words",
+    "tff_play.py:_WALKTHROUGH_CONTROL_GROUPS": "names of session_words.txt groups",
     "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
     "tff_playlog.py:STUCK_MARKERS": "matches the game's own refusal replies",
     # Internal state keys, not words. These are the names apply_elapsed_time

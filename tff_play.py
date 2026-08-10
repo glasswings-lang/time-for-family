@@ -8973,25 +8973,73 @@ def _extract_seed_name(text):
 # overridable in announcements.txt) so a player can reword every question in
 # plain text -- same as any other line the game speaks. `_ask_prompt` fetches
 # the current wording; field_key is what the answer maps to internally.
+# Anything you can change about a critter, the walkthrough must ASK about --
+# otherwise a text-only player (or a kin, which has no other way in at all) is
+# handed a critter with a dozen settings it was never told exist. It asked 12
+# of the 24; the other 12 could only be reached afterwards by someone who
+# already knew to go looking, which is nobody.
+#
+# Straight through, every one, rather than a short path with an optional
+# "finer details" half. That was the first shape proposed and Moss rejected
+# it for the reason that matters here: a kin hearing "that's everything I need"
+# takes it literally and stops, and its critters keep the defaults forever.
+# `skip` and 'you pick' work on every step, so a person can still move fast --
+# the difference is that nothing ever implies there is nothing more to say.
+#
+# Grouped one idea at a time. Reordering is SAFE: `_heal_species_step` re-points
+# an in-flight session by question NAME, not by its number.
 _SPECIES_QUESTIONS = [
+    # --- who they are ---
     ("name", "make_species_ask_name"),
     ("about", "make_species_ask_about"),
     ("colors", "make_species_ask_colors"),
     ("description", "make_species_ask_description"),
+    ("names", "make_species_ask_names"),
+    ("name_style", "make_species_ask_name_style"),
+    ("sex_words", "make_species_ask_sex_words"),
+    # --- where they live, and what they need ---
     ("room_type", "make_species_ask_room"),
     ("care_action", "make_species_ask_care"),
+    ("meter_draw", "make_species_ask_meter_draw"),
+    # --- growing up ---
     ("growth_pace", "make_species_ask_growth"),
-    ("names", "make_species_ask_names"),
+    ("breeding_age", "make_species_ask_breeding_age"),
+    ("elder_age", "make_species_ask_elder_age"),
+    ("mother_dependency", "make_species_ask_mother_dependency"),
+    # --- babies ---
     ("litter", "make_species_ask_litter"),
     ("babies_word", "make_species_ask_babies_word"),
-    # Anything the wx editor can set, the text walkthrough must be able to set
-    # too -- otherwise a text-only player (or a kin, which has no other way in
-    # at all) is handed a critter it can never finish. These two were the gap:
-    # a made critter got no reactions of its own and no disabilities, and
-    # nothing said the fields existed.
+    ("gestation", "make_species_ask_gestation"),
+    ("breed_cooldown", "make_species_ask_breed_cooldown"),
+    ("twins", "make_species_ask_twins"),
+    ("affection_bonus", "make_species_ask_affection_bonus"),
+    ("condition_bonus", "make_species_ask_condition_bonus"),
+    # --- themselves ---
     ("reactions", "make_species_ask_reactions"),
     ("disabilities", "make_species_ask_disabilities"),
+    ("disability_chance", "make_species_ask_disability_chance"),
 ]
+
+# The twelve questions added on 2026-08-09, and the edit-field each one fills.
+# They deliberately reuse `_edit_values_for` -- the parser the `edit <critter>
+# <thing>` flow already uses -- rather than growing a second copy that reads
+# the same answers slightly differently. Making a critter and changing one
+# afterwards now understand the same words, which is the convergence this
+# project keeps asking for, and it means these arrived already tested.
+_SPECIES_FINE_DETAIL_FIELDS = {
+    "name_style": "name_generation",
+    "sex_words": "sex_words",
+    "meter_draw": "meter_draw",
+    "breeding_age": "breeding_age_seconds",
+    "elder_age": "elder_age_seconds",
+    "mother_dependency": "mother_dependency_seconds",
+    "gestation": "gestation_seconds",
+    "breed_cooldown": "breed_cooldown_seconds",
+    "twins": "twin_chance",
+    "affection_bonus": "affection_litter_bonus",
+    "condition_bonus": "condition_litter_bonus",
+    "disability_chance": "disability_chance",
+}
 
 def _species_step_field(session):
     """Which question the walkthrough is on, as its field key -- so the
@@ -9015,6 +9063,16 @@ _SPECIES_ANSWER_KEYS = {
     "growth_pace": "growth_pace", "names": "names_female",
     "litter": "min_babies", "babies_word": "litter_label",
     "reactions": "pet_responses", "disabilities": "disabilities",
+    # The twelve added later. `sex_words` fills two keys; naming the female one
+    # is enough for 'back' to see that the question was answered.
+    "name_style": "name_generation", "sex_words": "sex_label_female",
+    "meter_draw": "meter_draw", "breeding_age": "breeding_age_seconds",
+    "elder_age": "elder_age_seconds",
+    "mother_dependency": "mother_dependency_seconds",
+    "gestation": "gestation_seconds", "breed_cooldown": "breed_cooldown_seconds",
+    "twins": "twin_chance", "affection_bonus": "affection_litter_bonus",
+    "condition_bonus": "condition_litter_bonus",
+    "disability_chance": "disability_chance",
 }
 
 
@@ -9087,6 +9145,20 @@ def _species_answers_so_far(answers):
         ("names_female", "Girl names"), ("names_male", "Boy names"),
         ("litter_label", "Babies come in a"), ("pet_responses", "Reactions"),
         ("disabilities", "Some are born with"),
+        # The later twelve, so the recap shows everything the walkthrough asked
+        # rather than only the half it used to. A recap that quietly omits a
+        # field is how a wrong answer survives to the finished critter.
+        ("name_generation", "Names are"), ("sex_label_female", "Females are"),
+        ("sex_label_male", "Males are"), ("meter_draw", "Care they use"),
+        ("breeding_age_seconds", "Grown up at"),
+        ("elder_age_seconds", "An elder at"),
+        ("mother_dependency_seconds", "Babies stay with mum for"),
+        ("gestation_seconds", "Expecting for"),
+        ("breed_cooldown_seconds", "Rest between litters"),
+        ("twin_chance", "Chance of twins"),
+        ("affection_litter_bonus", "Extra babies from love"),
+        ("condition_litter_bonus", "Extra babies from good care"),
+        ("disability_chance", "How often that happens"),
     ]
     lines = []
     for key, label in show:
@@ -10435,6 +10507,19 @@ def _advance_species_session(save_path, session, text, who=""):
                     # a real (small) chance unless the player already set one.
                     if not answers.get("disability_chance"):
                         answers["disability_chance"] = _DEFAULT_DISABILITY_CHANCE
+    elif key in _SPECIES_FINE_DETAIL_FIELDS:
+        # The twelve later questions, all read by the same parser the `edit`
+        # flow uses. An unreadable answer RE-ASKS with that parser's own hint
+        # rather than being stored as junk -- the same choice the room question
+        # above makes, and for the same reason: re-asking costs one turn, a
+        # wrong value is baked in until somebody notices.
+        if not _is_skip(answer) and answer:
+            vals, hint = _edit_values_for(_SPECIES_FINE_DETAIL_FIELDS[key], answer)
+            if vals is None:
+                return _say("make_species_retry",
+                            "{hint} (Or 'you pick' to leave it be, or 'back'.)",
+                            hint=hint or "I couldn't read that one.")
+            answers.update(vals)
 
     step += 1
     if step < len(_SPECIES_QUESTIONS):
@@ -10631,6 +10716,23 @@ def _departure_note(save_path, before_count):
 _ANSWER_MAY_BE_A_VERB = frozenset({"care_action", "babies_word", "name"})
 
 
+# The word groups a walkthrough prompt advertises. `leave` is deliberately NOT
+# here -- that one IS the way out.
+_WALKTHROUGH_CONTROL_GROUPS = ("cancel", "back", "skip", "review", "none", "done")
+
+
+def _is_walkthrough_control_word(low):
+    """True when `low` is one of the walkthrough's own offered words, whatever
+    else the game might read it as."""
+    for group in _WALKTHROUGH_CONTROL_GROUPS:
+        try:
+            if low in (_session_words(group) or ()):
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def _breaks_out_of_walkthrough(text, field=None):
     """True if `text` is a bare navigation/orient command a player would type to
     get OUT of a walkthrough, rather than an answer to its current question.
@@ -10648,6 +10750,20 @@ def _breaks_out_of_walkthrough(text, field=None):
         words = _DEFAULT_WALKTHROUGH_BREAKOUT
     if low in (words or _DEFAULT_WALKTHROUGH_BREAKOUT):
         return True
+
+    # A word the walkthrough ITSELF offers you is an answer to the walkthrough,
+    # never a command. 'back' is also a way to move around the park, so the
+    # bare-verb rule below caught it and threw the player out of the questions
+    # -- while the recap was still saying "Say 'back' to redo the last one".
+    # Following the game's own instruction dropped the half-made critter and
+    # then answered as though you'd asked to walk somewhere. Its proper handler
+    # was there the whole time, three checks further in, unreachable.
+    #
+    # Deliberately whole groups rather than just 'back': every one of these is
+    # printed in a prompt as a thing you may say, and the next one to collide
+    # with a verb would fail exactly the same way, silently.
+    if _is_walkthrough_control_word(low):
+        return False
 
     # ...and ANY word that is already a verb. The list above is eight words, so
     # 'look' escaped and 'breed' became the room's name -- typed while the
