@@ -184,11 +184,14 @@ def _species_word_plural(species_id):
     return (plural or (_species_word(species_id) + "s")).lower()
 
 def _stage_word(cat):
+    """What this creature's life stage is CALLED -- yours, via describing.txt.
+    Which stage they are in is a rule; the word for it is not."""
+    labels = describing_labels()
     if not is_mature(cat):
-        return "baby"
+        return labels[("stage", "baby")]
     if is_elder(cat):
-        return "elder"
-    return "adult"
+        return labels[("stage", "elder")]
+    return labels[("stage", "adult")]
 
 def _mood_word_for(a, company=False):
     """The mood tier for a raw affection value. Shared so the pet reply can
@@ -202,13 +205,14 @@ def _mood_word_for(a, company=False):
     went to sleep. Loneliness is about being alone. A creature with someone
     here is 'content' at worst -- your affection is what lifts them ABOVE
     content, not what rescues them from despair."""
+    labels = describing_labels()
     if a >= 0.9:
-        return "beloved"
+        return labels[("mood", "beloved")]
     if a >= 0.6:
-        return "happy"
+        return labels[("mood", "happy")]
     if a >= 0.3:
-        return "content"
-    return "content" if company else "lonely"
+        return labels[("mood", "content")]
+    return labels[("mood", "content" if company else "lonely")]
 
 def _mood_word(cat, room=None, index=None):
     """The mood word for a creature. Pass `room` (the room dict they're in) so
@@ -1269,6 +1273,52 @@ _DESCRIBING_KIND = {
     "paired": "bond", "single": "bond",
 }
 
+# The OTHER half of describing.txt: not what you may type, but what the park
+# says back. Until 2026-08-10 this file only ran one way. You could teach the
+# park that 'wee' means baby, and every reply still said "baby" at you -- and
+# the same for moods, in the line under every creature in every room. A file
+# that half-works is worse than one that isn't there yet: you make the change,
+# nothing happens, and the reasonable conclusion is that the file is broken.
+#
+# Shape borrowed from how_close.txt, which is the one place that already had
+# this right: a fixed set of stages on the left, your word on the right. You
+# can't add a stage or move where one begins -- that's a rule -- but what it's
+# CALLED is yours.
+#
+# Deliberately NOT "the first word listed for a tier wins", the way
+# critter_fields.txt does it. That would be neater, and it would silently
+# change what every existing park says: describing.txt ships alphabetically,
+# so first-past-the-post makes 'babies' and 'aged' the printed words the
+# moment this lands. An explicit line can't do that, and it tops up into an
+# existing park cleanly because "call a baby" is a key that file has never
+# seen.
+_LABEL_LINE_KEYS = {
+    "call a baby": ("stage", "baby"),
+    "call an adult": ("stage", "adult"),
+    "call an elder": ("stage", "elder"),
+    "call a lonely one": ("mood", "lonely"),
+    "call a content one": ("mood", "content"),
+    "call a happy one": ("mood", "happy"),
+    "call a beloved one": ("mood", "beloved"),
+}
+_DEFAULT_LABELS = {
+    ("stage", "baby"): "baby", ("stage", "adult"): "adult",
+    ("stage", "elder"): "elder",
+    ("mood", "lonely"): "lonely", ("mood", "content"): "content",
+    ("mood", "happy"): "happy", ("mood", "beloved"): "beloved",
+}
+
+
+def describing_labels():
+    """{(kind, tier): the word to print}, from describing.txt over the
+    shipped defaults. Never empty -- an absent or blanked line keeps ours."""
+    labels = dict(_DEFAULT_LABELS)
+    for word, value in (_read_word_map(_vocab_describing_path()) or []):
+        slot = _LABEL_LINE_KEYS.get(word)
+        if slot and value:
+            labels[slot] = value
+    return labels
+
 # The game stores sex as M/F internally; the file speaks plain words.
 _SEX_CANON = {"male": "M", "female": "F"}
 
@@ -1299,6 +1349,21 @@ def _describing_template():
                            for w, v in sorted(_DEFAULT_SEX_WORDS.items())])
     lines += block("mood", sorted(_DEFAULT_MOOD_WORDS.items()))
     lines += block("bond", sorted(_DEFAULT_BOND_WORDS.items()))
+    # The other direction. Everything above decides what you may TYPE; these
+    # seven decide what the park SAYS -- the words in the line under every
+    # creature, in every room, every time you look. Without them the file only
+    # ran one way: teach it 'wee = baby' and it still answered "baby".
+    lines += [
+        "#",
+        "# --- and what the park CALLS them back ---",
+        "# The lines above are words YOU may type. These seven are the words",
+        "# the park says to you -- change the right-hand side to anything.",
+        "# You can't add a stage or move where one begins; that's a rule. What",
+        "# it's CALLED is yours.",
+        "#   e.g.   call a baby = wee one",
+    ]
+    lines += ["%s = %s" % (line_key, _DEFAULT_LABELS[slot])
+              for line_key, slot in _LABEL_LINE_KEYS.items()]
     lines += ["#", "# --- your own words go below ---",
               "#   e.g.   wee ones = baby", ""]
     return "\n".join(lines)

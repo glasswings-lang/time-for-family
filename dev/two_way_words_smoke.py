@@ -1,0 +1,122 @@
+"""Smoke test: a word file has to work in BOTH directions.
+
+Moss's rule is that the words are hers. `vocab_surfacing_smoke` guards
+that every word list lives in a file -- and it does its job. But it only ever
+asks whether the words are in a file. It cannot ask which WAY they flow, and
+several files turned out to run one way only:
+
+    you teach the park `wee = baby`
+    the park understands you perfectly
+    and answers "baby" at you, forever
+
+That is worse than the word never having been editable. You made the change,
+nothing happened, and the reasonable thing to conclude is that the file is
+broken -- so you stop trusting the whole system. It is also invisible from
+inside the code: both halves look fine on their own, and nothing connects
+them.
+
+It bit hardest on the line under every creature in every room --
+
+    Mittens - a content baby female cat (newborn)
+
+where 'content' and 'baby' were plain English in `_mood_word_for` and
+`_stage_word`, while describing.txt sat there accepting your synonyms for
+both. Found 2026-08-10 by a session reading the text layer by eye; no script
+had a hope of seeing it, and this one only checks it now that we know.
+
+`how_close.txt` is the shape that was already right and got copied: a fixed
+set of tiers on the left, your word on the right. You cannot add a stage or
+move where one begins -- that is a rule -- but what it is CALLED is yours.
+
+What this pins, per tier: rename it in the file, and the park says YOUR word.
+And the other direction still works, because a file that starts answering in
+your words but stops understanding them is no better a trade.
+
+Run from the project root:   python dev/two_way_words_smoke.py
+Builds its own park in a temp dir. Exit 0 = clean.
+"""
+
+import pathlib
+import re
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+# Never touch the real player's user_data -- see dev/_sandbox.py.
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
+
+import tff_play as t  # noqa: E402
+import tff_play_core as C  # noqa: E402
+
+_failures = []
+
+
+def check(ok, label):
+    print(("  ok   " if ok else "  FAIL ") + label)
+    if not ok:
+        _failures.append(label)
+
+
+def creature_line(save, room="Indoor 1"):
+    reply = t.command(save, "look at " + room)
+    for line in reply.splitlines():
+        if " - a " in line:
+            return line
+    return reply
+
+
+def main():
+    save = str(pathlib.Path(tempfile.mkdtemp(prefix="tff_twoway_")) / "park.json")
+    t.command(save, "look")
+    for _ in range(14):
+        t.command(save, "dig 100")
+    t.command(save, "build an indoor room")
+    t.command(save, "adopt cat")
+
+    print("\n-- as shipped --")
+    line = creature_line(save)
+    check("baby" in line, "a newborn is called a baby")
+    check("content" in line or "lonely" in line or "happy" in line,
+          "and has a mood word")
+
+    print("\n-- you rename them in describing.txt --")
+    path = C._vocab_describing_path()
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        .replace("call a baby = baby", "call a baby = wee one")
+        .replace("call a content one = content", "call a content one = settled")
+        .replace("call a lonely one = lonely", "call a lonely one = wants company"),
+        encoding="utf-8")
+    line = creature_line(save)
+    check("wee one" in line, "the park says YOUR word for a baby")
+    check("baby" not in line, "...and stops saying its own")
+    check("settled" in line or "wants company" in line,
+          "the park says YOUR mood word")
+
+    print("\n-- and it still understands the words you may type --")
+    reply = t.command(save, "pet the babies")
+    check("don't know" not in reply.lower(),
+          "'babies' is still a word you can type")
+
+    print("\n-- a blanked or missing line keeps the park's own word --")
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("call a baby = wee one", ""),
+        encoding="utf-8")
+    check("baby" in creature_line(save),
+          "with the line gone, it falls back to 'baby' rather than nothing")
+
+    print()
+    if _failures:
+        print(f"FAILED: {len(_failures)} check(s)")
+        for f in _failures:
+            print("   - " + f)
+        return 1
+    print("ALL PASS -- the words go both ways.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

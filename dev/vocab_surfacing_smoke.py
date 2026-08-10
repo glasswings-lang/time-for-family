@@ -96,6 +96,11 @@ SURFACED = {
     "tff_play_core.py:_DEFAULT_SEX_WORDS": "park_words/describing.txt (sex)",
     "tff_play_core.py:_DEFAULT_STAGE_WORDS": "park_words/describing.txt (stage)",
     "tff_play_core.py:_DEFAULT_MOOD_WORDS": "park_words/describing.txt (mood)",
+    # The OTHER half of describing.txt, added 2026-08-10: not what you may
+    # type but what the park SAYS. The file only ran one way before --
+    # teach it 'wee = baby' and every reply still said "baby".
+    "tff_play_core.py:_LABEL_LINE_KEYS":
+        "park_words/describing.txt (call a ... = your word)",
     "tff_play_core.py:_DEFAULT_BOND_WORDS": "park_words/describing.txt (bond)",
     "tff_play_core.py:_DEFAULT_CARE_SYNONYM_FORMS": "park_words/actions.txt (= pet)",
     "tff_play_core.py:_DEFAULT_ADOPT_SYNONYM_FORMS": "park_words/actions.txt (= adopt)",
