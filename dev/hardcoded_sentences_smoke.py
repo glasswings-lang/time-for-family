@@ -70,8 +70,9 @@ SPEAKING = (
     "tff_carer.py", "tff_aliases.py", "tff_client.py",
 )
 
-# Measured 2026-08-09, the day the hole was found. Only ever lower this.
-MAX_HARDCODED = 117
+# Measured 2026-08-09, the day the hole was found; re-measured 2026-08-10
+# with a truer ruler (see the note below the scan). Only ever lower this.
+MAX_HARDCODED = 207
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.
@@ -89,7 +90,43 @@ MAX_HARDCODED = 117
 # there and the ruler was short. Same lesson as vocab_surfacing_smoke, whose
 # real backlog turned out to be 50 when it had been reporting 4: DO NOT narrow
 # the scan to bring the number down.
-SENTENCE = re.compile(r"^(\{[^}]*\}|%[sd]|[A-Z(]).{15,}?[.!?](\s|$)")
+# WIDENED AGAIN 2026-08-10, after Moss asked the right question: were these
+# found by reading, or by a script? By a script, and she is right that scripts
+# and prose are a poor match. So the list this produces was read by hand, all
+# 106 of what a deliberately over-wide net caught beyond it, and three more
+# blind spots turned up:
+#
+#   * a sentence inside brackets -- "(Say 'back' to redo the last one.)" --
+#     ends on ')' and so failed the "ends in punctuation" test;
+#   * a sentence ending in a placeholder -- "{name} settles under your
+#     hand.{beat}" -- same;
+#   * every HEADING. "Animals in your park:", "Expecting babies soon:",
+#     "Care meters, by kind of room:", "Kinds of room you can build:". Those
+#     are words on her screen as much as any sentence is, and all eighteen
+#     descriptions of her own word files were among them.
+#
+# The net is now over-inclusive on purpose: it also catches the tail-half of a
+# sentence built by joining strings, and counts it separately from its head.
+# That inflates the number, and it is the right way round -- this file says so
+# a few lines up. A ratchet that errs toward making us look is doing its job;
+# one that errs the other way is how 4 hid 50.
+_CODEISH = re.compile(r"\\b|\(\?:|\(\?!|\\[dswDSW]|^#")
+
+
+def looks_said(text):
+    """True when `text` reads like something the park says to a person."""
+    if not text or _CODEISH.search(text):
+        return False
+    if len(text) < 16 or " " not in text:
+        return False
+    # ignore trailing brackets, quotes and placeholders when looking for the end
+    tail = re.sub(r"(\{[^}]*\}|%[sd]|[)\"'\s])+$", "", text)
+    if re.search(r"[.!?]$", tail):
+        return True
+    if text.endswith(":") and len(text) > 18:
+        return True
+    return len(text) > 40
+
 
 _failures = []
 
@@ -167,13 +204,13 @@ def hardcoded(path):
         if (isinstance(node, ast.Constant) and isinstance(node.value, str)
                 and id(node) not in skip):
             text = node.value.strip()
-            if SENTENCE.match(text):
+            if looks_said(text):
                 found.add(re.sub(r"\{[^}]*\}|%[sd]", "{}", text))
         elif isinstance(node, ast.JoinedStr) and id(node) not in skip:
             text = "".join(
                 p.value if isinstance(p, ast.Constant) else "{}"
                 for p in node.values).strip()
-            if SENTENCE.match(text):
+            if looks_said(text):
                 found.add(text)
     return found
 
