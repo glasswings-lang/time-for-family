@@ -5124,11 +5124,14 @@ def _care_group(state, group, mode="both", who=""):
     # Meters-only: refill the group's rooms, don't pet.
     if mode == "meters":
         if not group.get("refill_meters") or not rooms:
-            return ("That's a set of creatures, not rooms — nothing to refill. "
-                    "Use 'pet' to give them affection, or 'care' to do both.")
+            return _say("care_group_not_rooms",
+                        "That's a set of creatures, not rooms — nothing to "
+                        "refill. Use 'pet' to give them affection, or "
+                        "'care' to do both.")
         _save(state)
         names = _join_readable([r.get("name", "?") for r in rooms])
-        return f"Refilled all the care meters in {names}."
+        return _say("care_group_meters_done",
+                    "Refilled all the care meters in {names}.", names=names)
     if not pairs:
         label = group["label"]
         return f"{label[:1].upper()}{label[1:]} -- no one to care for there right now."
@@ -5656,9 +5659,13 @@ def care(save_path, room, mode="both", who=""):
                 # One room reads as a plain sentence: "all 1 room that have one"
                 # is clumsy on the page and worse read aloud.
                 if n == 1:
-                    return f"Topped up {label} in {where}."
-                return (f"Topped up {label} in all {n} rooms that have one "
-                        f"— {where}.")
+                    return _say("care_meter_topped_up",
+                                "Topped up {meter} in {place}.",
+                                meter=label, place=where)
+                return _say("care_meter_topped_up_everywhere",
+                            "Topped up {meter} in all {count} rooms that "
+                            "have one — {places}.",
+                            meter=label, count=n, places=where)
     # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
     # (Skipped in affection mode: 'pet the water' is nonsensical.)
     if mode in ("both", "meters"):
@@ -5682,7 +5689,9 @@ def care(save_path, room, mode="both", who=""):
             refill_meter(state, mroom["id"], mkey)
             _save(state)
             label = _meter_label(mroom.get("type", "indoor"), mkey)
-            return f"Topped up {label} in {mroom['name']} — it's full now."
+            return _say("care_meter_full_now",
+                        "Topped up {meter} in {room_name} — it's full now.",
+                        meter=label, room_name=mroom["name"])
     # Collective phrases -- 'care for everyone', 'pet all the cats', 'refill
     # everyone in Indoor 1'. Bare 'everyone'/'all' scope the whole park; the
     # 'all <category>' / 'everyone in <where>' forms scope to a species, room,
@@ -5725,7 +5734,9 @@ def care(save_path, room, mode="both", who=""):
             _pet_any(state, cat, where, who=who)
             _save(state)
             reaction = _ensure_period(_pet_reaction(cat))
-            beat = " They'd clearly been craving the company." if was_lonely else ""
+            beat = (_say("care_was_lonely_beat",
+                         " They'd clearly been craving the company.")
+                    if was_lonely else "")
             place_beat = ""
             if where == "village":
                 place_beat = f" (settled safe in {_village_name(state)})"
@@ -5781,26 +5792,38 @@ def care(save_path, room, mode="both", who=""):
     # Meters-only reply (refill / fill / feed / clean).
     if mode == "meters":
         if not all_meters:
-            return f"{target['name']} has no care meters to refill."
-        return f"In {target['name']}: refilled all care meters."
+            return _say("care_room_no_meters",
+                        "{room_name} has no care meters to refill.",
+                        room_name=target["name"])
+        return _say("care_room_meters_done",
+                    "In {room_name}: refilled all care meters.",
+                    room_name=target["name"])
     # Affection-only reply (pet / hold).
     if mode == "affection":
         if not all_creatures:
-            return f"There's no one in {target['name']} to pet yet."
+            return _say("care_room_nobody_to_pet",
+                        "There's no one in {room_name} to pet yet.",
+                        room_name=target["name"])
         reactions = _pet_reactions_phrase(petted)
-        return (f"In {target['name']}: {reactions}."
-                f"{_beloved_callout(petted, before_map)}")
+        return (_say("care_room_reactions", "In {room_name}: {lead}{reactions}.",
+                     room_name=target["name"], lead="", reactions=reactions)
+                + _beloved_callout(petted, before_map))
     # Both (care / tend).
     if not all_creatures and not all_meters:
-        return f"{target['name']} has nothing to care for yet."
+        return _say("care_room_nothing_yet",
+                    "{room_name} has nothing to care for yet.",
+                    room_name=target["name"])
     if not all_creatures:
-        return f"In {target['name']}: refilled all care meters."
+        return _say("care_room_meters_done",
+                    "In {room_name}: refilled all care meters.",
+                    room_name=target["name"])
     # A reaction for each creature, scaling readably to a full room, so the
     # bulk command the kins actually use still shows every animal responding.
     reactions = _pet_reactions_phrase(petted)
     lead = "refilled all care meters; " if all_meters else ""
-    return (f"In {target['name']}: {lead}{reactions}."
-            f"{_beloved_callout(petted, before_map)}")
+    return (_say("care_room_reactions", "In {room_name}: {lead}{reactions}.",
+                 room_name=target["name"], lead=lead, reactions=reactions)
+            + _beloved_callout(petted, before_map))
 
 
 def _park_population(state):
@@ -6374,7 +6397,7 @@ def rename(save_path, creature, new_name):
             rooms = ", ".join(r.get("name", "?") for r in state.get("rooms", []))
             msg = ((msg or "").rstrip()
                    + _say("rename_rooms_too",
-                          " I can rename rooms too - yours are: {rooms}. (For "
+                          " I can rename rooms too — yours are: {rooms}. (For "
                           "a name only YOU use: remember <room> as <your name "
                           "for it>.)", rooms=(rooms or "none yet")))
         return msg
@@ -6398,7 +6421,7 @@ def rename(save_path, creature, new_name):
         left = sharing - 1
         return _say("rename_one_of_several",
                     "Renamed one of the {count} creatures called {old_name} "
-                    "to {new_name}. {left} still {shares} that name - say it "
+                    "to {new_name}. {left} still {shares} that name — say it "
                     "again to rename the next one.",
                     count=sharing, old_name=old, new_name=new_name, left=left,
                     shares=("shares" if left == 1 else "share"))
@@ -7455,8 +7478,9 @@ def _meters_overview(state):
     need attention are called out at the end so a low meter isn't buried."""
     rooms = [r for r in state.get("rooms", []) if r.get("meters")]
     if not rooms:
-        return ("No care meters to check yet — build a room and its meters "
-                "(food, water, and so on) show up here.")
+        return _say("care_meters_none_yet",
+                    "No care meters to check yet — build a room and its "
+                    "meters (food, water, and so on) show up here.")
     lines = ["Care meters:"]
     low = []
     for r in rooms:

@@ -826,11 +826,11 @@ DEFAULT_ANNOUNCEMENTS = {
         "Renamed {old_name} to {new_name}. (That's its real name, so everyone "
         "sees it. You can still say '{word}'.)",
     "rename_rooms_too":
-        " I can rename rooms too - yours are: {rooms}. (For a name only YOU "
+        " I can rename rooms too — yours are: {rooms}. (For a name only YOU "
         "use: remember <room> as <your name for it>.)",
     "rename_one_of_several":
         "Renamed one of the {count} creatures called {old_name} to "
-        "{new_name}. {left} still {shares} that name - say it again to rename "
+        "{new_name}. {left} still {shares} that name — say it again to rename "
         "the next one.",
     "rename_done":
         "Renamed {old_name} to {new_name}.",
@@ -864,6 +864,36 @@ DEFAULT_ANNOUNCEMENTS = {
         "baby comes along.",
     "move_failed":
         "Couldn't move {name} ({reason}).",
+
+    # ---- Caring: meters topped up, animals petted (text layer) ----
+    # The lines a keeper reads more than any others, and until 2026-08-09 the
+    # only ones they could not touch. Wording unchanged from the code.
+    "care_group_not_rooms":
+        "That's a set of creatures, not rooms — nothing to refill. Use 'pet' "
+        "to give them affection, or 'care' to do both.",
+    "care_group_meters_done":
+        "Refilled all the care meters in {names}.",
+    "care_meter_topped_up":
+        "Topped up {meter} in {place}.",
+    "care_meter_topped_up_everywhere":
+        "Topped up {meter} in all {count} rooms that have one — {places}.",
+    "care_meter_full_now":
+        "Topped up {meter} in {room_name} — it's full now.",
+    "care_room_no_meters":
+        "{room_name} has no care meters to refill.",
+    "care_room_meters_done":
+        "In {room_name}: refilled all care meters.",
+    "care_room_nobody_to_pet":
+        "There's no one in {room_name} to pet yet.",
+    "care_room_nothing_yet":
+        "{room_name} has nothing to care for yet.",
+    "care_room_reactions":
+        "In {room_name}: {lead}{reactions}.",
+    "care_was_lonely_beat":
+        " They'd clearly been craving the company.",
+    "care_meters_none_yet":
+        "No care meters to check yet — build a room and its meters (food, "
+        "water, and so on) show up here.",
 
     # ---- "Make a new room" walkthrough (text layer) ----
     "make_room_ask_name":
@@ -1799,6 +1829,20 @@ _ANNOUNCEMENT_DOCS = {
     "move_done": "{name}, {room_name}",
     "move_still_nursing": "{name}",
     "move_failed": "{name}, {reason}",
+    "care_group_not_rooms": "(no placeholders)",
+    "care_group_meters_done": "{names} - the rooms that were refilled",
+    "care_meter_topped_up": "{meter}, {place}",
+    "care_meter_topped_up_everywhere": "{meter}, {count}, {places}",
+    "care_meter_full_now": "{meter}, {room_name}",
+    "care_room_no_meters": "{room_name}",
+    "care_room_meters_done": "{room_name}",
+    "care_room_nobody_to_pet": "{room_name}",
+    "care_room_nothing_yet": "{room_name}",
+    "care_room_reactions":
+        "{room_name}, {lead} - 'refilled all care meters; ' or nothing, "
+        "{reactions} - how the animals responded",
+    "care_was_lonely_beat": "(no placeholders)",
+    "care_meters_none_yet": "(no placeholders)",
     "make_room_recipe_unknown": "{item} = what they typed",
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",

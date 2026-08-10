@@ -69,7 +69,7 @@ SPEAKING = (
 )
 
 # Measured 2026-08-09, the day the hole was found. Only ever lower this.
-MAX_HARDCODED = 141
+MAX_HARDCODED = 126
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.
@@ -98,12 +98,25 @@ def check(ok, label):
         _failures.append(label)
 
 
+# Helpers that take a key and a default and hand both straight to `_say`. A
+# sentence passed to one of these is as editable as one passed to `_say`
+# itself, and counting it would be a false alarm -- the four milestone callouts
+# ("{who} is beloved now!", "{who} and 3 others are settled now.") arrive here.
+#
+# Kept as a short named list rather than inferred, because "does this function
+# eventually reach _say" is a question about the whole call graph and a wrong
+# guess in the generous direction silently excuses a real hard-coded line.
+# Add one only after reading its body. Found with:
+#     the first argument to _say is a variable, not a literal
+FORWARDERS = ("_crossing_callout",)
+
+
 def _editable_strings(tree):
     """Strings handed to `_say` / `_ask_prompt` -- already the player's."""
     out = set()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id in ("_say", "_ask_prompt")):
+                and node.func.id in ("_say", "_ask_prompt") + FORWARDERS):
             for arg in node.args:
                 for sub in ast.walk(arg):
                     if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
