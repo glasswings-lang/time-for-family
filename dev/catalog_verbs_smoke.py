@@ -42,6 +42,10 @@ def check(cond, label, sample=""):
 
 def main():
     sys.path.insert(0, str(ROOT))
+    # Never touch the real player's user_data -- see dev/_sandbox.py.
+    sys.path.insert(0, str(ROOT / "dev"))
+    import _sandbox
+    _sandbox.install()
     import atexit
     import tff_engine
     import tff_play

@@ -29,6 +29,7 @@ Safe to call twice (the second call is a no-op). Cleans up at exit.
 """
 
 import atexit
+import os
 import pathlib
 import shutil
 import sys
@@ -57,6 +58,14 @@ def install():
     td, ty = ud / "text", ud / "types"
     shutil.copytree(ROOT / "assets" / "types", ty)
     shutil.copytree(ROOT / "assets" / "text", td)
+
+    # A CHILD process can't inherit any of the rebinding below -- it works its
+    # own paths out from its own __file__ and finds the real park. One smoke
+    # starts a real server that way, and it quietly rewrote 158 files in the
+    # keeper's user_data while the suite reported itself sandboxed. An
+    # environment variable is the one redirect a child does inherit; the engine
+    # reads TFF_USER_DATA at import. Set before anything is spawned.
+    os.environ["TFF_USER_DATA"] = str(ud)
 
     import tff_engine
     tff_engine.USER_DATA_DIR = ud

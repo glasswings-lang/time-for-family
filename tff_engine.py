@@ -49,7 +49,15 @@ ASSETS_TYPES_DIR = PROJECT_DIR / "assets" / "types"
 # responses, disabilities, announcements.txt, ambient.txt, items lists,
 # objects + treasures pools) lives here. Hand-editing is fine — the
 # editors round-trip through the same files.
-USER_DATA_DIR = PROJECT_DIR / "user_data"
+# TFF_USER_DATA moves the whole lot somewhere else. There is one caller: a
+# smoke that has to start a REAL server as a child process, and a child process
+# can't inherit an in-process redirect -- it works this out from its own
+# __file__ and finds the keeper's live park, which is how a test suite that
+# looked sandboxed reached in and rewrote 158 of her files. An environment
+# variable is the one redirect a child does inherit. (It also means a second
+# park can be run side by side, if anyone ever wants one.)
+USER_DATA_DIR = Path(os.environ.get("TFF_USER_DATA")
+                     or PROJECT_DIR / "user_data")
 TEXT_DIR = USER_DATA_DIR / "text"
 TYPES_DIR = USER_DATA_DIR / "types"
 SPECIES_DIR = TYPES_DIR / "species"

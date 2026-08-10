@@ -67,6 +67,10 @@ def _redirect_to_temp(tmp, tff_engine, tff_species_author, tff_room_author, tff_
 
 def main():
     sys.path.insert(0, str(ROOT))
+    # Never touch the real player's user_data -- see dev/_sandbox.py.
+    sys.path.insert(0, str(ROOT / "dev"))
+    import _sandbox
+    _sandbox.install()
     import tff_engine
     import tff_species_author
     import tff_room_author

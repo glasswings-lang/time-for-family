@@ -39,6 +39,10 @@ def check(cond, label, sample=""):
 
 def _sandbox():
     sys.path.insert(0, str(ROOT))
+    # Never touch the real player's user_data -- see dev/_sandbox.py.
+    sys.path.insert(0, str(ROOT / "dev"))
+    import _sandbox
+    _sandbox.install()
     import tff_play
     import tff_play_core, tff_engine, tff_room_author, tff_species_author
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_be_smoke_"))

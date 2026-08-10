@@ -51,6 +51,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+# Never touch the real player's user_data -- see dev/_sandbox.py.
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
 
 import tff_play  # noqa: E402
 import tff_server  # noqa: E402

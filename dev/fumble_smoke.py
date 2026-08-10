@@ -100,6 +100,10 @@ def _fumble(rng, m):
 
 def main():
     sys.path.insert(0, str(ROOT))
+    # Never touch the real player's user_data -- see dev/_sandbox.py.
+    sys.path.insert(0, str(ROOT / "dev"))
+    import _sandbox
+    _sandbox.install()
     iterations = int(sys.argv[1]) if len(sys.argv) > 1 else 2500
 
     import tff_engine
