@@ -5846,21 +5846,6 @@ def _park_population(state):
             + len(state.get("village", [])))
 
 
-def _breed_status_clause(status):
-    """A short plain clause for one room's outcome, for the group summary
-    ('breed all', 'breed the birds' -> one line covering several rooms)."""
-    return {
-        "fail": "tried but no luck this time",
-        "no_pairs": "no breeding pair yet",
-        "all_young": "still too young",
-        "all_old": "too old to breed now",
-        "still_bonding": "still bonding",
-        "still_growing": "still growing up",
-        "all_resting": "resting after a recent litter",
-        "low_care": "needs caring for first",
-    }.get(status, "couldn't breed (%s)" % status)
-
-
 def _meet_line(cat):
     """One newborn, introduced: name, colouring and sex, and the personality
     line the game already rolled for them.
