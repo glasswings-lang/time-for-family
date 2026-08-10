@@ -1,0 +1,179 @@
+"""A RATCHET on whole sentences the park says that nobody can reword.
+
+The rule this defends is Moss's, and it is the one the whole park_words and
+announcements design exists for: every player-visible word is hers to change,
+in plain text, without opening a .py file. She is a non-coder. Wording is the
+part of this project she CAN direct, and hard-coding it takes that away.
+
+Two guards already stand near this one, and between them they left a door open
+the width of a barn:
+
+  * announcement_registry_smoke checks every line that goes through `_say`
+    is registered -- so it only ever sees lines already halfway to being
+    editable. A sentence that never calls `_say` is invisible to it.
+  * vocab_surfacing_smoke walks the syntax tree for bags of WORDS -- verb
+    lists, name lists, room-type words. A prose sentence is not a word list,
+    so it is invisible to that one too.
+
+Which means a plain `return f"Topped up {label} in {where}."` sails past both,
+forever, and the park says it to her every day of her life with nowhere to go
+and change it. When this check was first written there were 131 of them:
+
+    "Topped up water in the cat house."
+    "Built Indoor 1 (an indoor room, 4 slots). It can house: ..."
+    "There's no one in the barn to pet yet."
+    "The pairs here are past breeding age now - they've earned a peaceful
+     retirement, so there'll be no more litters from them."
+
+Not one of those appears in announcements.txt. Editing that file cannot reach
+them. There was no error, no warning, and no way to find out except by trying
+and being quietly disappointed.
+
+HOW TO CLEAR ONE. Give the sentence a key in DEFAULT_ANNOUNCEMENTS (plus its
+placeholder line in _ANNOUNCEMENT_DOCS), then call it through `_say(key,
+"<the same wording>", ...)`. The code default stays as the backstop, so
+nothing can end up empty. Then lower MAX_HARDCODED by one. Same shape as the
+vocabulary backlog, which went 50 -> 0 the same way.
+
+THE NUMBER MAY ONLY GO DOWN. Never raise it to make a run pass -- raising it
+is the act of taking one more sentence out of her hands.
+
+This counts sentences, not perfection. A string that is punctuation, a format
+fragment, a debug line or a docstring is skipped; anything shaped like a thing
+you would SAY to a person is counted. It will occasionally count something
+that never reaches a player. That is the right way round for a ratchet: it
+errs toward making us look.
+
+Run from the project root:   python dev/hardcoded_sentences_smoke.py
+Reads source only; touches nothing. Exit 0 = clean.
+"""
+
+import ast
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+# Never touch the real player's user_data -- see dev/_sandbox.py.
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
+
+# Every module that talks to a player. A module missing from here is a place
+# the rule stops applying -- which is exactly how the vocabulary backlog stayed
+# hidden at "4" for months while the real number was 50.
+SPEAKING = (
+    "tff_play.py", "tff_play_core.py", "tff_server.py",
+    "tff_carer.py", "tff_aliases.py", "tff_client.py",
+)
+
+# Measured 2026-08-09, the day the hole was found. Only ever lower this.
+MAX_HARDCODED = 123
+
+# Looks like something you'd say to a person: starts like a sentence, is long
+# enough not to be a fragment, and ends on real punctuation.
+SENTENCE = re.compile(r"^[A-Z(].{15,}?[.!?](\s|$)")
+
+_failures = []
+
+
+def check(ok, label):
+    print(("  ok   " if ok else "  FAIL ") + label)
+    if not ok:
+        _failures.append(label)
+
+
+def _editable_strings(tree):
+    """Strings handed to `_say` / `_ask_prompt` -- already the player's."""
+    out = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in ("_say", "_ask_prompt")):
+            for arg in node.args:
+                for sub in ast.walk(arg):
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                        out.add(id(sub))
+    return out
+
+
+def _docstrings(tree):
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef,
+                             ast.FunctionDef, ast.AsyncFunctionDef)):
+            first = node.body[0] if node.body else None
+            if (isinstance(first, ast.Expr)
+                    and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)):
+                out.add(id(first.value))
+    return out
+
+
+def hardcoded(path):
+    """Distinct player-shaped sentences in `path` that never reach the words
+    file. An f-string counts as its skeleton, so two spellings of the same
+    sentence with different variables in it are one sentence, not two."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    skip = _editable_strings(tree) | _docstrings(tree)
+    found = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Constant) and isinstance(node.value, str)
+                and id(node) not in skip):
+            text = node.value.strip()
+            if SENTENCE.match(text):
+                found.add(re.sub(r"\{[^}]*\}|%[sd]", "{}", text))
+        elif isinstance(node, ast.JoinedStr) and id(node) not in skip:
+            text = "".join(
+                p.value if isinstance(p, ast.Constant) else "{}"
+                for p in node.values).strip()
+            if SENTENCE.match(text):
+                found.add(text)
+    return found
+
+
+def main():
+    per_file = {name: hardcoded(ROOT / name) for name in SPEAKING}
+    total = sum(len(v) for v in per_file.values())
+
+    print(f"\nsentences the park says that nobody can reword: {total}\n")
+    for name, found in per_file.items():
+        if found:
+            print(f"  {len(found):4}  {name}")
+
+    # A ratchet that cannot see a breach passes forever and teaches everyone
+    # to trust it. Plant one and confirm it is caught, before believing the
+    # number above. (orphan_messages_smoke does the same, for the same reason.)
+    planted = ROOT / "dev" / "_hardcoded_guard_planted.py"
+    planted.write_text(
+        'def reply():\n    return "This line is not in the words file at all."\n',
+        encoding="utf-8")
+    try:
+        caught = bool(hardcoded(planted))
+    finally:
+        planted.unlink()
+    check(caught, "positive control: a planted hard-coded sentence is spotted")
+
+    if total > MAX_HARDCODED:
+        new = total - MAX_HARDCODED
+        check(False, f"{new} NEW hard-coded sentence(s) -- {total} > {MAX_HARDCODED}")
+        print("\n        A sentence in the code is a sentence Moss cannot")
+        print("        reword. Give it a key in DEFAULT_ANNOUNCEMENTS and say")
+        print("        it through _say(key, \"<same wording>\"). Do not raise")
+        print("        MAX_HARDCODED to make this pass.")
+    elif total < MAX_HARDCODED:
+        check(True, f"down from {MAX_HARDCODED} to {total}")
+        print(f"        Please set MAX_HARDCODED = {total} in this file.")
+    else:
+        check(True, f"holding at {MAX_HARDCODED}; none of them is new")
+
+    print()
+    if _failures:
+        print(f"FAILED: {len(_failures)} check(s)")
+        return 1
+    print("ALL PASS -- the backlog of unreachable wording did not grow.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

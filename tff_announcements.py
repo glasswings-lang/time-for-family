@@ -802,6 +802,39 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_retry":
         "{hint} (Or 'you pick' to leave it be, or 'back'.)",
 
+    # ---- Renaming (text layer) ----
+    # These eight were plain strings in tff_play until 2026-08-09: the park
+    # said them daily and there was nowhere to reword them. Wording is
+    # unchanged from the code it came from, deliberately -- moving a line into
+    # this file should not also quietly change what the park says.
+    "rename_name_is_little_word":
+        "'{name}' is only a little word like 'the', so nothing could tell who "
+        "you meant. Pick something with a bit more to it.",
+    "rename_room_name_taken":
+        "There's already a room called {name}. Two things with one name makes "
+        "every command ambiguous -- pick another.",
+    "rename_creature_name_taken":
+        "There's already someone called {name} here. Pick another so commands "
+        "stay unambiguous.",
+    "rename_ask_new_name":
+        "What should the new name be? Say: rename {name} to <new name>.",
+    "rename_room_done":
+        "Renamed {old_name} to {new_name}. (That's the room's real name, so "
+        "everyone sees it. To give it a name only YOU use, say: remember "
+        "{new_name} as <your name for it>.)",
+    "rename_place_done":
+        "Renamed {old_name} to {new_name}. (That's its real name, so everyone "
+        "sees it. You can still say '{word}'.)",
+    "rename_rooms_too":
+        " I can rename rooms too - yours are: {rooms}. (For a name only YOU "
+        "use: remember <room> as <your name for it>.)",
+    "rename_one_of_several":
+        "Renamed one of the {count} creatures called {old_name} to "
+        "{new_name}. {left} still {shares} that name - say it again to rename "
+        "the next one.",
+    "rename_done":
+        "Renamed {old_name} to {new_name}.",
+
     # ---- "Make a new room" walkthrough (text layer) ----
     "make_room_ask_name":
         "A new kind of room! What's it called? Like 'grotto' or 'glimmer pool'. "
@@ -1713,6 +1746,17 @@ _ANNOUNCEMENT_DOCS = {
     "auto_breeding_on": "(no placeholders)",
     "make_room_ask_recipe": "(no placeholders)",
     "make_species_retry": "{hint} - why the answer couldn't be read",
+    "rename_name_is_little_word": "{name} - the name that was asked for",
+    "rename_room_name_taken": "{name} - the room already using it",
+    "rename_creature_name_taken": "{name} - the creature already using it",
+    "rename_ask_new_name": "{name} - what it's called right now",
+    "rename_room_done": "{old_name}, {new_name}",
+    "rename_place_done": "{old_name}, {new_name}, {word} - 'village' or 'den'",
+    "rename_rooms_too": "{rooms} - your room names, comma-separated",
+    "rename_one_of_several":
+        "{count}, {old_name}, {new_name}, {left} - how many still share it, "
+        "{shares} - 'shares' or 'share'",
+    "rename_done": "{old_name}, {new_name}",
     "make_room_recipe_unknown": "{item} = what they typed",
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",

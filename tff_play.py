@@ -6232,17 +6232,22 @@ def _name_taken(state, name, *, kind):
         return _say("name_blank", "A name can't be blank.")
     low = _name_key(name)
     if not low:
-        return ("'%s' is only a little word like 'the', so nothing could tell "
-                "who you meant. Pick something with a bit more to it." % name)
+        return _say("rename_name_is_little_word",
+                    "'{name}' is only a little word like 'the', so nothing "
+                    "could tell who you meant. Pick something with a bit more "
+                    "to it.", name=name)
     for r in state.get("rooms", []):
         if _name_key(r.get("name")) == low:
-            return ("There's already a room called %s. Two things with one "
-                    "name makes every command ambiguous -- pick another."
-                    % r.get("name"))
+            return _say("rename_room_name_taken",
+                        "There's already a room called {name}. Two things "
+                        "with one name makes every command ambiguous -- pick "
+                        "another.", name=r.get("name"))
     for c in all_creatures(state):
         if _name_key(c.get("name")) == low:
-            return ("There's already someone called %s here. Pick another so "
-                    "commands stay unambiguous." % c.get("name"))
+            return _say("rename_creature_name_taken",
+                        "There's already someone called {name} here. Pick "
+                        "another so commands stay unambiguous.",
+                        name=c.get("name"))
     if _resolve_species(low) is not None:
         return ("'%s' is a kind of animal, so it would confuse commands like "
                 "'care for all the %ss'. Pick something else." % (name, low))
@@ -6300,18 +6305,20 @@ def rename(save_path, creature, new_name):
     if cat is None:
         if room is not None:
             if not new_name:
-                return ("What should the new name be? Say: rename %s to "
-                        "<new name>." % room["name"])
+                return _say("rename_ask_new_name",
+                            "What should the new name be? Say: rename {name} "
+                            "to <new name>.", name=room["name"])
             taken = _name_taken(state, new_name, kind="room")
             if taken:
                 return taken
             old = room["name"]
             room["name"] = new_name
             _save(state)
-            return ("Renamed %s to %s. (That's the room's real name, so "
-                    "everyone sees it. To give it a name only YOU use, say: "
-                    "remember %s as <your name for it>.)" % (old, new_name,
-                                                             new_name))
+            return _say("rename_room_done",
+                        "Renamed {old_name} to {new_name}. (That's the room's "
+                        "real name, so everyone sees it. To give it a name "
+                        "only YOU use, say: remember {new_name} as <your name "
+                        "for it>.)", old_name=old, new_name=new_name)
         # The village / the den can be renamed like any room -- their display
         # name lives in the save (village_name / den_name), everyone sees it,
         # and the built-in words ('village' / 'den') never stop working.
@@ -6322,16 +6329,19 @@ def rename(save_path, creature, new_name):
         if _pk in ("village", "den"):
             if not new_name:
                 _cur = _village_name(state) if _pk == "village" else _den_name(state)
-                return ("What should the new name be? Say: rename %s to "
-                        "<new name>." % _cur)
+                return _say("rename_ask_new_name",
+                            "What should the new name be? Say: rename {name} "
+                            "to <new name>.", name=_cur)
             taken = _name_taken(state, new_name, kind="room")
             if taken:
                 return taken
             old = _village_name(state) if _pk == "village" else _den_name(state)
             state["%s_name" % _pk] = new_name
             _save(state)
-            return ("Renamed %s to %s. (That's its real name, so everyone sees "
-                    "it. You can still say '%s'.)" % (old, new_name, _pk))
+            return _say("rename_place_done",
+                        "Renamed {old_name} to {new_name}. (That's its real "
+                        "name, so everyone sees it. You can still say "
+                        "'{word}'.)", old_name=old, new_name=new_name, word=_pk)
         # Neither a creature nor a room. Keep the did-you-mean guess flow --
         # a typo'd creature name must still offer "did you mean Pebble?" and
         # accept the answer next turn. Only when it has NO guess to offer do
@@ -6343,9 +6353,10 @@ def rename(save_path, creature, new_name):
         if "did you mean" not in (msg or "").lower():
             rooms = ", ".join(r.get("name", "?") for r in state.get("rooms", []))
             msg = ((msg or "").rstrip()
-                   + " I can rename rooms too — yours are: %s. (For a name "
-                     "only YOU use: remember <room> as <your name for it>.)"
-                   % (rooms or "none yet"))
+                   + _say("rename_rooms_too",
+                          " I can rename rooms too - yours are: {rooms}. (For "
+                          "a name only YOU use: remember <room> as <your name "
+                          "for it>.)", rooms=(rooms or "none yet")))
         return msg
     if not new_name:
         return _say("rename_need_new_name",
@@ -6365,11 +6376,14 @@ def rename(save_path, creature, new_name):
     _save(state)
     if sharing > 1:
         left = sharing - 1
-        return ("Renamed one of the %d creatures called %s to %s. %s still "
-                "%s that name — say it again to rename the next one."
-                % (sharing, old, new_name, left,
-                   "shares" if left == 1 else "share"))
-    return f"Renamed {old} to {new_name}."
+        return _say("rename_one_of_several",
+                    "Renamed one of the {count} creatures called {old_name} "
+                    "to {new_name}. {left} still {shares} that name - say it "
+                    "again to rename the next one.",
+                    count=sharing, old_name=old, new_name=new_name, left=left,
+                    shares=("shares" if left == 1 else "share"))
+    return _say("rename_done", "Renamed {old_name} to {new_name}.",
+                old_name=old, new_name=new_name)
 
 
 # How many rolls to spend looking for a name nobody's wearing before widening
