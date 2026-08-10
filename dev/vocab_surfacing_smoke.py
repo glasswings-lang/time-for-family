@@ -196,14 +196,15 @@ TODO_SURFACE = {
 INTERNAL = {
     # Not player words: these match the game's OWN replies so it can tell a
     # refusal from something that actually happened. Nobody types them.
-    # (They ARE coupled to the shipped wording -- reword those lines heavily in
-    # announcements.txt and detection could stop matching. A real fragility, but
-    # a different problem from words trapped in code. Written up properly in
-    # docs/design/refusals-by-name-not-by-wording.md, 2026-08-09: the fix is to
-    # ask WHICH message was sent rather than what it said, since every one of
-    # them already has a name that survives rewording. Not a one-sitting job.)
+    # No longer the primary detector, and no longer coupled to the shipped
+    # wording: both consumers now ask which MESSAGE was sent (by key, which
+    # survives any rewording) and fall back to these stems only for the
+    # refusals that are still plain strings in the code -- and a string in the
+    # code can't be reworded. Landed 2026-08-09; the reasoning is in
+    # docs/design/refusals-by-name-not-by-wording.md and the guarantee is
+    # pinned by dev/reworded_refusals_smoke.py.
     "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
-    "tff_playlog.py:_STUCK_MARKERS": "matches the game's own refusal replies",
+    "tff_playlog.py:STUCK_MARKERS": "matches the game's own refusal replies",
     # Internal state keys, not words. These are the names apply_elapsed_time
     # stashes its catch-up results under, read to tell "the world moved on the
     # way past" from "only the clock did" -- which decides whether a read-only

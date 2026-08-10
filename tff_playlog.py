@@ -29,7 +29,18 @@ from datetime import datetime
 # against the reply so a `stuck: true` scan surfaces exactly the turns where a
 # player (or a kin) hit a wall. A "which did you mean?" prompt counts: it's
 # recoverable, but it's still a turn that didn't just work.
-_STUCK_MARKERS = (
+#
+# NOT the whole answer any more, and not the first one asked. Most of these
+# sentences live in announcements.txt, which the player is invited to rewrite,
+# and a reworded refusal used to stop being logged as stuck -- the stuck list
+# simply got shorter, which looks exactly like the game getting better. The
+# caller now works it out by message NAME and hands the verdict to `record`;
+# this list is the second pass, covering the refusals that are still plain
+# strings in the code. A string in the code can't be reworded, so reading it
+# is safe. `looks_stuck` is also what the after-the-fact log readers
+# (dev/replay_log.py, dev/play_episodes.py) have to use, since a written line
+# no longer remembers which message made it.
+STUCK_MARKERS = (
     "called ''",
     "i couldn't find",
     "i couldn't tell",
@@ -56,15 +67,21 @@ def log_path(save_path):
 
 def looks_stuck(reply):
     low = (reply or "").lower()
-    return any(m in low for m in _STUCK_MARKERS)
+    return any(m in low for m in STUCK_MARKERS)
 
 
-def record(save_path, cmd, reply):
+def record(save_path, cmd, reply, stuck=None):
     """Append one command/reply turn to the play log. Best-effort: any failure
     (including a clock or filesystem hiccup) is swallowed so play never breaks.
 
     An empty command (a bare 'look' the console runs on open) is skipped -- the
-    log is for what a player actually typed, not the automatic opening glance."""
+    log is for what a player actually typed, not the automatic opening glance.
+
+    `stuck` is the caller's verdict, reached by asking which messages the park
+    sent rather than by reading their English. Left out, we fall back to
+    reading the reply -- right for anything replaying an old log, and wrong the
+    moment somebody rewords a refusal, which is the whole reason the caller
+    now decides."""
     cmd = (cmd or "").strip()
     if not cmd:
         return
@@ -81,7 +98,7 @@ def record(save_path, cmd, reply):
                 "t": stamp,
                 "cmd": cmd,
                 "reply": reply,
-                "stuck": looks_stuck(reply),
+                "stuck": looks_stuck(reply) if stuck is None else bool(stuck),
             }, ensure_ascii=False) + "\n")
     except OSError:
         pass

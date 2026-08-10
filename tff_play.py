@@ -1298,11 +1298,37 @@ _NONACTION_STEMS = (
     "i don't have", "i don't see", "i can't point",
 )
 
+# The same judgement, made by NAME. Every registered message whose shipped
+# default reads like one of the stems above is a refusal, and stays one however
+# the player rewords it. Worked out once, from the wording in the code, so a
+# rewritten announcements.txt can't change the answer. See the note above
+# `_TURN_KEYS` in tff_play_core for why this exists.
+_NONACTION_KEYS = keys_saying(_NONACTION_STEMS)
+
+# The play log's own, slightly different, question: did this turn FIGHT the
+# player? Same trick, a different list of stems (tff_playlog owns those, and
+# they include "which room did you mean?", which is friction even though it's
+# answerable). Built here because tff_playlog deliberately imports nothing.
+_STUCK_KEYS = keys_saying(tff_playlog.STUCK_MARKERS)
+
+
+def _turn_was_stuck(reply):
+    """True when this turn refused, missed, or had to ask -- decided by which
+    messages the park sent, with the plain-string wording match behind it."""
+    return turn_said_any(_STUCK_KEYS) or tff_playlog.looks_stuck(reply)
+
 
 def _reply_is_nonaction(reply_lower):
     """True when the reply is a fumble / prompt / refusal -- i.e. nothing in the
     park actually changed. Used to keep a success sound from playing over a
-    'I couldn't find that' when the command VERB alone would have triggered one."""
+    'I couldn't find that' when the command VERB alone would have triggered one.
+
+    Asks which messages were SENT this turn first; the wording match stays as a
+    second pass, because a handful of refusals are still plain strings in the
+    code rather than lines in the words file -- and a string in the code can't
+    be reworded, so reading it is safe."""
+    if turn_said_any(_NONACTION_KEYS):
+        return True
     rl = (reply_lower or "").lstrip()
     return any(stem in rl for stem in _NONACTION_STEMS)
 # 'welcome' is NOT hard-coded here -- it ships as an editable line
@@ -10706,6 +10732,11 @@ def command(save_path, text, who=""):
     _LOAD_DEPTH += 1
     if _LOAD_DEPTH == 1:
         _LOADED.clear()
+        # ...and the same boundary for what the park has SAID this turn, which
+        # is how the sound and the play log tell a refusal from a move without
+        # re-reading their own English. Same depth rule and for the same
+        # reason: a did-you-mean answer re-runs the original line through here.
+        begin_turn_messages()
     try:
         return _command_body(save_path, text, who)
     finally:
@@ -10921,7 +10952,10 @@ def _command_body(save_path, text, who=""):
     # <save>.play.jsonl, so a turn that FOUGHT the player (a refusal, a dead
     # end) leaves a trace we can read back -- the feed only records moves that
     # landed. Best-effort inside; a logging hiccup never touches the reply.
-    tff_playlog.record(save_path, text, final)
+    # Which turns FOUGHT the player is decided by the messages the park sent,
+    # not by their wording -- so rewording a refusal in announcements.txt can't
+    # quietly empty the one list we hunt bugs with.
+    tff_playlog.record(save_path, text, final, stuck=_turn_was_stuck(final))
     return final
 
 

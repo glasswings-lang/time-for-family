@@ -5,6 +5,11 @@
 > 2026-08-09. Moss asked for it to be written down rather than built that
 > day. Nothing here is decided. Being written down is not evidence that it is
 > right.
+>
+> **BUILT 2026-08-09**, on Moss's say-so, in the shape sketched below. What
+> landed is at the bottom, under "What was actually done" — including the two
+> places where the built thing differs from this sketch, and the one thing
+> found by the sweep that was left alone.
 
 ## The problem, in one line
 
@@ -92,3 +97,78 @@ either, because the failure would then depend on which message you reworded.
 Sweep for other wording-matchers before designing anything. If those two are
 the only ones, an only-refusals key is probably enough. If there are ten, the
 answer is likely different.
+
+---
+
+## What was actually done — 2026-08-09
+
+### The sweep first, as this doc asked
+
+Every non-test module was read for anything matching on the game's own reply.
+The two known ones were the only two *refusal* detectors. But the sweep found
+a third thing, and it is worth knowing about:
+
+**`sound_cue_for` picks the sound by reading the reply's English throughout** —
+not just the refusal check, but the happy ones too (`"litter arrived"`,
+`"welcomed"`, `"settles under your hand"`, `"expecting"`). Those phrases live
+in announcements.txt exactly like the refusals do.
+
+**Left alone deliberately.** The refusal half of that function is fixed (it
+goes through `_reply_is_nonaction`, which now asks by name), so a reworded
+refusal no longer chimes. The positive half means a reworded *success* plays
+no sound, or the wrong one — noticed immediately, fixed by nobody's silence,
+and not the failure this piece of work was about. Fixing it properly means
+mapping a few hundred message keys to five sound cues, which is a different
+and much larger job. **It is the obvious next step if anyone wants one.**
+
+### The mechanism
+
+`_say` in `tff_play_core.py` notes the key of every line it produces, in
+`_TURN_KEYS`. `command()` clears that list at the outermost level — the same
+depth rule, and for the same reason, as the one-load-per-turn cache it sits
+beside. Both consumers then ask `turn_said_any(...)`.
+
+Two answers to this doc's own open questions:
+
+- **Only-refusals was enough**, as suspected. Nothing had to change shape:
+  `_say` was already the single chokepoint, so no return type moved and no
+  call site was touched. That is why this turned out to be a one-sitting job
+  after all.
+- **Which keys are refusals is worked out, not hand-listed.** `keys_saying()`
+  runs the existing stem lists over `DEFAULT_ANNOUNCEMENTS` — the wording in
+  the **code** — once, at import. 49 keys for the sound, 32 for the play log.
+  A new refusal message written in the usual house style is classified for
+  free. Reading the *shipped defaults* is the whole trick: they can't be
+  edited, so the classification is fixed, and after that it travels with the
+  key rather than the sentence.
+
+### The wording match stayed, behind the keys
+
+Both detectors are now `by-key OR by-wording`. That is not the half-and-half
+this doc warned against — it can only ever catch *more*, never fewer. A
+handful of refusals are still plain strings in the code rather than lines in
+the words file, and **a string in the code can't be reworded**, so reading it
+is safe forever. Belt and braces, with the braces doing the work.
+
+### The play log
+
+`tff_playlog.record()` takes `stuck=` from the caller now. Left out, it falls
+back to reading the reply — which is right for the log readers
+(`dev/replay_log.py`, `dev/play_episodes.py`), because a line already written
+to disk doesn't remember which message made it.
+
+### Pinned by
+
+`dev/reworded_refusals_smoke.py`. It rewords all 50 refusal lines into prose
+sharing no words with the stems, **checks that this really does defeat the old
+plain-wording match** (or the test would pass for the wrong reason), and then
+demands the park know them anyway. Verified against the pre-fix code first:
+**6 checks fail**, 4 of them stuck-flag losses.
+
+### One thing noticed, not changed
+
+An unknown name after `pet` (`pet Zzz`) is read as a species the park hasn't
+been taught, and it offers to learn. That is not logged as stuck and never
+was — "i don't know 'X' yet" isn't in the stuck markers, only "i don't know
+the *word*". Probably right: it's an offer, not a wall. Recorded because it
+looks like a gap until you see the reply.

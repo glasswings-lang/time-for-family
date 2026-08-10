@@ -106,6 +106,7 @@ __all__ = [
     "_prefer_occupied_pairs", "_read_word_map", "_render_page",
     "_resolve_action_meaning", "_resolve_room", "_resolve_species",
     "_room_types_template", "_say", "_seed_all_word_files",
+    "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
     "_species_id_only", "_species_word", "_species_word_plural",
     "_spellings_template", "_stage_word", "_stagew", "_strip_lead",
@@ -435,9 +436,16 @@ def _say(ann_key, default, **kw):
     accidents that had quietly grown to override a decision. An empty line is
     not an accident; it is the only way to turn a message off, and every other
     word file in the park already honours the same kind of opt-out.
+
+    Every line said this turn also has its KEY noted (see `turn_said_any`), so
+    the game can tell what it just replied by name instead of re-reading its
+    own English -- which the player is invited to rewrite.
     """
     if announcement_is_silenced(ann_key):
         return ""
+    _TURN_KEYS.append(ann_key)
+    if len(_TURN_KEYS) > _TURN_KEYS_CAP:
+        del _TURN_KEYS[:-_TURN_KEYS_CAP]
     msg = format_announcement(ann_key, **kw)
     if msg:
         return msg
@@ -445,6 +453,68 @@ def _say(ann_key, default, **kw):
         return default.format(**kw)
     except (KeyError, IndexError, ValueError):
         return default
+
+
+# ---------------------------------------------------------------------------
+# Which message the park just sent -- by NAME, not by its wording.
+#
+# Two things need to know whether a reply was a refusal: the success sound
+# (a fumble must not chime) and the play log's `stuck` flag (the single best
+# bug-finding signal this project has). Both used to work it out by reading
+# the reply's English for "I couldn't find" / "did you mean".
+#
+# That English lives in announcements.txt, which is exactly the file the
+# player is encouraged to rewrite. Reword one of those lines and the sound
+# starts lying; worse, the stuck log quietly stops recording that command --
+# a silent failure in the instrument used to find every other failure, firing
+# precisely when somebody has been making the words their own.
+#
+# A message's KEY (`dym_creature`, `miss_creature_generic`) doesn't change
+# when its sentence does. So `_say` notes the key of every line it produces,
+# and the two consumers ask what was SENT rather than what it said.
+_TURN_KEYS = []
+
+# The ledger is emptied at the start of each turn, but a few lines are said
+# OUTSIDE one: the server's heartbeat drops an ambient moment every few
+# seconds whether or not anybody is typing. On a park nobody has touched all
+# day that would pile up unread, so the ledger keeps only the most recent --
+# far more than any single turn says, and nothing that matters is ever the
+# oldest entry.
+_TURN_KEYS_CAP = 500
+
+
+def begin_turn_messages():
+    """Start a fresh turn. Called once per command, at the outermost level
+    (a did-you-mean answer re-runs the original line, and the inner run must
+    not throw away what the outer one has already said)."""
+    _TURN_KEYS.clear()
+
+
+def turn_message_keys():
+    """The keys of every line said so far this turn, in order."""
+    return tuple(_TURN_KEYS)
+
+
+def turn_said_any(keys):
+    """True when any line said this turn was one of `keys`."""
+    return any(k in keys for k in _TURN_KEYS)
+
+
+def keys_saying(stems):
+    """The names of every shipped message whose OWN DEFAULT wording contains
+    one of `stems`, lower-cased.
+
+    Deliberately read from DEFAULT_ANNOUNCEMENTS -- the wording in the code --
+    and not from the live shelf a player edits. The defaults are how we decide
+    ONCE, at import, which messages are refusals; after that the classification
+    travels with the key and survives any amount of rewriting. Reading the live
+    shelf here would put us straight back where we started."""
+    lowered = tuple(s.lower() for s in stems)
+    return frozenset(
+        key for key, text in DEFAULT_ANNOUNCEMENTS.items()
+        if any(stem in str(text).lower() for stem in lowered)
+    )
+
 
 def _disambiguate(cands):
     """Given substring matches as (item, name) pairs, decide whether they point
