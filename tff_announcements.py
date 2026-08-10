@@ -835,6 +835,36 @@ DEFAULT_ANNOUNCEMENTS = {
     "rename_done":
         "Renamed {old_name} to {new_name}.",
 
+    # ---- Moving creatures about (text layer) ----
+    # Same story as the renaming lines above: plain strings until 2026-08-09,
+    # said daily, nowhere to reword them. Wording unchanged from the code.
+    "move_none_needed":
+        "No one needed moving -- they're already in {place}.",
+    "move_group_done":
+        "Moved {names} to {place}.",
+    "move_group_no_room":
+        "No room for {names} -- {place} is full.",
+    "move_group_wrong_species":
+        "{place} doesn't accept {names}.",
+    "move_group_failed":
+        "Couldn't move {names}.",
+    "move_to_village_done":
+        "Moved {name} to {village_name}.",
+    "move_no_such_room":
+        "There's no room called '{token}'. Build one first, or move to "
+        "'village'.",
+    "move_already_there":
+        "{name} is already in {room_name}.",
+    "move_welcomed_in":
+        "Welcomed {name} from {place} into {room_name}.",
+    "move_done":
+        "Moved {name} to {room_name}.",
+    "move_still_nursing":
+        "{name} is a baby still nursing - move its mother instead and the "
+        "baby comes along.",
+    "move_failed":
+        "Couldn't move {name} ({reason}).",
+
     # ---- "Make a new room" walkthrough (text layer) ----
     "make_room_ask_name":
         "A new kind of room! What's it called? Like 'grotto' or 'glimmer pool'. "
@@ -1757,6 +1787,18 @@ _ANNOUNCEMENT_DOCS = {
         "{count}, {old_name}, {new_name}, {left} - how many still share it, "
         "{shares} - 'shares' or 'share'",
     "rename_done": "{old_name}, {new_name}",
+    "move_none_needed": "{place} - where they already are",
+    "move_group_done": "{names}, {place}",
+    "move_group_no_room": "{names}, {place}",
+    "move_group_wrong_species": "{place}, {names}",
+    "move_group_failed": "{names}",
+    "move_to_village_done": "{name}, {village_name}",
+    "move_no_such_room": "{token} - the room name that was typed",
+    "move_already_there": "{name}, {room_name}",
+    "move_welcomed_in": "{name}, {place} - where they came from, {room_name}",
+    "move_done": "{name}, {room_name}",
+    "move_still_nursing": "{name}",
+    "move_failed": "{name}, {reason}",
     "make_room_recipe_unknown": "{item} = what they typed",
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",

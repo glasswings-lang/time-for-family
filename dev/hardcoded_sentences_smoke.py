@@ -69,11 +69,25 @@ SPEAKING = (
 )
 
 # Measured 2026-08-09, the day the hole was found. Only ever lower this.
-MAX_HARDCODED = 123
+MAX_HARDCODED = 141
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.
-SENTENCE = re.compile(r"^[A-Z(].{15,}?[.!?](\s|$)")
+#
+# THE SCAN WAS WIDENED the same day, before the number had time to settle into
+# a habit. The first version required a capital letter at the front, which
+# silently excused every sentence beginning with somebody's NAME -- and this is
+# a game about animals with names, so there were 26 of them:
+#
+#     "{name} has set off for the wild."
+#     "{name} is a baby still nursing - move its mother instead..."
+#     "{room} doesn't accept {creatures}."
+#
+# 123 -> 149 on the day it widened. Nothing regressed; the debt was always
+# there and the ruler was short. Same lesson as vocab_surfacing_smoke, whose
+# real backlog turned out to be 50 when it had been reporting 4: DO NOT narrow
+# the scan to bring the number down.
+SENTENCE = re.compile(r"^(\{[^}]*\}|%[sd]|[A-Z(]).{15,}?[.!?](\s|$)")
 
 _failures = []
 

@@ -4593,22 +4593,30 @@ def _summarize_group_move(moved, skipped, dest_label):
     is a wall in the transcript and a wall in NVDA's mouth. Same rule as bulk
     care -- a few names for flavour, then a warm count."""
     if not moved and not skipped:
-        return f"No one needed moving -- they're already in {dest_label}."
+        return _say("move_none_needed",
+                    "No one needed moving -- they're already in {place}.",
+                    place=dest_label)
     parts = []
     if moved:
-        parts.append(
-            f"Moved {_cap_and_tally(moved, 'creature')} to {dest_label}.")
+        parts.append(_say("move_group_done", "Moved {names} to {place}.",
+                          names=_cap_and_tally(moved, "creature"),
+                          place=dest_label))
     full = [n for n, r in skipped if r == "dest_full"]
     wrong = [n for n, r in skipped if r == "species"]
     other = [n for n, r in skipped if r not in ("dest_full", "species")]
     if full:
-        parts.append(f"No room for {_cap_and_tally(full, 'creature')} -- "
-                     f"{dest_label} is full.")
+        parts.append(_say("move_group_no_room",
+                          "No room for {names} -- {place} is full.",
+                          names=_cap_and_tally(full, "creature"),
+                          place=dest_label))
     if wrong:
-        parts.append(f"{dest_label} doesn't accept "
-                     f"{_cap_and_tally(wrong, 'creature')}.")
+        parts.append(_say("move_group_wrong_species",
+                          "{place} doesn't accept {names}.",
+                          place=dest_label,
+                          names=_cap_and_tally(wrong, "creature")))
     if other:
-        parts.append(f"Couldn't move {_cap_and_tally(other, 'creature')}.")
+        parts.append(_say("move_group_failed", "Couldn't move {names}.",
+                          names=_cap_and_tally(other, "creature")))
     return " ".join(parts)
 
 
@@ -5018,21 +5026,27 @@ def move(save_path, creature, destination):
             cat["moved_to_village_at"] = time.time()
             state.setdefault("village", []).append(cat)
             _save(state)
-            return f"Moved {cat['name']} to {_village_name(state)}."
+            return _say("move_to_village_done",
+                        "Moved {name} to {village_name}.",
+                        name=cat["name"], village_name=_village_name(state))
         moved, reason = move_creature_to_village(state, where["id"], cat["id"])
         if moved:
             _save(state)
-            return f"Moved {cat['name']} to {_village_name(state)}."
+            return _say("move_to_village_done",
+                        "Moved {name} to {village_name}.",
+                        name=cat["name"], village_name=_village_name(state))
         return _move_refusal(cat, reason)
 
     dest_room = _resolve_room(state, dest)
     if dest_room is None:
         if _near_rooms(state, dest):
             return _did_you_mean_room(state, dest)  # raises -> answerable
-        return (f"There's no room called '{destination}'. Build one first, "
-                "or move to 'village'.")
+        return _say("move_no_such_room",
+                    "There's no room called '{token}'. Build one first, "
+                    "or move to 'village'.", token=destination)
     if where == dest_room:
-        return f"{cat['name']} is already in {dest_room['name']}."
+        return _say("move_already_there", "{name} is already in {room_name}.",
+                    name=cat["name"], room_name=dest_room["name"])
     if cat.get("species") not in (dest_room.get("allowed_species") or []):
         _sp = cat.get("species")
         _wpl = _species_word_plural(_sp)
@@ -5063,12 +5077,16 @@ def move(save_path, creature, destination):
         dest_room["creatures"].append(cat)
         _save(state)
         src_label = _den_name(state) if where == "den" else _village_name(state)
-        return f"Welcomed {cat['name']} from {src_label} into {dest_room['name']}."
+        return _say("move_welcomed_in",
+                    "Welcomed {name} from {place} into {room_name}.",
+                    name=cat["name"], place=src_label,
+                    room_name=dest_room["name"])
     moved, reason = move_creature_to_room(
         state, where["id"], dest_room["id"], cat["id"])
     if moved:
         _save(state)
-        return f"Moved {cat['name']} to {dest_room['name']}."
+        return _say("move_done", "Moved {name} to {room_name}.",
+                    name=cat["name"], room_name=dest_room["name"])
     return _move_refusal(cat, reason)
 
 
@@ -5082,11 +5100,13 @@ def _leave_den(cat):
 
 def _move_refusal(cat, reason):
     if reason == "is_dependent":
-        return (f"{cat['name']} is a baby still nursing - move its mother "
-                "instead and the baby comes along.")
+        return _say("move_still_nursing",
+                    "{name} is a baby still nursing - move its mother "
+                    "instead and the baby comes along.", name=cat["name"])
     if reason == "dest_full":
         return _say("room_is_full", "That room is full.")
-    return f"Couldn't move {cat['name']} ({reason})."
+    return _say("move_failed", "Couldn't move {name} ({reason}).",
+                name=cat["name"], reason=reason)
 
 
 def _care_group(state, group, mode="both", who=""):
