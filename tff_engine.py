@@ -4687,15 +4687,27 @@ def format_duration_human(seconds):
     days, rem = divmod(seconds, 86400)
     hours, rem = divmod(rem, 3600)
     mins, secs = divmod(rem, 60)
+    # The unit words are the player's -- time_words.txt has always said so in
+    # its own header and only ever honoured the half you type.
+    import tff_vocab          # lazily, the way the engine reaches it elsewhere
+    try:
+        labels = tff_vocab.time_labels(TEXT_DIR / "park_words")
+    except Exception:
+        labels = dict(tff_vocab.TIME_LABELS)
+
+    def unit(n, name):
+        one, many = labels.get(name, tff_vocab.TIME_LABELS[name])
+        return f"{n} {one if n == 1 else many}"
+
     parts = []
     if days:
-        parts.append(f"{days} day{'s' if days != 1 else ''}")
+        parts.append(unit(days, "day"))
     if hours:
-        parts.append(f"{hours} hour{'s' if hours != 1 else ''}")
+        parts.append(unit(hours, "hour"))
     if mins:
-        parts.append(f"{mins} minute{'s' if mins != 1 else ''}")
+        parts.append(unit(mins, "minute"))
     if secs:
-        parts.append(f"{secs} second{'s' if secs != 1 else ''}")
+        parts.append(unit(secs, "second"))
     return " ".join(parts)
 
 
@@ -4727,15 +4739,27 @@ def format_age_for_list(seconds, under_minute_label="newborn"):
     days, rem = divmod(seconds, 86400)
     hours, rem = divmod(rem, 3600)
     mins, _ = divmod(rem, 60)
+    # The unit words are the player's, same as in format_duration_human. This
+    # is the copy that matters most -- it is the one on every creature row.
+    import tff_vocab
+    try:
+        _labels = tff_vocab.time_labels(TEXT_DIR / "park_words")
+    except Exception:
+        _labels = dict(tff_vocab.TIME_LABELS)
+
+    def unit(n, name):
+        one, many = _labels.get(name, tff_vocab.TIME_LABELS[name])
+        return f"{n} {one if n == 1 else many}"
+
     if days:
         if hours:
-            return f"{days} day{'s' if days != 1 else ''} {hours} hour{'s' if hours != 1 else ''}"
-        return f"{days} day{'s' if days != 1 else ''}"
+            return "%s %s" % (unit(days, "day"), unit(hours, "hour"))
+        return unit(days, "day")
     if hours:
         if mins:
-            return f"{hours} hour{'s' if hours != 1 else ''} {mins} minute{'s' if mins != 1 else ''}"
-        return f"{hours} hour{'s' if hours != 1 else ''}"
-    return f"{mins} minute{'s' if mins != 1 else ''}"
+            return "%s %s" % (unit(hours, "hour"), unit(mins, "minute"))
+        return unit(hours, "hour")
+    return unit(mins, "minute")
 
 
 def join_names(names):

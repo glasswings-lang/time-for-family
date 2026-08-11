@@ -101,6 +101,28 @@ def main():
     check("don't know" not in reply.lower(),
           "'babies' is still a word you can type")
 
+    print("\n-- how full a meter is, and the units of time --")
+    import tff_engine as E
+    meters = C._vocab_meters_path()
+    meters.write_text(
+        meters.read_text(encoding="utf-8")
+        .replace("call a full one = full", "call a full one = brimming"),
+        encoding="utf-8")
+    check("brimming" in t.command(save, "look at Indoor 1"),
+          "a full meter is called what YOU call it")
+
+    times = E.TEXT_DIR / "park_words" / "time_words.txt"
+    times.write_text(
+        times.read_text(encoding="utf-8")
+        .replace("call an hour = hour, hours", "call an hour = heure, heures"),
+        encoding="utf-8")
+    # time_words.txt has promised "What you CALL it is yours" in its own
+    # header since the day it shipped, and honoured only the half you type.
+    check("heures" in creature_line(save),
+          "an hour is called what YOU call it -- the file said so all along")
+    check("hours" not in creature_line(save),
+          "...and the shipped word is gone")
+
     print("\n-- a blanked or missing line keeps the park's own word --")
     path.write_text(
         path.read_text(encoding="utf-8").replace("call a baby = wee one", ""),

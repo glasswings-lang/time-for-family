@@ -1485,6 +1485,45 @@ TIME_WORDS = {
 }
 
 
+# What the game SAYS for each unit, as against what you may type for it.
+# time_words.txt promised "What you CALL it is yours" from the day it shipped
+# and only ever honoured half of that: it read your words in and answered in
+# its own. A file that makes a promise in its own header and breaks it is the
+# worst of the one-way files, because it tells you to expect otherwise.
+TIME_LABELS = {
+    "second": ("second", "seconds"),
+    "minute": ("minute", "minutes"),
+    "hour": ("hour", "hours"),
+    "day": ("day", "days"),
+}
+_TIME_LABEL_KEYS = {
+    "call a second": "second", "call a minute": "minute",
+    "call an hour": "hour", "call a day": "day",
+}
+
+
+def time_labels(vocab_dir):
+    """{unit: (one, many)} from time_words.txt over the shipped words.
+
+    A line may give both -- `call an hour = heure, heures` -- or just the one,
+    in which case the plural is that word with an 's', the same guess English
+    makes. Neither can be blank; an empty right-hand side keeps ours, because
+    a duration with no unit on it is not a thing anyone meant to ask for."""
+    labels = {k: v for k, v in TIME_LABELS.items()}
+    overrides, _removed = parse_map_file(Path(vocab_dir) / "time_words.txt")
+    for line_key, unit in _TIME_LABEL_KEYS.items():
+        said = (overrides.get(line_key) or "").strip()
+        if not said:
+            continue
+        parts = [p.strip() for p in said.split(",") if p.strip()]
+        if not parts:
+            continue
+        one = parts[0]
+        many = parts[1] if len(parts) > 1 else one + "s"
+        labels[unit] = (one, many)
+    return labels
+
+
 def _time_words_seed():
     L = [
         "# Time words -- what you type for 'how long should this take'.",
@@ -1504,6 +1543,18 @@ def _time_words_seed():
     for unit in ("second", "minute", "hour", "day"):
         for w in [w for w, u in TIME_WORDS.items() if u == unit]:
             L.append(f"{w} = {unit}")
+    L += [
+        "#",
+        "# --- and what the park CALLS them back ---",
+        "# The lines above are words YOU may type. These four are the words",
+        "# the park says to you: '2 hours', '30 minutes'. Give one word and",
+        "# the game adds an 's' for more than one; give two, separated by a",
+        "# comma, and it uses yours exactly.",
+        "#   call an hour = heure, heures",
+    ]
+    for line_key, unit in _TIME_LABEL_KEYS.items():
+        L.append("%s = %s, %s" % (line_key, TIME_LABELS[unit][0],
+                                  TIME_LABELS[unit][1]))
     L += ["#", "# --- Your own time words go below ---", ""]
     return "\n".join(L)
 

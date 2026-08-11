@@ -101,6 +101,12 @@ SURFACED = {
     # teach it 'wee = baby' and every reply still said "baby".
     "tff_play_core.py:_LABEL_LINE_KEYS":
         "park_words/describing.txt (call a ... = your word)",
+    "tff_play_core.py:_METER_LEVEL_KEYS":
+        "park_words/meters.txt (call a ... = your word)",
+    "tff_vocab.py:TIME_LABELS":
+        "park_words/time_words.txt (call a ... = your word)",
+    "tff_vocab.py:_TIME_LABEL_KEYS":
+        "park_words/time_words.txt (the line keys for the above)",
     "tff_play_core.py:_DEFAULT_BOND_WORDS": "park_words/describing.txt (bond)",
     "tff_play_core.py:_DEFAULT_CARE_SYNONYM_FORMS": "park_words/actions.txt (= pet)",
     "tff_play_core.py:_DEFAULT_ADOPT_SYNONYM_FORMS": "park_words/actions.txt (= adopt)",

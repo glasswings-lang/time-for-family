@@ -248,14 +248,37 @@ def _join_readable(items):
 # problem. Small groups keep their personality; big ones get a warm summary.
 _ROLL_CALL_MAX = 6
 
+# The same both-ways treatment describing.txt got: meters.txt named the
+# meters but not how FULL they are, so 'Food full, Water getting low' was
+# fixed English in a file whose whole job is naming things.
+_METER_LEVEL_KEYS = {
+    "call a full one": "full",
+    "call a fine one": "fine",
+    "call a low one": "getting low",
+    "call an empty one": "needs attention",
+}
+_DEFAULT_METER_LEVELS = dict(_METER_LEVEL_KEYS)
+
+
+def meter_level_labels():
+    """{line key: the word to print} for how full a meter is, from meters.txt
+    over the shipped words. Where each level begins is a rule; the word is not."""
+    labels = dict(_DEFAULT_METER_LEVELS)
+    for word, value in (_read_word_map(_vocab_meters_path()) or []):
+        if word in labels and value:
+            labels[word] = value
+    return labels
+
+
 def _meter_word(value):
+    labels = meter_level_labels()
     if value >= 0.95:
-        return "full"
+        return labels["call a full one"]
     if value >= 0.5:
-        return "fine"
+        return labels["call a fine one"]
     if value >= 0.2:
-        return "getting low"
-    return "needs attention"
+        return labels["call a low one"]
+    return labels["call an empty one"]
 
 def _resolve_species(name):
     """Match a species by id or display name (case-insensitive). Returns the
@@ -2306,7 +2329,16 @@ def _meters_template():
         "#  room whose type has it -- teaching a word never invents a meter.)",
         "#",
         "# --- Meters the game already knows (label <- key; here for reference) ---",
-    ] + refs + ["#", "# --- Your own meter words go below ---", "#   e.g.   chow = food", ""]
+    ] + refs + [
+        "#",
+        "# --- and what the park CALLS how full one is ---",
+        "# The lines above are words YOU may type. These four are the words",
+        "# the park says back, in 'Food full, Water getting low'. Change the",
+        "# right-hand side to anything. Where each level begins is a rule; the",
+        "# word for it is yours.",
+    ] + ["%s = %s" % (k, v) for k, v in _METER_LEVEL_KEYS.items()] + [
+        "#", "# --- Your own meter words go below ---",
+        "#   e.g.   chow = food", ""]
     return "\n".join(L)
 
 def _cap_and_tally(names, noun):
