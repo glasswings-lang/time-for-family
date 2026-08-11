@@ -649,3 +649,58 @@ vocabulary in code and `groups.txt` is where they belong.
 Nothing above is a bug. Every one of these lines works. They are simply the
 lines Moss cannot reach, in a game whose stated rule is that she can reach
 all of them.
+
+---
+
+## Resume ledger — READ THIS FIRST
+
+Written 2026-08-10 at the end of the session that acted on this document, so
+the next one doesn't re-derive it. **The audit above is still accurate about
+WHAT is trapped; this says what has since been freed.**
+
+### Done
+
+| | |
+|---|---|
+| renaming (8 lines) | on the older stranded keys where they existed |
+| moving (12) | |
+| caring + meters (13) | the lines read most often |
+| breeding (9) | the nine reasons a room can't breed |
+| building + converting (15) | including the most-read line in the game |
+| **the direction problem** | life stage, mood, meter level, time units, relationships, sex-in-a-group-label, and the paging footer all answer in the player's words now |
+| `_breed_status_clause` | the dead second copy this document spotted — deleted |
+| paging `word = off` | it was the only word file ignoring the convention |
+
+### Counts, and why they went UP
+
+`dev/hardcoded_sentences_smoke.py` reads **207**, having started at "131".
+Both re-measurements were the ruler being short, not a regression:
+
+- 123 → 149: it wanted a capital at the front, excusing every sentence
+  starting with an animal's NAME.
+- 126 → 207: it wanted an end-stop, excusing sentences in brackets, sentences
+  ending in a placeholder, and **every heading** — including all eighteen
+  descriptions of the player's own word files.
+
+It is now over-inclusive on purpose and counts the tail-half of a joined
+sentence separately, so the real figure is nearer **157**. `orphan_messages`
+is at **67**, down from 87.
+
+### Next, in the order I'd take them
+
+1. **The settings labels** — the last one-way file. Rename a dial and the
+   settings list still prints the shipped name.
+2. **`next` with no list open** answers "I don't know the word 'next' yet".
+   Larch hit this. A paging word with nothing to page should say so kindly.
+3. **The creature and room lines**, then **help** — this document's own
+   recommended order, and still right: they are read most.
+4. Twelve older keys whose code fallback differs from their shipped line.
+   Harmless until the words file goes missing; untidy always.
+
+### The one process rule worth keeping
+
+**Check for a stranded twin BEFORE freeing a sentence.** Three commits went by
+before Moss spotted that this work and the orphan pile were the same job —
+by then nine new keys duplicated a stranded message for the same event, which
+is the exact confusion the orphan pile IS. Every batch since has cleared both
+at once.
