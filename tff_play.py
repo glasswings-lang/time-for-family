@@ -10506,6 +10506,17 @@ def _advance_species_session(save_path, session, text, who=""):
                     "different name.")
         answers["name"] = singular
         answers["name_plural"] = plural
+        # Somebody already living here answers to this name. Not a refusal --
+        # you may well want both, and the park keeps them apart: the bare name
+        # is the animal, the plural and 'the ...' forms are the kind. But it
+        # should never be a surprise, and the reverse is already refused
+        # outright ("that's a kind of animal, pick something else"), so the
+        # silence on this side was just an asymmetry nobody had noticed.
+        _sharing = sorted({c.get("name") for c in all_creatures(_load(save_path))
+                           if (c.get("name") or "").strip().lower()
+                           == singular.strip().lower()})
+        if _sharing:
+            answers["_name_shared_with"] = _sharing[0]
     elif key == "about":
         if not _is_skip(answer) and answer:
             # MUD-style prose: what this KIND of creature is. Kept verbatim,
@@ -10624,9 +10635,22 @@ def _advance_species_session(save_path, session, text, who=""):
 
     step += 1
     if step < len(_SPECIES_QUESTIONS):
+        # Popped, not left in `answers` -- it is a note to the player, not a
+        # field of the critter, and the builder should never see it.
+        _shared = answers.pop("_name_shared_with", None)
         session["answers"], session["step"] = answers, step
         _set_species_session(save_path, session, who)
-        return _ask_prompt(_SPECIES_QUESTIONS[step][1])
+        _next = _ask_prompt(_SPECIES_QUESTIONS[step][1])
+        if _shared:
+            return (_say("make_species_name_shared",
+                         "Just so you know: there's already someone here "
+                         "called {name}, and they keep their name. Saying "
+                         "'{name}' still means them; '{plural}' and 'the "
+                         "{plural}' mean the new kind.",
+                         name=_shared, plural=(answers.get("name_plural")
+                                               or answers.get("name", "") + "s"))
+                    + chr(10) * 2 + _next)
+        return _next
 
     # All questions answered -- build it.
     from tff_species_author import build_and_write_species

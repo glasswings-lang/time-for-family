@@ -857,6 +857,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "list? A percent like '8', or 0 for never. (Or 'you pick'.)",
     "make_species_retry":
         "{hint} (Or 'you pick' to leave it be, or 'back'.)",
+    "make_species_name_shared":
+        "Just so you know: there's already someone here called {name}, and they keep their name. Saying '{name}' still means them; '{plural}' and 'the {plural}' mean the new kind.",
 
     # ---- Renaming (text layer) ----
     # These eight were plain strings in tff_play until 2026-08-09: the park
@@ -1841,6 +1843,7 @@ _ANNOUNCEMENT_DOCS = {
     "auto_breeding_on": "(no placeholders)",
     "make_room_ask_recipe": "(no placeholders)",
     "make_species_retry": "{hint} - why the answer couldn't be read",
+    "make_species_name_shared": "{name}, {plural}",
     "rename_name_is_little_word": "{name} - the name that was asked for",
     "rename_room_name_taken": "{name} - the room already using it",
     "rename_creature_name_taken": "{name} - the creature already using it",

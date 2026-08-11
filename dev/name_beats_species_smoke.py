@@ -82,6 +82,31 @@ def main():
     check(len([c for c in E.all_creatures(E.load_state())]) == 2,
           "nobody was lost along the way")
 
+    print("")
+    print("-- and making the species SAYS so, rather than surprising you --")
+    # The reverse has always been refused outright ("that's a kind of animal,
+    # pick something else"). Making a species named after a living creature
+    # was waved through in silence -- the same collision, guarded one way
+    # round only. Not a refusal here: you may well want both, and the park
+    # keeps them apart. It just shouldn't be a surprise.
+    # A name that is a CREATURE but not yet a species -- the real case. (Using
+    # a shipped species name here would hit the other refusal instead, which
+    # is what the first draft of this check did.)
+    state = E.load_state()
+    state["rooms"][0]["creatures"][1]["name"] = "Fennel"
+    E.save_state(state)
+    t.command(save, "make a new critter")
+    said = t.command(save, "fennel")
+    check("already someone here called Fennel" in said,
+          "the walkthrough warns that somebody has that name", said[:90])
+    check("keep their name" in said, "...and says they keep it", said[:90])
+    t.command(save, "cancel")
+    t.command(save, "make a new critter")
+    quiet = t.command(save, "zorbit")
+    check("already someone here" not in quiet,
+          "and says nothing when there is no clash", quiet[:70])
+    t.command(save, "cancel")
+
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} check(s)")
