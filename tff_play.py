@@ -3463,6 +3463,32 @@ def _resolve_collective(state, phrase, *, include_village=False):
             "refill_meters": False,
         }
 
+    # A creature's OWN NAME beats a species word. This is the documented
+    # precedence (room name > place > creature > kind word) and the group path
+    # was quietly ignoring it for a bare single name, because the list check
+    # above deliberately needs two or more.
+    #
+    # From Moss's park, 2026-08-10. A glade held a sprite called Glimmer,
+    # and the room's own line said so -- "A bit of fuss wouldn't go amiss in
+    # here, Glimmer most of all" -- and then:
+    #
+    #     > pet Glimmer
+    #       All the glimmers -- no one to care for there right now.
+    #
+    # The park named someone, was asked for them by that name, and answered
+    # about a species instead. Naming a creature after a species is refused
+    # now, but that guard came later than the creature: a name pool can hand
+    # one out, and a species can be invented after the animal was named.
+    #
+    # Returning None means "not a group phrase", so the caller's ordinary
+    # single-target path takes it -- which is the path that finds them.
+    _bare = (phrase or "").strip().lower()
+    if _bare:
+        _same = [c for c in all_creatures(state)
+                 if (c.get("name") or "").strip().lower() == _bare]
+        if len(_same) == 1:
+            return None
+
     # 'the expecting' / 'pregnant ones' / 'due' -- the parents from state's
     # expecting records, returned as a real group so every verb that takes a
     # group works uniformly: 'pet expecting', 'move expecting to Indoor 1',

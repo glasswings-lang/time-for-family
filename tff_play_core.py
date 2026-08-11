@@ -2370,6 +2370,13 @@ def _cap_and_tally(names, noun):
     # reads like a stumble out loud.
     shown = ", ".join(names[:_ROLL_CALL_MAX])
     extra = len(names) - _ROLL_CALL_MAX
+    # No noun means just a count. Several callers have nothing better to call
+    # a creature than "one", and "and 5 more ones" is how that came out --
+    # spotted in a real park's while-you-were-away report, where a whole line
+    # of cats retiring ended on a stumble. In a list of names "and 5 more" is
+    # what a person says.
+    if not noun or noun == "one":
+        return f"{shown}, and {extra} more"
     plural = noun if extra == 1 else noun + "s"
     return f"{shown}, and {extra} more {plural}"
 
