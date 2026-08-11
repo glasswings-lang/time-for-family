@@ -123,6 +123,33 @@ def main():
     check("hours" not in creature_line(save),
           "...and the shipped word is gone")
 
+    print("\n-- the page footer offers words that actually work --")
+    # It used to print three fixed strings, so it told you to say 'next'
+    # however you had renamed things -- the one place in the park that
+    # printed a command at you without checking it still worked. And
+    # paging.txt was the one word file that ignored `word = off`, so you
+    # couldn't take the wrong one away either.
+    paging = C._vocab_paging_path()
+    paging.write_text(
+        paging.read_text(encoding="utf-8").replace("next = next", "next = off")
+        + "\nonwards = next\n", encoding="utf-8")
+    check(t._paging_intent("next") is None, "'next = off' takes a word away")
+    check(t._paging_intent("onwards") == "next", "...and yours works instead")
+    footer = C._render_page({"title": "Things", "rows": ["a"] * 80}, 0)
+    check("'next'" not in footer,
+          "the footer stops offering a word you turned off")
+
+    print("\n-- who someone is to someone else --")
+    labels = C.describing_labels()
+    check(labels[("kin", "partner")] == "partner", "shipped: partner")
+    describing = C._vocab_describing_path()
+    describing.write_text(
+        describing.read_text(encoding="utf-8")
+        .replace("call a partner = partner", "call a partner = sweetheart"),
+        encoding="utf-8")
+    check(C.describing_labels()[("kin", "partner")] == "sweetheart",
+          "a partner is called what YOU call them")
+
     print("\n-- a blanked or missing line keeps the park's own word --")
     path.write_text(
         path.read_text(encoding="utf-8").replace("call a baby = wee one", ""),

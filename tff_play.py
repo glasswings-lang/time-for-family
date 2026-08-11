@@ -301,18 +301,19 @@ def _relation_to(cat, other):
     """What `other` is to `cat`, in a word a player would use. Checked in the
     order a person would say it -- your partner is your partner even if you're
     also somehow family."""
+    labels = describing_labels()
     if cat.get("pair_id") and other.get("pair_id") == cat.get("pair_id"):
-        return "partner"
+        return labels[("kin", "partner")]
     if other.get("id") in tff_engine.friends_of(cat):
-        return "friend"
+        return labels[("kin", "friend")]
     mine_parent = cat.get("parent_pair_id")
     if mine_parent and other.get("pair_id") == mine_parent:
-        return "parent"
+        return labels[("kin", "parent")]
     if cat.get("pair_id") and other.get("parent_pair_id") == cat.get("pair_id"):
-        return "child"
+        return labels[("kin", "child")]
     if mine_parent and other.get("parent_pair_id") == mine_parent:
-        return "sibling"
-    return "close to"
+        return labels[("kin", "sibling")]
+    return labels[("kin", "close to")]
 
 
 def _closeness_pool_for(cat, other):
@@ -1651,7 +1652,8 @@ def _group_label(filters, location_label):
     present becomes the noun (species > sex > stage); the rest are adjectives so
     the phrase reads naturally instead of trailing a bare 'ones'."""
     def _sex_adj(sx):
-        return "male" if sx == "M" else "female"
+        labels = describing_labels()
+        return labels[("sex", "male" if sx == "M" else "female")]
 
     adjs = []
     if "mood" in filters:
@@ -8753,38 +8755,6 @@ def _peel_creation_lead(text, *extra):
 # Deliberately NOT here: a bare 'back'. It means "undo my last answer" inside
 # the make-a-critter walkthrough, and a word that means two things depending on
 # invisible state is how you lose work. 'back a page' is unambiguous.
-_DEFAULT_PAGING_WORDS = {
-    "next": "next", "more": "next", "next page": "next", "go on": "next",
-    "keep going": "next", "continue": "next", "and then": "next",
-    "previous": "previous", "prev": "previous", "back a page": "previous",
-    "page back": "previous", "the page before": "previous",
-    "all": "all", "everyone": "all", "show me all": "all",
-    "the whole list": "all",
-}
-
-
-def _load_paging_words():
-    """Read park_words/paging.txt (seed on first access): 'word = next|
-    previous|all' per line. Same shape as create.txt. Read fresh each turn so
-    an edit lands on the next command with no restart."""
-    path = _vocab_paging_path()
-    _seed_file(path, _PAGING_TEMPLATE)
-    out = dict(_DEFAULT_PAGING_WORDS)
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, tgt = line.split("=", 1)
-        word, tgt = word.strip().lower(), tgt.strip().lower()
-        if word and tgt in ("next", "previous", "all"):
-            out[word] = tgt
-    return out
-
-
 def _paging_intent(text):
     """'next' / 'more' / 'back a page' -> 'next'|'previous'|'all', else None."""
     if not text:

@@ -88,6 +88,8 @@ __all__ = [
     "_KNOWN_VERB_TOKENS", "_LEARNED_HEADER", "_LIVING_TEMPLATE",
     "_MIGRATED_LEARNED", "_NEWCOMERS_TEMPLATE", "_PAGE_SIZE",
     "_PAGING_TEMPLATE", "_PAYING_TEMPLATE", "_PLACES_TEMPLATE",
+    "_DEFAULT_PAGING_WORDS", "_load_paging_words",
+    "_paging_footer_words",
     "_POLITENESS_TEMPLATE", "_questions_template",
     "DEFAULT_CATALOG_QUESTIONS", "_ROLL_CALL_MAX",
     "_ROOMS_TEMPLATE", "_ROOM_QUALIFIERS", "_SEX_CANON", "_TOPPED_UP",
@@ -106,6 +108,7 @@ __all__ = [
     "_prefer_occupied_pairs", "_read_word_map", "_render_page",
     "_resolve_action_meaning", "_resolve_room", "_resolve_species",
     "_room_types_template", "_say", "_seed_all_word_files",
+    "describing_labels", "meter_level_labels",
     "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
     "_species_id_only", "_species_word", "_species_word_plural",
@@ -1323,12 +1326,27 @@ _LABEL_LINE_KEYS = {
     "call a content one": ("mood", "content"),
     "call a happy one": ("mood", "happy"),
     "call a beloved one": ("mood", "beloved"),
+    # Who someone is to someone else, and which sex they are. Same story:
+    # describing.txt took your words for these going in and answered in its
+    # own coming out.
+    "call a partner": ("kin", "partner"),
+    "call a friend": ("kin", "friend"),
+    "call a parent": ("kin", "parent"),
+    "call a child": ("kin", "child"),
+    "call a sibling": ("kin", "sibling"),
+    "call anyone else close": ("kin", "close to"),
+    "call a male": ("sex", "male"),
+    "call a female": ("sex", "female"),
 }
 _DEFAULT_LABELS = {
     ("stage", "baby"): "baby", ("stage", "adult"): "adult",
     ("stage", "elder"): "elder",
     ("mood", "lonely"): "lonely", ("mood", "content"): "content",
     ("mood", "happy"): "happy", ("mood", "beloved"): "beloved",
+    ("kin", "partner"): "partner", ("kin", "friend"): "friend",
+    ("kin", "parent"): "parent", ("kin", "child"): "child",
+    ("kin", "sibling"): "sibling", ("kin", "close to"): "close to",
+    ("sex", "male"): "male", ("sex", "female"): "female",
 }
 
 
@@ -2510,6 +2528,64 @@ _DEFAULT_CREATION_WORDS = {
 def _vocab_paging_path():
     return _vocab_dir() / "paging.txt"
 
+_DEFAULT_PAGING_WORDS = {
+    "next": "next", "more": "next", "next page": "next", "go on": "next",
+    "keep going": "next", "continue": "next", "and then": "next",
+    "previous": "previous", "prev": "previous", "back a page": "previous",
+    "page back": "previous", "the page before": "previous",
+    "all": "all", "everyone": "all", "show me all": "all",
+    "the whole list": "all",
+}
+
+
+def _load_paging_words():
+    """Read park_words/paging.txt (seed on first access): 'word = next|
+    previous|all' per line. Same shape as create.txt. Read fresh each turn so
+    an edit lands on the next command with no restart."""
+    path = _vocab_paging_path()
+    _seed_file(path, _PAGING_TEMPLATE)
+    out = dict(_DEFAULT_PAGING_WORDS)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, tgt = line.split("=", 1)
+        word, tgt = word.strip().lower(), tgt.strip().lower()
+        if word and tgt in ("next", "previous", "all"):
+            out[word] = tgt
+        elif word and tgt in tff_vocab.off_words(_vocab_dir()):
+            # Every other word file honours 'word = off'. This one silently
+            # dropped the line on the floor, because "off" isn't one of
+            # next/previous/all -- so the one file whose words are printed
+            # back at you in a footer was also the one you couldn't take a
+            # word out of. Turning the last word for a direction off would
+            # leave the footer pointing at nothing, so the footer asks what
+            # the words actually ARE now (see _paging_footer_words).
+            out.pop(word, None)
+    return out
+
+
+def _paging_footer_words():
+    """{next|previous|all: the word to offer in the footer} -- the FIRST word
+    in paging.txt pointing at each, so the footer says what actually works.
+
+    It used to be three fixed strings ("'next' for more"), which is fine right
+    up until somebody adds their own word or turns a shipped one off, at which
+    point the game is instructing them to type something it no longer
+    understands. Falls back to the shipped word if a direction has none left."""
+    got, words = {}, _load_paging_words()
+    for word, target in words.items():
+        got.setdefault(target, word)
+    for target, shipped in (("next", "next"), ("previous", "back a page"),
+                            ("all", "all")):
+        got.setdefault(target, shipped)
+    return got
+
+
 _PAGING_TEMPLATE = (
     "# Paging words -- how you ask for MORE of a long list. Hand-edit freely.\n"
     "#\n"
@@ -2571,11 +2647,16 @@ def _render_page(session, page):
         lines += ["", footer]
     if pages > 1:
         moves = []
+        # The words the footer offers are the ones paging.txt actually
+        # answers to. Three fixed strings here told you to say 'next' whatever
+        # you had renamed it to -- the only place in the park that printed a
+        # command at you without checking it still worked.
+        say = _paging_footer_words()
         if page + 1 < pages:
-            moves.append("'next' for more")
+            moves.append("'%s' for more" % say["next"])
         if page > 0:
-            moves.append("'back a page'")
-        moves.append("'all' for the whole list")
+            moves.append("'%s'" % say["previous"])
+        moves.append("'%s' for the whole list" % say["all"])
         lines.append("Page %d of %d -- say %s."
                      % (page + 1, pages, _join_readable(moves)))
     return "\n".join(lines)
