@@ -416,6 +416,21 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # A name given in quote marks. Tamsin, helping Larch name a room:
+    # `> make a new room called "roost"`. It worked, and the room was called
+    # '"roost"' -- quote marks and all, in every line the park ever printed
+    # about it. Quoting is what a person does to mark where a name starts and
+    # stops; keeping the marks means keeping punctuation nobody wanted.
+    r = do('make a new room called "quoted nook"')
+    check("quoted nook" in r.lower() and '"quoted nook"' not in r,
+          "a room named in quote marks loses the quote marks", r[:70])
+    do("cancel")
+    do("make a new room")
+    r = do("Larch's nook")
+    check("couldn't make a name" not in r.lower(),
+          "...but an apostrophe INSIDE a name is left alone", r[:70])
+    do("cancel")
+
     # A question that sends you somewhere must not cost you the answer.
     # Larch, making a roost (2026-08-12): asked what it takes to build one, it
     # said 'stone 5, wood 3'; the park answered "I don't know of 'wood' to

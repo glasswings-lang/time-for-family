@@ -9493,6 +9493,26 @@ def _is_skip(answer):
     return answer.strip().lower().strip(" .,!?") in _session_words('skip')
 
 
+def _unquote(answer):
+    """Take the quote marks off a walkthrough answer someone put in quotes.
+
+    Tamsin, helping Larch name a room: `> make a new room called "roost"`. It
+    worked -- and the room was called '"roost"', quote marks and all, in every
+    line the park would ever print about it. Quoting the thing you're naming
+    is what a person does when they're being careful to mark where the name
+    starts and stops; taking them at their word here means keeping punctuation
+    nobody wanted.
+
+    Only a MATCHED pair around the whole answer, so an apostrophe inside a
+    name ("Larch's roost") is left alone."""
+    a = (answer or "").strip()
+    for q in ('"', "'", "“”", "‘’"):
+        lo, hi = (q, q) if len(q) == 1 else (q[0], q[1])
+        if len(a) >= 2 and a[0] == lo and a[-1] == hi:
+            return a[1:-1].strip()
+    return a
+
+
 def _parse_litter(answer):
     """A number ('3'), a range ('1 to 4', '1-4'), or nothing. Returns
     (min_babies, max_babies) or None if unreadable."""
@@ -10417,6 +10437,7 @@ def _start_room_session(save_path, trigger_text="", preset_species=None, who="")
     house = list(preset_species or [])
     seed = (trigger_text or "").strip()
     seed = re.sub(r"^(?:called|named)\s+", "", seed, flags=re.I).strip()
+    seed = _unquote(seed)          # 'make a new room called "roost"' -- see _unquote
     lead = ""
     if not house and seed:
         sid = _resolve_species(seed)  # a known animal word in the trigger?
@@ -10459,6 +10480,7 @@ def _advance_room_session(save_path, session, text, who=""):
     step = session.get("step", 0)
     key = _ROOM_QUESTIONS[step][0]
 
+    answer = _unquote(answer)
     if key == "name":
         if not answer or _is_skip(answer):
             return ("I do need a name for the room. What should this kind of "
@@ -10565,6 +10587,8 @@ def _advance_species_session(save_path, session, text, who=""):
     # the same reason; the walkthrough's own answers never did.
     while answer[:1] == ">":
         answer = answer[1:].lstrip()
+    # Same story one step along: a name given in quote marks kept them.
+    answer = _unquote(answer)
     if answer.lower().strip(" .,!?") in _session_words('cancel'):
         _set_species_session(save_path, None, who)
         return _say("make_animal_dropped",
