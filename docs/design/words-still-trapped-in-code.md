@@ -670,6 +670,7 @@ WHAT is trapped; this says what has since been freed.**
 | **the direction problem** | life stage, mood, meter level, time units, relationships, sex-in-a-group-label, and the paging footer all answer in the player's words now |
 | `_breed_status_clause` | the dead second copy this document spotted — deleted |
 | paging `word = off` | it was the only word file ignoring the convention |
+| the settings labels | the last one-way file — 2026-08-11. Rename a dial in `settings.txt` and the settings list now follows. Two things fell out of doing it: `settings.txt` was seeded LAZILY (it only appeared once you'd already said 'change something', so the file naming the park's dials didn't exist for anyone who hadn't found the verb — now seeded with the rest in `_seed_all_word_files`), and one shipped label had an `=` inside it (`digs allowed per day (0 = no limit)`), which split its own line in the wrong place and cost that dial its name in the file that names it. |
 
 ### Counts, and why they went UP
 
@@ -688,13 +689,11 @@ is at **67**, down from 87.
 
 ### Next, in the order I'd take them
 
-1. **The settings labels** — the last one-way file. Rename a dial and the
-   settings list still prints the shipped name.
-2. **`next` with no list open** answers "I don't know the word 'next' yet".
+1. **`next` with no list open** answers "I don't know the word 'next' yet".
    Larch hit this. A paging word with nothing to page should say so kindly.
-3. **The creature and room lines**, then **help** — this document's own
+2. **The creature and room lines**, then **help** — this document's own
    recommended order, and still right: they are read most.
-4. Twelve older keys whose code fallback differs from their shipped line.
+3. Twelve older keys whose code fallback differs from their shipped line.
    Harmless until the words file goes missing; untidy always.
 
 ### The one process rule worth keeping

@@ -7399,6 +7399,16 @@ def _setting_words():
     return tff_vocab.setting_words(_vocab_dir())
 
 
+def _setting_label(key):
+    """What the park calls a dial back to you.
+
+    Reads settings.txt the same way the typing side does, so renaming a dial in
+    that file moves the settings list with it. Printing SETTING_LABELS here was
+    the last one-way word file: your word went in, ours came out."""
+    return tff_vocab.setting_labels(_vocab_dir()).get(
+        key, tff_vocab.SETTING_LABELS.get(key, key))
+
+
 def _setting_value_words(key, value):
     """A dial's value in words that mean something.
 
@@ -7438,7 +7448,7 @@ def _settings_overview(everything=False):
     lines = [_say("settings_header", "The park's settings:")]
     for key in keys:
         value = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
-        lines.append("  - %s: %s." % (tff_vocab.SETTING_LABELS.get(key, key),
+        lines.append("  - %s: %s." % (_setting_label(key),
                                       _setting_value_words(key, value)))
     lines.append("  " + _say(
         "settings_how_to_change",
@@ -9948,7 +9958,7 @@ def _begin_setting_edit(save_path, phrase, who=""):
                 raw = " ".join(toks[cut:]).strip(" to=:")
                 break
             if cut == len(toks):
-                labels = sorted({tff_vocab.SETTING_LABELS.get(k, k) for k in winners})
+                labels = sorted({_setting_label(k) for k in winners})
                 return _say("settings_which",
                             "Which one do you mean — {options}?",
                             options=_join_readable(labels[:_ROLL_CALL_MAX]))
@@ -9964,7 +9974,7 @@ def _begin_setting_edit(save_path, phrase, who=""):
     cur = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
     return _say("settings_ask", "The {thing}. What should it be now? "
                 "(right now: {current})",
-                thing=tff_vocab.SETTING_LABELS.get(key, key),
+                thing=_setting_label(key),
                 current=_setting_value_words(key, cur))
 
 
@@ -9974,7 +9984,7 @@ def _apply_setting(save_path, key, value, who=""):
     _save(state)
     _set_edit_session(save_path, None, who)
     return _say("settings_changed", "Right -- {thing} is now {value}.",
-                thing=tff_vocab.SETTING_LABELS.get(key, key),
+                thing=_setting_label(key),
                 value=_setting_value_words(key, value))
 
 

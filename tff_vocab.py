@@ -1205,7 +1205,10 @@ SETTING_SPECS = [
     ("min_babies", "count", "smallest litter", False),
     ("max_babies", "count", "biggest litter", False),
     ("max_friends", "count", "how many friends one creature keeps", False),
-    ("digs_per_day", "count", "digs allowed per day (0 = no limit)", False),
+    # No '=' inside a label: the file's own lines are `label = dial`, so an
+    # equals sign in the label split the line in the wrong place and the dial
+    # lost its own name in the file that names it.
+    ("digs_per_day", "count", "digs allowed per day (0 means no limit)", False),
     ("slot_expansion_common_cost", "count", "what one more space costs", False),
     ("dig_chance_nothing", "chance", "chance a dig finds nothing", False),
     ("dig_chance_common", "chance", "chance a dig finds something common", False),
@@ -1221,7 +1224,7 @@ SETTING_KINDS = {k: kind for k, kind, _l, _c in SETTING_SPECS}
 SETTING_LABELS = {k: label for k, _kind, label, _c in SETTING_SPECS}
 SETTING_EVERYDAY = [k for k, _kind, _l, common in SETTING_SPECS if common]
 
-_SETTING_CACHE = {"mtime": None, "data": None}
+_SETTING_CACHE = {"mtime": None, "data": None, "labels": None}
 
 
 def _setting_seed():
@@ -1231,6 +1234,10 @@ def _setting_seed():
          "# Change a word, or add your own -- 'speed = lifecycle_pace' means you",
          "# can say 'change speed'. Turn one off with 'yourword = off'.",
          "#",
+         "# The FIRST word listed for a dial is the one the game says BACK to",
+         "# you in the settings list. Turn the shipped one off and yours takes",
+         "# over -- so translating a dial moves the list too.",
+         "#",
          "# Say 'settings' in the game to see them all with their values.",
          "#"]
     for key, _kind, label, _common in SETTING_SPECS:
@@ -1239,30 +1246,74 @@ def _setting_seed():
     return "\n".join(L)
 
 
-def setting_words(vocab_dir, seed=True):
-    """{what you can call it: the dial}. Seeded from the plain labels above, so
-    a park with no file still understands 'how fast life goes'."""
+def setting_vocab(vocab_dir, seed=True):
+    """(typed, labels) for the park's dials -- the same both-ways shape as
+    `field_words`.
+
+    typed  -- {what you can call it: the dial}. Seeded from the plain labels
+              above, so a park with no file still understands 'how fast life
+              goes', and a dial always answers to its raw name too.
+    labels -- {the dial: what to PRINT for it}, i.e. the first surviving word
+              listed for it. This half was missing: the settings list printed
+              the shipped English no matter what the file said, so you could
+              rename a dial, be understood perfectly, and watch the park go on
+              calling it something else forever.
+
+    The FILE wins the printing, where it says anything about a dial at all.
+    This file isn't like critter_fields.txt: it ships one line per dial, spelt
+    out, so the obvious way to rename one is to edit that line -- and the
+    obvious way has to be the way that works. A dial the file doesn't mention
+    keeps the shipped label. Adding a second word for a dial that still has its
+    shipped line doesn't move the printed name; the first line for it wins.
+
+    Every word stays typeable either way, raw key included -- renaming a dial
+    shouldn't make the park deaf to what it used to be called.
+    """
     path = Path(vocab_dir) / "settings.txt"
     if seed:
         seed_file(path, _setting_seed())
-    base = {label.lower(): key for key, _k, label, _c in SETTING_SPECS}
-    for key in SETTING_KINDS:                 # the raw name always works too
-        base[key.lower()] = key
+
+    base = {}
+    for key, _k, label, _c in SETTING_SPECS:
+        base[label.lower()] = key
+    shipped = dict(SETTING_LABELS)
+
+    def _finish(typed, labels):
+        for key in SETTING_KINDS:             # the raw name always works too
+            typed.setdefault(key.lower(), key)
+            labels.setdefault(key, shipped.get(key, key))
+        return typed, labels
+
     try:
         mtime = path.stat().st_mtime
     except OSError:
-        return base
+        return _finish(dict(base), {})
     if _SETTING_CACHE["mtime"] == mtime and _SETTING_CACHE["data"]:
-        return _SETTING_CACHE["data"]
-    merged = dict(base)
+        return _SETTING_CACHE["data"], _SETTING_CACHE["labels"]
     overrides, removed = parse_map_file(path)
+    removed = {w.lower() for w in removed}
+    typed = {w: k for w, k in base.items() if w not in removed}
+    labels = {}
     for word, key in overrides.items():
-        if key in SETTING_KINDS:
-            merged[word.lower()] = key
-    for word in removed:
-        merged.pop(word.lower(), None)
-    _SETTING_CACHE.update({"mtime": mtime, "data": merged})
-    return merged
+        if key not in SETTING_KINDS:
+            continue
+        word = word.lower()
+        labels.setdefault(key, word)          # first line for a dial names it
+        if word not in removed:
+            typed[word] = key
+    typed, labels = _finish(typed, labels)
+    _SETTING_CACHE.update({"mtime": mtime, "data": typed, "labels": labels})
+    return typed, labels
+
+
+def setting_words(vocab_dir, seed=True):
+    """{what you can call it: the dial}. The typing half of `setting_vocab`."""
+    return setting_vocab(vocab_dir, seed)[0]
+
+
+def setting_labels(vocab_dir, seed=True):
+    """{the dial: what the park calls it back}. The printing half."""
+    return setting_vocab(vocab_dir, seed)[1]
 
 
 _FIELD_SETS = {

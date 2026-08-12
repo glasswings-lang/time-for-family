@@ -150,6 +150,38 @@ def main():
     check(C.describing_labels()[("kin", "partner")] == "sweetheart",
           "a partner is called what YOU call them")
 
+    print("\n-- the park's dials answer to the name you gave them --")
+    # The last one-way file. settings.txt took your word in and the settings
+    # list went on printing ours, from a table in code -- so you could rename
+    # a dial, be understood perfectly, and never once see your own word.
+    settings = pathlib.Path(C._vocab_dir()) / "settings.txt"
+    # It used to appear only once you first said 'change something' -- the file
+    # naming the park's dials didn't exist for anyone who hadn't already found
+    # the verb.
+    check(settings.exists(), "settings.txt is there from the first turn")
+    t._setting_words()                      # seed it anyway, so the rest is real
+    check("how fast life goes" in t.command(save, "settings"),
+          "shipped: how fast life goes")
+    settings.write_text(
+        settings.read_text(encoding="utf-8")
+        .replace("how fast life goes = lifecycle_pace",
+                 "how quick life is = lifecycle_pace"),
+        encoding="utf-8")
+    listing = t.command(save, "settings")
+    check("how quick life is" in listing, "a dial is called what YOU call it")
+    check("how fast life goes" not in listing, "...and the shipped word is gone")
+    check("how quick life is" in t.command(save, "change how quick life is to 2"),
+          "...and changing it answers in your word too")
+    # Adding a word is not renaming: the shipped one still prints, exactly as
+    # critter_fields.txt behaves, so nobody's list moves under them for adding
+    # a synonym.
+    settings.write_text(settings.read_text(encoding="utf-8")
+                        + "\nspeed = lifecycle_pace\n", encoding="utf-8")
+    check("how quick life is" in t.command(save, "settings"),
+          "adding a word doesn't move the printed one")
+    check("how quick life is" in t.command(save, "change speed to 3"),
+          "...and the added word is understood")
+
     print("\n-- a blanked or missing line keeps the park's own word --")
     path.write_text(
         path.read_text(encoding="utf-8").replace("call a baby = wee one", ""),

@@ -2015,6 +2015,11 @@ def _seed_all_word_files():
                     tff_vocab.plural_words, tff_vocab.closeness_words,
                     tff_vocab.pace_words, tff_vocab.leaving_words,
                     tff_vocab.picking_words, tff_vocab.time_words,
+                    # settings.txt used to appear only once you first said
+                    # 'change something' -- so the file naming the park's own
+                    # dials didn't exist for anyone who hadn't already found
+                    # the verb, and took its top-up snapshot that late too.
+                    tff_vocab.setting_words,
                     lambda d: tff_vocab.field_words(d, "critter"),
                     lambda d: tff_vocab.field_words(d, "room")):
         try:
