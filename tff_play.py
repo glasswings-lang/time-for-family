@@ -297,23 +297,35 @@ def _sex_word(cat, species_id):
 
 
 
-def _relation_to(cat, other):
-    """What `other` is to `cat`, in a word a player would use. Checked in the
-    order a person would say it -- your partner is your partner even if you're
-    also somehow family."""
-    labels = describing_labels()
+def _relation_tier(cat, other):
+    """WHICH relation `other` is to `cat` -- the internal tier, not the word.
+
+    Checked in the order a person would say it: your partner is your partner
+    even if you're also somehow family.
+
+    Deliberately separate from the word for it. The caller used to group
+    companions by the WORD `_relation_to` returned and then look each group up
+    by the English name of the tier, so renaming 'partner' in describing.txt
+    made every partner silently vanish from the 'Here with them:' line -- a
+    rename that deletes people from a sentence, with nothing to say why.
+    """
     if cat.get("pair_id") and other.get("pair_id") == cat.get("pair_id"):
-        return labels[("kin", "partner")]
+        return "partner"
     if other.get("id") in tff_engine.friends_of(cat):
-        return labels[("kin", "friend")]
+        return "friend"
     mine_parent = cat.get("parent_pair_id")
     if mine_parent and other.get("pair_id") == mine_parent:
-        return labels[("kin", "parent")]
+        return "parent"
     if cat.get("pair_id") and other.get("parent_pair_id") == cat.get("pair_id"):
-        return labels[("kin", "child")]
+        return "child"
     if mine_parent and other.get("parent_pair_id") == mine_parent:
-        return labels[("kin", "sibling")]
-    return labels[("kin", "close to")]
+        return "sibling"
+    return "close to"
+
+
+def _relation_to(cat, other):
+    """What `other` is to `cat`, in the player's own word for it."""
+    return describing_labels()[("kin", _relation_tier(cat, other))]
 
 
 def _closeness_pool_for(cat, other):
@@ -378,24 +390,28 @@ def _company_summary(cat, room):
         return ""
     by_rel = {}
     for other in companions:
-        by_rel.setdefault(_relation_to(cat, other), []).append(
+        by_rel.setdefault(_relation_tier(cat, other), []).append(
             other.get("name", "?"))
+    # Grouped by TIER and worded from describing.txt -- one word for one and
+    # one for more than one, both yours. The six pairs used to sit right here
+    # in code, a second copy of words the file already held.
+    labels = describing_labels()
     parts = []
-    for rel, label_one, label_many in (
-            ("partner", "partner", "partners"),
-            ("friend", "friend", "friends"),
-            ("parent", "parent", "parents"),
-            ("child", "little one", "little ones"),
-            ("sibling", "sibling", "siblings"),
-            ("close to", "companion", "companions")):
+    for rel in ("partner", "friend", "parent", "child", "sibling",
+                "close to"):
         names = by_rel.get(rel)
         if not names:
             continue
+        label_one = labels[("kin", rel)]
+        label_many = labels[("kin_many", rel)]
         if len(names) > _ROLL_CALL_MAX:
-            parts.append(f"{len(names)} {label_many}")
+            parts.append(_say("company_just_a_count", "{n} {who}",
+                              n=len(names), who=label_many))
         else:
-            parts.append(f"{label_one if len(names) == 1 else label_many} "
-                         + _join_readable(names))
+            parts.append(_say(
+                "company_group", "{who} {names}",
+                who=label_one if len(names) == 1 else label_many,
+                names=_join_readable(names)))
     if not parts:
         return ""
     return _say("company_here", "Here with them: {who}.",

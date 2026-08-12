@@ -713,10 +713,22 @@ is at **67**, down from 87.
    orphaned breeding messages are per-PAIR and keyed on `pair_id`, a different
    shape and a jargon word; they want retiring, not wiring up.
 
-   What's left of the audit, in the order I'd take it: 2c (relationship
-   words -- partner / friend / parent / little one / sibling / companion,
-   which want a `park_words/` file of their own rather than announcement keys,
-   since they are words not sentences), 2d (group labels, and the `_sex_adj`
+   **Part 2c — done 2026-08-11.** The relationship SINGULARS turned out to be
+   done already (`_relation_to` reads `describing_labels()[("kin", …)]`); what
+   was still in code was the plural of each, in a second table inside
+   `_company_summary`. Moss's call: they belong in describing.txt beside the
+   singulars, not in announcements.txt -- they are words, not sentences. Six
+   new lines, `call two or more partners = partners` and so on.
+
+   **And a bug sitting on top of them.** `_company_summary` grouped companions
+   by the WORD `_relation_to` returned, then looked each group up by the
+   English name of the tier. So renaming 'partner' in describing.txt did not
+   reword that line -- it *emptied* it. Every partner silently vanished from
+   "Here with them:", for the crime of being called something else. Grouping is
+   by tier now (`_relation_tier`), and only the printing reads the file. Pinned
+   in two_way_words_smoke; four checks fail on the old code.
+
+   Left: `_gifts_summary`'s two fragments, 2d (group labels, and the `_sex_adj`
    inconsistency noted there), then 2e (the catalogs).
 
    **help** — done 2026-08-11 too, but only half of it, and the half left is

@@ -1085,6 +1085,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- who is here with them ----
+    "company_group":
+        "{who} {names}",
+    "company_just_a_count":
+        "{n} {who}",
+
     # ---- the memorial rows, and breeding more than one room at once ----
     "memorial_row":
         "- {name} the {kind}{note}",
@@ -1644,6 +1650,8 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "company_group": "{who} = partner / friends / little ones, {names} = who they are",
+    "company_just_a_count": "{n} = how many, {who} = what they are to them (too many to name)",
     "memorial_row": "{name}, {kind} = the animal, {note} = what they were to anyone (often empty)",
     "memorial_note": "{note} = the clause about gifts and who they were close to",
     "memorial_gift_from": "{giver} = who gave it, {thing} = the gift",

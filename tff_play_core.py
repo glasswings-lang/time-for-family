@@ -1337,6 +1337,16 @@ _LABEL_LINE_KEYS = {
     "call anyone else close": ("kin", "close to"),
     "call a male": ("sex", "male"),
     "call a female": ("sex", "female"),
+    # And the same six for MORE than one of them. The 'Here with them:' line
+    # needs a plural, and until now it carried its own copy of all six words
+    # in code -- so renaming a partner in this file moved what one creature
+    # was CALLED and left the line listing them saying 'partner' anyway.
+    "call two or more partners": ("kin_many", "partner"),
+    "call two or more friends": ("kin_many", "friend"),
+    "call two or more parents": ("kin_many", "parent"),
+    "call two or more children": ("kin_many", "child"),
+    "call two or more siblings": ("kin_many", "sibling"),
+    "call two or more others close": ("kin_many", "close to"),
 }
 _DEFAULT_LABELS = {
     ("stage", "baby"): "baby", ("stage", "adult"): "adult",
@@ -1347,6 +1357,10 @@ _DEFAULT_LABELS = {
     ("kin", "parent"): "parent", ("kin", "child"): "child",
     ("kin", "sibling"): "sibling", ("kin", "close to"): "close to",
     ("sex", "male"): "male", ("sex", "female"): "female",
+    ("kin_many", "partner"): "partners", ("kin_many", "friend"): "friends",
+    ("kin_many", "parent"): "parents", ("kin_many", "child"): "little ones",
+    ("kin_many", "sibling"): "siblings",
+    ("kin_many", "close to"): "companions",
 }
 
 
@@ -1397,7 +1411,7 @@ def _describing_template():
     lines += [
         "#",
         "# --- and what the park CALLS them back ---",
-        "# The lines above are words YOU may type. These seven are the words",
+        "# The lines above are words YOU may type. The ones below are the words",
         "# the park says to you -- change the right-hand side to anything.",
         "# You can't add a stage or move where one begins; that's a rule. What",
         "# it's CALLED is yours.",

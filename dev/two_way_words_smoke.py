@@ -149,6 +149,40 @@ def main():
         encoding="utf-8")
     check(C.describing_labels()[("kin", "partner")] == "sweetheart",
           "a partner is called what YOU call them")
+    check(C.describing_labels().get(("kin_many", "partner")) == "partners",
+          "and there's a word for more than one of them")
+
+    # And the line that lists them. It grouped companions by the WORD for the
+    # relation and then looked each group up by the English name of the tier,
+    # so renaming 'partner' didn't reword the line -- it emptied it. A rename
+    # that deletes people from a sentence, with nothing to say why.
+    import tff_engine as E2
+    _st = E2.load_state()
+    _rm = next(r for r in _st["rooms"] if len(r.get("creatures") or []) >= 2)
+    for _c in _rm["creatures"]:
+        _c["pair_id"] = "twoway_pair"
+    _summary = t._company_summary(_rm["creatures"][0], _rm)
+    check("sweetheart" in _summary,
+          "renaming a partner rewords the line that lists them")
+    check(_rm["creatures"][1]["name"] in _summary,
+          "...and does NOT make them vanish out of it")
+    describing.write_text(
+        describing.read_text(encoding="utf-8")
+        .replace("call two or more partners = partners",
+                 "call two or more partners = sweethearts"),
+        encoding="utf-8")
+    # A third in the room on the same pair id, purely so the line has to
+    # reach for the PLURAL word -- with two it stays singular and the check
+    # would pass without ever reading the plural at all.
+    _extra = dict(_rm["creatures"][1])
+    _extra["id"], _extra["name"] = "twoway_extra", "Tuppence"
+    _rm["creatures"].append(_extra)
+    for _c in _rm["creatures"]:
+        _c["pair_id"] = "twoway_pair"
+    check("sweethearts" in t._company_summary(_rm["creatures"][0], _rm),
+          "more than one of them is called what YOU call them")
+    _rm["creatures"] = [c for c in _rm["creatures"]
+                        if c.get("id") != "twoway_extra"]
 
     print("\n-- the park's dials answer to the name you gave them --")
     # The last one-way file. settings.txt took your word in and the settings
