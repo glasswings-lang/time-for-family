@@ -72,7 +72,7 @@ SPEAKING = (
 
 # Measured 2026-08-09, the day the hole was found; re-measured 2026-08-10
 # with a truer ruler (see the note below the scan). Only ever lower this.
-MAX_HARDCODED = 154
+MAX_HARDCODED = 139
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.

@@ -863,6 +863,20 @@ def main():
           "a self-taught slip (kaer = care) mends on the next line", r[:80])
     check(any("spelling" in lbl.lower() for lbl, _ in tff_play.vocab_files()),
           "the spellings file shows up in the word-file picker", "")
+    # ...and its NAME is yours as well. 'words all' is the door to every other
+    # editable file in the park, and the labels on that door were the one part
+    # of it written in ink.
+    import tff_announcements as _A_wf
+    _old_wf = _A_wf.ANNOUNCEMENTS.get("wordfile_actions")
+    _A_wf.ANNOUNCEMENTS["wordfile_actions"] = "Doing words -- how you ask"
+    r = do("words all")
+    check("Doing words -- how you ask" in r,
+          "the name of a word file is itself a word you can change", r[:70])
+    check("what a kin does" not in r, "...and the shipped one is gone", r[:70])
+    if _old_wf is None:
+        _A_wf.ANNOUNCEMENTS.pop("wordfile_actions", None)
+    else:
+        _A_wf.ANNOUNCEMENTS["wordfile_actions"] = _old_wf
 
     # --- 'edit a critter': change what you made, right in the game (no files) ---
     r = do("edit cat")

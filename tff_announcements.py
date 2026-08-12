@@ -1087,6 +1087,52 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- the names of your own word files ----
+    # Shown by 'words', which is the door to every other editable file
+    # in the park -- and the labels ON that door were the one part of it
+    # written in ink. Moss: the funniest place to still be holding
+    # the pen.
+
+    "wordfile_actions":
+        "Actions — what a kin does (pet, feed…)",
+    "wordfile_everyone":
+        "Everyone — words that care for all",
+    "wordfile_newcomers":
+        "Newcomers — 'someone new' words (adopt asks which)",
+    "wordfile_everywhere":
+        "Everywhere — words meaning 'in every room'",
+    "wordfile_living":
+        "Let live — words that welcome a species to a room",
+    "wordfile_describing":
+        "Describing — age / sex / mood / bond words",
+    "wordfile_grouping":
+        "Grouping — 'all' words and words to skip",
+    "wordfile_politeness":
+        "Politeness — padding peeled off a command",
+    "wordfile_session":
+        "Walkthrough — your skip / cancel / done words",
+    "wordfile_questions":
+        "Questions — your own ways of asking",
+    "wordfile_groups":
+        "Groups — your names for kinds (the oldies…)",
+    "wordfile_rooms":
+        "Rooms — nicknames for your rooms (the cottage…)",
+    "wordfile_room_types":
+        "Room types — names for KINDS of room (hutch…)",
+    "wordfile_meters":
+        "Meters — names for care meters (grub = food)",
+    "wordfile_create":
+        "Create — what 'make a ___' makes (pond = room)",
+    "wordfile_answers":
+        "Answers — your yes / no words (mhm = yes)",
+    "wordfile_spellings":
+        "Spellings — mend little slips (fro = for)",
+    "wordfile_views":
+        "Views — words for the game's own views (the fallen = memorial)",
+    "wordfile_phrasings":
+        "Phrasings — natural phrasings (find = look, where is = look)",
+    "wordfile_creature_nicknames":
+        "{kind} — nicknames",
     # ---- making and editing a thing: the walkthrough's own words ----
     # The hints when an answer doesn't parse, the collision refusals, the
     # recap and the step-back. This is where a kin and a non-coder both
@@ -1745,6 +1791,26 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "wordfile_actions": "(no placeholders)",
+    "wordfile_everyone": "(no placeholders)",
+    "wordfile_newcomers": "(no placeholders)",
+    "wordfile_everywhere": "(no placeholders)",
+    "wordfile_living": "(no placeholders)",
+    "wordfile_describing": "(no placeholders)",
+    "wordfile_grouping": "(no placeholders)",
+    "wordfile_politeness": "(no placeholders)",
+    "wordfile_session": "(no placeholders)",
+    "wordfile_questions": "(no placeholders)",
+    "wordfile_groups": "(no placeholders)",
+    "wordfile_rooms": "(no placeholders)",
+    "wordfile_room_types": "(no placeholders)",
+    "wordfile_meters": "(no placeholders)",
+    "wordfile_create": "(no placeholders)",
+    "wordfile_answers": "(no placeholders)",
+    "wordfile_spellings": "(no placeholders)",
+    "wordfile_views": "(no placeholders)",
+    "wordfile_phrasings": "(no placeholders)",
+    "wordfile_creature_nicknames": "{kind} = the animal",
     "walkthrough_recap": "{answers} = what you've said so far, one per line",
     "walkthrough_step_back": "(no placeholders)",
     "make_room_need_name": "(no placeholders)",
