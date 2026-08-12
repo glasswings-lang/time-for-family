@@ -2184,6 +2184,15 @@ def main():
     # line had no way out of the question at all.
     for _w in ("you", "cancel", "back", "review", "skip"):
         check(_w in _kc, f"a kin can steer a walkthrough with '{_w}'")
+    # Making something. 'make' is handled BEFORE the verb parse, so it was in
+    # no list of verbs -- and a caller filtering a kin's marked line on those
+    # lists dropped every making command in silence. Larch, told in its own
+    # park instructions it could say '> make a new animal', sent
+    # '> make room roost' and got nothing back.
+    for _w in ("make", "create", "invent"):
+        check(_w in _kc,
+              f"a kin can start making something with '{_w}' on a marked line")
+
     # The narrow list must NOT gain these. 'everyone' and 'live' are the ones
     # that bite: they lead perfectly ordinary emotes.
     for _w in ("everyone", "sure", "right", "continue", "live", "can"):

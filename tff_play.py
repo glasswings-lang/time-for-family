@@ -1780,9 +1780,33 @@ def known_command_starts():
     return (known_verbs()
             | _living_lead_words()
             | _session_lead_words()
+            | _making_lead_words()
             | set(_load_answer_words().get("yes", ()))
             | set(_load_answer_words().get("no", ()))
             | set(_load_paging_words()))
+
+
+def _making_lead_words():
+    """The words that BEGIN making something -- 'make', 'create', 'invent',
+    plus whatever create.txt adds as a 'word = start' line.
+
+    Missing from both lists until 2026-08-12, and it is exactly the drift the
+    docstring above warns about happening twice. 'make' is handled BEFORE the
+    verb parse, so that it is never mistaken for an unknown word -- which is
+    precisely why it appeared in no list of verbs, and why any caller
+    filtering a kin's marked line on those lists dropped every making command
+    without a sound.
+
+    Read from create.txt like everything else here, so a making word a player
+    adds works on a marked line the same day."""
+    out = set()
+    try:
+        for word, tgt in _load_create_words(include_starts=True).items():
+            if tgt == "start" and word:
+                out.add(word.lower())
+    except Exception:
+        pass
+    return out
 
 
 def _session_lead_words():
@@ -11125,7 +11149,10 @@ def _breaks_out_of_walkthrough(text, field=None):
 # An instruction the game gives you, inside a question, must not cost you the
 # answer.
 # Canonical verb GROUPS, not the words -- 'items' is the group "things".
-_WALKTHROUGH_PEEK = ("things", "help", "words")
+# Which verbs those are is declared ON the verb, in tff_grammar
+# (`reads_only`), not as a list of names here: a side list of "these verbs are
+# special" is precedence growing back one verb at a time, which is the thing
+# dev/verb_leak_smoke.py counts. It caught this one the day it was written.
 
 
 def _walkthrough_peek_verb(text):
@@ -11138,7 +11165,7 @@ def _walkthrough_peek_verb(text):
                  or _effective_aliases().get("verbs", {}).get(low))
     except Exception:
         group = None
-    return group if group in _WALKTHROUGH_PEEK else None
+    return group if group and tff_grammar.reads_only(group) else None
 
 
 def _peek_and_reask(save_path, text, question, who="", setter=None,

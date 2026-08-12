@@ -158,14 +158,15 @@ VERBS = {
     "settings": {"slots": [(None, "text", False)], "example": "settings",
                  "note": "the park's own dials; 'settings all' for every one"},
     "meters": {"slots": [], "example": "meters"},
-    "things": {"slots": [], "example": "things"},
+    "things": {"slots": [], "example": "things", "reads_only": True},
     "teach":  {"slots": [(None, "text", True), ("=", "known", True)],
                "example": "teach fuss = pet",
                "note": "your word for something the game already does"},
-    "words":  {"slots": [(None, "text", False)], "example": "words"},
+    "words":  {"slots": [(None, "text", False)], "example": "words",
+               "reads_only": True},
     "tidy":   {"slots": [(None, "text", False)], "example": "tidy names",
                "note": "tidy names -- gives anyone sharing a name their own"},
-    "help":   {"slots": [], "example": "help"},
+    "help":   {"slots": [], "example": "help", "reads_only": True},
     "reload": {"slots": [], "example": "reload",
                "note": "re-read your word and species files"},
     "reset":  {"slots": [(None, "text", False)], "example": "reset",
@@ -258,6 +259,21 @@ def render_sheet(verb_words=None, width=78):
 if __name__ == "__main__":            # regenerate the sheet:
     import tff_vocab                  #   python tff_grammar.py > docs/grammar.txt
     print(render_sheet(tff_vocab.verb_word_map()), end="")
+
+
+def reads_only(group):
+    """Does this verb only READ something back, changing nothing?
+
+    Declared here, on the verb, rather than as a list of verb names somewhere
+    else -- a side list of "these verbs are special" is precedence growing
+    back one verb at a time, which is what dev/verb_leak_smoke.py counts.
+
+    Used mid-walkthrough: a bare verb normally means "I am done with these
+    questions", which is right for 'look' or 'adopt' and exactly wrong for the
+    few verbs a question sends you to go and consult.
+    """
+    row = VERBS.get(group) or {}
+    return bool(row.get("reads_only"))
 
 
 def render_help(verb_words=None, topic="", width=76, intro=None):
