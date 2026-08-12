@@ -372,6 +372,50 @@ def main():
     else:
         _A_adopt.ANNOUNCEMENTS["adopt_welcomed"] = _old_wel
 
+    # The two most-read blocks in the game: the line under every creature in
+    # every room, and the room heading above them. Every WORD inside was
+    # already yours; the frame holding them together was English in Python, so
+    # the lines you read most were the ones you couldn't touch.
+    import tff_announcements as _A_desc
+    _old_desc = {k: _A_desc.ANNOUNCEMENTS.get(k)
+                 for k in ("creature_line", "room_heading", "room_care",
+                           "breed_tag_soon")}
+    _A_desc.ANNOUNCEMENTS["creature_line"] = (
+        "{name}, {a} {mood} {kind} -- {stage}, {sex}, {age}, {fuss}{tag}")
+    _A_desc.ANNOUNCEMENTS["room_heading"] = (
+        "~ {name} ~ {filled}/{slots} home to {a} {kind} bunch")
+    _A_desc.ANNOUNCEMENTS["room_care"] = "Looking after: {meters}"
+    _A_desc.ANNOUNCEMENTS["breed_tag_soon"] = " (grown up in {when})"
+    # A room small enough to list its animals one by one: past the
+    # at-a-glance cap a room summarises instead, and that's a different block.
+    _rm_desc = next((rm for rm in tff_engine.load_state()["rooms"]
+                     if 0 < len(rm.get("creatures") or []) <= 6), None)
+    r = do("look at %s" % (_rm_desc or {}).get("name", "Cozy Room"))
+    check("~ " in r and "bunch" in r,
+          "room_heading override reaches the room block -- the most-read "
+          "heading in the game is file-editable", r[:90])
+    check("Looking after:" in r,
+          "room_care override -- the care line is file-editable", r[-80:])
+    # Past the at-a-glance cap a room summarises instead of listing, so the
+    # creature rows are asked for by name -- the same rows, one page at a time.
+    _rows = do("list %s" % (_rm_desc or {}).get("name", "Cozy Room"))
+    _crow = next((l for l in _rows.splitlines() if " -- " in l), "")
+    check(" -- " in _crow and "," in _crow,
+          "creature_line override reaches every creature row -- the line "
+          "under every animal is file-editable", _crow[:90])
+    # Asked of a creature who is definitely too young, rather than of whoever
+    # happens to be in the room -- every animal in there is already grown, so
+    # a check on the room's rows would pass without the note ever appearing.
+    _young = tff_play._breed_tag({"mature_at": time.time() + 90000})
+    check("grown up in" in _young,
+          "breed_tag_soon override -- the ', can breed in X' note on every "
+          "young animal is file-editable", _young)
+    for _k, _v in _old_desc.items():
+        if _v is None:
+            _A_desc.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_desc.ANNOUNCEMENTS[_k] = _v
+
     # rooms_overview_title -- the survey title; the paginator adds the '(N):'
     # count. Prove the override reaches the player's next command.
     import tff_announcements as _A_rooms

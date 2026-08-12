@@ -612,10 +612,12 @@ def _breed_tag(cat):
     if not is_mature(cat):
         # Human-readable ("1 day 2 hours"), not "1560 minutes" -- no mental
         # division to know what it means.
-        return ", can breed in %s" % format_age_for_list(
-            tff_engine.time_until_mature(cat), under_minute_label="under a minute")
+        return _say("breed_tag_soon", ", can breed in {when}",
+                    when=format_age_for_list(
+                        tff_engine.time_until_mature(cat),
+                        under_minute_label="under a minute"))
     if tff_engine.is_too_old_to_breed(cat):
-        return ", too old to breed"
+        return _say("breed_tag_too_old", ", too old to breed")
     return ""
 
 
@@ -643,7 +645,8 @@ def _describe_creature(cat, tag=True, room=None):
     sid = cat.get("species", "cat")
     name = cat.get("name", "(unnamed)")
     age = format_age_for_list(cat_age_seconds(cat))
-    age_phrase = age if age == "newborn" else f"{age} old"
+    age_phrase = age if age == "newborn" else _say("creature_age_old",
+                                                   "{age} old", age=age)
     # Show affection as a number, not just the mood word: it makes progress
     # legible (so a carer knows to keep going) and gives the lonely ones a
     # visible signal that pulls attention back to whoever's lowest.
@@ -653,10 +656,18 @@ def _describe_creature(cat, tag=True, room=None):
     # what made a park left overnight read as a wall of neglect. The
     # RELATIONSHIP is the bond, per keeper, permanent, and shown as a word.
     pct = round(cat.get("affection", 0.5) * 100)
-    base = (f"{name} - a {_mood_word(cat, room)} {_stage_word(cat)} "
-            f"{_sex_word(cat, sid)} {_species_word(sid)} ({age_phrase}), "
-            + _fuss_phrase(pct))
-    return base + (_breed_tag(cat) if tag else "")
+    # The most-printed line in the game, and until now the frame around it was
+    # the one part you couldn't touch: every word inside came from a file, and
+    # the shape holding them together was English in Python. {a} is worked out
+    # from whatever the mood word turns out to be -- it used to be a flat 'a',
+    # so a mood beginning with a vowel read "a anxious cat".
+    mood = _mood_word(cat, room)
+    return _say(
+        "creature_line",
+        "{name} - {a} {mood} {stage} {sex} {kind} ({age}), {fuss}{tag}",
+        name=name, a=_an(mood), mood=mood, stage=_stage_word(cat),
+        sex=_sex_word(cat, sid), kind=_species_word(sid), age=age_phrase,
+        fuss=_fuss_phrase(pct), tag=(_breed_tag(cat) if tag else ""))
 
 
 def _den_countdown(cat):
@@ -972,8 +983,11 @@ def _describe_room(room, heading=True):
     cap = room.get("slot_count", len(creatures))
     lines = []
     if heading:
-        lines.append(f"{room['name']} ({_an(rtype)} {rtype} room) - "
-                     f"{len(creatures)} of {cap} slots filled:")
+        lines.append(_say(
+            "room_heading",
+            "{name} ({a} {kind} room) - {filled} of {slots} slots filled:",
+            name=room["name"], a=_an(rtype), kind=rtype,
+            filled=len(creatures), slots=cap))
     if creatures:
         if len(creatures) <= _ROOM_CREATURE_CAP:
             for c in creatures:
@@ -981,12 +995,13 @@ def _describe_room(room, heading=True):
         else:
             lines.extend("  " + ln for ln in _room_at_a_glance(room))
     else:
-        lines.append("  (empty)")
+        lines.append("  " + _say("room_empty", "(empty)"))
     meters = room.get("meters", {})
     if meters:
         parts = [f"{_meter_label(rtype, k)} {_meter_word(v)}"
                  for k, v in meters.items()]
-        lines.append("  Care: " + ", ".join(parts) + ".")
+        lines.append("  " + _say("room_care", "Care: {meters}.",
+                                 meters=", ".join(parts)))
     # One closeness line: something true about two creatures in here who belong
     # together. ONE, however big the room -- a line per pair would bury the room
     # and flood a screen reader. Words come from the editable closeness.txt.

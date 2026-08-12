@@ -691,8 +691,15 @@ is at **67**, down from 87.
 
 1. **`next` with no list open** answers "I don't know the word 'next' yet".
    Larch hit this. A paging word with nothing to page should say so kindly.
-2. **The creature and room lines**, then **help** — this document's own
-   recommended order, and still right: they are read most.
+2. **~~The creature and room lines~~** — done 2026-08-11. `creature_line`,
+   `creature_age_old`, `breed_tag_soon`, `breed_tag_too_old`, `room_heading`,
+   `room_empty`, `room_care`. The `{a}` in both frames is worked out from the
+   word that follows it, so a mood or a room type beginning with a vowel no
+   longer reads "a anxious cat". **Still hardcoded next door:** the
+   at-a-glance block a room falls back to past `_ROOM_CREATURE_CAP`
+   ("10 cats live here." / "Everyone here is content."), which is what a big
+   room actually shows -- so on Moss's park it is read MORE often than the
+   rows it replaces. Take that next, then **help**.
 3. Twelve older keys whose code fallback differs from their shipped line.
    Harmless until the words file goes missing; untidy always.
 

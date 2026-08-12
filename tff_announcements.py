@@ -1085,6 +1085,26 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- the two most-read blocks in the game ----
+    # Every word inside these came from a file already; the frame holding them
+    # together was English in Python, which meant the lines you read most were
+    # the ones you couldn't touch. {a} is worked out from the word that follows
+    # it, so 'a'/'an' comes out right whatever you call a mood or a room type.
+    "creature_line":
+        "{name} - {a} {mood} {stage} {sex} {kind} ({age}), {fuss}{tag}",
+    "creature_age_old":
+        "{age} old",
+    "breed_tag_soon":
+        ", can breed in {when}",
+    "breed_tag_too_old":
+        ", too old to breed",
+    "room_heading":
+        "{name} ({a} {kind} room) - {filled} of {slots} slots filled:",
+    "room_empty":
+        "(empty)",
+    "room_care":
+        "Care: {meters}.",
+
     # ---- 'words' -- where your own words live ----
     "words_where":
         "Your words live in plain text files here:\n  {folder}\n"
@@ -1532,6 +1552,16 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "creature_line": "{name}, {a} = a/an, {mood}, {stage} = baby/adult/elder, "
+                     "{sex}, {kind} = the animal, {age}, {fuss} = cuddles, "
+                     "{tag} = the breeding note (often empty)",
+    "creature_age_old": "{age} = how old they are ('3 days')",
+    "breed_tag_soon": "{when} = how long until they're old enough",
+    "breed_tag_too_old": "(no placeholders)",
+    "room_heading": "{name}, {a} = a/an, {kind} = the room type, "
+                    "{filled} = who's in it, {slots} = how many fit",
+    "room_empty": "(no placeholders)",
+    "room_care": "{meters} = each thing you look after, and how full it is",
     "autobreed_status_on": "(no placeholders)",
     "autobreed_room_on": "{room} = the room being switched on",
     "autobreed_room_off": "{room} = the room being switched off",
