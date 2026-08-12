@@ -3959,15 +3959,19 @@ def _expecting_view(state):
     if not exp:
         return _say("no_pairs_expecting",
                     "No pairs are expecting right now.")
-    lines = ["Expecting babies soon:"]
+    lines = [_say("expecting_title", "Expecting babies soon:")]
     for rec in exp:
         sp = _species_word(rec.get("species", "cat"))
         room = next((r for r in state.get("rooms", [])
                      if r.get("id") == rec.get("room_id")), None)
-        where = f" in {room['name']}" if room else ""
+        where = (_say("expecting_where", " in {room}", room=room["name"])
+                 if room else "")
         n = len(rec.get("babies") or [])
-        count = f" ({n} on the way)" if n else ""
-        lines.append(f"  - a {sp} pair{where}{count}")
+        count = (_say("expecting_how_many", " ({n} on the way)", n=n)
+                 if n else "")
+        lines.append("  " + _say("expecting_row", "- {a} {kind} pair{where}"
+                                 "{count}", a=_an(sp), kind=sp, where=where,
+                                 count=count))
     return "\n".join(lines)
 
 
@@ -5929,9 +5933,13 @@ def _meet_line(cat):
     except Exception:
         sexw = ""
     who = " ".join(w for w in (col, sexw) if w).strip()
-    line = "%s - a %s" % (name, who) if who else name
+    line = (_say("meet_line", "{name} - {a} {who}", name=name, a=_an(who),
+                 who=who) if who else name)
     desc = (cat.get("description") or "").strip()
-    return "%s, %s" % (line, desc[0].lower() + desc[1:]) if desc else line
+    if not desc:
+        return line
+    return _say("meet_line_with_personality", "{line}, {personality}",
+                line=line, personality=desc[0].lower() + desc[1:])
 
 
 def _newcomers(state, known_ids):
@@ -10848,7 +10856,9 @@ def _departure_note(save_path, before_count):
     def names(ds):
         ns = [d.get("name", "one") for d in ds]
         if len(ns) > _ROLL_CALL_MAX:
-            return _join_readable(ns[:2]) + f", and {len(ns) - 2} others"
+            return _join_readable(ns[:2]) + _say("departure_and_others",
+                                                 ", and {n} others",
+                                                 n=len(ns) - 2)
         return _join_readable(ns)
 
     grown = [d for d in new if d.get("reason") == "grown"]
@@ -10856,16 +10866,29 @@ def _departure_note(save_path, before_count):
     parts = []
     if grown:
         parts.append(
-            f"{names(grown)} has grown up and set off into the wild to live."
+            _say("departure_grown_one",
+                 "{names} has grown up and set off into the wild to live.",
+                 names=names(grown))
             if len(grown) == 1 else
-            f"{len(grown)} little ones have grown up and headed into the wild: "
-            f"{names(grown)}.")
+            _say("departure_grown_many",
+                 "{n} little ones have grown up and headed into the wild: "
+                 "{names}.", n=len(grown), names=names(grown)))
     if others:
         parts.append(
-            f"{names(others)} has set off for the wild."
+            # The two keys below were stranded when the desktop window went:
+            # registered, in every player's announcements.txt, and unreachable
+            # -- for exactly this event. Reusing them clears two orphans and
+            # avoids a third message meaning the same thing.
+            _say("wild_emigration_one",
+                 "{name} has gone to live in the wild.",
+                 name=names(others))
             if len(others) == 1 else
-            f"{len(others)} have set off for the wild: {names(others)}.")
-    return " ".join(parts) + " (You can see everyone who's left with 'look memorial'.)"
+            _say("wild_emigration_many",
+                 "Some have gone to live in the wild: {names}.",
+                 n=len(others), names=names(others)))
+    return " ".join(parts) + _say(
+        "departure_see_memorial",
+        " (You can see everyone who's left with 'look memorial'.)")
 
 
 

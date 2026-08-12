@@ -416,6 +416,47 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # The emotional beats: the send-off when someone leaves for the wild, the
+    # line introducing a newborn, and the list of who's expecting. All three
+    # were plain sentences in code.
+    import tff_announcements as _A_beat
+    _old_beat = {k: _A_beat.ANNOUNCEMENTS.get(k)
+                 for k in ("departure_grown_one", "wild_emigration_one",
+                           "meet_line", "expecting_title", "expecting_row")}
+    _A_beat.ANNOUNCEMENTS["departure_grown_one"] = "{names} is off to the woods."
+    _A_beat.ANNOUNCEMENTS["wild_emigration_one"] = "{name} went wandering."
+    _A_beat.ANNOUNCEMENTS["meet_line"] = "say hello to {name}, {a} {who}"
+    _st_beat = tff_engine.load_state()
+    _rem = _st_beat.setdefault("remembered", [])
+    _before = len(_rem)
+    _rem.append({"name": "Wisp", "reason": "grown"})
+    tff_engine.save_state(_st_beat)
+    _note = tff_play._departure_note(save, _before)
+    check("Wisp is off to the woods." in _note,
+          "departure_grown_one override -- the send-off for a young one who "
+          "grew up and left is file-editable", _note[:80])
+    _st_beat = tff_engine.load_state()
+    _st_beat["remembered"].append({"name": "Bramble", "reason": "old"})
+    tff_engine.save_state(_st_beat)
+    _note = tff_play._departure_note(save, _before + 1)
+    check("Bramble went wandering." in _note,
+          "the send-off for one who left for the wild reuses "
+          "wild_emigration_one -- a message stranded by the GUI retirement, "
+          "for exactly this event", _note[:80])
+    _st_beat = tff_engine.load_state()
+    _st_beat["remembered"] = _st_beat["remembered"][:_before]
+    tff_engine.save_state(_st_beat)
+    _meet = tff_play._meet_line({"name": "Pip", "species": "cat",
+                                 "colors": ["ash"], "sex": "F"})
+    check(_meet.startswith("say hello to Pip,"),
+          "meet_line override -- how a newborn is introduced is file-editable",
+          _meet[:60])
+    for _k, _v in _old_beat.items():
+        if _v is None:
+            _A_beat.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_beat.ANNOUNCEMENTS[_k] = _v
+
     # 'help' -- the verb table is built from tff_grammar, but the four blocks
     # under it, and the sentence above it, were hand-written English in code.
     import tff_announcements as _A_help

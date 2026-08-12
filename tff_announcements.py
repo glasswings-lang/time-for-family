@@ -1085,6 +1085,33 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- the send-off, the newborn, and who is expecting ----
+    # The emotional beats. Every one of these was a plain sentence in code:
+    # the words a park says when someone grows up and leaves, when someone is
+    # born, and when a pair is expecting. The ones for a creature who has left
+    # for the wild reuse wild_emigration_one / _many, which were stranded by
+    # the desktop window's retirement and are for exactly this.
+    "departure_grown_one":
+        "{names} has grown up and set off into the wild to live.",
+    "departure_grown_many":
+        "{n} little ones have grown up and headed into the wild: {names}.",
+    "departure_and_others":
+        ", and {n} others",
+    "departure_see_memorial":
+        " (You can see everyone who's left with 'look memorial'.)",
+    "meet_line":
+        "{name} - {a} {who}",
+    "meet_line_with_personality":
+        "{line}, {personality}",
+    "expecting_title":
+        "Expecting babies soon:",
+    "expecting_row":
+        "- {a} {kind} pair{where}{count}",
+    "expecting_where":
+        " in {room}",
+    "expecting_how_many":
+        " ({n} on the way)",
+
     # ---- the help text, in four blocks under the verb table ----
     # Each is separate so you can reword one without holding the others in
     # your head, and so blanking one turns that section off.
@@ -1586,6 +1613,16 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "departure_grown_one": "{names} = who grew up and left",
+    "departure_grown_many": "{n} = how many, {names} = who",
+    "departure_and_others": "{n} = how many more names there were",
+    "departure_see_memorial": "(no placeholders)",
+    "meet_line": "{name}, {a} = a/an, {who} = their colouring and sex",
+    "meet_line_with_personality": "{line} = the line above, {personality} = the personality they were born with",
+    "expecting_title": "(no placeholders)",
+    "expecting_row": "{a} = a/an, {kind} = the animal, {where}, {count}",
+    "expecting_where": "{room} = which room they are in",
+    "expecting_how_many": "{n} = how many babies are on the way",
     "help_table_intro": "(no placeholders)",
     "help_intro_extras": "(no placeholders)",
     "help_groups": "(no placeholders)",

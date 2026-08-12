@@ -695,11 +695,19 @@ is at **67**, down from 87.
    `creature_age_old`, `breed_tag_soon`, `breed_tag_too_old`, `room_heading`,
    `room_empty`, `room_care`. The `{a}` in both frames is worked out from the
    word that follows it, so a mood or a room type beginning with a vowel no
-   longer reads "a anxious cat". **Still hardcoded next door:** the
-   at-a-glance block a room falls back to past `_ROOM_CREATURE_CAP`
-   ("10 cats live here." / "Everyone here is content."), which is what a big
-   room actually shows -- so on Moss's park it is read MORE often than the
-   rows it replaces. Take that next.
+   longer reads "a anxious cat". (An earlier version of this note claimed the
+   at-a-glance block a big room falls back to was still hardcoded. It isn't --
+   `_room_at_a_glance` was already `_say`-ing every line. Checked 2026-08-11.)
+
+   **Part 2b — the emotional beats — done 2026-08-11.** The send-off
+   (`departure_grown_one` / `_many`, `departure_and_others`,
+   `departure_see_memorial`), the newborn introduction (`meet_line`,
+   `meet_line_with_personality`) and the expecting list (`expecting_title`,
+   `expecting_row`, `expecting_where`, `expecting_how_many`). The two
+   departures for a creature who left for the WILD reuse the stranded
+   `wild_emigration_one` / `_many` rather than adding a third message for the
+   same event -- the process rule below, applied. Still to do in 2b: the
+   memorial rows and the multi-room breeding summary.
 
    **help** — done 2026-08-11 too, but only half of it, and the half left is
    the bigger one. The sentence above the verb table and the four blocks under
