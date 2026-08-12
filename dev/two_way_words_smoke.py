@@ -184,6 +184,24 @@ def main():
     _rm["creatures"] = [c for c in _rm["creatures"]
                         if c.get("id") != "twoway_extra"]
 
+    print("\n-- and the name it gives a GROUP back to you --")
+    # 'All the baby cats -- no one to care for there right now.' The words in
+    # that phrase are the same tiers as everywhere else, but the label was
+    # built from the raw tier names plus a handful of code-side nouns, so it
+    # answered in our English however the file had been reworded. It is echoed
+    # back on nearly every bulk command.
+    check("wee one" in t.command(save, "pet all the baby cats"),
+          "a group is named back to you in YOUR stage word")
+    check("baby" not in t.command(save, "pet all the baby cats"),
+          "...and not in ours")
+    describing.write_text(
+        describing.read_text(encoding="utf-8")
+        .replace("call a bunch of them = ones",
+                 "call a bunch of them = souls"),
+        encoding="utf-8")
+    check("souls" in t.command(save, "move all the lonely ones to the village"),
+          "even the catch-all noun for a group is yours")
+
     print("\n-- the park's dials answer to the name you gave them --")
     # The last one-way file. settings.txt took your word in and the settings
     # list went on printing ours, from a table in code -- so you could rename

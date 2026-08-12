@@ -373,10 +373,11 @@ def _gifts_summary(cat):
     for g in gifts[-_ROLL_CALL_MAX:]:
         item = g.get("item", "something")
         giver = (g.get("from") or "").strip()
-        parts.append(f"{item} from {giver}" if giver else item)
+        parts.append(_say("gift_from", "{thing} from {giver}", thing=item,
+                          giver=giver) if giver else item)
     extra = len(gifts) - len(parts)
     if extra > 0:
-        parts.append(f"and {extra} more")
+        parts.append(_say("gifts_and_more", "and {n} more", n=extra))
     return _say("gifts_held", "Gifts: {gifts}.", gifts=_join_readable(parts))
 
 
@@ -1701,31 +1702,44 @@ def _group_label(filters, location_label):
     lonely ones', 'all the adult males in Indoor 1'. The most concrete category
     present becomes the noun (species > sex > stage); the rest are adjectives so
     the phrase reads naturally instead of trailing a bare 'ones'."""
+    # Every word in here comes from describing.txt. The filters carry the
+    # internal tier ('baby', 'lonely'), never the word for it -- so a park
+    # that calls a baby a wee one hears 'all the wee ones', not 'all the
+    # babies'. This phrase is echoed back on nearly every bulk command, and
+    # it used to answer in our English however the file had been reworded.
+    labels = describing_labels()
+
     def _sex_adj(sx):
-        labels = describing_labels()
         return labels[("sex", "male" if sx == "M" else "female")]
 
     adjs = []
     if "mood" in filters:
-        adjs.append(filters["mood"])
+        adjs.append(labels.get(("mood", filters["mood"]), filters["mood"]))
     if "bond" in filters:
-        adjs.append("bonded" if filters["bond"] == "paired" else "single")
+        adjs.append(labels[("bond", "paired" if filters["bond"] == "paired"
+                            else "single")])
+    stage_word = labels.get(("stage", filters.get("stage")),
+                            filters.get("stage"))
     if "species" in filters:
         noun = _species_word_plural(filters["species"])
         if "stage" in filters:
-            adjs.append(filters["stage"])
+            adjs.append(stage_word)
         if "sex" in filters:
             adjs.append(_sex_adj(filters["sex"]))
     elif "sex" in filters:
         if "stage" in filters:
-            adjs.append(filters["stage"])
-        noun = "males" if filters["sex"] == "M" else "females"
+            adjs.append(stage_word)
+        noun = labels[("sex_many", "male" if filters["sex"] == "M"
+                       else "female")]
     elif "stage" in filters:
-        noun = tff_engine.pluralize(filters["stage"], 2)
+        noun = tff_engine.pluralize(stage_word, 2)
     else:
-        noun = "ones" if ("mood" in filters or "bond" in filters) else "creatures"
-    label = "all the " + " ".join(adjs + [noun])
-    return f"{label} in {location_label}" if location_label else label
+        noun = labels[("group", "ones")] if ("mood" in filters
+                                             or "bond" in filters)             else labels[("group", "creatures")]
+    label = _say("group_label_all", "all the {what}",
+                 what=" ".join(adjs + [noun]))
+    return (_say("group_label_in", "{label} in {where}", label=label,
+                 where=location_label) if location_label else label)
 
 
 def known_verbs():

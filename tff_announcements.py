@@ -1085,6 +1085,16 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- naming a group back to you, and the gifts line ----
+    "group_label_all":
+        "all the {what}",
+    "group_label_in":
+        "{label} in {where}",
+    "gift_from":
+        "{thing} from {giver}",
+    "gifts_and_more":
+        "and {n} more",
+
     # ---- who is here with them ----
     "company_group":
         "{who} {names}",
@@ -1650,6 +1660,10 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "group_label_all": "{what} = the describing words and the noun, e.g. 'lonely adult cats'",
+    "group_label_in": "{label} = the group, {where} = the room or place",
+    "gift_from": "{thing} = the gift, {giver} = who gave it",
+    "gifts_and_more": "{n} = how many more gifts there were",
     "company_group": "{who} = partner / friends / little ones, {names} = who they are",
     "company_just_a_count": "{n} = how many, {who} = what they are to them (too many to name)",
     "memorial_row": "{name}, {kind} = the animal, {note} = what they were to anyone (often empty)",

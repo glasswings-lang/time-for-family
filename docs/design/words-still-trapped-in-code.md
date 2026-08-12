@@ -728,8 +728,20 @@ is at **67**, down from 87.
    by tier now (`_relation_tier`), and only the printing reads the file. Pinned
    in two_way_words_smoke; four checks fail on the old code.
 
-   Left: `_gifts_summary`'s two fragments, 2d (group labels, and the `_sex_adj`
-   inconsistency noted there), then 2e (the catalogs).
+   **Part 2d — done 2026-08-11**, along with `_gifts_summary`'s two fragments
+   (`gift_from`, `gifts_and_more`). The `_sex_adj` inconsistency this document
+   flagged had already been fixed; what was still wrong was bigger and next to
+   it. `_group_label` built the phrase echoed back on nearly every bulk
+   command out of the RAW TIER NAMES -- `filters["stage"]` is `"baby"`, the
+   internal key, never the word for it -- so a park that calls a baby a wee
+   one was still told "all the baby cats". Plus four code-side nouns:
+   males/females, bonded/single, ones/creatures. Six new describing.txt lines
+   and two keys (`group_label_all`, `group_label_in`); every word in the
+   phrase now comes from the file. Three checks in two_way_words_smoke, all
+   three fail on the old code.
+
+   Left: 2e (the catalogs) -- mechanical, each is a header, a row template and
+   a footer.
 
    **help** — done 2026-08-11 too, but only half of it, and the half left is
    the bigger one. The sentence above the verb table and the four blocks under

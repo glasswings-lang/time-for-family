@@ -1347,6 +1347,16 @@ _LABEL_LINE_KEYS = {
     "call two or more children": ("kin_many", "child"),
     "call two or more siblings": ("kin_many", "sibling"),
     "call two or more others close": ("kin_many", "close to"),
+    # The words a GROUP is called by when the park says a group back to you:
+    # 'all the lonely adult cats', 'all the bonded ones'. The singulars above
+    # were already yours; these were the plural and the catch-all nouns, in
+    # code, in the phrase echoed back on nearly every bulk command.
+    "call two or more males": ("sex_many", "male"),
+    "call two or more females": ("sex_many", "female"),
+    "call a paired one": ("bond", "paired"),
+    "call an unpaired one": ("bond", "single"),
+    "call a bunch of them": ("group", "ones"),
+    "call any creature at all": ("group", "creatures"),
 }
 _DEFAULT_LABELS = {
     ("stage", "baby"): "baby", ("stage", "adult"): "adult",
@@ -1361,6 +1371,9 @@ _DEFAULT_LABELS = {
     ("kin_many", "parent"): "parents", ("kin_many", "child"): "little ones",
     ("kin_many", "sibling"): "siblings",
     ("kin_many", "close to"): "companions",
+    ("sex_many", "male"): "males", ("sex_many", "female"): "females",
+    ("bond", "paired"): "bonded", ("bond", "single"): "single",
+    ("group", "ones"): "ones", ("group", "creatures"): "creatures",
 }
 
 
