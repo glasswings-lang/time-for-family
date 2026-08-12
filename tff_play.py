@@ -9463,8 +9463,10 @@ def _species_answers_so_far(answers):
     if not lines:
         return _say("blurb_nothing_yet",
                     "Nothing yet -- we're just getting started.")
-    return ("Here's what we have so far:\n" + "\n".join(lines)
-            + "\n(Say 'back' to redo the last one, or 'cancel' to drop it.)")
+    return _say("walkthrough_recap",
+                "Here's what we have so far:\n{answers}\n(Say 'back' to redo "
+                "the last one, or 'cancel' to drop it.)",
+                answers="\n".join(lines))
 
 
 def _split_gendered_names(answer):
@@ -10530,15 +10532,18 @@ def _advance_room_session(save_path, session, text, who=""):
     answer = _unquote(answer)
     if key == "name":
         if not answer or _is_skip(answer):
-            return ("I do need a name for the room. What should this kind of "
-                    "room be called? (Or say 'cancel'.)")
+            return _say("make_room_need_name",
+                        "I do need a name for the room. What should this kind "
+                        "of room be called? (Or say 'cancel'.)")
         rid = _room_author_id(answer)
         if not rid:
-            return ("I couldn't make a name out of that -- try letters, like "
-                    "'grotto' or 'sky nest'.")
+            return _say("make_room_bad_name",
+                        "I couldn't make a name out of that -- try letters, "
+                        "like 'grotto' or 'sky nest'.")
         if rid in ROOM_TYPES:
-            return (f"There's already a room called '{answer}'. Pick a "
-                    "different name.")
+            return _say("make_room_name_taken",
+                        "There's already a room called '{name}'. Pick a "
+                        "different name.", name=answer)
         answers["name"] = answer
     elif key == "species":
         if not _is_skip(answer) and answer:
@@ -10570,7 +10575,9 @@ def _advance_room_session(save_path, session, text, who=""):
     rid, err = build_and_write_room_type(answers)
     _set_room_session(save_path, None, who)
     if err:
-        return f"Hmm, I couldn't finish making it: {err} You can try again."
+        return _say("make_room_failed",
+                    "Hmm, I couldn't finish making it: {why} You can try "
+                    "again.", why=err)
     spec = ROOM_TYPES.get(rid, {})
     name = spec.get("name", rid)
     house = room_type_compatible_species(rid)
@@ -10685,8 +10692,9 @@ def _advance_species_session(save_path, session, text, who=""):
         answers.pop(_SPECIES_ANSWER_KEYS.get(_SPECIES_QUESTIONS[step][0], ""), None)
         session["answers"], session["step"] = answers, step
         _set_species_session(save_path, session, who)
-        return ("Alright, one step back -- forget what you said there.\n\n"
-                + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
+        return (_say("walkthrough_step_back",
+                     "Alright, one step back -- forget what you said there.")
+                + "\n\n" + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
 
     # Re-issuing the make command mid-walkthrough means "let me start over",
     # never "that's my answer".
@@ -10698,14 +10706,19 @@ def _advance_species_session(save_path, session, text, who=""):
         if seed:
             fresh = {"answers": {}, "step": 0}
             reply = _advance_species_session(save_path, fresh, seed, who)
-            return ("Starting the new animal over from the top.\n\n" + reply)
-        return ("Starting the new animal over from the top. (Say 'cancel' if "
-                "you'd rather stop altogether.)\n\n" + again)
+            return (_say("make_animal_restart",
+                         "Starting the new animal over from the top.")
+                    + "\n\n" + reply)
+        return (_say("make_animal_restart_hint",
+                     "Starting the new animal over from the top. (Say "
+                     "'cancel' if you'd rather stop altogether.)")
+                + "\n\n" + again)
 
     if key == "name":
         if not answer or _is_skip(answer):
-            return ("I do need a name to get started. What should this animal "
-                    "be called? (Or say 'cancel'.)")
+            return _say("make_animal_need_name",
+                        "I do need a name to get started. What should this "
+                        "animal be called? (Or say 'cancel'.)")
         singular, plural = answer, ""
         for sep in ("/", " or ", ","):
             if sep in answer:
@@ -10714,11 +10727,13 @@ def _advance_species_session(save_path, session, text, who=""):
                 break
         sid = _species_author_id(singular)
         if not sid:
-            return ("I couldn't make a name out of that -- try letters, like "
-                    "'owl' or 'sea dragon'.")
+            return _say("make_animal_bad_name",
+                        "I couldn't make a name out of that -- try letters, "
+                        "like 'owl' or 'sea dragon'.")
         if sid in SPECIES_DATA:
-            return (f"There's already a {singular} in the game. Pick a "
-                    "different name.")
+            return _say("make_animal_name_taken",
+                        "There's already a {name} in the game. Pick a "
+                        "different name.", name=singular)
         answers["name"] = singular
         answers["name_plural"] = plural
         # Somebody already living here answers to this name. Not a refusal --
@@ -10872,7 +10887,9 @@ def _advance_species_session(save_path, session, text, who=""):
     sid, err = build_and_write_species(answers)
     _set_species_session(save_path, None, who)
     if err:
-        return f"Hmm, I couldn't finish making it: {err} You can try again."
+        return _say("make_animal_failed",
+                    "Hmm, I couldn't finish making it: {why} You can try "
+                    "again.", why=err)
     word = _species_word(sid)
     plural = (SPECIES_DATA.get(sid, {}).get("spec", {}).get("name_plural")
               or (word + "s"))
@@ -10880,10 +10897,12 @@ def _advance_species_session(save_path, session, text, who=""):
     # animal doesn't have to share a generic room. A 'yes' next turn opens the
     # make-a-room wizard pre-set to this species (see _run_command).
     _set_room_offer(save_path, {"species": sid}, who)
-    return (f"Done -- {plural.lower()} live in your park now! "
-            f"Want to give them a room of their own, so they're not sharing "
-            f"with other animals? (yes / no) — or just 'adopt {word}' if a "
-            "room already suits them.")
+    return _say("make_animal_done",
+                "Done -- {kinds} live in your park now! Want to give them a "
+                "room of their own, so they're not sharing with other "
+                "animals? (yes / no) — or just 'adopt {kind}' if a room "
+                "already suits them.",
+                kinds=plural.lower(), kind=word)
 
 
 # Natural-phrasing preambles every text game eventually has to swallow: a

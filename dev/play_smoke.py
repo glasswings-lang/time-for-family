@@ -416,6 +416,35 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # The walkthrough's own words. Making a critter or a room is where a kin
+    # and a non-coder both actually spend their time, and every hint it gave
+    # when an answer didn't parse was wording nobody could change -- in the
+    # one flow that is nothing BUT a conversation.
+    import tff_announcements as _A_wt
+    _old_wt = {k: _A_wt.ANNOUNCEMENTS.get(k)
+               for k in ("make_animal_bad_name", "make_animal_name_taken",
+                         "walkthrough_step_back", "walkthrough_recap")}
+    _A_wt.ANNOUNCEMENTS["make_animal_bad_name"] = "hmm, letters please, love"
+    _A_wt.ANNOUNCEMENTS["make_animal_name_taken"] = "we've got a {name} already"
+    _A_wt.ANNOUNCEMENTS["walkthrough_step_back"] = "back one, then."
+    _A_wt.ANNOUNCEMENTS["walkthrough_recap"] = "so far:\n{answers}"
+    do("make a new critter")
+    check("letters please, love" in do("!!!"),
+          "the hint for a name that won't work is file-editable")
+    check("we've got a cat already" in do("cat"),
+          "...so is the one for a name already taken")
+    do("dustmoth")
+    check(do("review").startswith("so far:"),
+          "...so is the recap of what you've said")
+    check("back one, then." in do("back"),
+          "...so is the step-back")
+    do("cancel")
+    for _k, _v in _old_wt.items():
+        if _v is None:
+            _A_wt.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_wt.ANNOUNCEMENTS[_k] = _v
+
     # A name given in quote marks. Tamsin, helping Larch name a room:
     # `> make a new room called "roost"`. It worked, and the room was called
     # '"roost"' -- quote marks and all, in every line the park ever printed

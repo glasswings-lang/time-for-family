@@ -1087,6 +1087,37 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- making and editing a thing: the walkthrough's own words ----
+    # The hints when an answer doesn't parse, the collision refusals, the
+    # recap and the step-back. This is where a kin and a non-coder both
+    # spend their time, and it answered in wording nobody could change.
+
+    "walkthrough_recap":
+        "Here's what we have so far:\n{answers}\n(Say 'back' to redo the last one, or 'cancel' to drop it.)",
+    "walkthrough_step_back":
+        "Alright, one step back -- forget what you said there.",
+    "make_room_need_name":
+        "I do need a name for the room. What should this kind of room be called? (Or say 'cancel'.)",
+    "make_room_bad_name":
+        "I couldn't make a name out of that -- try letters, like 'grotto' or 'sky nest'.",
+    "make_room_name_taken":
+        "There's already a room called '{name}'. Pick a different name.",
+    "make_room_failed":
+        "Hmm, I couldn't finish making it: {why} You can try again.",
+    "make_animal_need_name":
+        "I do need a name to get started. What should this animal be called? (Or say 'cancel'.)",
+    "make_animal_bad_name":
+        "I couldn't make a name out of that -- try letters, like 'owl' or 'sea dragon'.",
+    "make_animal_name_taken":
+        "There's already a {name} in the game. Pick a different name.",
+    "make_animal_failed":
+        "Hmm, I couldn't finish making it: {why} You can try again.",
+    "make_animal_restart":
+        "Starting the new animal over from the top.",
+    "make_animal_restart_hint":
+        "Starting the new animal over from the top. (Say 'cancel' if you'd rather stop altogether.)",
+    "make_animal_done":
+        "Done -- {kinds} live in your park now! Want to give them a room of their own, so they're not sharing with other animals? (yes / no) — or just 'adopt {kind}' if a room already suits them.",
     # ---- the catalogs: what the park HAS, listed ----
     # The pattern here was consistent and backwards: in every one of
     # these the EMPTY state had a key and the content did not, so the
@@ -1714,6 +1745,19 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "walkthrough_recap": "{answers} = what you've said so far, one per line",
+    "walkthrough_step_back": "(no placeholders)",
+    "make_room_need_name": "(no placeholders)",
+    "make_room_bad_name": "(no placeholders)",
+    "make_room_name_taken": "{name} = the name you tried",
+    "make_room_failed": "{why} = what went wrong",
+    "make_animal_need_name": "(no placeholders)",
+    "make_animal_bad_name": "(no placeholders)",
+    "make_animal_name_taken": "{name} = the name you tried",
+    "make_animal_failed": "{why} = what went wrong",
+    "make_animal_restart": "(no placeholders)",
+    "make_animal_restart_hint": "(no placeholders)",
+    "make_animal_done": "{kinds} = plural name, {kind} = singular",
     "meters_overview_title": "(no placeholders)",
     "meters_overview_row": "{room}, {meters} = each thing you look after and how full it is",
     "meters_low_note": "{list} = which meters, in which rooms",
