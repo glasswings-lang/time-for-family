@@ -2184,6 +2184,20 @@ def main():
     # line had no way out of the question at all.
     for _w in ("you", "cancel", "back", "review", "skip"):
         check(_w in _kc, f"a kin can steer a walkthrough with '{_w}'")
+    # known_targets is the other half of what a kin's park mode asks the game:
+    # the names a move could be ABOUT, used to spot an action-emote whose verb
+    # isn't known yet. It listed rooms, creatures and species -- but only the
+    # built-in words 'village' and 'den', so a park that had RENAMED either
+    # (which the park itself then prints everywhere) had a real place its kins
+    # couldn't be seen naming. Areas are proper nouns the same way.
+    _tg = tff_play.known_targets(save)
+    _st_tg = tff_engine.load_state()
+    for _label, _nm in (("the village", tff_play._village_name(_st_tg)),
+                        ("the den", tff_play._den_name(_st_tg))):
+        check((_nm or "").lower() in _tg,
+              f"whatever this park calls {_label} is a name a kin can be seen "
+              f"using ({_nm!r})")
+
     # Making something. 'make' is handled BEFORE the verb parse, so it was in
     # no list of verbs -- and a caller filtering a kin's marked line on those
     # lists dropped every making command in silence. Larch, told in its own

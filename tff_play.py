@@ -1855,6 +1855,18 @@ def known_targets(save_path):
         names.add(((data.get("spec") or {}).get("name", "")).lower())
     names.update(_effective_aliases().get("species", {}))
     names.update(_load_everyone_words())
+    # The village and the den answer to whatever this park CALLS them, and a
+    # park that has renamed them mostly says the new name. Only the built-in
+    # words were here, so '*settles Luna into Elders Rest*' named a real place
+    # and was read as feeling. Areas are proper nouns for the same reason: a
+    # room lives in 'the woodland', and the park prints that.
+    for nm in (_village_name(state), _den_name(state)):
+        if nm:
+            names.add(nm.lower())
+    for room in state.get("rooms", []):
+        area = (room.get("area") or "").strip()
+        if area:
+            names.add(area.lower())
     return {n for n in names if len(n) >= 2}
 
 
