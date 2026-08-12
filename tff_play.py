@@ -6406,8 +6406,15 @@ def _focus_is_the_room(focus, room):
 
 
 
-def _name_taken(state, name, *, kind):
+def _name_taken(state, name, *, kind, ignore_id=None):
     """Why `name` can't be used, or None if it's free.
+
+    `ignore_id` is whoever is BEING renamed, so they don't collide with
+    themselves. The matching here is article-blind on purpose (so 'cat house'
+    finds 'the cat house'), which meant renaming a room to its own name with a
+    'the' on the front was refused as a clash -- with itself. From the play
+    log: `rename living room to the living room` -> "There's already a room
+    called living room."
 
     Rooms and creatures share ONE namespace on purpose. They didn't, and the
     result was that a player could name a cat "Indoor 1": after that, `rename
@@ -6425,12 +6432,16 @@ def _name_taken(state, name, *, kind):
                     "could tell who you meant. Pick something with a bit more "
                     "to it.", name=name)
     for r in state.get("rooms", []):
+        if r.get("id") == ignore_id:
+            continue
         if _name_key(r.get("name")) == low:
             return _say("rename_room_name_taken",
                         "There's already a room called {name}. Two things "
                         "with one name makes every command ambiguous -- pick "
                         "another.", name=r.get("name"))
     for c in all_creatures(state):
+        if c.get("id") == ignore_id:
+            continue
         if _name_key(c.get("name")) == low:
             return _say("rename_creature_name_taken",
                         "There's already someone called {name} here. Pick "
@@ -6496,7 +6507,8 @@ def rename(save_path, creature, new_name):
                 return _say("rename_ask_new_name",
                             "What should the new name be? Say: rename {name} "
                             "to <new name>.", name=room["name"])
-            taken = _name_taken(state, new_name, kind="room")
+            taken = _name_taken(state, new_name, kind="room",
+                                ignore_id=room.get("id"))
             if taken:
                 return taken
             old = room["name"]
@@ -6550,7 +6562,8 @@ def rename(save_path, creature, new_name):
         return _say("rename_need_new_name",
                     "What should the new name be? Say: rename <creature> to "
                     "<new name>.")
-    taken = _name_taken(state, new_name, kind="creature")
+    taken = _name_taken(state, new_name, kind="creature",
+                        ignore_id=cat.get("id"))
     if taken:
         return taken
     # Duplicates can't be told apart by name, so asking "which one?" would just

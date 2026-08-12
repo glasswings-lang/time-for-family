@@ -661,6 +661,33 @@ def main():
     check("pebble" in r.lower() and _is_named("Pebble"),
           "'rename <creature> to Pebble' -> renamed", r[:80])
 
+    # Renaming a thing to its own name with an article on the front. The
+    # collision check is article-blind on purpose (so 'cat house' finds 'the
+    # cat house'), which meant it matched the room against ITSELF and refused:
+    # 'rename living room to the living room' -> "There's already a room
+    # called living room." From Moss's play log, 2026-08-12.
+    _st_self = tff_engine.load_state()
+    _rm_self = _st_self["rooms"][0]["name"]
+    r = do("rename %s to the %s" % (_rm_self, _rm_self))
+    check("already a room called" not in r.lower(),
+          "a room can be renamed to its own name with a 'the' on the front -- "
+          "it isn't a clash with anything but itself", r[:90])
+    _rooms_now = [rm["name"] for rm in tff_engine.load_state()["rooms"]]
+    check(("the " + _rm_self) in _rooms_now,
+          "...and the rename actually lands", str(_rooms_now)[:80])
+    do("rename the %s to %s" % (_rm_self, _rm_self))     # put it back
+    # A real clash between two DIFFERENT rooms is still refused -- that is
+    # what the check is for, and the fix must not open it up.
+    # Rooms and creatures share one namespace, so a creature's name is the
+    # clash that's always available here -- there may only be one room.
+    _someone = next((c["name"] for rm in tff_engine.load_state()["rooms"]
+                     for c in rm.get("creatures") or []), None)
+    if _someone:
+        r = do("rename %s to the %s" % (_rm_self, _someone))
+        check("already someone called" in r.lower(),
+              "but a name that belongs to somebody ELSE is still refused",
+              r[:80])
+
     # A typo'd name now offers a guess AND lets you answer by typing it: the
     # 'did you mean?' is interactive, not a dead end.
     r = do("rename Pebbel to Rocky")
