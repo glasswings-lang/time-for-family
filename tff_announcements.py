@@ -80,6 +80,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "settings_header": "The park's settings:",
     "settings_how_to_change": "Say 'settings all' for the rest, or 'change "
                               "<the one you mean>'.",
+    # A paging word said when no long list is open. Four wrong answers used to
+    # come out here instead, the worst of them offering to learn 'more' as a
+    # misspelling of 'move'.
+    "paging_nothing_open": "There's no list open just now -- '{word}' is for "
+                           "when I've shown you a long one and there's more "
+                           "of it.",
     "settings_ask": "The {thing}. What should it be now? (right now: {current})",
     # A partial dial name that fits more than one. Asks rather than guessing,
     # and rather than dead-ending on "that isn't a critter".
@@ -1879,6 +1885,7 @@ _ANNOUNCEMENT_DOCS = {
                               "'slower' or 'faster'",
     "settings_header": "(no placeholders)",
     "settings_how_to_change": "(no placeholders)",
+    "paging_nothing_open": "{word} = the paging word they said",
     "settings_ask": "{thing} = the dial's name, {current} = what it is now",
     "settings_which": "{options} = the dial names the partial name could mean",
     "settings_changed": "{thing} = the dial's name, {value} = its new value",

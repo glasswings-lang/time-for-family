@@ -1869,6 +1869,18 @@ def main():
     check("all of them" in r.lower() and "pageroom13" in r.lower(),
           "'all' opens the whole survey at once", r[:70])
 
+    # A paging word with no list open. Four different wrong answers came out
+    # of here -- 'next' got "I don't know the word 'next' yet" (it does),
+    # 'all' got "You don't have any everyone right now", 'back a page' walked
+    # you out of the room, and 'more' got offered as a misspelling of 'move',
+    # which if you said yes would have broken paging for good.
+    for _word in ("next", "more", "all", "back a page"):
+        _r = dpl(_word)          # the 'all' above closed the session
+        check("no list open" in _r.lower(),
+              f"'{_word}' with nothing to page says the list has closed", _r[:90])
+        check("did you mean" not in _r.lower(),
+              f"...and '{_word}' is never offered as a typo for a verb", _r[:90])
+
     # --- Brick 4a: the village / den can be renamed like any room (public),
     #     and the new name shows everywhere; the built-in words never break. ---
     dpl("leave")

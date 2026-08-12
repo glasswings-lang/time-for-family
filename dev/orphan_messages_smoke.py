@@ -44,7 +44,7 @@ import tff_announcements as A  # noqa: E402
 
 # Measured 2026-08-03, all of them stranded by the GUI retirement. Lower this
 # as they get wired up or retired; never raise it to make a run pass.
-ALLOWED_ORPHANS = 72
+ALLOWED_ORPHANS = 67
 
 
 def orphans():

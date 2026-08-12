@@ -11271,6 +11271,17 @@ def _run_command(save_path, text, who=""):
         if _dir is not None:
             return _advance_page(save_path, page_session, _dir, who)
         _set_page_session(save_path, None, who)
+    elif _paging_intent(text) is not None:
+        # A paging word with nothing to page. Falling through gave four
+        # different wrong answers, none of them true: 'next' got "I don't know
+        # the word 'next' yet" (it does), 'more' got offered as a typo for
+        # 'move' -- teach that and paging breaks -- 'all' got "You don't have
+        # any everyone right now", and 'back a page' walked you out of the
+        # room. Say the real reason instead: the list has closed.
+        return _say("paging_nothing_open",
+                    "There's no list open just now -- '{word}' is for when "
+                    "I've shown you a long one and there's more of it.",
+                    word=text.strip().lower().strip(" .,!?"))
 
 
     # A pending "want them a room of their own?" offer (just after a new species
