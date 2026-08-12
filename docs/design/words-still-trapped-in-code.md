@@ -782,3 +782,35 @@ before Moss spotted that this work and the orphan pile were the same job —
 by then nine new keys duplicated a stranded message for the same event, which
 is the exact confusion the orphan pile IS. Every batch since has cleared both
 at once.
+
+---
+
+## What is left, measured 2026-08-12
+
+`dev/hardcoded_sentences_smoke.py` reads **173** (207 at the start of the day):
+156 in `tff_play`, 7 in `tff_play_core`, and a handful each in `tff_server` /
+`tff_carer` / `tff_aliases`. `orphan_messages_smoke` reads 65.
+
+Grouped by where they sit, largest first:
+
+1. **Making and editing a thing** — `_advance_species_session`,
+   `_advance_room_session`, `_edit_values_for`, `_species_answers_so_far`,
+   `_edit_field_current`. Roughly 40. The hints when an answer doesn't parse
+   ("I couldn't make a name out of that -- try letters, like 'owl' or 'sea
+   dragon'"), the collision refusals, the recap. **Take these next.** It is
+   where a kin and a non-coder actually spend their time, it is the flow Larch
+   was in when the park went quiet on it, and a walkthrough that answers in
+   words you cannot change is a conversation you cannot have in your own
+   language.
+2. **The `words` command's description of each word file** — 15, one per file
+   ("Walkthrough — your skip / cancel / done words"). Mechanical, and they are
+   labels ABOUT the player's own files, which is its own small irony.
+3. **Group refusals** — "You don't have any {} right now", "Gave every {} some
+   love: {}", "{} is already in {}". Part 2d freed the group LABEL; these are
+   the sentences the label sits inside.
+4. **Teaching and forgetting a word** — `taught`, `forget`, 8 between them.
+5. The tail: the away report, paging internals, `_setting_value_words`'
+   explanation of what a dial's value means, and the top-up notices.
+
+Nothing here is a bug. Every one of them works. They are the lines Moss
+cannot reach, in a game whose stated rule is that she can reach all of them.
