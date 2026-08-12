@@ -416,6 +416,27 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # A question that sends you somewhere must not cost you the answer.
+    # Larch, making a roost (2026-08-12): asked what it takes to build one, it
+    # said 'stone 5, wood 3'; the park answered "I don't know of 'wood' to
+    # build with. Say 'items' to see what there is to dig up." It said
+    # 'items' -- and the park threw the half-made room away. The next line was
+    # 'skip', which that same question had offered, and there was nothing left
+    # to skip.
+    do("make a room")
+    do("wording nook")                     # name
+    do("you pick")                         # who lives here
+    do("food, water")                      # what you look after
+    r = do("items")                        # the way out the refusal offered
+    check("left those questions" not in r.lower(),
+          "a read-only word mid-walkthrough doesn't throw the room away",
+          r[:80])
+    check("what does it take to build" in r.lower(),
+          "...it answers, then asks the question again", r[-90:])
+    r = do("skip")
+    check("don't know the word" not in r.lower(),
+          "...and the walkthrough is still there to finish", r[:80])
+
     # The catalogs -- what the park HAS, listed. The pattern was consistent
     # and backwards: in every one of these the EMPTY state had a key and the
     # content did not, so the park could tell you in your own words that it

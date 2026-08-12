@@ -11085,6 +11085,58 @@ def _breaks_out_of_walkthrough(text, field=None):
     return False
 
 
+# Words you can say mid-question WITHOUT losing what you were making. A bare
+# verb otherwise means "I'm done with these questions", which is right for
+# 'look' or 'adopt' -- you've changed your mind. It is exactly wrong for the
+# handful of verbs that only READ something back, because those are what a
+# question sends you to go and find out.
+#
+# From Larch, making a roost, 2026-08-12. Asked what it takes to build one, it
+# answered 'stone 5, wood 3'; the park said "I don't know of 'wood' to build
+# with. Say 'items' to see what there is to dig up." It said 'items' -- and
+# the park threw the whole room away: "Okay -- I've left those questions.
+# Nothing was saved or changed." The next line was 'skip', which that same
+# question had offered, and by then there was nothing left to skip.
+#
+# An instruction the game gives you, inside a question, must not cost you the
+# answer.
+# Canonical verb GROUPS, not the words -- 'items' is the group "things".
+_WALKTHROUGH_PEEK = ("things", "help", "words")
+
+
+def _walkthrough_peek_verb(text):
+    """The bare read-only verb this line is, or None."""
+    low = (text or "").strip().lower().strip(" .,!?")
+    if not low or " " in low:
+        return None
+    try:
+        group = (tff_vocab.verb_word_map().get(low)
+                 or _effective_aliases().get("verbs", {}).get(low))
+    except Exception:
+        group = None
+    return group if group in _WALKTHROUGH_PEEK else None
+
+
+def _peek_and_reask(save_path, text, question, who="", setter=None,
+                    session=None):
+    """Answer a read-only verb mid-walkthrough, then ask the question again.
+
+    The session is put back exactly as it was -- this is a glance sideways,
+    not a step. The question is repeated because by the time a list of
+    diggable items has been read out, nobody remembers the wording of what
+    they were being asked.
+
+    The session has to come DOWN for the duration of the peek: leave it up and
+    the command runs straight back into the walkthrough branch that sent it
+    here, and recurses until the stack gives out."""
+    setter(save_path, None, who)
+    try:
+        out = command(save_path, text, who=who)
+    finally:
+        setter(save_path, session, who)
+    return out + "\n\n" + question
+
+
 def _left_walkthrough(save_path, text, who=""):
     """Abandon whatever walkthrough was open (already cleared by the caller) and
     run `text` as an ordinary command, with a gentle note so the player knows
@@ -11373,12 +11425,24 @@ def _run_command(save_path, text, who=""):
     # only one is ever active at a time.)
     species_session = _get_species_session(save_path, who)
     if species_session is not None:
+        if _walkthrough_peek_verb(text):
+            _step = int(species_session.get("step", 0) or 0)
+            _step = min(_step, len(_SPECIES_QUESTIONS) - 1)
+            return _peek_and_reask(save_path, text,
+                                   _ask_prompt(_SPECIES_QUESTIONS[_step][1]),
+                                   who, _set_species_session, species_session)
         if _breaks_out_of_walkthrough(text, _species_step_field(species_session)):
             _set_species_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who)
         return _advance_species_session(save_path, species_session, text, who)
     room_session = _get_room_session(save_path, who)
     if room_session is not None:
+        if _walkthrough_peek_verb(text):
+            _step = int(room_session.get("step", 0) or 0)
+            _step = min(_step, len(_ROOM_QUESTIONS) - 1)
+            _q = _ROOM_QUESTION_BY_KEY[_ROOM_QUESTIONS[_step][0]]
+            return _peek_and_reask(save_path, text, _ask_prompt(_q), who,
+                                   _set_room_session, room_session)
         if _breaks_out_of_walkthrough(text):
             _set_room_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who)
