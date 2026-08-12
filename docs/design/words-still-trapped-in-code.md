@@ -706,8 +706,18 @@ is at **67**, down from 87.
    `expecting_row`, `expecting_where`, `expecting_how_many`). The two
    departures for a creature who left for the WILD reuse the stranded
    `wild_emigration_one` / `_many` rather than adding a third message for the
-   same event -- the process rule below, applied. Still to do in 2b: the
-   memorial rows and the multi-room breeding summary.
+   same event -- the process rule below, applied. The memorial rows and the multi-room
+   breeding summary followed the same day (`memorial_row`, `memorial_note`,
+   `memorial_gift_from`, `memorial_gift_given`, and the ten breeding-summary
+   keys). **Part 2b is clear.** No stranded twins existed for these -- the
+   orphaned breeding messages are per-PAIR and keyed on `pair_id`, a different
+   shape and a jargon word; they want retiring, not wiring up.
+
+   What's left of the audit, in the order I'd take it: 2c (relationship
+   words -- partner / friend / parent / little one / sibling / companion,
+   which want a `park_words/` file of their own rather than announcement keys,
+   since they are words not sentences), 2d (group labels, and the `_sex_adj`
+   inconsistency noted there), then 2e (the catalogs).
 
    **help** — done 2026-08-11 too, but only half of it, and the half left is
    the bigger one. The sentence above the verb table and the four blocks under

@@ -1085,6 +1085,37 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- the memorial rows, and breeding more than one room at once ----
+    "memorial_row":
+        "- {name} the {kind}{note}",
+    "memorial_note":
+        " — {note}",
+    "memorial_gift_from":
+        "who {giver} gave the {thing} to",
+    "memorial_gift_given":
+        "who was given the {thing}",
+    "breed_nowhere_for_group":
+        "There's nowhere to breed for {label} - breeding happens in rooms, "
+        "not the village or the den.",
+    "breed_new_litters":
+        "New litters in {rooms}.",
+    "breed_room_gained":
+        "{room} (+{n}){more}",
+    "breed_some_missed":
+        " ({n} didn't catch, breed again)",
+    "breed_expecting_one":
+        "{rooms} is expecting.",
+    "breed_expecting_many":
+        "{rooms} are expecting.",
+    "breed_expecting_lots":
+        "{n} more pairs are expecting, on the way.",
+    "breed_others_quiet_one":
+        "The other {n} room is resting or waiting for a pair.",
+    "breed_others_quiet_many":
+        "The other {n} rooms are resting or waiting for a pair.",
+    "breed_nothing_this_time":
+        "Nothing bred this time.",
+
     # ---- the send-off, the newborn, and who is expecting ----
     # The emotional beats. Every one of these was a plain sentence in code:
     # the words a park says when someone grows up and leaves, when someone is
@@ -1613,6 +1644,20 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "memorial_row": "{name}, {kind} = the animal, {note} = what they were to anyone (often empty)",
+    "memorial_note": "{note} = the clause about gifts and who they were close to",
+    "memorial_gift_from": "{giver} = who gave it, {thing} = the gift",
+    "memorial_gift_given": "{thing} = the gift they were given",
+    "breed_nowhere_for_group": "{label} = the group you asked to breed",
+    "breed_new_litters": "{rooms} = the rooms with new babies",
+    "breed_room_gained": "{room}, {n} = how many were born, {more} = the note about pairs that missed",
+    "breed_some_missed": "{n} = how many pairs didn't catch",
+    "breed_expecting_one": "{rooms} = the one room expecting",
+    "breed_expecting_many": "{rooms} = the rooms expecting",
+    "breed_expecting_lots": "{n} = how many more pairs",
+    "breed_others_quiet_one": "{n} = always 1 here",
+    "breed_others_quiet_many": "{n} = how many rooms were quiet",
+    "breed_nothing_this_time": "(no placeholders)",
     "departure_grown_one": "{names} = who grew up and left",
     "departure_grown_many": "{n} = how many, {names} = who",
     "departure_and_others": "{n} = how many more names there were",

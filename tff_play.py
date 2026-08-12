@@ -3893,9 +3893,12 @@ def _memorial_note(entry):
             bits.append(_say("memorial_gift",
                              "who you gave the {thing} to", thing=item)
                         if giver.lower() in ("", "_you")
-                        else f"who {giver} gave the {item} to")
+                        else _say("memorial_gift_from",
+                                  "who {giver} gave the {thing} to",
+                                  giver=giver, thing=item))
         elif item:
-            bits.append(f"who was given the {item}")
+            bits.append(_say("memorial_gift_given",
+                             "who was given the {thing}", thing=item))
     close = entry.get("close_to") or []
     if close:
         bits.append(_say("memorial_close",
@@ -3903,7 +3906,7 @@ def _memorial_note(entry):
                          who=_join_readable(close[:2])))
     if not bits:
         return ""
-    return " — " + _join_readable(bits)
+    return _say("memorial_note", " — {note}", note=_join_readable(bits))
 
 
 def _memorial_view(state, save_path=None, who="", query=""):
@@ -3942,7 +3945,8 @@ def _memorial_view(state, save_path=None, who="", query=""):
         name = r.get("name", "?")
         sp = _species_word(r.get("species", "cat"))
         note = _memorial_note(r)
-        rows.append(f"  - {name} the {sp}{note}")
+        rows.append("  " + _say("memorial_row", "- {name} the {kind}{note}",
+                                name=name, kind=sp, note=note))
     title = (_say("memorial_title_search",
                   "In memory -- matching '{query}'", query=query) if q
              else _say("memorial_title",
@@ -6136,8 +6140,10 @@ def _breed_group(state, group):
             seen.add(loc["id"])
             rooms.append(loc)
     if not rooms:
-        return (f"There's nowhere to breed for {group['label']} - breeding "
-                "happens in rooms, not the village or the den.")
+        return _say("breed_nowhere_for_group",
+                    "There's nowhere to breed for {label} - breeding happens "
+                    "in rooms, not the village or the den.",
+                    label=group["label"])
     # A group that lands on exactly one room ('breed the birds' -> the one
     # aviary, 'breed glade' -> Glade 4) reads best as the plain single-room
     # message, not a one-item 'Elsewhere -' summary.
@@ -6162,9 +6168,11 @@ def _breed_group(state, group):
         born = _park_population(state) - before
         # Flag stragglers so a repeat 'breed all' (which lands the pairs that
         # missed their roll) isn't a surprise.
-        more = f" ({misses} didn't catch, breed again)" if misses else ""
+        more = (_say("breed_some_missed", " ({n} didn't catch, breed again)",
+                     n=misses) if misses else "")
         if born > 0:
-            litters.append(f"{target['name']} (+{born}){more}")
+            litters.append(_say("breed_room_gained", "{room} (+{n}){more}",
+                                room=target["name"], n=born, more=more))
         else:
             expecting.append(target["name"])
     _save(state)
@@ -6178,20 +6186,30 @@ def _breed_group(state, group):
     # reply stays bounded however big the park grows.
     parts = []
     if litters:
-        parts.append("New litters in " + _cap_and_tally(
-            litters, "room") + ".")
+        parts.append(_say("breed_new_litters", "New litters in {rooms}.",
+                          rooms=_cap_and_tally(litters, "room")))
     if expecting:
         n = len(expecting)
         if n <= _ROLL_CALL_MAX:
-            verb = "is" if n == 1 else "are"
-            parts.append(f"{_join_readable(expecting)} {verb} expecting.")
+            parts.append(_say("breed_expecting_one", "{rooms} is expecting.",
+                              rooms=_join_readable(expecting))
+                         if n == 1 else
+                         _say("breed_expecting_many", "{rooms} are expecting.",
+                              rooms=_join_readable(expecting)))
         else:
-            parts.append(f"{n} more pairs are expecting, on the way.")
+            parts.append(_say("breed_expecting_lots",
+                              "{n} more pairs are expecting, on the way.",
+                              n=n))
     if quiet:
-        thing = "room is" if quiet == 1 else "rooms are"
-        parts.append(f"The other {quiet} {thing} resting or waiting "
-                     "for a pair.")
-    return " ".join(parts) if parts else "Nothing bred this time."
+        parts.append(_say("breed_others_quiet_one",
+                          "The other {n} room is resting or waiting for a "
+                          "pair.", n=quiet)
+                     if quiet == 1 else
+                     _say("breed_others_quiet_many",
+                          "The other {n} rooms are resting or waiting for a "
+                          "pair.", n=quiet))
+    return " ".join(parts) if parts else _say("breed_nothing_this_time",
+                                              "Nothing bred this time.")
 
 
 def breed(save_path, room, who=""):

@@ -416,6 +416,35 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # The memorial roster, and breeding more than one room at once.
+    import tff_announcements as _A_mem
+    _old_mem = {k: _A_mem.ANNOUNCEMENTS.get(k)
+                for k in ("memorial_row", "breed_nowhere_for_group")}
+    _A_mem.ANNOUNCEMENTS["memorial_row"] = "* {name}, once a {kind}{note}"
+    _A_mem.ANNOUNCEMENTS["breed_nowhere_for_group"] = (
+        "{label} have no nursery, love.")
+    _st_mem = tff_engine.load_state()
+    _st_mem.setdefault("remembered", []).append(
+        {"name": "Willow", "species": "cat", "reason": "grown"})
+    tff_engine.save_state(_st_mem)
+    r = do("look memorial")
+    check("* Willow, once a cat" in r,
+          "memorial_row override -- every line of the in-memory roster is "
+          "file-editable", r[:120])
+    _st_mem = tff_engine.load_state()
+    _st_mem["remembered"] = [d for d in _st_mem["remembered"]
+                             if d.get("name") != "Willow"]
+    tff_engine.save_state(_st_mem)
+    r = do("breed the village")
+    check("no nursery, love" in r,
+          "breed_nowhere_for_group override -- the refusal when a group has "
+          "no room to breed in is file-editable", r[:100])
+    for _k, _v in _old_mem.items():
+        if _v is None:
+            _A_mem.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_mem.ANNOUNCEMENTS[_k] = _v
+
     # The emotional beats: the send-off when someone leaves for the wild, the
     # line introducing a newborn, and the list of who's expecting. All three
     # were plain sentences in code.
