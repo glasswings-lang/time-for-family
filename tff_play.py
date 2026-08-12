@@ -3729,7 +3729,8 @@ def _did_you_mean_creature(state, phrase):
         parts.append("a creature named " + _join_or(near))
     if parts:
         msg = _say("dym_creature", "I couldn't find '{token}'. Did you mean "
-                   "{options}?", token=p, options=" or ".join(parts))
+                                   "{options}? Say yes, or name the one you "
+                                   "mean.", token=p, options=" or ".join(parts))
         # Concrete near-names -> make it answerable: raise so command() remembers
         # the original line and the player can just type one of the names.
         if near:
@@ -3804,8 +3805,9 @@ def _did_you_mean_room(state, phrase):
     near = _near_rooms(state, phrase)
     if near:
         raise _DidYouMean(
-            _say("dym_room", "There's no room called '{token}'. Did you mean "
-                 "{options}?", token=p, options=_join_readable(near)),
+            _say("dym_room", "There's no room called '{token}'. Did you "
+                             "mean {options}? Say yes, or name the one you "
+                             "mean.", token=p, options=_join_readable(near)),
             miss=p, options=near)
     return _say("miss_room_list",
                 "There's no room called '{token}'. Your rooms are: {options}.",
@@ -5552,8 +5554,9 @@ def _did_you_mean_meter(state, phrase):
         # Verb-neutral on purpose: this fires on a LOOK as well as a fill, and
         # promising to "top it up" when someone only asked to look at a meter
         # reads as the game doing something they didn't ask for.
-        _say("dym_meter", "I couldn't find a meter called '{token}'. Did you "
-             "mean {options}? Say it again and I'll sort it.",
+        _say("dym_meter", "I couldn't find a meter called '{token}'. Did "
+                          "you mean {options}? Say yes, or name the one you "
+                          "mean.",
              token=p, options=_join_readable(near)),
         miss=p, options=near)
 
@@ -6079,9 +6082,9 @@ def _breed_one(state, target):
                 _a, _b, _left = _near
                 return _say(
                     "breed_still_bonding",
-                    "{cat_a_name} and {cat_b_name} are still bonding - about "
-                    "{remaining} until they pair. They'll pair on their own; "
-                    "come back then.",
+                    "{cat_a_name} and {cat_b_name} are still bonding — "
+                    "about {remaining} until they pair. They'll pair on "
+                    "their own; come back then.",
                     cat_a_name=_a.get("name", "one of them"),
                     cat_b_name=_b.get("name", "the other"),
                     remaining=format_age_for_list(
@@ -6092,7 +6095,7 @@ def _breed_one(state, target):
                 _a, _b, _left = _near
                 return _say(
                     "breed_still_growing",
-                    "{cat_a_name} and {cat_b_name} are still growing up - "
+                    "{cat_a_name} and {cat_b_name} are still growing up — "
                     "about {remaining} until they're old enough to start "
                     "bonding.",
                     cat_a_name=_a.get("name", "one of them"),
@@ -6698,7 +6701,7 @@ def give(save_path, item_phrase, creature_phrase, who=""):
                     "toy mouse to Mittens. Say 'things' to see what you have.")
     if not stock:
         return _say("give_nothing_to_give",
-                    "You haven't got anything to give yet -- dig in the park "
+                    "You haven't got anything to give yet — dig in the park "
                     "and see what turns up.")
     # Which thing? Exact first, then a forgiving partial, then ask.
     key = _resolve_gift_item(item_phrase, stock)   # raises _DidYouMean / _Ambiguous
@@ -6761,12 +6764,12 @@ def things(save_path):
     stock = tff_engine.giftable_items(state)
     if not stock:
         return _say("give_nothing_to_give",
-                    "You haven't got anything to give yet -- dig in the park "
+                    "You haven't got anything to give yet — dig in the park "
                     "and see what turns up.")
     rows = [f"  - {name} ({count}) - {desc}" if desc else f"  - {name} ({count})"
             for name, (count, desc) in sorted(stock.items())]
     return _say("things_title",
-                "Things you could give someone:") + "\n" + "\n".join(rows)
+                "Things you could give someone, or spend on a room slot:") + "\n" + "\n".join(rows)
 
 
 def tidy_names(save_path):
@@ -9841,8 +9844,10 @@ def _start_edit_session(save_path, rest, who=""):
                 "right now: {rooms}.",
                 token=text, kind=kind, rooms=_room_list_of(save_path))
         return _begin_room_edit(save_path, text, who)
-    return _say("edit_no_target", "I couldn't find a critter or a room called "
-                "'{token}'. Your critters: {crit}. Your rooms: {rooms}.",
+    return _say("edit_no_target", "I couldn't find a critter, a room or a "
+                                  "park setting called '{token}'. Your "
+                                  "critters: {crit}. Your rooms: {rooms}. "
+                                  "Say 'settings' to hear the park's dials.",
                 token=text, crit=_loaded_species_list(), rooms=_loaded_room_list())
 
 

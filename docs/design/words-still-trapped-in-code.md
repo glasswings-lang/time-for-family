@@ -765,8 +765,15 @@ is at **67**, down from 87.
    ones (`move = what it does`), which would sit beside actions.txt where the
    verb's own words already live. The second is more in keeping; it is also
    more work. Ask before building either.
-3. Twelve older keys whose code fallback differs from their shipped line.
-   Harmless until the words file goes missing; untidy always.
+3. **~~Twelve older keys whose code fallback differs from their shipped
+   line~~** — done 2026-08-11, and NOT harmless. The direction varied: eight
+   fallbacks were stale, but on four the CODE held the better wording and the
+   player never saw it, because the shipped line is what actually prints.
+   `miss_actions_hint` is the sharp one — a long comment above it explains why
+   the old seven-verb list was replaced, and the replacement went into a string
+   nothing prints, so the wall Moss hit was still there. Fixed both ways, and
+   `announcement_registry_smoke` now compares the two copies so they can't part
+   again.
 
 ### The one process rule worth keeping
 

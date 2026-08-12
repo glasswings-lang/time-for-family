@@ -14,6 +14,14 @@ the line reads fine, it just isn't yours.
 Also checks the reverse: a key defined but never spoken is dead weight in the
 player's words file, an entry they could edit forever with nothing to show.
 
+And that the two copies of a message AGREE. `_say(key, default)` carries a
+code-side fallback for a missing words file; DEFAULT_ANNOUNCEMENTS holds the
+line the player actually reads. Twelve had drifted apart, and the direction
+varied: sometimes the fallback was stale, but four times the CODE held the
+better wording and nobody ever saw it -- including one with a long comment
+above it explaining why it had been rewritten, to a string nothing prints.
+Invisible from either side alone; you have to hold both up together.
+
 Run from project root:   python dev/announcement_registry_smoke.py
 Reads two files; changes nothing. Exit 0 = clean.
 """
@@ -74,6 +82,44 @@ def main():
           "...and every one says which {placeholders} it takes",
           "undocumented: " + ", ".join(undocumented[:8])
           + (" ..." if len(undocumented) > 8 else ""))
+
+    # The two copies of a message must AGREE. `_say(key, default)` carries a
+    # code-side fallback for when the words file is missing, and the shipped
+    # line in DEFAULT_ANNOUNCEMENTS is what the player actually reads. They
+    # drifted apart on twelve keys, and the direction varied: sometimes the
+    # fallback was stale, but four times the CODE held the better wording and
+    # the player never saw it. A comment above one of them explained at length
+    # why it had been rewritten -- to a string nothing prints. Nobody can spot
+    # this from either side alone; you have to hold both up together.
+    # Read the shipped wording out of the SOURCE rather than importing it:
+    # this smoke deliberately never loads the game (see the header), and a
+    # module import here would need the sandbox dance for no gain.
+    shipped_text = {}
+    for node in ast.walk(ast.parse(ann)):
+        if (isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Dict)
+                and any(getattr(t, "id", "") == "DEFAULT_ANNOUNCEMENTS"
+                        for t in node.targets)):
+            for k, v in zip(node.value.keys, node.value.values):
+                if (isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
+                        and isinstance(v.value, str)):
+                    shipped_text[k.value] = v.value
+    drifted = []
+    for node in ast.walk(ast.parse(play)):
+        if (isinstance(node, ast.Call)
+                and getattr(node.func, "id", "") == "_say"
+                and len(node.args) >= 2
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[1], ast.Constant)):
+            key, fallback = node.args[0].value, node.args[1].value
+            shipped = shipped_text.get(key)
+            if shipped is not None and shipped != fallback:
+                drifted.append("%s (line %d)" % (key, node.lineno))
+    check(not drifted,
+          "...and the code's fallback for a line says the same as the line "
+          "we ship, so which one you get can never change the wording",
+          "drifted: " + ", ".join(sorted(set(drifted))[:8])
+          + (" ..." if len(drifted) > 8 else ""))
 
     # A doc entry for a line that doesn't exist is a smaller problem, but it's
     # still a promise in the words file that nothing keeps.

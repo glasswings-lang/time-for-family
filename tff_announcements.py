@@ -603,7 +603,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "You're out in the park. Step into a room with 'go to <room>' -- then a "
         "bare 'look' shows just that room.",
     "here_go_where":
-        "Go to which room? Your rooms are: {options}. Try 'go to {first}'.",
+        "Go where? Your rooms are: {options} (or 'go to the village' / 'go "
+        "to the den'). Try 'go to {first}'.",
     "here_go_none":
         "There are no rooms to step into yet -- dig for materials and build one "
         "first.",
@@ -1010,9 +1011,9 @@ DEFAULT_ANNOUNCEMENTS = {
     # words of all, so reword them however feels kind. {token}/{text} is what you
     # typed; {options} is a short list; {hint} is the 'you can: ...' line.
     "miss_actions_hint":
-        "You can: adopt <species>, build <room type>, care for <room>, breed "
-        "<room>, move <creature> to <room or village>, dig <number>, or look at "
-        "<room / creature / village>.",
+        "You can: look, adopt <animal>, care for <room>, move <creature> to "
+        "<room>. Say 'help' for everything I do, 'help <word>' for one of "
+        "them, or teach me your own: teach <your word> = <a word I know>.",
     "miss_creature_generic":
         "I couldn't find '{token}'. Try a creature's name, a group like 'all "
         "the cats', 'the elder ones', or '3 hens from the village', or a place "
@@ -1057,7 +1058,8 @@ DEFAULT_ANNOUNCEMENTS = {
     # {thing} is what you're changing; {current} is what it is now; {options} is
     # the list of changeable things.
     "edit_which":
-        "Which critter shall we change? Say it like 'edit chinchilla'.",
+        "What shall we change -- a critter or a room? Say it like 'edit "
+        "chinchilla' or 'edit the grain bin'.",
     "edit_no_critter":
         "I couldn't find a critter called '{token}' to change. Your critters "
         "are: {options}.",
