@@ -260,7 +260,7 @@ if __name__ == "__main__":            # regenerate the sheet:
     print(render_sheet(tff_vocab.verb_word_map()), end="")
 
 
-def render_help(verb_words=None, topic="", width=76):
+def render_help(verb_words=None, topic="", width=76, intro=None):
     """The in-game 'help' text, built from the same table as the sheet.
 
     Hand-maintained help drifts. The block this replaced still advertised
@@ -290,7 +290,11 @@ def render_help(verb_words=None, topic="", width=76):
             out.append("  you can also say: " + ", ".join(others))
         return "\n".join(out)
 
-    lines = ["Type a command in plain words. <angle brackets> are yours to fill "
+    # `intro` lets the caller hand in the player's own wording (tff_play passes
+    # the help_table_intro message). The sentence stays here as the fallback so
+    # the sheet still has a first line when nothing is passed.
+    lines = [intro or
+             "Type a command in plain words. <angle brackets> are yours to fill "
              "in; [square brackets] can be left out.", ""]
     for group in sorted(VERBS):
         row = VERBS[group]

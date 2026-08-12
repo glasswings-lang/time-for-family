@@ -416,6 +416,30 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # 'help' -- the verb table is built from tff_grammar, but the four blocks
+    # under it, and the sentence above it, were hand-written English in code.
+    import tff_announcements as _A_help
+    _old_help = {k: _A_help.ANNOUNCEMENTS.get(k)
+                 for k in ("help_table_intro", "help_groups", "help_one_word")}
+    _A_help.ANNOUNCEMENTS["help_table_intro"] = "Just say what you'd like."
+    _A_help.ANNOUNCEMENTS["help_groups"] = "  Lots at once: 'all the cats'."
+    _A_help.ANNOUNCEMENTS["help_one_word"] = ""      # blanking turns it off
+    r = do("help")
+    check(r.startswith("Just say what you'd like."),
+          "help_table_intro override -- the sentence above the verb table is "
+          "file-editable", r[:60])
+    check("Lots at once:" in r and "baby / adult / elder" not in r,
+          "help_groups override -- a block under the table is file-editable",
+          r[-200:])
+    check("help <word>" not in r,
+          "blanking a help block turns that section off, rather than leaving "
+          "a gap or reverting", r[-120:])
+    for _k, _v in _old_help.items():
+        if _v is None:
+            _A_help.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_help.ANNOUNCEMENTS[_k] = _v
+
     # rooms_overview_title -- the survey title; the paginator adds the '(N):'
     # count. Prove the override reaches the player's next command.
     import tff_announcements as _A_rooms

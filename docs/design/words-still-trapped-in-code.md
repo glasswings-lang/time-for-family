@@ -699,7 +699,19 @@ is at **67**, down from 87.
    at-a-glance block a room falls back to past `_ROOM_CREATURE_CAP`
    ("10 cats live here." / "Everyone here is content."), which is what a big
    room actually shows -- so on Moss's park it is read MORE often than the
-   rows it replaces. Take that next, then **help**.
+   rows it replaces. Take that next.
+
+   **help** — done 2026-08-11 too, but only half of it, and the half left is
+   the bigger one. The sentence above the verb table and the four blocks under
+   it are now `help_table_intro` / `help_intro_extras` / `help_groups` /
+   `help_your_words` / `help_one_word`; blanking one turns that section off.
+   **The 28 per-verb notes in `tff_grammar.VERBS` are still in code** — they
+   are most of what `help` actually prints. Not done here because *where they
+   should live* is a real decision and Moss's, not mine: an announcement key
+   each (`help_note_move`), or a `park_words/` file shaped like the two-way
+   ones (`move = what it does`), which would sit beside actions.txt where the
+   verb's own words already live. The second is more in keeping; it is also
+   more work. Ask before building either.
 3. Twelve older keys whose code fallback differs from their shipped line.
    Harmless until the words file goes missing; untidy always.
 

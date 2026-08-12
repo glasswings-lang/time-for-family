@@ -1070,27 +1070,46 @@ def _help_text(topic=""):
         return _say("help_no_such_word",
                     "I don't know '{word}' as something I do. Say 'help' on "
                     "its own for the whole list.", word=topic.strip())
-    return tff_grammar.render_help(words) + (
-        "\n\n"
-        "  Some things worth knowing about, that aren't their own word:\n"
-        "      look memorial      everyone who grew up and left for the wild\n"
-        "      look expecting     pairs who are going to have babies\n"
-        "      make a new critter invent your own animal (I'll ask a few things)\n"
-        "      make a new room    invent a kind of room for them to live in\n"
-        "      let <animal> live in <room>   welcome a species into a room\n"
-        "\n"
-        "  Groups: pick by age (baby / adult / elder), sex (male / female),\n"
-        "  mood (lonely), species, or room -- 'all the lonely adult cats',\n"
-        "  'everyone in <room>'.\n"
-        "\n"
-        "  YOUR WORDS. Teach me one any time:\n"
-        "      teach <your word> = <a word I know>      (teach fuss = pet)\n"
-        "  It goes straight into park_words/actions.txt, where you can reword\n"
-        "  it, delete it, or turn it off. Room nicknames live in rooms.txt\n"
-        "  and 'make' words in create.txt. Say 'words' to see the files.\n"
-        "\n"
-        "  Say 'help <word>' for one thing on its own -- 'help move'."
-    )
+    # The four blocks under the verb table. Each is its own message so you can
+    # reword one without holding the other three in your head -- and so a
+    # blanked one simply goes away, which is how you'd turn a section off.
+    tail = [_say("help_intro_extras",
+                 "  Some things worth knowing about, that aren't their own "
+                 "word:\n"
+                 "      look memorial      everyone who grew up and left for "
+                 "the wild\n"
+                 "      look expecting     pairs who are going to have babies\n"
+                 "      make a new critter invent your own animal (I'll ask a "
+                 "few things)\n"
+                 "      make a new room    invent a kind of room for them to "
+                 "live in\n"
+                 "      let <animal> live in <room>   welcome a species into "
+                 "a room"),
+            _say("help_groups",
+                 "  Groups: pick by age (baby / adult / elder), sex (male / "
+                 "female),\n"
+                 "  mood (lonely), species, or room -- 'all the lonely adult "
+                 "cats',\n"
+                 "  'everyone in <room>'."),
+            _say("help_your_words",
+                 "  YOUR WORDS. Teach me one any time:\n"
+                 "      teach <your word> = <a word I know>      (teach fuss "
+                 "= pet)\n"
+                 "  It goes straight into park_words/actions.txt, where you "
+                 "can reword\n"
+                 "  it, delete it, or turn it off. Room nicknames live in "
+                 "rooms.txt\n"
+                 "  and 'make' words in create.txt. Say 'words' to see the "
+                 "files."),
+            _say("help_one_word",
+                 "  Say 'help <word>' for one thing on its own -- 'help "
+                 "move'.")]
+    table = tff_grammar.render_help(
+        words,
+        intro=_say("help_table_intro",
+                   "Type a command in plain words. <angle brackets> are yours "
+                   "to fill in; [square brackets] can be left out."))
+    return "\n\n".join([table] + [t for t in tail if t.strip()])
 
 
 # ----- resolvers (forgiving name matching) ------------------------------ #

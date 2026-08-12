@@ -1085,6 +1085,40 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- the help text, in four blocks under the verb table ----
+    # Each is separate so you can reword one without holding the others in
+    # your head, and so blanking one turns that section off.
+    "help_table_intro":
+        "Type a command in plain words. <angle brackets> are yours to fill "
+        "in; [square brackets] can be left out.",
+    "help_intro_extras":
+        "  Some things worth knowing about, that aren't their own word:\n"
+        "      look memorial      everyone who grew up and left for the "
+        "wild\n"
+        "      look expecting     pairs who are going to have babies\n"
+        "      make a new critter invent your own animal (I'll ask a few "
+        "things)\n"
+        "      make a new room    invent a kind of room for them to live "
+        "in\n"
+        "      let <animal> live in <room>   welcome a species into a room",
+    "help_groups":
+        "  Groups: pick by age (baby / adult / elder), sex (male / "
+        "female),\n"
+        "  mood (lonely), species, or room -- 'all the lonely adult "
+        "cats',\n"
+        "  'everyone in <room>'.",
+    "help_your_words":
+        "  YOUR WORDS. Teach me one any time:\n"
+        "      teach <your word> = <a word I know>      (teach fuss = "
+        "pet)\n"
+        "  It goes straight into park_words/actions.txt, where you can "
+        "reword\n"
+        "  it, delete it, or turn it off. Room nicknames live in "
+        "rooms.txt\n"
+        "  and 'make' words in create.txt. Say 'words' to see the files.",
+    "help_one_word":
+        "  Say 'help <word>' for one thing on its own -- 'help move'.",
+
     # ---- the two most-read blocks in the game ----
     # Every word inside these came from a file already; the frame holding them
     # together was English in Python, which meant the lines you read most were
@@ -1552,6 +1586,11 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "help_table_intro": "(no placeholders)",
+    "help_intro_extras": "(no placeholders)",
+    "help_groups": "(no placeholders)",
+    "help_your_words": "(no placeholders)",
+    "help_one_word": "(no placeholders)",
     "creature_line": "{name}, {a} = a/an, {mood}, {stage} = baby/adult/elder, "
                      "{sex}, {kind} = the animal, {age}, {fuss} = cuddles, "
                      "{tag} = the breeding note (often empty)",
