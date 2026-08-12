@@ -162,6 +162,14 @@ VERBS = {
     "teach":  {"slots": [(None, "text", True), ("=", "known", True)],
                "example": "teach fuss = pet",
                "note": "your word for something the game already does"},
+    "taught": {"slots": [], "example": "taught", "reads_only": True,
+               "note": "the words you've taught me, and what they point at"},
+    "forget": {"slots": [(None, "text", True)], "example": "forget fuss",
+               # The answer depends on what you have taught, and a fresh park
+               # has taught nothing -- so the example can only ever come back
+               # "nothing to forget". Honest, and not a stale shape.
+               "prompts": "says so when there is no such taught word",
+               "note": "forget <word> -- take back one you taught"},
     "words":  {"slots": [(None, "text", False)], "example": "words",
                "reads_only": True},
     "tidy":   {"slots": [(None, "text", False)], "example": "tidy names",

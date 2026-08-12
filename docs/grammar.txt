@@ -89,6 +89,11 @@ expand <room> [by <number>] [with <thing>]
     also:
       enlarge, grow
 
+forget <your own words>
+    forget <word> -- take back one you taught
+    also:
+      unlearn, unteach
+
 give <thing> to <creature>
     give <thing> to <creature>
     also:
@@ -157,6 +162,11 @@ shrink <room> [to <number>] [by <number>]
 species [<letter>]
     also:
       adoptable, animals
+
+taught
+    the words you've taught me, and what they point at
+    also:
+      learned, my words, what have i taught you
 
 teach <your own words> = <word I know>
     your word for something the game already does

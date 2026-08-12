@@ -1924,6 +1924,30 @@ def teach(word, meaning):
             "Use a verb or animal I already know.")
 
 
+def _forget_from_actions(word):
+    """Drop a player-added line for `word` from actions.txt. True if it went.
+
+    Only a line the player added: a word the game ships is refused higher up
+    ("that's one I'm built to know"), and the shipped baseline is how we tell
+    the two apart -- the same record `taught` reads."""
+    path = _vocab_actions_path()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines(True)
+    except OSError:
+        return False
+    if word in _shipped_action_words():
+        return False           # ours, not yours -- forget() says so plainly
+    kept, dropped = [], False
+    for line in lines:
+        if tff_engine.entry_key(line) == word:
+            dropped = True
+            continue
+        kept.append(line)
+    if dropped:
+        path.write_text("".join(kept), encoding="utf-8")
+    return dropped
+
+
 def forget(word):
     """Operator undoes a taught word -- removes any LEARNED alias for `word`
     (verb or creature) so it stops counting as a move / animal. Built-in words
@@ -1942,36 +1966,106 @@ def forget(word):
             removed = True
     if removed:
         _write_aliases(data)
-        return (f"Okay -- I've forgotten '{word}'. It's just words again now, "
-                "not a move. (Teach it again any time with: teach "
-                f"{word} = <a verb or animal I know>.)")
+    # ...and the other store. `teach` migrates into the editable actions file,
+    # so a word taught today lives THERE, and forget could not reach it: you
+    # could add a word by asking and only take it back by hand-editing a file.
+    # An undo that works for half the cases is the shape of trap this park is
+    # meant not to have.
+    if _forget_from_actions(word):
+        removed = True
+    if removed:
+        return _say("forget_done",
+                    "Okay -- I've forgotten '{word}'. It's just words again "
+                    "now, not a move. (Teach it again any time with: teach "
+                    "{word} = <a verb or animal I know>.)", word=word)
     if word in _KNOWN_VERB_TOKENS:
-        return (f"'{word}' is a word I'm built to know, not one you taught -- so "
-                "there's nothing to forget. If it's doing the wrong thing, point "
-                f"it where you want with: teach {word} = <the verb you mean>.")
-    return f"I don't have '{word}' as a taught word, so there's nothing to forget."
+        return _say("forget_builtin",
+                    "'{word}' is a word I'm built to know, not one you taught "
+                    "-- so there's nothing to forget. If it's doing the wrong "
+                    "thing, point it where you want with: teach {word} = <the "
+                    "verb you mean>.", word=word)
+    return _say("forget_not_taught",
+                "I don't have '{word}' as a taught word, so there's nothing "
+                "to forget.", word=word)
+
+
+def _player_added_words():
+    """{'verbs': {...}, 'species': {...}} -- words YOU added, from wherever.
+
+    Two stores, historically. `teach` used to write aliases.json and now
+    migrates into the editable files, which left `taught` reading a store the
+    game had moved away from: teach a word, ask what you have taught, be told
+    nothing. Right about aliases.json and wrong about the park.
+
+    The shipped baseline under text/_shipped is what makes the other half
+    answerable -- it records what the game last shipped in each file, so
+    "yours" is exactly "in the live file and not in that". Without a baseline
+    (a park older than the mechanism) we can only report the JSON half, which
+    is what this always did; better than claiming the shipped synonyms are
+    yours."""
+    live = _load_vocab_actions()
+    base = _load_aliases()
+    out = {"verbs": dict(base.get("verbs", {})),
+           "species": dict(base.get("species", {}))}
+    known = _shipped_action_words()
+    for kind in ("verbs", "species"):
+        for word, target in live.get(kind, {}).items():
+            if word.lower() not in known:
+                out[kind].setdefault(word, target)
+    return out
+
+
+def _shipped_action_words():
+    """Every word actions.txt was SHIPPED with -- the baseline under
+    text/_shipped, or the seed template for a park older than that mechanism.
+
+    This is the line between "yours" and "ours" in one editable file, and both
+    halves of teaching need it: `taught` to list only your words, and `forget`
+    to refuse to delete one of ours. Empty on any error, which fails toward
+    treating everything as ours -- `taught` under-reports and `forget` removes
+    nothing, both of which are recoverable. The other way round deletes the
+    park's vocabulary."""
+    known = set()
+    try:
+        shipped = tff_engine.shipped_baseline_path(_vocab_actions_path())
+        text = (shipped.read_text(encoding="utf-8") if shipped.exists()
+                else _ACTIONS_TEMPLATE)
+        for line in text.splitlines():
+            k = tff_engine.entry_key(line)
+            if k:
+                known.add(k)
+    except Exception:
+        return set()
+    return known
 
 
 def taught():
     """A readable list of everything the operator has taught -- learned verb and
     creature aliases -- so a wrong entry can be spotted and forgotten without
     ever opening the vocabulary file. Returns a short human string."""
-    data = _load_aliases()
+    data = _player_added_words()
     verbs = data.get("verbs", {})
     species = data.get("species", {})
-    _hint = ("\n\nFor a whole batch at once, hand-edit your word-list file "
-             "(say 'vocab' for its location).")
+    _hint = "\n\n" + _say(
+        "taught_batch_hint",
+        "For a whole batch at once, hand-edit your word-list file (say "
+        "'vocab' for its location).")
     if not verbs and not species:
-        return ("You haven't taught me any new words here yet -- I'm running on "
-                "my built-in vocabulary." + _hint)
+        return _say("taught_none",
+                    "You haven't taught me any new words here yet -- I'm "
+                    "running on my built-in vocabulary.") + _hint
     lines = []
     for w, c in sorted(verbs.items()):
-        lines.append(f"  {w} -> {c} (an action)")
+        lines.append("  " + _say("taught_row_action", "{word} -> {means} "
+                                 "(an action)", word=w, means=c))
     for w, c in sorted(species.items()):
-        lines.append(f"  {w} -> {_species_word(c)} (a creature)")
-    return ("Words you've taught me here:\n" + "\n".join(lines)
-            + "\n\nSay 'forget <word>' to remove one, or teach it again to "
-            "change what it points at." + _hint)
+        lines.append("  " + _say("taught_row_creature", "{word} -> {means} "
+                                 "(a creature)", word=w,
+                                 means=_species_word(c)))
+    return (_say("taught_list",
+                 "Words you've taught me here:\n{rows}\n\nSay 'forget <word>' "
+                 "to remove one, or teach it again to change what it points "
+                 "at.", rows="\n".join(lines)) + _hint)
 
 # The short friendly list we suggest from / fuzzy-match a typo against.
 def _verb_suggestions():
@@ -9959,8 +10053,10 @@ def _edit_values_for(field_key, value):
         # The species-level write-up. Prose, taken verbatim -- the only edit
         # field that is one piece of writing rather than a pool to split.
         if not v:
-            return None, ("Tell me what they are, in as many words as you "
-                          "like -- the shape of them, how they move.")
+            return None, _say(
+                "edit_hint_description",
+                "Tell me what they are, in as many words as you like -- the "
+                "shape of them, how they move.")
         return {"description": v}, None
     if field_key == "colors":
         return {"colors": v}, None
@@ -9973,13 +10069,13 @@ def _edit_values_for(field_key, value):
     if field_key == "care_action_label":
         word = v.split()[0].strip(" .,!?") if v.split() else ""
         if not word:
-            return None, "Try a word like 'feed', 'pet', or 'greet'."
+            return None, _say("edit_hint_care_word", "Try a word like 'feed', 'pet', or 'greet'.")
         return {"care_action_label": word.capitalize()}, None
     if field_key == "babies_word":
         parts = [p.strip() for p in re.split(r"[,/]| or ", v) if p.strip()]
         parts = [_strip_lead(p.lower(), ("a", "an", "the")).strip() for p in parts]
         if not parts:
-            return None, "Try a word like 'litter', 'clutch', or 'brood'."
+            return None, _say("edit_hint_litter_word", "Try a word like 'litter', 'clutch', or 'brood'.")
         sing = parts[0]
         plur = parts[1] if len(parts) > 1 else _pluralize_word(sing)
         return {"litter_label": sing, "litter_label_plural": plur}, None
@@ -9997,7 +10093,7 @@ def _edit_values_for(field_key, value):
                 else "normal" if any(w in low for w in ("normal", "medium", "average", "middl"))
                 else None)
         if pace is None:
-            return None, "Say 'fast', 'normal', or 'slow'."
+            return None, _say("edit_hint_pace", "Say 'fast', 'normal', or 'slow'.")
         return {"growth_pace": pace}, None
     if field_key == "name_generation":
         low = v.lower()
@@ -10005,33 +10101,37 @@ def _edit_values_for(field_key, value):
             return {"name_generation": "pool"}, None
         if any(w in low for w in ("blend", "mash", "mix", "made", "make up", "made-up", "markov", "new", "random")):
             return {"name_generation": "markov"}, None
-        return None, "Say 'whole names' or 'blended names'."
+        return None, _say("edit_hint_name_style", "Say 'whole names' or 'blended names'.")
     if field_key == "litter_size":
         got = _parse_litter(v)
         if not got:
-            return None, "Try a number like '3', or a range like '1 to 4'."
+            return None, _say("edit_hint_litter_size", "Try a number like '3', or a range like '1 to 4'.")
         lo, hi = got
         return {"min_babies": lo, "max_babies": hi}, None
     if field_key in ("affection_litter_bonus", "condition_litter_bonus"):
         m = re.search(r"-?\d+", v)
         if not m:
-            return None, ("Try a number -- '0' turns it off, or '6' means up to "
-                          "6 extra babies.")
+            return None, _say(
+                "edit_hint_litter_bonus",
+                "Try a number -- '0' turns it off, or '6' means up to 6 extra "
+                "babies.")
         return {field_key: max(0, int(m.group()))}, None
     if field_key == "compatible_room_types":
         if not v:
-            return None, "Say a room, like 'indoor' or the name of one you made."
+            return None, _say("edit_hint_room", "Say a room, like 'indoor' or the name of one you made.")
         return {"compatible_room_types": v}, None
     if field_key == "meter_draw":
         m = re.search(r"\d+(\.\d+)?", v)
         if not m:
-            return None, ("Try a number. 1 is an ordinary appetite, 0.5 is half "
-                          "as much, 3 is three times as much.")
+            return None, _say(
+                "edit_hint_meter_draw",
+                "Try a number. 1 is an ordinary appetite, 0.5 is half as "
+                "much, 3 is three times as much.")
         return {"meter_draw": max(0.0, float(m.group()))}, None
     if field_key in ("twin_chance", "disability_chance"):
         m = re.search(r"\d+(\.\d+)?", v)
         if not m:
-            return None, "Try a percent like '10', or a chance like '0.1' (0 = never)."
+            return None, _say("edit_hint_chance", "Try a percent like '10', or a chance like '0.1' (0 = never).")
         num = float(m.group())
         if num > 1:                       # a percent like 10 -> 0.10
             num = num / 100.0
@@ -10041,14 +10141,14 @@ def _edit_values_for(field_key, value):
     if field_key == "sex_words":
         parts = [p.strip() for p in re.split(r"[,/]| and | & ", v) if p.strip()]
         if len(parts) < 2:
-            return None, "Give two words -- female first, like 'hen, rooster'."
+            return None, _say("edit_hint_sex_words", "Give two words -- female first, like 'hen, rooster'.")
         return {"sex_label_female": parts[0], "sex_label_male": parts[1]}, None
     if field_key == "name":
         nm = v.strip(" .,!?")
         if not nm:
-            return None, "Give them a name, like 'chinchilla'."
+            return None, _say("edit_hint_name", "Give them a name, like 'chinchilla'.")
         return {"name": nm}, None
-    return None, "I'm not sure how to change that."
+    return None, _say("edit_hint_unknown_field", "I'm not sure how to change that.")
 
 
 def _advance_edit_session(save_path, session, text, who=""):
@@ -11931,6 +12031,10 @@ def _run_command(save_path, text, who=""):
         else:
             _word = _body
         return teach(_word, _meaning)
+    if _g == "taught":
+        return taught()
+    if _g == "forget":
+        return forget(_strip_lead(rest.strip(), ("the", "word", "my", "about")))
     if _g == "words":
         # Don't strip 'all' here -- it's the argument, not filler.
         return my_words(_strip_lead(rest, ("my", "the", "for", "of")))

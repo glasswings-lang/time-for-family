@@ -863,6 +863,39 @@ def main():
           "a self-taught slip (kaer = care) mends on the next line", r[:80])
     check(any("spelling" in lbl.lower() for lbl, _ in tff_play.vocab_files()),
           "the spellings file shows up in the word-file picker", "")
+    # Teaching a word had no undo and no way to look at what you had taught.
+    # taught() and forget() both existed and NOTHING dispatched them -- the
+    # only way to see or remove a taught word was to hand-edit aliases.json.
+    # Worse, teach migrates into the editable actions file now, so taught()
+    # read a store the game had moved away from (teach a word, ask what you
+    # have taught, be told nothing) and forget() could not reach the word at
+    # all. A word you can add by asking and can only take back by hand is the
+    # exact trap this park is meant not to have.
+    do("teach snorgle = pet")
+    check("snorgle" in do("taught").lower(),
+          "'taught' lists a word you just taught", do("taught")[:70])
+    r = do("forget snorgle")
+    check("forgotten" in r.lower(), "'forget <word>' takes it back", r[:60])
+    check("snorgle" not in do("taught").lower(),
+          "...and it's gone from the list")
+    check("don't know the word 'snorgle'" in do("snorgle the cats").lower(),
+          "...and the park stops answering to it")
+    r = do("forget pet")
+    check("built to know" in r.lower(),
+          "a word the game ships can't be forgotten -- it says so plainly",
+          r[:60])
+    check("don't know the word 'pet'" not in do("pet the cats").lower(),
+          "...and asking to forget it didn't cost you the word")
+    # The first cut of that refusal was a lie: forget removed ANY matching
+    # line from actions.txt, so 'forget pet' quietly deleted a word the game
+    # ships while telling you it hadn't. The shipped baseline is the line
+    # between yours and ours, and both halves of teaching have to respect it.
+    _actions = tff_play._vocab_actions_path()
+    _before = _actions.read_text(encoding="utf-8")
+    do("forget pet")
+    check(_actions.read_text(encoding="utf-8") == _before,
+          "...and refusing means the shipped line is still in the file")
+
     # ...and its NAME is yours as well. 'words all' is the door to every other
     # editable file in the park, and the labels on that door were the one part
     # of it written in ink.

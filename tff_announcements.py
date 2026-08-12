@@ -1087,6 +1087,52 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- changing a critter, and the words you taught ----
+    # The hint when an answer to 'edit <critter> <thing>' doesn't parse,
+    # and everything 'taught' / 'forget' say back.
+
+    "edit_hint_care_word":
+        "Try a word like 'feed', 'pet', or 'greet'.",
+    "edit_hint_litter_word":
+        "Try a word like 'litter', 'clutch', or 'brood'.",
+    "edit_hint_pace":
+        "Say 'fast', 'normal', or 'slow'.",
+    "edit_hint_name_style":
+        "Say 'whole names' or 'blended names'.",
+    "edit_hint_litter_size":
+        "Try a number like '3', or a range like '1 to 4'.",
+    "edit_hint_room":
+        "Say a room, like 'indoor' or the name of one you made.",
+    "edit_hint_chance":
+        "Try a percent like '10', or a chance like '0.1' (0 = never).",
+    "edit_hint_sex_words":
+        "Give two words -- female first, like 'hen, rooster'.",
+    "edit_hint_name":
+        "Give them a name, like 'chinchilla'.",
+    "edit_hint_unknown_field":
+        "I'm not sure how to change that.",
+    "edit_hint_description":
+        "Tell me what they are, in as many words as you like -- the shape of them, how they move.",
+    "edit_hint_litter_bonus":
+        "Try a number -- '0' turns it off, or '6' means up to 6 extra babies.",
+    "edit_hint_meter_draw":
+        "Try a number. 1 is an ordinary appetite, 0.5 is half as much, 3 is three times as much.",
+    "forget_done":
+        "Okay -- I've forgotten '{word}'. It's just words again now, not a move. (Teach it again any time with: teach {word} = <a verb or animal I know>.)",
+    "forget_builtin":
+        "'{word}' is a word I'm built to know, not one you taught -- so there's nothing to forget. If it's doing the wrong thing, point it where you want with: teach {word} = <the verb you mean>.",
+    "forget_not_taught":
+        "I don't have '{word}' as a taught word, so there's nothing to forget.",
+    "taught_row_action":
+        "{word} -> {means} (an action)",
+    "taught_row_creature":
+        "{word} -> {means} (a creature)",
+    "taught_batch_hint":
+        "For a whole batch at once, hand-edit your word-list file (say 'vocab' for its location).",
+    "taught_none":
+        "You haven't taught me any new words here yet -- I'm running on my built-in vocabulary.",
+    "taught_list":
+        "Words you've taught me here:\n{rows}\n\nSay 'forget <word>' to remove one, or teach it again to change what it points at.",
     # ---- the names of your own word files ----
     # Shown by 'words', which is the door to every other editable file
     # in the park -- and the labels ON that door were the one part of it
@@ -1791,6 +1837,27 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "edit_hint_care_word": "(no placeholders)",
+    "edit_hint_litter_word": "(no placeholders)",
+    "edit_hint_pace": "(no placeholders)",
+    "edit_hint_name_style": "(no placeholders)",
+    "edit_hint_litter_size": "(no placeholders)",
+    "edit_hint_room": "(no placeholders)",
+    "edit_hint_chance": "(no placeholders)",
+    "edit_hint_sex_words": "(no placeholders)",
+    "edit_hint_name": "(no placeholders)",
+    "edit_hint_unknown_field": "(no placeholders)",
+    "edit_hint_description": "(no placeholders)",
+    "edit_hint_litter_bonus": "(no placeholders)",
+    "edit_hint_meter_draw": "(no placeholders)",
+    "forget_done": "{word} = filled in",
+    "forget_builtin": "{word} = filled in",
+    "forget_not_taught": "{word} = filled in",
+    "taught_row_action": "{word}, {means} = filled in",
+    "taught_row_creature": "{word}, {means} = filled in",
+    "taught_batch_hint": "(no placeholders)",
+    "taught_none": "(no placeholders)",
+    "taught_list": "{rows} = filled in",
     "wordfile_actions": "(no placeholders)",
     "wordfile_everyone": "(no placeholders)",
     "wordfile_newcomers": "(no placeholders)",

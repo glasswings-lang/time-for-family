@@ -327,6 +327,13 @@ VERB_GROUPS = {
     # it to use. Moss: "It didn't work for Quill just now, which is how I
     # caught it."
     "teach": ("teach", "teaches", "teaching"),
+    # Teaching a word had no undo and no way to look at what you'd taught --
+    # the two functions existed and nothing dispatched them, so the only way
+    # to see or remove a taught word was to hand-edit aliases.json. A word you
+    # can add and cannot take back is a trap, and a park had 'the' learned as
+    # a verb once (dormant until its target became a verb token).
+    "taught": ("taught", "learned", "my words", "what have i taught you"),
+    "forget": ("forget", "unlearn", "unteach"),
 }
 
 # The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only
