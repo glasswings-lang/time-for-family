@@ -1770,6 +1770,17 @@ def known_command_starts():
     player has already marked it as one (hearthkin's '> ' line) and the check
     is only guarding against a stray marker in quoted text.
 
+    NOTHING CALLS THIS TODAY, and that is correct. Hearthkin used to filter a
+    kin's '> ' line on it and stopped, because the filter was backwards: every
+    destructive command IS a word the game knows, so '> reset' sailed through
+    while '> Owl' -- an answer to the park's own question -- was dropped in
+    silence. Its test now fails if anyone passes a word list to that router at
+    all ("the '>' router lets the game decide, no word filter"). Kept because
+    the question is a real one and the answer should be true if anyone asks
+    it; do NOT reach for it to fix a marked line that isn't running. A marked
+    line that does nothing is not being filtered -- look for a path that never
+    calls the router at all, which is exactly what the group-chat path did.
+
     Everything extra comes from the SAME editable files the parser reads --
     answers.txt (yes / no, for a 'did you mean?'), paging.txt (more / next),
     and the lead words of living.txt -- so a word a player adds to any of them
