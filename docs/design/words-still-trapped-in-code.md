@@ -740,8 +740,19 @@ is at **67**, down from 87.
    phrase now comes from the file. Three checks in two_way_words_smoke, all
    three fail on the old code.
 
-   Left: 2e (the catalogs) -- mechanical, each is a header, a row template and
-   a footer.
+   **Part 2e — done 2026-08-11.** Twenty-three keys across the seven catalogs:
+   the care readout, one meter room by room, the animals you keep, the animals
+   you could welcome, the kinds of room, the meters each kind has, and the row
+   in the settings list. The backwards pattern this document named is gone --
+   the content is worded from the file now, same as the empty state always
+   was. Seven checks in play_smoke, all seven fail on the old code.
+
+   **Part 2 of the audit is finished.** What remains of the whole document is
+   Part 3 (the direction problem -- cleared 2026-08-10/11), Part 4 (the dead
+   `_breed_status_clause` -- deleted), and Part 5's three comment notes, of
+   which the tff_grammar:41 one is still worth narrowing. The live backlog is
+   now whatever `dev/hardcoded_sentences_smoke.py` counts: 173, down from 207
+   at the start of 2026-08-11.
 
    **help** — done 2026-08-11 too, but only half of it, and the half left is
    the bigger one. The sentence above the verb table and the four blocks under

@@ -7477,11 +7477,14 @@ def _single_meter_overview(state, word):
     if not hits:
         return None
     label = _meter_label(hits[0][0].get("type", "indoor"), hits[0][1])
-    lines = ["%s, room by room:" % label]
+    lines = [_say("one_meter_title", "{meter}, room by room:", meter=label)]
     for r, k in hits:
-        lines.append("  - %s: %s" % (
-            r.get("name", "?"), _meter_word((r.get("meters") or {}).get(k, 0))))
-    lines.append("Top it up everywhere with 'fill %s everywhere'." % word)
+        lines.append("  " + _say(
+            "one_meter_row", "- {room}: {level}", room=r.get("name", "?"),
+            level=_meter_word((r.get("meters") or {}).get(k, 0))))
+    lines.append(_say("one_meter_fill_hint",
+                      "Top it up everywhere with 'fill {word} everywhere'.",
+                      word=word))
     return "\n".join(lines)
 
 
@@ -7538,8 +7541,9 @@ def _settings_overview(everything=False):
     lines = [_say("settings_header", "The park's settings:")]
     for key in keys:
         value = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
-        lines.append("  - %s: %s." % (_setting_label(key),
-                                      _setting_value_words(key, value)))
+        lines.append("  " + _say("settings_row", "- {dial}: {value}.",
+                                 dial=_setting_label(key),
+                                 value=_setting_value_words(key, value)))
     lines.append("  " + _say(
         "settings_how_to_change",
         "Say 'change <the one you mean>' -- like 'change how fast life goes' "
@@ -7640,7 +7644,7 @@ def _meters_overview(state):
         return _say("care_meters_none_yet",
                     "No care meters to check yet — build a room and its "
                     "meters (food, water, and so on) show up here.")
-    lines = ["Care meters:"]
+    lines = [_say("meters_overview_title", "Care meters:")]
     low = []
     for r in rooms:
         rtype = r.get("type", "indoor")
@@ -7649,14 +7653,17 @@ def _meters_overview(state):
             parts.append("%s %s" % (_meter_label(rtype, k), _meter_word(v)))
             if v < 0.5:
                 low.append("%s in %s" % (_meter_label(rtype, k), r.get("name")))
-        lines.append("  - %s: %s." % (r.get("name"), ", ".join(parts)))
+        lines.append("  " + _say("meters_overview_row", "- {room}: {meters}.",
+                                 room=r.get("name"), meters=", ".join(parts)))
     if low:
         lines.append("")
-        lines.append("Could use a top-up: " + "; ".join(low)
-                     + ". (Say 'refill all' to fill every meter.)")
+        lines.append(_say("meters_low_note",
+                          "Could use a top-up: {list}. (Say 'refill all' to "
+                          "fill every meter.)", list="; ".join(low)))
     else:
         lines.append("")
-        lines.append("Everything's topped up — nobody's going hungry.")
+        lines.append(_say("meters_all_topped_up",
+                          "Everything's topped up — nobody's going hungry."))
     return "\n".join(lines)
 
 
@@ -7695,13 +7702,16 @@ def _species_catalog(state):
     census = _species_census(state)
     lines = []
     if census:
-        lines.append("Animals in your park:")
+        lines.append(_say("species_catalog_title", "Animals in your park:"))
         for sid in sorted(census, key=_species_word):
             n, places = census[sid]
             word = _species_word_plural(sid) if n != 1 else _species_word(sid)
-            lines.append("  - %s — %d, in %s" % (word, n, _join_readable(places)))
+            lines.append("  " + _say(
+                "species_catalog_row", "- {kind} — {n}, in {places}",
+                kind=word, n=n, places=_join_readable(places)))
     else:
-        lines.append("No animals in your park yet.")
+        lines.append(_say("species_catalog_none",
+                          "No animals in your park yet."))
     others = [sid for sid in SPECIES_DATA if sid not in census]
     if others:
         ow = sorted(_species_word(s) for s in others)
@@ -7709,10 +7719,13 @@ def _species_catalog(state):
         # this into a wall (the fumbler found this).
         names = (_join_readable(ow) if len(ow) <= _CATALOG_MAX
                  else _join_readable(ow[:_CATALOG_MAX])
-                 + f", and {len(ow) - _CATALOG_MAX} more")
+                 + _say("species_catalog_and_more", ", and {n} more",
+                        n=len(ow) - _CATALOG_MAX))
         lines.append("")
-        lines.append("Others you could welcome, if you'd like: " + names
-                     + ". (Build them a home, then 'adopt <name>'.)")
+        lines.append(_say(
+            "species_catalog_others",
+            "Others you could welcome, if you'd like: {names}. (Build them a "
+            "home, then 'adopt <name>'.)", names=names))
     return "\n".join(lines)
 
 
@@ -7737,8 +7750,9 @@ def _adoptable_catalog(state, letter=None):
         L = letter[:1].lower()
         picks = [w for w in words if w[:1].lower() == L]
         if not picks:
-            return ("No animals start with '%s' yet. Say 'animals' to hear them "
-                    "all." % L.upper())
+            return _say("adoptable_none_with_letter",
+                        "No animals start with '{letter}' yet. Say 'animals' "
+                        "to hear them all.", letter=L.upper())
         return ("Animals starting with %s: %s. Welcome one with 'adopt %s'."
                 % (L.upper(), _join_readable(picks), picks[0]))
     groups = {}
@@ -7750,11 +7764,14 @@ def _adoptable_catalog(state, letter=None):
         kept = sorted(
             _species_word_plural(s) if census[s][0] != 1 else _species_word(s)
             for s in census)
-        lines.append("You already keep: %s." % _join_readable(kept))
-    lines.append("%d animals you can welcome — say 'adopt <name>', or "
-                 "'animals c' for just one letter:" % len(words))
+        lines.append(_say("adoptable_already_keep", "You already keep: "
+                          "{names}.", names=_join_readable(kept)))
+    lines.append(_say("adoptable_title",
+                      "{n} animals you can welcome — say 'adopt <name>', or "
+                      "'animals c' for just one letter:", n=len(words)))
     for L in sorted(groups):
-        lines.append("  %s: %s" % (L, ", ".join(groups[L])))
+        lines.append("  " + _say("adoptable_row", "{letter}: {names}",
+                                 letter=L, names=", ".join(groups[L])))
     return "\n".join(lines)
 
 
@@ -7771,16 +7788,21 @@ def _room_types_catalog(state):
         return _say("catalog_no_room_types",
                     "No room types are loaded.")
     tids = sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t))
-    lines = ["Kinds of room you can build:"]
+    lines = [_say("room_types_title", "Kinds of room you can build:")]
     for tid in tids[:_CATALOG_MAX]:
         spec = ROOM_TYPES[tid]
         house = room_type_compatible_species(tid)
         who = (_join_readable([_species_word(s) for s in house]) if house
-               else "no animals yet")
+               else _say("room_types_no_animals", "no animals yet"))
         cost = format_recipe(get_room_recipe(spec), type_spec=spec)
-        lines.append("  - %s — for %s — needs %s" % (spec.get("name", tid), who, cost))
+        lines.append("  " + _say("room_types_row",
+                                 "- {name} — for {who} — needs {cost}",
+                                 name=spec.get("name", tid), who=who,
+                                 cost=cost))
     if len(tids) > _CATALOG_MAX:
-        lines.append("  ...and %d more kinds." % (len(tids) - _CATALOG_MAX))
+        lines.append("  " + _say("catalog_and_more_kinds",
+                                 "...and {n} more kinds.",
+                                 n=len(tids) - _CATALOG_MAX))
     lines.append("")
     lines.append(_say("room_types_build_hint",
                       "Build one with 'build <kind>' (dig for the "
@@ -7795,7 +7817,8 @@ def _meter_kinds_catalog(state):
         return _say("catalog_no_room_types",
                     "No room types are loaded.")
     tids = sorted(ROOM_TYPES, key=lambda t: ROOM_TYPES[t].get("name", t))
-    lines, any_m, shown = ["Care meters, by kind of room:"], False, 0
+    lines, any_m, shown = [_say("meter_kinds_title",
+                                "Care meters, by kind of room:")], False, 0
     for tid in tids:
         spec = ROOM_TYPES[tid]
         labels = [m.get("label", m.get("key", "")) for m in spec.get("meters", [])]
@@ -7803,13 +7826,16 @@ def _meter_kinds_catalog(state):
             any_m = True
             shown += 1
             if shown <= _CATALOG_MAX:
-                lines.append("  - %s rooms: %s" % (spec.get("name", tid),
-                                                   ", ".join(labels)))
+                lines.append("  " + _say(
+                    "meter_kinds_row", "- {name} rooms: {labels}",
+                    name=spec.get("name", tid), labels=", ".join(labels)))
     if not any_m:
         return _say("catalog_no_meters",
                     "No care meters are defined on any room type.")
     if shown > _CATALOG_MAX:
-        lines.append("  ...and %d more kinds." % (shown - _CATALOG_MAX))
+        lines.append("  " + _say("catalog_and_more_kinds",
+                                 "...and {n} more kinds.",
+                                 n=shown - _CATALOG_MAX))
     return "\n".join(lines)
 
 

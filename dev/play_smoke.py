@@ -416,6 +416,39 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # The catalogs -- what the park HAS, listed. The pattern was consistent
+    # and backwards: in every one of these the EMPTY state had a key and the
+    # content did not, so the park could tell you in your own words that it
+    # had nothing to say, and only in ours when it had something.
+    import tff_announcements as _A_cat
+    _cat_over = {
+        "meters_overview_title": "How everyone's doing:",
+        "species_catalog_title": "Who lives with you:",
+        "adoptable_title": "{n} could come home, if you like:",
+        "room_types_title": "Homes you could build:",
+        "meter_kinds_title": "What each kind of home needs:",
+        "one_meter_title": "{meter} everywhere:",
+        "settings_row": "- {dial} is {value}",
+    }
+    _old_cat = {k: _A_cat.ANNOUNCEMENTS.get(k) for k in _cat_over}
+    _A_cat.ANNOUNCEMENTS.update(_cat_over)
+    for _cmd, _want in (("look meters", "How everyone's doing:"),
+                        ("look species", "Who lives with you:"),
+                        ("animals", "could come home, if you like:"),
+                        ("rooms types", "Homes you could build:"),
+                        ("meters", "What each kind of home needs:"),
+                        ("look food", "everywhere:"),
+                        ("settings", " is ")):
+        _r = do(_cmd)
+        check(_want in _r,
+              f"'{_cmd}' reads its wording from the file, not from code",
+              _r[:80])
+    for _k, _v in _old_cat.items():
+        if _v is None:
+            _A_cat.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_cat.ANNOUNCEMENTS[_k] = _v
+
     # The memorial roster, and breeding more than one room at once.
     import tff_announcements as _A_mem
     _old_mem = {k: _A_mem.ANNOUNCEMENTS.get(k)

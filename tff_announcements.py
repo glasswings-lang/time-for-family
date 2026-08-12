@@ -1085,6 +1085,58 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- the catalogs: what the park HAS, listed ----
+    # The pattern here was consistent and backwards: in every one of
+    # these the EMPTY state had a key and the content did not, so the
+    # park could tell you in your own words that it had nothing to
+    # say, and only in ours when it had something.
+
+    "meters_overview_title":
+        "Care meters:",
+    "meters_overview_row":
+        "- {room}: {meters}.",
+    "meters_low_note":
+        "Could use a top-up: {list}. (Say 'refill all' to fill every meter.)",
+    "meters_all_topped_up":
+        "Everything's topped up — nobody's going hungry.",
+    "one_meter_title":
+        "{meter}, room by room:",
+    "one_meter_row":
+        "- {room}: {level}",
+    "one_meter_fill_hint":
+        "Top it up everywhere with 'fill {word} everywhere'.",
+    "species_catalog_title":
+        "Animals in your park:",
+    "species_catalog_row":
+        "- {kind} — {n}, in {places}",
+    "species_catalog_none":
+        "No animals in your park yet.",
+    "species_catalog_and_more":
+        ", and {n} more",
+    "species_catalog_others":
+        "Others you could welcome, if you'd like: {names}. (Build them a home, then 'adopt <name>'.)",
+    "adoptable_none_with_letter":
+        "No animals start with '{letter}' yet. Say 'animals' to hear them all.",
+    "adoptable_already_keep":
+        "You already keep: {names}.",
+    "adoptable_title":
+        "{n} animals you can welcome — say 'adopt <name>', or 'animals c' for just one letter:",
+    "adoptable_row":
+        "{letter}: {names}",
+    "room_types_title":
+        "Kinds of room you can build:",
+    "room_types_row":
+        "- {name} — for {who} — needs {cost}",
+    "room_types_no_animals":
+        "no animals yet",
+    "catalog_and_more_kinds":
+        "...and {n} more kinds.",
+    "meter_kinds_title":
+        "Care meters, by kind of room:",
+    "meter_kinds_row":
+        "- {name} rooms: {labels}",
+    "settings_row":
+        "- {dial}: {value}.",
     # ---- naming a group back to you, and the gifts line ----
     "group_label_all":
         "all the {what}",
@@ -1660,6 +1712,29 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "meters_overview_title": "(no placeholders)",
+    "meters_overview_row": "{room}, {meters} = each thing you look after and how full it is",
+    "meters_low_note": "{list} = which meters, in which rooms",
+    "meters_all_topped_up": "(no placeholders)",
+    "one_meter_title": "{meter} = the one you asked about",
+    "one_meter_row": "{room}, {level} = how full it is",
+    "one_meter_fill_hint": "{word} = what you called the meter",
+    "species_catalog_title": "(no placeholders)",
+    "species_catalog_row": "{kind} = the animal, {n} = how many, {places} = which rooms",
+    "species_catalog_none": "(no placeholders)",
+    "species_catalog_and_more": "{n} = how many more there were to name",
+    "species_catalog_others": "{names} = the animals you do not keep yet",
+    "adoptable_none_with_letter": "{letter} = the letter you asked for",
+    "adoptable_already_keep": "{names} = the animals in your park",
+    "adoptable_title": "{n} = how many you could welcome",
+    "adoptable_row": "{letter}, {names} = the animals starting with it",
+    "room_types_title": "(no placeholders)",
+    "room_types_row": "{name} = the kind of room, {who} = who can live there, {cost} = what it takes to build",
+    "room_types_no_animals": "(no placeholders) - stands in for {who} when nothing lives there yet",
+    "catalog_and_more_kinds": "{n} = how many kinds were not listed",
+    "meter_kinds_title": "(no placeholders)",
+    "meter_kinds_row": "{name} = the kind of room, {labels} = what you look after in it",
+    "settings_row": "{dial} = what you call it, {value} = what it is set to",
     "group_label_all": "{what} = the describing words and the noun, e.g. 'lonely adult cats'",
     "group_label_in": "{label} = the group, {where} = the room or place",
     "gift_from": "{thing} = the gift, {giver} = who gave it",
