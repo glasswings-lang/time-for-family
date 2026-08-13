@@ -1411,13 +1411,66 @@ def shipped_baseline_path(live_path):
     return TEXT_DIR / SHIPPED_BASELINE_DIRNAME / rel
 
 
+def _refresh_untouched_entries(live_path, shipped, baseline_lines):
+    """Bring lines the player never touched up to today's shipped wording.
+
+    The twin of the announcements refresh, and it exists for the same reason:
+    without it, a fix to clumsy or plain wrong wording never reaches a park
+    that already exists. Adding can't do that job -- an entry the player
+    already has is never "new", so a reworded description stayed stale forever.
+
+    Same proof, and it has to be the same proof: the player's whole line still
+    byte-for-byte what we last shipped -> ours to fix. Different by so much as
+    a comma -> theirs, hands off, permanently. Their file's ORDER, comments and
+    blank lines are untouched either way; only the text of a matching line
+    changes, in place.
+
+    Silent on purpose. A brand-new entry is announced with a comment because it
+    is a thing they've gained; correcting our own wording is not news.
+
+    Returns the keys refreshed.
+    """
+    baseline_by_key = {}
+    for line in baseline_lines:
+        key = entry_key(line)
+        if key:
+            baseline_by_key.setdefault(key, line)
+    shipped_by_key = {}
+    for line in shipped:
+        key = entry_key(line)
+        if key:
+            shipped_by_key.setdefault(key, line)
+
+    raw = live_path.read_text(encoding="utf-8")
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.splitlines()
+    refreshed = []
+    for i, line in enumerate(lines):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        key = entry_key(text)
+        if not key or key not in baseline_by_key or key not in shipped_by_key:
+            continue
+        now = shipped_by_key[key]
+        if text == baseline_by_key[key] and text != now:
+            lines[i] = now
+            refreshed.append(key)
+    if refreshed:
+        trailing = newline if raw.endswith(("\n", "\r")) else ""
+        live_path.write_text(newline.join(lines) + trailing, encoding="utf-8")
+    return refreshed
+
+
 def top_up_text_file(live_path, shipped_text, note=None):
     """Append entries the game has started shipping since `live_path` was
-    written, and record what it ships now. Returns the lines added -- empty
-    when there's nothing new, and empty on the first run for a given file.
+    written, bring untouched entries up to today's wording, and record what it
+    ships now. Returns the lines ADDED -- empty when there's nothing new, and
+    empty on the first run for a given file.
 
-    Never rewrites a line, never reorders, never removes. The only thing it
-    does to an existing file is add to the end, under a comment saying why.
+    Never reorders, never removes. It adds to the end under a comment saying
+    why, and rewrites in place only those lines it can PROVE the player never
+    touched (see `_refresh_untouched_entries`).
     """
     live_path = Path(live_path)
     if not live_path.exists():
@@ -1428,8 +1481,8 @@ def top_up_text_file(live_path, shipped_text, note=None):
     try:
         had_baseline = base_path.exists()
         if had_baseline:
-            known = {entry_key(ln) for ln
-                     in _entry_lines(base_path.read_text(encoding="utf-8"))}
+            baseline_lines = _entry_lines(base_path.read_text(encoding="utf-8"))
+            known = {entry_key(ln) for ln in baseline_lines}
             mine = {entry_key(ln) for ln
                     in _entry_lines(live_path.read_text(encoding="utf-8"))}
             seen = set()
@@ -1439,6 +1492,9 @@ def top_up_text_file(live_path, shipped_text, note=None):
                         and key not in seen:
                     seen.add(key)
                     added.append(line)
+            # Refresh BEFORE appending, so a rewritten file can't clobber the
+            # lines we are about to add.
+            _refresh_untouched_entries(live_path, shipped, baseline_lines)
             if added:
                 with open(live_path, "a", encoding="utf-8") as f:
                     f.write("\n# " + (note or SHIPPED_TOP_UP_NOTE) + "\n")

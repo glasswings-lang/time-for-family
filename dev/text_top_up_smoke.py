@@ -116,6 +116,37 @@ def main():
           "...and isn't duplicated by the shipped version",
           str([e for e in entries() if tff_engine.entry_key(e) == "old key"]))
 
+    # --- the other half of that rule: OUR wording, ours to fix ---------
+    # Adding alone could never reach an entry a park already had, so a
+    # description we shipped clumsily stayed clumsy forever. Same proof as the
+    # reword above, read the other way round: still exactly as we shipped it
+    # means untouched, means ours.
+    _pos_before = [tff_engine.entry_key(e) for e in entries()]
+    better = "silver thimble | Just the size for a sparrow's Sunday hat."
+    V5 = V4.replace(
+        "silver thimble | Just the size for a sparrow's hat.", better + "\n")
+    tff_engine.top_up_text_file(live, V5)
+    check(better in read(),
+          "a line the player never touched follows the game's better wording")
+    check(mine in read(),
+          "...while the line they DID reword is still theirs")
+    check([tff_engine.entry_key(e) for e in entries()] == _pos_before,
+          "...and it changed in place: same entries, same order",
+          str([tff_engine.entry_key(e) for e in entries()]))
+    check(read().splitlines()[0].startswith("#"),
+          "...with the file's own comments left alone")
+    check(sum(1 for e in entries()
+              if tff_engine.entry_key(e) == "silver thimble") == 1,
+          "...and was not added a second time")
+    check(tff_engine.top_up_text_file(live, V5) == []
+          and better in read(),
+          "...and a second run is a no-op")
+
+    # A refresh must never resurrect something the player threw away.
+    check(better in read() and not any(tff_engine.entry_key(e) == "jar of buttons"
+                                       for e in entries()),
+          "a deleted entry stays deleted through a refresh")
+
     # --- 'word = off' is an edit too -----------------------------------
     words = text / "park_words" / "actions.txt"
     words.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +167,10 @@ def main():
     live.write_text(read() + "my own treasure | Mine, not the game's.\n",
                     encoding="utf-8")
     before = read()
-    tff_engine.top_up_text_file(live, V4)
+    # V5, not V4: V5 is what the game ships now. Handing it the OLDER text
+    # would be the game un-shipping a fix, and the refresh would rightly follow
+    # it back down -- that is not "nothing new", it's a different shipped line.
+    tff_engine.top_up_text_file(live, V5)
     check(read() == before, "a run with nothing new changes not one byte")
     check("my own treasure | Mine, not the game's." in read(),
           "...and the player's own entries survive every pass")
