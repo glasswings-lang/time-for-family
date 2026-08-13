@@ -1087,6 +1087,29 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- what a place IS, and the creature card ----
+    # The village and the den describing themselves when empty are the
+    # sanctuary's own words about what it is for -- the most
+    # meaning-carrying lines in the park, and the last ones still ours.
+
+    "village_empty":
+        "{place} is quiet right now — no one's settled here yet. It's a home for those who can't return to the wild, or who'd simply rather stay.",
+    "village_title":
+        "{place} - a safe home for those who live here (no one needs moving; they're settled)",
+    "den_empty":
+        "{place} is empty just now — it's the overflow nursery. When a litter is born with no room to spare, the little ones wait here until you make space to keep them.",
+    "den_title":
+        "{place} - little ones waiting for a room of their own",
+    "care_species_none":
+        "You don't have any {kinds} to care for right now.",
+    "care_species_done":
+        "Gave every {kind} some love: {how}.",
+    "creature_card_lives_in":
+        "Lives in: {place}.",
+    "move_already_in_village":
+        "{name} is already in {place}.",
+    "species_lives_in":
+        "They live in: {places}.",
     # ---- changing a critter, and the words you taught ----
     # The hint when an answer to 'edit <critter> <thing>' doesn't parse,
     # and everything 'taught' / 'forget' say back.
@@ -1837,6 +1860,15 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "village_empty": "{place} = what you call the village",
+    "village_title": "{place} = what you call the village",
+    "den_empty": "{place} = what you call the den",
+    "den_title": "{place} = what you call the den",
+    "care_species_none": "{kinds} = the animal, plural",
+    "care_species_done": "{kind} = the animal, {how} = how they each reacted",
+    "creature_card_lives_in": "{place} = the room, village or den they live in",
+    "move_already_in_village": "{name}, {place} = what you call the village",
+    "species_lives_in": "{places} = the rooms that welcome them",
     "edit_hint_care_word": "(no placeholders)",
     "edit_hint_litter_word": "(no placeholders)",
     "edit_hint_pace": "(no placeholders)",

@@ -416,6 +416,41 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # What a PLACE is. The village and the den describing themselves when
+    # empty are the sanctuary's own account of what it is for -- "a home for
+    # those who can't return to the wild, or who'd simply rather stay" -- and
+    # of everything in the park those are the words most worth being the
+    # keeper's own. They were the game's.
+    import tff_announcements as _A_pl
+    _old_pl = {k: _A_pl.ANNOUNCEMENTS.get(k)
+               for k in ("village_empty", "village_title", "den_empty",
+                         "creature_card_lives_in")}
+    _A_pl.ANNOUNCEMENTS["village_empty"] = "{place} waits, warm and empty."
+    _A_pl.ANNOUNCEMENTS["village_title"] = "{place} -- everyone who stayed"
+    _A_pl.ANNOUNCEMENTS["den_empty"] = "{place}: no little ones tonight."
+    _A_pl.ANNOUNCEMENTS["creature_card_lives_in"] = "Home: {place}."
+    # Empty or not, the village describes itself -- two different lines, and
+    # which one you meet depends on the park, so the check asks the park.
+    r = do("look village")
+    _has = bool(tff_engine.load_state().get("village"))
+    _want = "everyone who stayed" if _has else "waits, warm and empty"
+    check(_want in r and "safe home for those who live here" not in r,
+          "what the village SAYS it is, is yours to write", r[:70])
+    r = do("look den")
+    check("no little ones tonight" in r and "overflow nursery" not in r,
+          "...and so is the den's", r[:70])
+    _who = next((c["name"] for rm in tff_engine.load_state()["rooms"]
+                 for c in rm.get("creatures") or []), None)
+    if _who:
+        r = do("look at %s" % _who)
+        check("Home:" in r and "Lives in:" not in r,
+              "...and the line on every creature's card", r[:90])
+    for _k, _v in _old_pl.items():
+        if _v is None:
+            _A_pl.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_pl.ANNOUNCEMENTS[_k] = _v
+
     # The walkthrough's own words. Making a critter or a room is where a kin
     # and a non-coder both actually spend their time, and every hint it gave
     # when an answer didn't parse was wording nobody could change -- in the

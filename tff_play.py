@@ -3160,7 +3160,9 @@ def _care_species_group(state, sid, who=""):
                 if c.get("species") == sid]
     word = _species_word(sid)
     if not targets:
-        return f"You don't have any {_species_word_plural(sid)} to care for right now."
+        return _say("care_species_none",
+                    "You don't have any {kinds} to care for right now.",
+                    kinds=_species_word_plural(sid))
     before_map = {c.get("id"): c.get("affection", 0.5) for c, _ in targets}
     for c, where in targets:
         _pet_any(state, c, where, amount=_MASS_CARE_AFFECTION, who=who)
@@ -3168,9 +3170,10 @@ def _care_species_group(state, sid, who=""):
     cared = [c for c, _ in targets]
     pairs_for_mood = targets
     reactions = _pet_reactions_phrase(cared)
-    return (f"Gave every {word} some love: {reactions}."
-            f"{_content_callout(pairs_for_mood, before_map)}"
-            f"{_beloved_callout(cared, before_map)}")
+    return (_say("care_species_done", "Gave every {kind} some love: {how}.",
+                 kind=word, how=reactions)
+            + _content_callout(pairs_for_mood, before_map)
+            + _beloved_callout(cared, before_map))
 
 
 
@@ -4327,9 +4330,12 @@ def _look(save_path, focus="", who=""):
         if focus.lower() == "village":
             village = state.get("village", [])
             if not village:
-                return (f"{_cap(_village_name(state))} is quiet right now — no "
-                        "one's settled here yet. It's a home for those who can't "
-                        "return to the wild, or who'd simply rather stay.")
+                return _say(
+                    "village_empty",
+                    "{place} is quiet right now — no one's settled here yet. "
+                    "It's a home for those who can't return to the wild, or "
+                    "who'd simply rather stay.",
+                    place=_cap(_village_name(state)))
             # Paged. The village is where a long-running park accumulates --
             # everyone who's grown old or can't return to the wild settles
             # here and stays -- so this was the one listing with no cap at
@@ -4339,22 +4345,27 @@ def _look(save_path, focus="", who=""):
             # chunker mid-creature.
             return _paginate(
                 save_path, who,
-                f"{_cap(_village_name(state))} - a safe home for those who live "
-                "here (no one needs moving; they're settled)",
+                _say("village_title",
+                     "{place} - a safe home for those who live here (no one "
+                     "needs moving; they're settled)",
+                     place=_cap(_village_name(state))),
                 [f"  - {_describe_creature(c)}" for c in village])
         if focus.lower() == "den":
             den = state.get("den", [])
             if not den:
-                return (f"{_cap(_den_name(state))} is empty just now — it's the "
-                        "overflow nursery. When a litter is born with no room to "
-                        "spare, the little ones wait here until you make space "
-                        "to keep them.")
+                return _say(
+                    "den_empty",
+                    "{place} is empty just now — it's the overflow nursery. "
+                    "When a litter is born with no room to spare, the little "
+                    "ones wait here until you make space to keep them.",
+                    place=_cap(_den_name(state)))
             # Paged, exactly like the village beside it (this was the twin
             # that got missed -- a full-den dump is what crashed the synth).
             page = _paginate(
                 save_path, who,
-                f"{_cap(_den_name(state))} - little ones waiting for a room of "
-                "their own",
+                _say("den_title",
+                     "{place} - little ones waiting for a room of their own",
+                     place=_cap(_den_name(state))),
                 # tag=False: the 'can breed in X' tag is the SAME moment as
                 # growing-up for a den baby, so the countdown replaces it.
                 [f"  - {_describe_creature(c, tag=False)}{_den_countdown(c)}"
@@ -4431,10 +4442,11 @@ def _look(save_path, focus="", who=""):
                                                "You and {name}: {word}.",
                                                name=cat.get("name", "?"),
                                                word=_bw)
-            return (f"{_describe_creature(cat, tag=False, room=_room)}."
-                    f"{persona_line}\n"
-                    f"  Lives in: {place}.{tff_engine._status_line_for(cat)}"
-                    f"{_company_line}")
+            return (_describe_creature(cat, tag=False, room=_room) + "."
+                    + persona_line + "\n  "
+                    + _say("creature_card_lives_in", "Lives in: {place}.",
+                           place=place)
+                    + tff_engine._status_line_for(cat) + _company_line)
         # A GROUP word mistyped ('look mail glimmers') -> fix the word. This
         # comes BEFORE the room guess on purpose: 'glimmers' is close enough
         # to the room 'the glimmer pond' that the room guess won, and being
@@ -5290,7 +5302,9 @@ def move(save_path, creature, destination):
         _dest_is_village = False
     if _dest_is_village:
         if where == "village":
-            return f"{cat['name']} is already in {_village_name(state)}."
+            return _say("move_already_in_village",
+                        "{name} is already in {place}.",
+                        name=cat["name"], place=_village_name(state))
         if where == "den":
             _leave_den(cat)
             state.get("den", []).remove(cat)
@@ -9511,7 +9525,8 @@ def _species_blurb(word):
     lines = ["%s%s" % (name[:1].upper(), name[1:]), "", blurb]
     if where:
         lines.append("")
-        lines.append("They live in: %s." % _join_readable(sorted(where)))
+        lines.append(_say("species_lives_in", "They live in: {places}.",
+                          places=_join_readable(sorted(where))))
     lines.append("Say 'adopt %s' to welcome a pair, or 'edit %s' to change "
                  "how they're written." % (name, name))
     return "\n".join(lines)
