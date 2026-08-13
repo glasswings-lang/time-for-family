@@ -1087,6 +1087,26 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- moving and caring for a group, expanding, and the page foot ----
+
+    "move_group_where":
+        "Move them where? Say: move <group> to <room or village>. For example: move everyone in Indoor 1 to village.",
+    "move_group_nobody":
+        "{label} -- no one to move.",
+    "care_group_nobody":
+        "{label} -- no one to care for there right now.",
+    "care_group_done":
+        "Cared for {label}: {how}.",
+    "expand_added":
+        "Added {n} slot{s} to {room} - it now holds {total}.",
+    "species_no_blurb":
+        "No write-up for {kinds} yet.",
+    "species_no_blurb_but":
+        "No write-up for {kinds} yet, but one of them might be described as: {example}.",
+    "den_room_nudge":
+        "Little ones are waiting at {place} for a room of their own. To keep one, build or expand a room and welcome them in before they grow up and head off into the wild — dig in the park, then build (or 'expand <room>' if you've got space to widen).",
+    "page_footer":
+        "Page {page} of {pages} -- say {moves}.",
     # ---- auto-breeding, and your own names for rooms ----
 
     "autobreed_park_on":
@@ -1902,6 +1922,15 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "move_group_where": "(no placeholders)",
+    "move_group_nobody": "{label} = the group you named",
+    "care_group_nobody": "{label} = the group you named",
+    "care_group_done": "{label} = the group, {how} = how they each reacted",
+    "expand_added": "{n} = how many, {s} = 's' unless one, {room}, {total}",
+    "species_no_blurb": "{kinds} = the animal, plural",
+    "species_no_blurb_but": "{kinds} = the animal, {example} = a line from their pool",
+    "den_room_nudge": "{place} = what you call the den",
+    "page_footer": "{page}, {pages}, {moves} = the paging words that work",
     "autobreed_park_on": "(no placeholders)",
     "autobreed_park_off": "(no placeholders)",
     "nickname_saved": "{nickname} = your name for it, {room} = its real name",

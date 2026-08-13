@@ -2696,8 +2696,9 @@ def _render_page(session, page):
         if page > 0:
             moves.append("'%s'" % say["previous"])
         moves.append("'%s' for the whole list" % say["all"])
-        lines.append("Page %d of %d -- say %s."
-                     % (page + 1, pages, _join_readable(moves)))
+        lines.append(_say("page_footer", "Page {page} of {pages} -- say "
+                          "{moves}.", page=page + 1, pages=pages,
+                          moves=_join_readable(moves)))
     return "\n".join(lines)
 
 def _vocab_create_path():

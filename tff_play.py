@@ -41,6 +41,7 @@ from tff_engine import (
     move_creature_to_room, move_creature_to_village,
     refill_meter, pet_cat, pet_village_cat, pet_den_cat,
     room_type_compatible_species,
+    room_allows_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
     get_treasure_cost, do_dig, pluralize,
     consume_treasure, consume_object, total_collectible_count,
@@ -4505,10 +4506,12 @@ def _den_room_nudge(state):
     ]
     if not healthy_young:
         return ""
-    return (f"Little ones are waiting at {_den_name(state)} for a room of their "
-            "own. To keep one, build or expand a room and welcome them in before "
-            "they grow up and head off into the wild — dig in the park, then "
-            "build (or 'expand <room>' if you've got space to widen).")
+    return _say(
+        "den_room_nudge",
+        "Little ones are waiting at {place} for a room of their own. To keep "
+        "one, build or expand a room and welcome them in before they grow up "
+        "and head off into the wild — dig in the park, then build (or 'expand "
+        "<room>' if you've got space to widen).", place=_den_name(state))
 
 
 def _no_room_nudge(state):
@@ -4587,7 +4590,7 @@ def adopt(save_path, species, who=""):
     # an indoor room, not refuse because the perch you happen to be on is wrong.
     if not into:
         _here = _here_room(state, who)
-        if _here is not None and sid in (_here.get("allowed_species") or []):
+        if _here is not None and room_allows_species(_here, sid):
             if _here.get("slot_count", 0) - len(_here.get("creatures", [])) >= 2:
                 into = _here.get("name")
 
@@ -4603,7 +4606,7 @@ def adopt(save_path, species, who=""):
                 "There's no room called '{into}'. Build one first (try "
                 "'make a new room'), then adopt {word_pl} into it.",
                 into=into, word_pl=word_pl)
-        if sid not in (target.get("allowed_species") or []):
+        if not room_allows_species(target, sid):
             # Two very different "no": the room's TYPE could host them (it's just
             # not on the guest list yet) -> teach the new 'let ... live' verb.
             # Or the type genuinely can't (fish in an aviary) -> make a room.
@@ -4794,12 +4797,14 @@ def _move_group(state, save_path, group, destination):
     or refused separately."""
     dest = (destination or "").strip()
     if not dest:
-        return ("Move them where? Say: move <group> to <room or village>. "
-                "For example: move everyone in Indoor 1 to village.")
+        return _say("move_group_where",
+                    "Move them where? Say: move <group> to <room or village>. "
+                    "For example: move everyone in Indoor 1 to village.")
     pairs = group["pairs"]
     if not pairs:
         label = group["label"]
-        return f"{label[:1].upper()}{label[1:]} -- no one to move."
+        return _say("move_group_nobody", "{label} -- no one to move.",
+                    label=label[:1].upper() + label[1:])
 
     try:
         to_village = _resolve_place(state, dest)[0] == "village"
@@ -4848,7 +4853,7 @@ def _move_group(state, save_path, group, destination):
         else:
             if where == dest_room:
                 continue
-            if cat.get("species") not in (dest_room.get("allowed_species") or []):
+            if not room_allows_species(dest_room, cat.get("species")):
                 skipped.append((name, "species"))
                 continue
             if offstage:
@@ -5031,7 +5036,12 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
                     "like 'let {word_pl} live in Indoor 1' -- or 'make a room' "
                     "to build them one.",
                     word_pl=word_pl)
-    if sid not in room_type_compatible_species(room.get("type")):
+    _type_compat = room_type_compatible_species(room.get("type"))
+    # An empty type-compat list means nobody has claimed this room type
+    # yet -- that is OPEN, not closed, so let them move in and let the
+    # species claim the type below. (This branch used to refuse every
+    # species for such a room while `move` happily admitted cats.)
+    if _type_compat and sid not in _type_compat:
         # The room's TYPE genuinely can't host this species (fish in an aviary).
         # Don't widen -- explain, and point at the room types that DO suit them.
         spec = (SPECIES_DATA.get(sid) or {}).get("spec") or {}
@@ -5340,7 +5350,7 @@ def move(save_path, creature, destination):
     if where == dest_room:
         return _say("move_already_there", "{name} is already in {room_name}.",
                     name=cat["name"], room_name=dest_room["name"])
-    if cat.get("species") not in (dest_room.get("allowed_species") or []):
+    if not room_allows_species(dest_room, cat.get("species")):
         _sp = cat.get("species")
         _wpl = _species_word_plural(_sp)
         # As with adopt: if the room's TYPE could host them, they're just not on
@@ -5430,7 +5440,9 @@ def _care_group(state, group, mode="both", who=""):
                     "Refilled all the care meters in {names}.", names=names)
     if not pairs:
         label = group["label"]
-        return f"{label[:1].upper()}{label[1:]} -- no one to care for there right now."
+        return _say("care_group_nobody",
+                    "{label} -- no one to care for there right now.",
+                    label=label[:1].upper() + label[1:])
 
     # Affection needs you in the room. You cannot pet a baby in another room;
     # it doesn't make sense, and the park says so everywhere else already --
@@ -5538,9 +5550,10 @@ def _care_group(state, group, mode="both", who=""):
                       else _den_name(state) if str(loc).lower() == "den"
                       else str(loc))
                 for _c, loc in far})))
-    return (f"Cared for {group['label']}: {reactions}."
-            f"{_content_callout(pairs_for_mood, before_map)}"
-            f"{_beloved_callout(cared, before_map)}{elsewhere}")
+    return (_say("care_group_done", "Cared for {label}: {how}.",
+                 label=group["label"], how=reactions)
+            + _content_callout(pairs_for_mood, before_map)
+            + _beloved_callout(cared, before_map) + elsewhere)
 
 
 
@@ -7460,7 +7473,9 @@ def expand(save_path, room, by=1, to=None):
     plural = "s" if added != 1 else ""
     short = "" if added >= by else (
         f" (that used up your common items after {added}; dig for more to keep going)")
-    return f"Added {added} slot{plural} to {target['name']} - it now holds {new_count}.{short}"
+    return _say("expand_added", "Added {n} slot{s} to {room} - it now holds "
+                "{total}.", n=added, s=plural, room=target["name"],
+                total=new_count) + short
 
 
 def _rooms_overview(save_path, state, who=""):
@@ -9531,10 +9546,13 @@ def _species_blurb(word):
     if not blurb:
         pool = [d for d in (data.get("descriptions") or []) if str(d).strip()]
         if pool:
-            blurb = ("No write-up for %s yet, but one of them might be "
-                     "described as: %s." % (plural, str(pool[0]).strip()))
+            blurb = _say("species_no_blurb_but",
+                         "No write-up for {kinds} yet, but one of them might "
+                         "be described as: {example}.",
+                         kinds=plural, example=str(pool[0]).strip())
         else:
-            blurb = "No write-up for %s yet." % plural
+            blurb = _say("species_no_blurb", "No write-up for {kinds} yet.",
+                         kinds=plural)
     where = spec.get("compatible_room_types") or []
     lines = ["%s%s" % (name[:1].upper(), name[1:]), "", blurb]
     if where:

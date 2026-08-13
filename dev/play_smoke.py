@@ -416,6 +416,36 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # The bulk-action replies, the page foot, and the den's nudge -- the
+    # last sizeable cluster of sentences that had no key.
+    import tff_announcements as _A_bulk
+    _old_bulk = {k: _A_bulk.ANNOUNCEMENTS.get(k)
+                 for k in ("care_group_done", "care_group_nobody",
+                           "expand_added", "page_footer")}
+    _A_bulk.ANNOUNCEMENTS["care_group_done"] = "fussed {label}: {how}"
+    _A_bulk.ANNOUNCEMENTS["care_group_nobody"] = "{label}: nobody about"
+    _A_bulk.ANNOUNCEMENTS["expand_added"] = "{room} grew by {n} to {total}"
+    _A_bulk.ANNOUNCEMENTS["page_footer"] = "page {page}/{pages} -- {moves}"
+    check("nobody about" in do("pet the dogs").lower(),
+          "the 'no one here' answer to a bulk care is yours")
+    _rm_b = tff_engine.load_state()["rooms"][0]["name"]
+    do("go %s" % _rm_b)
+    r = do("pet the cats")
+    check("fussed" in r.lower() and "cared for" not in r.lower(),
+          "...and the answer when there ARE some", r[:60])
+    do("leave")
+    r = do("expand %s by 1" % _rm_b)
+    check("grew by 1 to" in r, "...and the confirmation when a room grows",
+          r[:60])
+    _pg = tff_play_core._render_page({"title": "Things", "rows": ["a"] * 80}, 0)
+    check("page 1/7" in _pg and "Page 1 of" not in _pg,
+          "...and the footer under every long list", _pg[-60:])
+    for _k, _v in _old_bulk.items():
+        if _v is None:
+            _A_bulk.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_bulk.ANNOUNCEMENTS[_k] = _v
+
     # Auto-breeding's two status lines, the adopt-by-letter list, and room
     # nicknames -- tff_aliases had no editable path at all, like tff_carer.
     import tff_announcements as _A_ab
@@ -477,9 +507,14 @@ def main():
         _old_tw.setdefault(_hk, _A_tw.ANNOUNCEMENTS.get(_hk))
         _A_tw.ANNOUNCEMENTS[_hk] = "MARKER: something to do in {room}"
     import tff_carer as _carer
-    _texts = [h.get("text", "") for h in _carer.hints(tff_engine.load_state())]         if hasattr(_carer, "hints") else []
+    # A hand-made state, so this tests the WORDING and not whether the
+    # smoke's park happens to have a full room this far down the file.
+    _fake = {"rooms": [{"name": "Test Nook", "slot_count": 1, "meters": {},
+                        "creatures": [{"name": "A", "sex": "F",
+                                       "species": "cat"}]}]}
+    _texts = [h.get("text", "") for h in _carer.hints(_fake)]         if hasattr(_carer, "hints") else []
     if not _texts:
-        _h = _carer.top_hint(tff_engine.load_state())
+        _h = _carer.top_hint(_fake)
         _texts = [(_h or {}).get("text", "")] if isinstance(_h, dict) else []
     check(any("MARKER:" in t for t in _texts),
           "a keeper hint a kin reads is file-editable too", str(_texts)[:80])
