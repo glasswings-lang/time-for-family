@@ -876,16 +876,23 @@ def main():
           "'taught' lists a word you just taught", do("taught")[:70])
     r = do("forget snorgle")
     check("forgotten" in r.lower(), "'forget <word>' takes it back", r[:60])
-    check("snorgle" not in do("taught").lower(),
-          "...and it's gone from the list")
+    _after = do("taught").lower()
+    check("taught me any new words" in _after and "snorgle" not in _after,
+          "...and it's gone from the list -- which the park says out loud, so "
+          "this can tell 'removed' from 'said nothing'")
     check("don't know the word 'snorgle'" in do("snorgle the cats").lower(),
           "...and the park stops answering to it")
     r = do("forget pet")
     check("built to know" in r.lower(),
           "a word the game ships can't be forgotten -- it says so plainly",
           r[:60])
-    check("don't know the word 'pet'" not in do("pet the cats").lower(),
-          "...and asking to forget it didn't cost you the word")
+    # Paired on purpose: the positive half proves the park UNDERSTOOD 'pet'
+    # and went looking (it names where the cats are), so the absence half
+    # means the word survived rather than the reply being empty.
+    _still = do("pet the cats").lower()
+    check("you'll find them" in _still
+          and "don't know the word 'pet'" not in _still,
+          "...and asking to forget it didn't cost you the word", _still[:60])
     # The first cut of that refusal was a lie: forget removed ANY matching
     # line from actions.txt, so 'forget pet' quietly deleted a word the game
     # ships while telling you it hadn't. The shipped baseline is the line
@@ -893,7 +900,8 @@ def main():
     _actions = tff_play._vocab_actions_path()
     _before = _actions.read_text(encoding="utf-8")
     do("forget pet")
-    check(_actions.read_text(encoding="utf-8") == _before,
+    check("pet" in _actions.read_text(encoding="utf-8")
+          and _actions.read_text(encoding="utf-8") == _before,
           "...and refusing means the shipped line is still in the file")
 
     # ...and its NAME is yours as well. 'words all' is the door to every other
