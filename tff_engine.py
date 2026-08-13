@@ -1854,7 +1854,7 @@ def find_room_for_pair(state, species_id):
     Single source of truth for space-first adoption so the text layer
     (`tff_play.adopt`) and the desktop Species dialog stay consistent."""
     for room in state.get("rooms", []):
-        if species_id in (room.get("allowed_species") or []):
+        if room_allows_species(room, species_id):
             free = room.get("slot_count", 0) - len(room.get("creatures", []))
             if free >= 2:
                 return room
@@ -1907,7 +1907,7 @@ def find_empty_room_of_suitable_type(state, species_id, prefer_type=None,
     def candidate(room):
         if used(room) > 0 or room.get("slot_count", 0) < 1:
             return False
-        if species_id in (room.get("allowed_species") or []):
+        if room_allows_species(room, species_id):
             return False      # already allowed: the normal search handles it
         return species_id in room_type_compatible_species(room.get("type", ""))
 
@@ -1927,7 +1927,7 @@ def has_compatible_room(state, species_id):
     space). Lets callers tell 'your rooms are full' from 'you have no
     room for this species at all' when adoption can't place a pair."""
     return any(
-        species_id in (r.get("allowed_species") or [])
+        room_allows_species(r, species_id)
         for r in state.get("rooms", [])
     )
 
@@ -2095,10 +2095,19 @@ def load_state():
         # Resolution: intersect existing allowed_species with type compat.
         # If allowed_species is missing entirely (pre-feature save, or new
         # migration), fall back to the full type compat list.
+        #
+        # An EMPTY allowed_species means OPEN -- any species may live here.
+        # That is the deliberate meaning of a room type nobody claims yet:
+        # you must be able to invent a room BEFORE you have animals for it
+        # (that is how adoption works -- build the home, then adopt into it).
+        # See `room_allows_species`. Previously this branch fell back to
+        # ["cat"], which silently turned every speciesless room into a cat
+        # room -- it is what happened to the kin-authored Threshold, whose
+        # author had designed it for the dogs. No cat fallbacks here.
         type_compat = room_type_compatible_species(room["type"])
         existing = room.get("allowed_species")
         if existing is None:
-            room["allowed_species"] = list(type_compat) if type_compat else ["cat"]
+            room["allowed_species"] = list(type_compat)
         else:
             intersected = [s for s in existing if s in type_compat]
             if intersected:
@@ -2109,7 +2118,9 @@ def load_state():
                 # compat rather than silently locking the room down.
                 room["allowed_species"] = list(type_compat)
             else:
-                room["allowed_species"] = ["cat"]
+                # Nothing claims this room type -- leave it open rather than
+                # inventing an occupant for it.
+                room["allowed_species"] = []
         for cat in room.get("creatures", []):
             cat.setdefault("species", "cat")
             cat.setdefault("parent_pair_id", None)
@@ -2582,7 +2593,7 @@ def find_room_for_species(rooms, species_id, primary_room_id=None,
 
     primary_allows = (
         primary_room is not None
-        and species_id in (primary_room.get("allowed_species") or [])
+        and room_allows_species(primary_room, species_id)
     )
     primary_has_space = (
         primary_room is not None
@@ -2596,7 +2607,7 @@ def find_room_for_species(rooms, species_id, primary_room_id=None,
     other_allowing = [
         r for r in rooms
         if r is not primary_room
-        and species_id in (r.get("allowed_species") or [])
+        and room_allows_species(r, species_id)
     ]
     for r in other_allowing:
         if used(r) < r["slot_count"]:
@@ -4077,6 +4088,27 @@ def room_type_compatible_species(type_id):
         if type_id in compat:
             out.append(sid)
     return out
+
+
+def room_allows_species(room, species_id):
+    """True if `species_id` may live in `room`.
+
+    **An empty (or missing) `allowed_species` means OPEN, not closed.** A room
+    whose type no species claims yet accepts anyone -- because you must be able
+    to invent a room before you have animals to put in it, which is exactly how
+    adoption works: build the home, then adopt into it.
+
+    This is the single place that decides the question, so the meaning of
+    "empty" can never drift between the move path and the let-live-in path
+    again. It used to: `move` consulted the room's `allowed_species` (which a
+    ["cat"] fallback had quietly populated) while `let X live in` consulted
+    `room_type_compatible_species` (which was empty), so the same room accepted
+    cats through one door and refused every species at the other.
+    """
+    allowed = room.get("allowed_species")
+    if not allowed:
+        return True
+    return species_id in allowed
 
 
 def room_type_delete_impact(type_id):
