@@ -856,6 +856,95 @@ def closeness_words(vocab_dir, seed=True):
     return merged
 
 
+# --------------------------------------------------------------------------
+# Verb notes: the aside printed under a line of `help` -- "with nothing after
+# it, the room you're standing in". The SHAPE of a verb is a rule and stays in
+# tff_grammar; these are the sentences ABOUT the shapes, and they were the last
+# large block of help still written in code. Same bargain as how_close.txt: you
+# can't add a verb or change what it takes, but what the game SAYS about it is
+# yours.
+#
+# The defaults are passed in rather than imported, so this module stays below
+# tff_grammar in the import order.
+#
+# Not parse_map_file: that lowercases both halves and strips a leading article,
+# which is right for 'the pond = aquatic' and wrong for a sentence. A note is
+# prose -- its capitals, commas and angle brackets have to survive.
+_VERB_NOTES_CACHE = {"mtime": None, "data": None}
+
+
+def _verb_notes_seed(defaults):
+    L = [
+        "# What the game SAYS about each thing you can do -- the little note",
+        "# printed under it in 'help'.",
+        "#",
+        "# Each line is:   what you do = the note about it",
+        "#",
+        "#   look = with nothing after it, the room you're standing in",
+        "#   look = whatever you'd rather it said",
+        "#   look = off        (no note at all for that one)",
+        "#",
+        "# You can't add a new thing to do here, or change what it takes --",
+        "# those are the game's rules and they live in the code. The words",
+        "# ABOUT them are yours: reword them, translate them, turn them off.",
+        "#",
+        "# The words that REACH each one are in actions.txt, next door.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The notes the game ships with ---",
+    ]
+    for verb in sorted(defaults):
+        note = defaults[verb]
+        if note:
+            L.append(f"{verb} = {note}")
+    L += ["#", ""]
+    return "\n".join(L)
+
+
+def _read_verb_notes_file(path):
+    """{verb: note} from the file, values kept exactly as written. A note of
+    'off' (or an empty one) silences that verb's note rather than restoring
+    the shipped one."""
+    out = {}
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        verb, note = line.split("=", 1)
+        verb = verb.strip().lower()
+        note = note.strip()
+        if not verb:
+            continue
+        out[verb] = "" if note.lower() == "off" else note
+    return out
+
+
+def verb_notes(vocab_dir, defaults, seed=True):
+    """{verb: the note to print}. Shipped notes overlaid with the player's
+    park_words/what_each_does.txt. An empty value means print no note."""
+    path = Path(vocab_dir) / "what_each_does.txt"
+    if seed:
+        seed_file(path, _verb_notes_seed(defaults))
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return dict(defaults)
+    cached = _VERB_NOTES_CACHE
+    if cached["mtime"] == mtime and cached["data"] is not None:
+        return cached["data"]
+    merged = dict(defaults)
+    for verb, note in _read_verb_notes_file(path).items():
+        if verb in defaults:
+            merged[verb] = note
+    _VERB_NOTES_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
 # --- fill-in words -------------------------------------------------------
 #
 # The one thing separating {name} from [name] is the thing a screen reader

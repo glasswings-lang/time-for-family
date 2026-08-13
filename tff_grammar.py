@@ -39,9 +39,14 @@ verbs start reading their slots from here instead of parsing for themselves.
 When that lands, this docstring should lose this section.
 
 The WORDS stay Moss's -- verb synonyms live in park_words/actions.txt, room
-words in room_types.txt, and so on, and the sheet shows whatever she has set.
-The SHAPE is a rule, so it lives here: a typo in a word file gives you a funny
-synonym, a typo in a shape breaks a verb.
+words in room_types.txt, and the NOTE under each verb in what_each_does.txt.
+The sheet shows whatever she has set. The SHAPE is a rule, so it lives here: a
+typo in a word file gives you a funny synonym, a typo in a shape breaks a verb.
+
+Read narrowly. The headings on the sheet, the slot meanings in SLOT_TYPES and
+the wording of this table's shapes are still English in code -- an earlier
+version of this paragraph read as a general claim that everything here was
+hers, and it wasn't. What is hers: the verb synonyms, and the notes.
 """
 
 # What a slot can hold. The refactor turns these into the resolvers themselves,
@@ -214,7 +219,22 @@ def shape(group):
     return " ".join([group] + [_slot_text(s) for s in row["slots"]]).strip()
 
 
-def render_sheet(verb_words=None, width=78):
+def default_verb_notes():
+    """{verb: the note the game ships with}. What seeds
+    park_words/what_each_does.txt, and the fallback when it can't be read."""
+    return {group: (row.get("note") or "") for group, row in VERBS.items()}
+
+
+def _note_for(group, notes):
+    """The note to print for `group` -- the player's if they have one, ours
+    otherwise. An empty string means print none, which is how a note is
+    turned off."""
+    if notes is not None and group in notes:
+        return notes[group]
+    return VERBS.get(group, {}).get("note") or ""
+
+
+def render_sheet(verb_words=None, width=78, notes=None):
     """The whole table as a plain-text sheet, for reading or hearing.
 
     `verb_words` is {word: group} (tff_vocab.verb_word_map(), or the player's
@@ -251,10 +271,10 @@ def render_sheet(verb_words=None, width=78):
     out += ["", "WHAT EACH ONE TAKES", "-" * width]
 
     for group in sorted(VERBS):
-        row = VERBS[group]
         out.append(shape(group))
-        if row.get("note"):
-            out.append("    " + row["note"])
+        _n = _note_for(group, notes)
+        if _n:
+            out.append("    " + _n)
         others = sorted(w for w in by_group.get(group, []) if w != group)
         if others:
             out.append("    also: ")
@@ -284,7 +304,7 @@ def reads_only(group):
     return bool(row.get("reads_only"))
 
 
-def render_help(verb_words=None, topic="", width=76, intro=None):
+def render_help(verb_words=None, topic="", width=76, intro=None, notes=None):
     """The in-game 'help' text, built from the same table as the sheet.
 
     Hand-maintained help drifts. The block this replaced still advertised
@@ -305,10 +325,10 @@ def render_help(verb_words=None, topic="", width=76, intro=None):
         group = (verb_words or {}).get(key, key if key in VERBS else None)
         if group not in VERBS:
             return None
-        row = VERBS[group]
         out = [shape(group)]
-        if row.get("note"):
-            out.append("  " + row["note"])
+        _n = _note_for(group, notes)
+        if _n:
+            out.append("  " + _n)
         others = sorted(w for w in by_group.get(group, []) if w != group)
         if others:
             out.append("  you can also say: " + ", ".join(others))
@@ -321,9 +341,8 @@ def render_help(verb_words=None, topic="", width=76, intro=None):
              "Type a command in plain words. <angle brackets> are yours to fill "
              "in; [square brackets] can be left out.", ""]
     for group in sorted(VERBS):
-        row = VERBS[group]
         text = shape(group)
-        note = row.get("note") or ""
+        note = _note_for(group, notes)
         if note and len(text) < 42:
             lines.append("  %-42s - %s" % (text, note))
         elif note:

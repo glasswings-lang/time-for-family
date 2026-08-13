@@ -1081,8 +1081,10 @@ def _help_text(topic=""):
     at someone who asked about one thing is its own kind of unhelpful.
     """
     words = tff_vocab.verb_word_map()
+    notes = tff_vocab.verb_notes(_vocab_dir(),
+                                 tff_grammar.default_verb_notes())
     if (topic or "").strip():
-        one = tff_grammar.render_help(words, topic=topic)
+        one = tff_grammar.render_help(words, topic=topic, notes=notes)
         if one:
             return one
         return _say("help_no_such_word",
@@ -1124,6 +1126,7 @@ def _help_text(topic=""):
                  "move'.")]
     table = tff_grammar.render_help(
         words,
+        notes=notes,
         intro=_say("help_table_intro",
                    "Type a command in plain words. <angle brackets> are yours "
                    "to fill in; [square brackets] can be left out."))
@@ -2797,6 +2800,9 @@ def vocab_files():
          str(_vocab_living_path())),
         (_say("wordfile_describing", "Describing — age / sex / mood / bond words"),
          str(_vocab_describing_path())),
+        (_say("wordfile_what_each_does",
+              "What each does — the note under every line of help"),
+         str(_vocab_what_each_does_path())),
         (_say("wordfile_grouping", "Grouping — 'all' words and words to skip"),
          str(_vocab_grouping_path())),
         (_say("wordfile_politeness", "Politeness — padding peeled off a command"),

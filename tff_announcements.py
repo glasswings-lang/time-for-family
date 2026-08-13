@@ -1234,6 +1234,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "Let live — words that welcome a species to a room",
     "wordfile_describing":
         "Describing — age / sex / mood / bond words",
+    "wordfile_what_each_does":
+        "What each does — the note under every line of help",
     "wordfile_grouping":
         "Grouping — 'all' words and words to skip",
     "wordfile_politeness":
@@ -1984,6 +1986,7 @@ _ANNOUNCEMENT_DOCS = {
     "wordfile_everywhere": "(no placeholders)",
     "wordfile_living": "(no placeholders)",
     "wordfile_describing": "(no placeholders)",
+    "wordfile_what_each_does": "(no placeholders)",
     "wordfile_grouping": "(no placeholders)",
     "wordfile_politeness": "(no placeholders)",
     "wordfile_session": "(no placeholders)",

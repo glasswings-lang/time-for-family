@@ -234,6 +234,37 @@ def main():
     check("how quick life is" in t.command(save, "change speed to 3"),
           "...and the added word is understood")
 
+    print("\n-- the note under each line of help --")
+    # The last big block of help still written in code. Same bargain as
+    # how_close.txt: the SHAPE of a verb is a rule, the sentence ABOUT it
+    # is yours.
+    shipped_help = t.command(save, "help")
+    check("with nothing after it" in shipped_help,
+          "as shipped, 'look' carries its note")
+    notes_path = C._vocab_what_each_does_path()
+    check(notes_path.exists(),
+          "the file is seeded on load, not the first time you ask for help")
+    notes_path.write_text(
+        notes_path.read_text(encoding="utf-8")
+        .replace("look = with nothing after it, the room you're standing in",
+                 "look = have a look round wherever you are")
+        .replace("leave = step back out to the park", "leave = off"),
+        encoding="utf-8")
+    reworded = t.command(save, "help")
+    check("have a look round wherever you are" in reworded,
+          "reword a note and help says your words")
+    # The whole sentence, not a fragment: another verb's note opens with the
+    # same four words, so a short needle here passes for the wrong reason.
+    check("with nothing after it, the room you're standing in" not in reworded
+          and "have a look round" in reworded,
+          "...and stops saying its own")
+    check("step back out to the park" not in reworded
+          and "leave" in reworded,
+          "a note set to 'off' is not printed, but the verb still is")
+    one = t.command(save, "help look")
+    check("have a look round wherever you are" in one,
+          "asking about one thing uses your wording too")
+
     print("\n-- a blanked or missing line keeps the park's own word --")
     path.write_text(
         path.read_text(encoding="utf-8").replace("call a baby = wee one", ""),

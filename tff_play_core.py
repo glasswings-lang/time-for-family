@@ -118,6 +118,7 @@ __all__ = [
     "_vocab_area_phrasings_path", "_vocab_areas_path", "_vocab_create_path",
     "_vocab_creature_path", "_vocab_creatures_dir",
     "_vocab_describing_path", "_vocab_dir", "_vocab_directions_path",
+    "_vocab_what_each_does_path",
     "_vocab_everyone_path", "_vocab_everywhere_path",
     "_vocab_grouping_path", "_vocab_groups_path", "_vocab_living_path",
     "_vocab_living_frame_path", "_LIVING_FRAME_TEMPLATE",
@@ -1287,6 +1288,9 @@ def _vocab_living_path():
 def _vocab_describing_path():
     return _vocab_dir() / "describing.txt"
 
+def _vocab_what_each_does_path():
+    return _vocab_dir() / "what_each_does.txt"
+
 def _vocab_grouping_path():
     return _vocab_dir() / "grouping.txt"
 
@@ -1997,6 +2001,11 @@ def _seed_all_word_files():
     _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
     _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
+    # Seeded here with the rest, not lazily: 'help' may not be typed for many
+    # turns, and a file that appears only once someone asks for help takes its
+    # baseline snapshot far too late -- the settings.txt lesson.
+    _seed_file(_vocab_what_each_does_path(),
+               tff_vocab._verb_notes_seed(tff_grammar.default_verb_notes()))
     _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
     _seed_file(_vocab_living_frame_path(), _LIVING_FRAME_TEMPLATE)
     _seed_file(_vocab_room_wordiness_path(), _ROOM_WORDINESS_TEMPLATE)

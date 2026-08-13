@@ -287,6 +287,7 @@ INTERNAL = {
     "tff_play.py:_POLITENESS_CACHE": "mtime/data cache dict",
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_SETTING_CACHE": "mtime/data cache dict",
     # Save-file field names, never spoken and never typed. Which kinds of
