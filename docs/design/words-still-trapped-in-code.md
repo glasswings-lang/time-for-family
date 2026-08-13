@@ -814,3 +814,71 @@ Grouped by where they sit, largest first:
 
 Nothing here is a bug. Every one of them works. They are the lines Moss
 cannot reach, in a game whose stated rule is that she can reach all of them.
+
+---
+
+## Resume ledger — 2026-08-12
+
+The day the count went **207 -> 72**. Written for the next session; the
+measurement above ("What is left, measured 2026-08-12") was taken mid-day and
+is now stale in its numbers but right in its shape.
+
+### Freed today
+
+| | |
+|---|---|
+| the park's dials | `settings.txt` was the last one-way file; editing the shipped LINE is the rename |
+| paging with nothing to page | four different wrong answers, one of them offering to LEARN 'more' as 'move' |
+| the creature line, the room block | the two most-printed blocks in the game |
+| help | the sentence above the verb table and the four blocks under it |
+| the emotional beats | send-off, newborn, expecting, memorial, breeding summary |
+| bond words, plural | and a rename that silently DELETED partners from "Here with them:" |
+| the group phrase | built from raw tier names, so a renamed stage never showed |
+| the catalogs | seven listings whose empty state was editable and whose content wasn't |
+| the two copies of a message | twelve had drifted; on four the CODE held the better wording and nobody saw it |
+| the walkthrough | hints, collision refusals, recap, step-back |
+| your word files' own names | the labels on the door to every other file |
+| teaching + forgetting | both functions existed and NOTHING dispatched them |
+| what a place IS | the village and den describing themselves |
+| teaching, name refusals, carer hints | `tff_carer` had no editable path at all |
+| room nicknames, auto-breed, animals-by-letter | `tff_aliases` likewise |
+| bulk replies, page foot, den nudge | the last sizeable cluster |
+
+### Bugs that fell out of the work
+
+Every one was the same shape: **a sentence that reads perfectly until you
+change a word.**
+
+1. **Renaming 'partner' deleted people.** `_company_summary` grouped
+   companions by the WORD and looked them up by the tier's English name, so a
+   rename emptied the line instead of rewording it. Silent.
+2. **`forget pet` deleted a shipped line** from actions.txt — my own bug,
+   caught an hour later by a check I had written for something else.
+3. **A question that punished you for following it.** "Say 'items' to see
+   what there is to dig up" — saying it threw the half-made room away.
+4. **A name in quote marks kept the quote marks**, forever, everywhere.
+5. **Renaming a room to itself-with-a-'the' was refused** as a clash with
+   itself.
+6. **`make` was in no list of words the game knows**, because making is
+   handled before the verb parse.
+7. **A renamed village was a name no kin could be seen saying.**
+
+### The one number that is not the point
+
+`hardcoded_sentences_smoke` reads **72**. What is left is genuinely tail: the
+settings VALUE explanations ("4x — 4 times SLOWER than the numbers say"), the
+away report, the console and server banners, the top-up notices, a few
+walkthrough asides, and `_edit_field_current`. None of it is read often.
+
+`orphan_messages_smoke` is at **65** and has not moved today — that pile wants
+a different kind of pass (deciding which stranded GUI messages to RETIRE, which
+is Moss's call, not a mechanical sweep).
+
+### If you take one thing from this document
+
+The process rule that keeps proving itself: **check for a stranded twin BEFORE
+freeing a sentence.** Twice today the right answer was to wire up a message
+that already existed in every player's file rather than register a new one.
+
+And the newer one, learned the hard way in the same session: **an absence
+check that travels alone proves nothing.** See `dev/lonely_absence_smoke.py`.
