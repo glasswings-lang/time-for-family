@@ -1087,6 +1087,31 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- teaching a word, refusing a name, and the keeper's nudges ----
+    # The park negotiating vocabulary with you, in wording you can set --
+    # and the carer hints, which are the voice that suggests what a kin
+    # does next in your park.
+
+    "teach_verb_done":
+        "Got it -- '{word}' now counts as '{means}'.",
+    "teach_species_done":
+        "Got it -- '{word}' now means the {kind}.",
+    "teach_unknown_meaning":
+        "I don't know '{means}' myself, so I can't point '{word}' at it. Use a verb or animal I already know.",
+    "name_is_a_species":
+        "'{name}' is a kind of animal, so it would confuse commands like 'care for all the {word}s'. Pick something else.",
+    "name_is_a_room_type":
+        "'{name}' is a kind of room, so it would confuse 'build' and 'convert'. Pick something else.",
+    "name_is_a_group_word":
+        "'{name}' is a word commands use to mean a group, so it would confuse things like 'care for {word}'. Pick something else.",
+    "carer_hint_breed":
+        "{one} and {other} are grown and bonded, and there's room to raise young in {room}",
+    "carer_hint_welcome":
+        "{room} has space for company -- someone new could be welcomed",
+    "carer_hint_expand":
+        "{room} is full -- expanding it makes room for more",
+    "carer_hint_care":
+        "{room}'s {meter} is running low",
     # ---- what a place IS, and the creature card ----
     # The village and the den describing themselves when empty are the
     # sanctuary's own words about what it is for -- the most
@@ -1860,6 +1885,16 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "teach_verb_done": "{word} = your word, {means} = what it points at",
+    "teach_species_done": "{word} = your word, {kind} = the animal",
+    "teach_unknown_meaning": "{means} = what you pointed it at, {word} = your word",
+    "name_is_a_species": "{name} = the name you tried, {word} = the animal word",
+    "name_is_a_room_type": "{name} = the name you tried",
+    "name_is_a_group_word": "{name} = the name you tried, {word} = the group word",
+    "carer_hint_breed": "{one}, {other} = the pair, {room}",
+    "carer_hint_welcome": "{room}",
+    "carer_hint_expand": "{room}",
+    "carer_hint_care": "{room}, {meter} = what needs topping up",
     "village_empty": "{place} = what you call the village",
     "village_title": "{place} = what you call the village",
     "den_empty": "{place} = what you call the den",

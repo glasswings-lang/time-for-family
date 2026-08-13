@@ -14,6 +14,27 @@ top_hint(state)      -> the single best opportunity dict, or None
 
 import time
 
+
+def _hint_text(key, default, **kw):
+    """A keeper hint in the player's own words.
+
+    This module is neither the text layer nor the GUI -- it is read by kins
+    deciding what to do next -- so it goes through announcements the way the
+    GUI does, with the code wording as the fallback. Every line here used to
+    be a plain string, which made the voice that SUGGESTS what a kin does in
+    your park the one voice you couldn't adjust."""
+    try:
+        import tff_announcements as _A
+        out = _A.format_announcement(key, **kw)
+        if out:
+            return out
+    except Exception:
+        pass
+    try:
+        return default.format(**kw)
+    except Exception:
+        return default
+
 try:
     import tff_engine as _E
 except Exception:                       # pragma: no cover
@@ -84,8 +105,11 @@ def opportunities(state, now=None):
                          if str(c.get("sex", "")).lower().startswith("m")), "another")
             out.append({
                 "kind": "breed", "priority": 3, "room": name,
-                "text": "%s and %s are grown and bonded, and there's room to raise "
-                        "young in %s" % (fem, male, name),
+                "text": _hint_text(
+                    "carer_hint_breed",
+                    "{one} and {other} are grown and bonded, and there's room "
+                    "to raise young in {room}",
+                    one=fem, other=male, room=name),
                 "command": "breed %s" % name})
 
         # Welcome: a room with real spare room -> take someone new in (keeping).
@@ -93,14 +117,20 @@ def opportunities(state, now=None):
             sp = cs[0].get("species", "creature")
             out.append({
                 "kind": "welcome", "priority": 2, "room": name,
-                "text": "%s has space for company -- someone new could be welcomed" % name,
+                "text": _hint_text(
+                    "carer_hint_welcome",
+                    "{room} has space for company -- someone new could be "
+                    "welcomed", room=name),
                 "command": "adopt %s" % sp})
 
         # Expand: a full room -> make space so life can keep growing.
         if free <= 0 and cs:
             out.append({
                 "kind": "expand", "priority": 2, "room": name,
-                "text": "%s is full -- expanding it makes room for more" % name,
+                "text": _hint_text(
+                    "carer_hint_expand",
+                    "{room} is full -- expanding it makes room for more",
+                    room=name),
                 "command": "expand %s" % name})
 
         # Care: a meter running low (the routine tending, lowest priority).
@@ -108,7 +138,9 @@ def opportunities(state, now=None):
         if low:
             out.append({
                 "kind": "care", "priority": 1, "room": name,
-                "text": "%s's %s is running low" % (name, low[0]),
+                "text": _hint_text("carer_hint_care",
+                                   "{room}'s {meter} is running low",
+                                   room=name, meter=low[0]),
                 "command": "care for %s" % name})
 
     out.sort(key=lambda o: -o["priority"])

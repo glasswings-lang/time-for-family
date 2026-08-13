@@ -1914,14 +1914,20 @@ def teach(word, meaning):
             else _effective_aliases()["verbs"][meaning]
         if not _learn_alias("verbs", word, canon):
             return _teach_refused(word)
-        return f"Got it -- '{word}' now counts as '{canon}'."
+        return _say("teach_verb_done",
+                    "Got it -- '{word}' now counts as '{means}'.",
+                    word=word, means=canon)
     sid = _resolve_species(meaning)
     if sid:
         if not _learn_alias("species", word, sid):
             return _teach_refused(word)
-        return f"Got it -- '{word}' now means the {_species_word(sid)}."
-    return (f"I don't know '{meaning}' myself, so I can't point '{word}' at it. "
-            "Use a verb or animal I already know.")
+        return _say("teach_species_done",
+                    "Got it -- '{word}' now means the {kind}.",
+                    word=word, kind=_species_word(sid))
+    return _say("teach_unknown_meaning",
+                "I don't know '{means}' myself, so I can't point '{word}' at "
+                "it. Use a verb or animal I already know.",
+                means=meaning, word=word)
 
 
 def _forget_from_actions(word):
@@ -6621,17 +6627,21 @@ def _name_taken(state, name, *, kind, ignore_id=None):
                         "another so commands stay unambiguous.",
                         name=c.get("name"))
     if _resolve_species(low) is not None:
-        return ("'%s' is a kind of animal, so it would confuse commands like "
-                "'care for all the %ss'. Pick something else." % (name, low))
+        return _say("name_is_a_species",
+                    "'{name}' is a kind of animal, so it would confuse "
+                    "commands like 'care for all the {word}s'. Pick something "
+                    "else.", name=name, word=low)
     if _as_room_type(low) is not None:
-        return ("'%s' is a kind of room, so it would confuse 'build' and "
-                "'convert'. Pick something else." % name)
+        return _say("name_is_a_room_type",
+                    "'{name}' is a kind of room, so it would confuse 'build' "
+                    "and 'convert'. Pick something else.", name=name)
     if (low in _sexw() or low in _stagew() or low in _moodw()
             or low in _bondw() or low in _load_everyone_words()
             or low in _load_grouping_words()[0]):
-        return ("'%s' is a word commands use to mean a group, so it would "
-                "confuse things like 'care for %s'. Pick something else."
-                % (name, low))
+        return _say("name_is_a_group_word",
+                    "'{name}' is a word commands use to mean a group, so it "
+                    "would confuse things like 'care for {word}'. Pick "
+                    "something else.", name=name, word=low)
     return None
 
 

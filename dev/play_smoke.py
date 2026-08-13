@@ -416,6 +416,51 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # Teaching a word, and refusing a name. The park negotiating vocabulary
+    # with you, in wording that was fixed -- and Larch spent three turns in it
+    # today trying to teach 'skip', reasoning against sentences neither of us
+    # could soften.
+    import tff_announcements as _A_tw
+    _old_tw = {k: _A_tw.ANNOUNCEMENTS.get(k)
+               for k in ("teach_verb_done", "teach_unknown_meaning",
+                         "name_is_a_species", "carer_hint_welcome")}
+    _A_tw.ANNOUNCEMENTS["teach_verb_done"] = "lovely -- {word} means {means}"
+    _A_tw.ANNOUNCEMENTS["teach_unknown_meaning"] = "I don't know {means} sorry"
+    _A_tw.ANNOUNCEMENTS["name_is_a_species"] = "{name} is an animal already"
+    check("lovely -- snuggle means pet" in do("teach snuggle = pet"),
+          "the confirmation when you teach a word is yours")
+    do("forget snuggle")
+    check("I don't know wibble sorry" in do("teach blip = wibble"),
+          "...and the refusal when it can't follow you")
+    _st_tw = tff_engine.load_state()
+    _rm_tw = _st_tw["rooms"][0]["name"]
+    r = do("rename %s to cat" % _rm_tw)
+    check("cat is an animal already" in r,
+          "...and the refusal when a name would confuse the park", r[:70])
+
+    # The keeper hints a kin reads to choose its next move. tff_carer had no
+    # editable path at all -- it is neither the text layer nor the GUI, so it
+    # goes through announcements the way the GUI does.
+    # Which hint you get depends on the park's state, so reword all four and
+    # look for the marker -- otherwise the check passes or fails on whether
+    # the rooms happen to be full.
+    for _hk in ("carer_hint_welcome", "carer_hint_expand", "carer_hint_breed",
+                "carer_hint_care"):
+        _old_tw.setdefault(_hk, _A_tw.ANNOUNCEMENTS.get(_hk))
+        _A_tw.ANNOUNCEMENTS[_hk] = "MARKER: something to do in {room}"
+    import tff_carer as _carer
+    _texts = [h.get("text", "") for h in _carer.hints(tff_engine.load_state())]         if hasattr(_carer, "hints") else []
+    if not _texts:
+        _h = _carer.top_hint(tff_engine.load_state())
+        _texts = [(_h or {}).get("text", "")] if isinstance(_h, dict) else []
+    check(any("MARKER:" in t for t in _texts),
+          "a keeper hint a kin reads is file-editable too", str(_texts)[:80])
+    for _k, _v in _old_tw.items():
+        if _v is None:
+            _A_tw.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_tw.ANNOUNCEMENTS[_k] = _v
+
     # What a PLACE is. The village and the den describing themselves when
     # empty are the sanctuary's own account of what it is for -- "a home for
     # those who can't return to the wild, or who'd simply rather stay" -- and
