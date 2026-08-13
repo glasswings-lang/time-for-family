@@ -945,7 +945,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "(Say 'cancel' any time to stop.)",
     "make_room_ask_species":
         "Which animals live here? Name one or a few, like 'glimmer' or "
-        "'fish, snail' -- or say 'you pick' to leave it open for now.",
+        "'fish, snail' -- or say 'you pick' and it's open to everybody, "
+        "so you can build it now and decide who lives there later.",
     "make_room_ask_meters":
         "And what do you look after in here? A few words like 'food, "
         "water' or 'spring, forage' -- or say 'you pick' for food and water.",
