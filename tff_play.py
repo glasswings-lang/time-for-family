@@ -7952,8 +7952,10 @@ def _adoptable_catalog(state, letter=None):
             return _say("adoptable_none_with_letter",
                         "No animals start with '{letter}' yet. Say 'animals' "
                         "to hear them all.", letter=L.upper())
-        return ("Animals starting with %s: %s. Welcome one with 'adopt %s'."
-                % (L.upper(), _join_readable(picks), picks[0]))
+        return _say("adoptable_with_letter",
+                    "Animals starting with {letter}: {names}. Welcome one "
+                    "with 'adopt {first}'.", letter=L.upper(),
+                    names=_join_readable(picks), first=picks[0])
     groups = {}
     for w in words:
         groups.setdefault(w[:1].upper(), []).append(w)
@@ -8867,11 +8869,13 @@ def autobreed(save_path, on, room=None):
     _save(state)
     extra = _autobreed_exceptions_line(state)
     if on:
-        line = ("Auto-breeding is ON - bonded pairs will have babies on their "
-                "own over time, even between your visits.")
+        line = _say("autobreed_park_on",
+                    "Auto-breeding is ON - bonded pairs will have babies on "
+                    "their own over time, even between your visits.")
     else:
-        line = ("Auto-breeding is OFF - pairs will only breed when you say "
-                "'breed <room>'.")
+        line = _say("autobreed_park_off",
+                    "Auto-breeding is OFF - pairs will only breed when you "
+                    "say 'breed <room>'.")
     return (line + " " + extra).strip() if extra else line
 
 

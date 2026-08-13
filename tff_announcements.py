@@ -1087,6 +1087,20 @@ DEFAULT_ANNOUNCEMENTS = {
     "fuss_some":
         "cuddles {pct}%",
 
+    # ---- auto-breeding, and your own names for rooms ----
+
+    "autobreed_park_on":
+        "Auto-breeding is ON - bonded pairs will have babies on their own over time, even between your visits.",
+    "autobreed_park_off":
+        "Auto-breeding is OFF - pairs will only breed when you say 'breed <room>'.",
+    "nickname_saved":
+        'Got it -- from now on "{nickname}" means {room}, just for you.',
+    "nickname_many_rooms":
+        "A few rooms match '{ref}' ({rooms}) -- name just one.",
+    "nickname_no_such_room":
+        "I don't see a room called '{ref}'. Your rooms are: {rooms}.",
+    "nickname_no_rooms_yet":
+        "There aren't any rooms yet to name.",
     # ---- teaching a word, refusing a name, and the keeper's nudges ----
     # The park negotiating vocabulary with you, in wording you can set --
     # and the carer hints, which are the voice that suggests what a kin
@@ -1288,6 +1302,9 @@ DEFAULT_ANNOUNCEMENTS = {
         ", and {n} more",
     "species_catalog_others":
         "Others you could welcome, if you'd like: {names}. (Build them a home, then 'adopt <name>'.)",
+    "adoptable_with_letter":
+        "Animals starting with {letter}: {names}. Welcome one with 'adopt "
+        "{first}'.",
     "adoptable_none_with_letter":
         "No animals start with '{letter}' yet. Say 'animals' to hear them all.",
     "adoptable_already_keep":
@@ -1885,6 +1902,12 @@ _ANNOUNCEMENT_DOCS = {
     "area_set_failed": "{room} = the room that wasn't moved",
     "fuss_none": "(no placeholders) — shown instead of a 0%",
     "fuss_some": "{pct} = how recently they've been fussed over, 1-100",
+    "autobreed_park_on": "(no placeholders)",
+    "autobreed_park_off": "(no placeholders)",
+    "nickname_saved": "{nickname} = your name for it, {room} = its real name",
+    "nickname_many_rooms": "{ref} = what you typed, {rooms} = the ones that matched",
+    "nickname_no_such_room": "{ref} = what you typed, {rooms} = your rooms",
+    "nickname_no_rooms_yet": "(no placeholders)",
     "teach_verb_done": "{word} = your word, {means} = what it points at",
     "teach_species_done": "{word} = your word, {kind} = the animal",
     "teach_unknown_meaning": "{means} = what you pointed it at, {word} = your word",
@@ -1970,6 +1993,7 @@ _ANNOUNCEMENT_DOCS = {
     "species_catalog_none": "(no placeholders)",
     "species_catalog_and_more": "{n} = how many more there were to name",
     "species_catalog_others": "{names} = the animals you do not keep yet",
+    "adoptable_with_letter": "{letter}, {names} = the animals starting with it, {first} = the first of them",
     "adoptable_none_with_letter": "{letter} = the letter you asked for",
     "adoptable_already_keep": "{names} = the animals in your park",
     "adoptable_title": "{n} = how many you could welcome",

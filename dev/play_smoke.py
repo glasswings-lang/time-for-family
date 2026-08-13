@@ -416,6 +416,34 @@ def main():
         else:
             _A_desc.ANNOUNCEMENTS[_k] = _v
 
+    # Auto-breeding's two status lines, the adopt-by-letter list, and room
+    # nicknames -- tff_aliases had no editable path at all, like tff_carer.
+    import tff_announcements as _A_ab
+    _old_ab = {k: _A_ab.ANNOUNCEMENTS.get(k)
+               for k in ("autobreed_park_on", "adoptable_with_letter",
+                         "nickname_saved")}
+    _A_ab.ANNOUNCEMENTS["autobreed_park_on"] = "Babies will come on their own."
+    _A_ab.ANNOUNCEMENTS["adoptable_with_letter"] = "With {letter}: {names}."
+    _A_ab.ANNOUNCEMENTS["nickname_saved"] = "{nickname} it is, just for you."
+    check("Babies will come on their own." in do("autobreed on"),
+          "the auto-breeding status line is yours")
+    do("autobreed off")
+    r = do("animals c")
+    check("With C:" in r and "Welcome one with" not in r,
+          "...and the animals-by-letter list", r[:60])
+    import tff_aliases as _al, tempfile as _tf, pathlib as _pl
+    _store = str(_pl.Path(_tf.mkdtemp()) / "aliases.json")
+    _rm_ab = tff_engine.load_state()["rooms"][0]["name"]
+    r = _al.handle_remember(save, _store, "Moss",
+                            "remember %s as the snug" % _rm_ab)
+    check("the snug it is, just for you." == r,
+          "...and the room nickname the server saves for you", str(r)[:60])
+    for _k, _v in _old_ab.items():
+        if _v is None:
+            _A_ab.ANNOUNCEMENTS.pop(_k, None)
+        else:
+            _A_ab.ANNOUNCEMENTS[_k] = _v
+
     # Teaching a word, and refusing a name. The park negotiating vocabulary
     # with you, in wording that was fixed -- and Larch spent three turns in it
     # today trying to teach 'skip', reasoning against sentences neither of us

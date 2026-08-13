@@ -72,7 +72,7 @@ SPEAKING = (
 
 # Measured 2026-08-09, the day the hole was found; re-measured 2026-08-10
 # with a truer ruler (see the note below the scan). Only ever lower this.
-MAX_HARDCODED = 94
+MAX_HARDCODED = 84
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.
@@ -147,7 +147,11 @@ def check(ok, label):
 # guess in the generous direction silently excuses a real hard-coded line.
 # Add one only after reading its body. Found with:
 #     the first argument to _say is a variable, not a literal
-FORWARDERS = ("_crossing_callout",)
+# _hint_text (tff_carer) and _line (tff_aliases) are the same idea one module
+# out: those two are neither the text layer nor the GUI, so they look the line
+# up through tff_announcements directly and keep the code wording as the
+# fallback. A sentence handed to either is as editable as one handed to _say.
+FORWARDERS = ("_crossing_callout", "_hint_text", "_line")
 
 
 def _editable_strings(tree):

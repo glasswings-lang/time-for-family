@@ -25,6 +25,26 @@ import json
 import re
 from pathlib import Path
 
+
+def _line(key, default, **kw):
+    """A player-visible line from announcements, with the code as fallback.
+
+    Room nicknames are a per-player thing the server owns, so this module is
+    neither the text layer nor the GUI -- same position tff_carer is in, and
+    the same answer. tff_announcements imports nothing, so this adds no
+    dependency to a module that deliberately has almost none."""
+    try:
+        import tff_announcements as _A
+        out = _A.format_announcement(key, **kw)
+        if out:
+            return out
+    except Exception:
+        pass
+    try:
+        return default.format(**kw)
+    except Exception:
+        return default
+
 # "remember Indoor 1 as the cat cottage" / "call Indoor 1 as the cottage"
 _REMEMBER = re.compile(r"^\s*(?:remember|call|name)\s+(.+?)\s+as\s+(.+?)\s*$", re.I)
 
@@ -69,12 +89,15 @@ def _resolve_room_name(save_path, ref):
     if len(subs) == 1:
         return subs[0], None
     if len(subs) > 1:
-        return None, ("A few rooms match '%s' (%s) -- name just one."
-                      % (ref, ", ".join(subs)))
+        return None, _line("nickname_many_rooms",
+                           "A few rooms match '{ref}' ({rooms}) -- name just "
+                           "one.", ref=ref, rooms=", ".join(subs))
     if names:
-        return None, ("I don't see a room called '%s'. Your rooms are: %s."
-                      % (ref, ", ".join(names)))
-    return None, "There aren't any rooms yet to name."
+        return None, _line("nickname_no_such_room",
+                           "I don't see a room called '{ref}'. Your rooms "
+                           "are: {rooms}.", ref=ref, rooms=", ".join(names))
+    return None, _line("nickname_no_rooms_yet",
+                       "There aren't any rooms yet to name.")
 
 
 def handle_remember(save_path, store_path, player, text):
@@ -88,8 +111,9 @@ def handle_remember(save_path, store_path, player, text):
     data = _load(store_path)
     data.setdefault(player, {})[nickname.lower()] = canonical
     _save(store_path, data)
-    return "Got it -- from now on \"%s\" means %s, just for you." % (
-        nickname, canonical)
+    return _line("nickname_saved",
+                 "Got it -- from now on \"{nickname}\" means {room}, just "
+                 "for you.", nickname=nickname, room=canonical)
 
 
 _LEAD_ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
