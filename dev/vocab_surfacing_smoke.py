@@ -79,6 +79,8 @@ SURFACED = {
     "tff_vocab.py:LEADING_NOISE": "park_words/little_words.txt",
     "tff_vocab.py:OBJECT_SEPARATORS": "park_words/joining_words.txt",
     "tff_vocab.py:OFF_TARGETS": "park_words/turning_off.txt (never empties)",
+    "tff_vocab.py:ON_TARGETS": "park_words/turning_on.txt (never empties)",
+    "tff_vocab.py:MUTABLE": "park_words/mute_targets.txt (words half surfaced; the rest is how each is switched)",
     "tff_play_core.py:_DEFAULT_LIVING_FRONT": "park_words/living_frame.txt (= start)",
     "tff_play_core.py:_DEFAULT_LIVING_MID": "park_words/living_frame.txt (= middle)",
     "tff_play_core.py:_ROOM_QUALIFIERS": "park_words/room_wordiness.txt",
@@ -288,6 +290,8 @@ INTERNAL = {
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_MUTE_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_SETTING_CACHE": "mtime/data cache dict",
     # Save-file field names, never spoken and never typed. Which kinds of

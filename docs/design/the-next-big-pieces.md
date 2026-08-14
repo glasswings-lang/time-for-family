@@ -334,3 +334,32 @@ not a maintainer's to decide.** Recorded here so it doesn't get lost.
 - An alternative spelling of a room name doesn't resolve. `rooms.txt` fixes it
   without code, which is a good example of why that file exists.
 - Nothing has been pushed. That has always been the keeper's call.
+
+---
+
+## Not seeing a thing at all, as distinct from not hearing it (2026-08-13)
+
+`mute` (landed 2026-08-13) quiets three kinds of noise: the chimes, the park
+talking to itself, and what other keepers do. It is deliberately about NOISE.
+A muted feed still writes everything into the transcript, because dropping
+something silently is the failure this park is built to not have.
+
+**Moss wants the other one too, and it is a separate feature:** being able to
+stop another keeper's moves -- more generally, another PLAYER's moves --
+appearing in your feed at all. Same for ambient announcements. Not "don't say
+it", but "don't show it to me".
+
+Three reasons it is not just another row in `MUTABLE`:
+
+1. Muting is about how a thing reaches you. This is about whether it reaches
+   you. A muted feed is still *there* to scroll back through; a filtered one is
+   not, and that difference has to be a deliberate choice rather than a side
+   effect of a switch that sounds similar.
+2. It is per PLAYER, not per park. "Quiet Quill but not Larch" is the useful
+   version of it, and none of the current dials are keyed to a person.
+3. Anything hidden needs a way to find out it was hidden -- a count, a way to
+   ask "what did I miss" -- or it becomes exactly the silent drop above.
+
+**Explicitly deferred until the hardcoding is done** (see
+`words-still-trapped-in-code.md`). Her call: the words being reachable comes
+first.

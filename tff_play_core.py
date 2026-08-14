@@ -2001,6 +2001,8 @@ def _seed_all_word_files():
     _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
     _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
+    _seed_file(_vocab_dir() / "turning_on.txt", tff_vocab._on_words_seed())
+    _seed_file(_vocab_dir() / "mute_targets.txt", tff_vocab._mute_targets_seed())
     # Seeded here with the rest, not lazily: 'help' may not be typed for many
     # turns, and a file that appears only once someone asks for help takes its
     # baseline snapshot far too late -- the settings.txt lesson.

@@ -127,6 +127,11 @@ move <creature or group> to <room or place>
     also:
       put, send
 
+mute [<your own words>]
+    mute sounds, ambient, or others -- ask with a bare 'mute'
+    also:
+      hush, quiet, silence
+
 nickname <room> as <your own words>
     a name only you see: remember <room> as <name>
     also:
@@ -182,6 +187,11 @@ tidy [<your own words>]
     tidy names -- gives anyone sharing a name their own
     also:
       tidied, tidies, untangle, untangles
+
+unmute [<your own words>]
+    the other way round
+    also:
+      unhush, unquiet, unsilence
 
 words [<your own words>]
     also:

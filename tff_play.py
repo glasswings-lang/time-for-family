@@ -1903,6 +1903,32 @@ def _teach_refused(word):
         word=word)
 
 
+def _learn_setting_word(word, dial):
+    """Write 'word = dial' into settings.txt. False if it's already there.
+
+    Appended, never inserted, and the shipped lines are left exactly as they
+    are -- this ADDS a name for a dial rather than renaming it, so the park
+    answers to both. Renaming outright is still editing the shipped line by
+    hand, which is the documented way and stays true.
+    """
+    path = _vocab_dir() / "settings.txt"
+    try:
+        existing = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    for line in existing.splitlines():
+        if tff_engine.entry_key(line) == word:
+            return False
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            if not existing.endswith("\n"):
+                f.write("\n")
+            f.write("%s = %s\n" % (word, dial))
+    except OSError:
+        return False
+    return True
+
+
 def teach(word, meaning):
     """Operator teaches the game that `word` means `meaning` -- where `meaning`
     is a verb or animal the game already knows. Used by park mode's teaching
@@ -1928,9 +1954,32 @@ def teach(word, meaning):
         return _say("teach_species_done",
                     "Got it -- '{word}' now means the {kind}.",
                     word=word, kind=_species_word(sid))
+    dial = _setting_words().get(meaning)
+    if dial:
+        # Dials are not verbs, so `teach` had no idea what to do with one --
+        # it said "I don't know that" about a thing the park lists under
+        # 'settings'. Renaming a dial was possible all along, but only by
+        # opening settings.txt, which nothing tells you. Now the same sentence
+        # that teaches a verb teaches a dial, and writes the line for you.
+        if not _learn_setting_word(word, dial):
+            # Already in the file. Saying "that's a joining word" here (the
+            # generic refusal) blames the wrong thing entirely.
+            if _setting_words().get(word) == dial:
+                return _say("teach_setting_already",
+                            "You've already taught me that -- '{word}' means "
+                            "{thing}.", word=word, thing=_setting_label(dial))
+            return _say("teach_setting_taken",
+                        "'{word}' already means something else here. Pick "
+                        "another word for {thing}.",
+                        word=word, thing=_setting_label(dial))
+        return _say("teach_setting_done",
+                    "Got it -- '{word}' now means {thing}. Change it with: "
+                    "change {word} to <what you want>.",
+                    word=word, thing=_setting_label(dial))
     return _say("teach_unknown_meaning",
                 "I don't know '{means}' myself, so I can't point '{word}' at "
-                "it. Use a verb or animal I already know.",
+                "it. Use a verb, an animal, or one of the park's dials -- say "
+                "'settings' to hear those.",
                 means=meaning, word=word)
 
 
@@ -4314,7 +4363,7 @@ def _look(save_path, focus="", who=""):
         # phrase the player actually typed rather than the tidied one.
         _all = any(w in (focus or "").lower().split()
                    for w in ("all", "every", "everything", "rest"))
-        return _settings_overview(everything=_all)
+        return _settings_overview(everything=_all, save_path=save_path, who=who)
     if _view == "meters":
         return _meters_overview(state)
     # 'look food' / 'look at the water' -> that ONE meter, room by room. Without
@@ -7735,6 +7784,8 @@ def _setting_value_words(key, value):
         v = float(value)
     except (TypeError, ValueError):
         return str(value)
+    if kind == "onoff":
+        return _say("setting_value_on", "on") if v else _say("setting_value_off", "off")
     if kind == "duration":
         return tff_engine.format_duration_human(int(v))
     if kind == "chance":
@@ -7749,28 +7800,91 @@ def _setting_value_words(key, value):
     return "%gx — %g times faster than the numbers say" % (v, 1 / v)
 
 
-def _settings_overview(everything=False):
+def _settings_overview(everything=False, save_path=None, who=""):
     """The park's dials, in plain words, with what they're set to.
 
     Everyday ones only unless asked for all of them: thirty dials read aloud at
     once is the wall of text the roll-call cap exists to prevent, and most of
     them are things nobody touches twice in a park's life.
+
+    'settings all' goes through the same pager every other long list uses --
+    'next', 'back a page', 'all' -- because the full list is thirty-three lines
+    and only grows. Moss, handed it whole: "We should make them pages, if
+    they're gonna be this huge. It's only gonna grow from here." The everyday
+    list is short by design and is never paged.
     """
     keys = ([k for k, _kd, _l, _c in tff_vocab.SETTING_SPECS] if everything
             else list(tff_vocab.SETTING_EVERYDAY))
-    lines = [_say("settings_header", "The park's settings:")]
+    rows = []
     for key in keys:
         value = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
-        lines.append("  " + _say("settings_row", "- {dial}: {value}.",
-                                 dial=_setting_label(key),
-                                 value=_setting_value_words(key, value)))
-    lines.append("  " + _say(
-        "settings_how_to_change",
-        "Say 'change <the one you mean>' -- like 'change how fast life goes' "
-        "-- and I'll ask what it should be." if everything else
-        "Say 'settings all' for the rest, or 'change <the one you mean>' -- "
-        "like 'change how fast life goes'."))
+        rows.append("  " + _say("settings_row", "- {dial}: {value}.",
+                                dial=_setting_label(key),
+                                value=_setting_value_words(key, value)))
+    # Two KEYS, not one key with two defaults. _say looks the key up in the
+    # words file first, so a single key meant the file's one wording won in
+    # both cases -- and the full list told you to say 'settings all' to see
+    # the rest of what you were already looking at.
+    footer = "  " + (
+        _say("settings_how_to_change_all",
+             "Say 'change <the one you mean>' -- like 'change how fast life "
+             "goes' -- and I'll ask what it should be.") if everything else
+        _say("settings_how_to_change",
+             "Say 'settings all' for the rest, or 'change "
+             "<the one you mean>'."))
+    if everything and save_path is not None:
+        return _paginate(save_path, who,
+                         _say("settings_header_all", "The park's settings"),
+                         rows, footer=footer)
+    lines = [_say("settings_header", "The park's settings:")] + rows + [footer]
     return "\n".join(lines)
+
+
+def _strip_lead_to(text):
+    """Drop a leading 'to' / '=' / ':' joining a dial to its new value.
+
+    Was `.strip(" to=:")`, which strips those CHARACTERS from both ends, not
+    the word. So 'off' arrived as 'ff', 'on' as 'n', and -- the part that was
+    already breaking before any of this -- 'ten minutes' as 'en minutes' and
+    'two days' as 'wo days'. Only digits came through intact, in the one place
+    whose own refusal message invites you to type a length of time in words.
+    """
+    # The word boundary on "to" is load-bearing: without it this strips the
+    # "to" off the front of "two days" and reintroduces the bug it replaced.
+    out = re.sub(r"^\s*(?:to\b|=|:)\s*", "", text or "", flags=re.I)
+    return out.strip()
+
+
+def _digits_for_words(text):
+    """'ten minutes' -> '10 minutes', using the player's own numbers.txt.
+
+    The park has spelled-out numbers in a word file and has had all along; the
+    part that reads a length of time simply never consulted them, so a dial
+    could only be set in digits. Typing a number as a word is the ordinary way
+    to write one, and being made to convert it first is exactly the barrier
+    this park is built to not have.
+    """
+    words = tff_vocab.number_words(_vocab_dir())
+    toks = (text or "").replace("-", " ").split()
+    out, i = [], 0
+    while i < len(toks):
+        bare = toks[i].strip(" .,!?").lower()
+        hit = words.get(bare)
+        if hit is None:
+            out.append(toks[i])
+            i += 1
+            continue
+        # 'twenty five' is one number, not two. Only tens-plus-units, which is
+        # how English writes them; anything grander can be typed in digits.
+        if 20 <= hit <= 90 and hit % 10 == 0 and i + 1 < len(toks):
+            nxt = words.get(toks[i + 1].strip(" .,!?").lower())
+            if nxt is not None and 1 <= nxt <= 9:
+                out.append(str(hit + nxt))
+                i += 2
+                continue
+        out.append(str(hit))
+        i += 1
+    return " ".join(out)
 
 
 def _parse_setting_value(key, text):
@@ -7784,9 +7898,26 @@ def _parse_setting_value(key, text):
     raw = (text or "").strip().strip(".!?")
     if not raw:
         return None, _say("settings_need_value", "Tell me what it should be.")
+    if kind == "onoff":
+        low = raw.lower()
+        if low in tff_vocab.OFF_TARGETS:
+            return 0, None
+        if low == "1" or low in tff_vocab.on_words(_vocab_dir()):
+            return 1, None
+        return None, _say("settings_bad_onoff", "Say 'on' or 'off'.")
     if kind == "duration":
+        # 'off' and 'on', because a dial measured in time is switched off by
+        # setting it to 0 -- and knowing that is exactly the kind of arithmetic
+        # a person should never have to do to reach a feature. 'on' puts it
+        # back to the timing the game ships with rather than remembering a
+        # previous one: predictable, and nothing hidden to go stale.
+        low = raw.lower()
+        if low in tff_vocab.OFF_TARGETS:
+            return 0, None
+        if low in tff_vocab.on_words(_vocab_dir()):
+            return int(tff_engine.DEFAULT_SETTINGS.get(key, 0) or 0), None
         try:
-            return int(tff_engine.parse_duration(raw)), None
+            return int(tff_engine.parse_duration(_digits_for_words(low))), None
         except (ValueError, TypeError):
             return None, _say(
                 "settings_bad_duration",
@@ -8102,7 +8233,8 @@ def list_group(save_path, phrase, who=""):
     if _view == "settings":
         return _settings_overview(
             everything=any(w in _lb.split()
-                           for w in ("all", "every", "everything", "rest")))
+                           for w in ("all", "every", "everything", "rest")),
+            save_path=save_path, who=who)
     if _view == "meters":
         return _meter_kinds_catalog(state)
     if _view == "rooms":
@@ -10273,7 +10405,7 @@ def _begin_setting_edit(save_path, phrase, who=""):
     if key is None:
         for word, k in words.items():          # 'change life pace to 2'
             if raw.startswith(word):
-                key, raw = k, raw[len(word):].strip(" to=:")
+                key, raw = k, _strip_lead_to(raw[len(word):])
                 break
     if key is None and raw:
         # Partial names. The settings list ends by telling you to say
@@ -10329,7 +10461,7 @@ def _begin_setting_edit(save_path, phrase, who=""):
             winners = [k for k, v in scored.items() if v == best]
             if len(winners) == 1:
                 key = winners[0]
-                raw = " ".join(toks[cut:]).strip(" to=:")
+                raw = _strip_lead_to(" ".join(toks[cut:]))
                 break
             if cut == len(toks):
                 labels = sorted({_setting_label(k) for k in winners})
@@ -10352,11 +10484,68 @@ def _begin_setting_edit(save_path, phrase, who=""):
                 current=_setting_value_words(key, cur))
 
 
+def mute(save_path, target, who="", quiet=True):
+    """Quiet (or unquiet) ONE kind of noise: the chimes, the park talking to
+    itself, or what other keepers are doing.
+
+    Three switches rather than one, because they are three different
+    experiences and a shared park can make any one of them too much on its own.
+    Moss, having shut a whole server down to stop it: "Those should be 3
+    distinct things."
+
+    Nothing is dropped silently -- what other keepers do still appears in the
+    transcript when it is muted, it simply isn't spoken or chimed at you.
+    """
+    raw = (target or "").strip().lower().strip(" .,!?")
+    raw = _strip_lead(raw, ("the", "all", "my"))
+    # _join_or, not _join_readable: this offers alternatives, and "a, b and c"
+    # read as a list of things it was about to quiet all of.
+    options = _join_or(tff_vocab.mutable_names())
+    if not raw:
+        return _say("mute_which",
+                    "Which would you like to quiet -- {options}?",
+                    options=options)
+    key = tff_vocab.mute_targets(_vocab_dir()).get(raw)
+    if not key:
+        return _say("mute_unknown",
+                    "I can quiet {options} -- not '{what}'.",
+                    options=options, what=raw)
+    # How a thing is switched comes off the table, not off its name.
+    spec = tff_vocab.MUTABLE.get(key, {})
+    if spec.get("kind") == "clock":
+        value = 0 if quiet else int(
+            tff_engine.DEFAULT_SETTINGS.get(key, 0) or 0)
+    else:
+        value = 0 if quiet else 1
+    return _apply_setting(save_path, key, value, who)
+
+
 def _apply_setting(save_path, key, value, who=""):
     state = _load(save_path)
+    try:
+        before = float(tff_engine.SETTINGS.get(key, 0) or 0)
+    except (TypeError, ValueError):
+        before = 0.0
     tff_engine.apply_settings(state, {key: value})
     _save(state)
     _set_edit_session(save_path, None, who)
+    # The park speaking on its own has its own two messages, written for the
+    # old window and stranded when that went. Switching it is not "now 0
+    # seconds" to anybody -- it is off.
+    if key == "ambient_interval_seconds":
+        if not value:
+            return _say("ambient_off", "Ambient observations off.")
+        if not before:
+            return _say("ambient_on", "Ambient observations on.")
+    if key == "sounds_on":
+        return (_say("sounds_unmuted", "Sounds unmuted.") if value
+                else _say("sounds_muted", "Sounds muted."))
+    if key == "others_announced":
+        return (_say("others_unmuted",
+                     "You'll hear what other keepers do again.") if value
+                else _say("others_muted",
+                          "Quiet on what other keepers do -- it still shows in "
+                          "the transcript, it just won't speak or chime."))
     return _say("settings_changed", "Right -- {thing} is now {value}.",
                 thing=_setting_label(key),
                 value=_setting_value_words(key, value))
@@ -12011,6 +12200,10 @@ def _run_command(save_path, text, who=""):
         return go_to_room(save_path, rest, who)
     if _g == "leave":
         return leave_room(save_path, who)
+    if _g == "mute":
+        return mute(save_path, rest, who, quiet=True)
+    if _g == "unmute":
+        return mute(save_path, rest, who, quiet=False)
     if _g == "look":
         # 'around' is NOT stripped here -- look() reads it as 'the whole park'
         # (vs a bare 'look', which now shows the room you're standing in).
@@ -12136,7 +12329,8 @@ def _run_command(save_path, text, who=""):
     if _g == "settings":
         return _settings_overview(
             everything=any(w in (rest or "").lower().split()
-                           for w in ("all", "every", "everything", "rest")))
+                           for w in ("all", "every", "everything", "rest")),
+            save_path=save_path, who=who)
     if _g == "meters":
         return list_group(save_path, "meters", who)
     if _g == "rooms":

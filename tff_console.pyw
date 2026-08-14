@@ -257,6 +257,11 @@ class ConsoleFrame(wx.Frame):
         # breed_success / breed_fail / arrival / ...), the way the desktop GUI
         # does. Best-effort -- a sound problem never breaks the turn.
         try:
+            # The park's own dial decides. Read per turn rather than cached, so
+            # 'sounds off' is quiet from the very next reply -- including in a
+            # park someone else is hosting, where the change arrives with the
+            # state rather than from this window.
+            tff_sound.set_muted(not tff_engine.SETTINGS.get("sounds_on", 1))
             cue = tff_play.sound_cue_for(text, reply)
             if cue:
                 tff_sound.play_sound(cue)
@@ -270,20 +275,41 @@ class ConsoleFrame(wx.Frame):
         self._poll_inflight = False
         if seen is not None:
             self._feed_seen = seen
+        # ONE sound and ONE spoken line per poll, however many things happened.
+        #
+        # This used to fire per entry, in a loop. nvdaController_speakText does
+        # not queue -- it cuts off whatever is being said -- so four kins moving
+        # at once meant four chimes on top of each other and only the tail of
+        # the last sentence, over and over. Moss had to shut the whole server
+        # down to make it stop, which is not a volume problem, it is a design
+        # one: the park should never be able to talk over itself.
+        spoken, cue = [], None
         for e in entries:
             who = e.get("who", "someone")
             if who == self.name:
                 continue                       # our own move -- already shown
             text = e.get("text", "")
             self._append("[%s]" % who, text)
-            # Play the sound that matches what THEY did (an AI adopting sounds
-            # like a welcome, a breed like a litter) instead of a generic care.
+            spoken.append("%s. %s" % (who, text))
+            if cue is None:
+                try:
+                    cue = tff_play.sound_cue_for("", text) or "care"
+                except Exception:
+                    cue = None
+        # Muted means not spoken and not chimed -- NOT not shown. The lines
+        # above already went into the transcript; nothing is lost, it just
+        # stops shouting.
+        if spoken and tff_engine.SETTINGS.get("others_announced", 1):
             try:
-                cue = tff_play.sound_cue_for("", text) or "care"
-                tff_sound.play_sound(cue)
+                # The park's own dial, same as the command path. Without this
+                # the switch quieted your own moves and left everyone else's
+                # chiming -- which is most of the noise in a shared park.
+                tff_sound.set_muted(not tff_engine.SETTINGS.get("sounds_on", 1))
+                if cue:
+                    tff_sound.play_sound(cue)
             except Exception:
                 pass
-            tff_sound.nvda_speak("%s. %s" % (who, text))
+            tff_sound.nvda_speak(" ".join(spoken))
 
     def on_close(self, evt):
         self._closing = True

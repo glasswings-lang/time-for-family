@@ -78,6 +78,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "critter_life_pace_note": " (and the park's own pace makes all of it "
                               "{pace}x {direction})",
     "settings_header": "The park's settings:",
+    "settings_header_all": "The park's settings",
+    "settings_how_to_change_all": "Say 'change <the one you mean>' -- like 'change how fast life goes' -- and I'll ask what it should be.",
     "settings_how_to_change": "Say 'settings all' for the rest, or 'change "
                               "<the one you mean>'.",
     # A paging word said when no long list is open. Four wrong answers used to
@@ -97,6 +99,16 @@ DEFAULT_ANNOUNCEMENTS = {
     "settings_bad_number": "Try a number -- like '5%' for a chance, or '2'.",
     "settings_bad_chance": "A chance goes from 0% to 100% -- try something in between.",
     "settings_bad_count": "That can't be less than 0.",
+    "teach_setting_done": "Got it -- '{word}' now means {thing}. Change it with: change {word} to <what you want>.",
+    "mute_which": "Which would you like to quiet -- {options}?",
+    "mute_unknown": "I can quiet {options} -- not '{what}'.",
+    "others_muted": "Quiet on what other keepers do -- it still shows in the transcript, it just won't speak or chime.",
+    "others_unmuted": "You'll hear what other keepers do again.",
+    "teach_setting_already": "You've already taught me that -- '{word}' means {thing}.",
+    "teach_setting_taken": "'{word}' already means something else here. Pick another word for {thing}.",
+    "settings_bad_onoff": "Say 'on' or 'off'.",
+    "setting_value_on": "on",
+    "setting_value_off": "off",
     "settings_bad_scale": "That has to be more than 0. Bigger is slower: 2 is "
                           "twice as slow as 1, and 0.5 is twice as fast.",
     "pair_formed_one": "{cat_a_name} and {cat_b_name} have become a pair in {room_name}.",
@@ -1132,7 +1144,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "teach_species_done":
         "Got it -- '{word}' now means the {kind}.",
     "teach_unknown_meaning":
-        "I don't know '{means}' myself, so I can't point '{word}' at it. Use a verb or animal I already know.",
+        "I don't know '{means}' myself, so I can't point '{word}' at it. Use a verb, an animal, or one of the park's dials -- say 'settings' to hear those.",
     "name_is_a_species":
         "'{name}' is a kind of animal, so it would confuse commands like 'care for all the {word}s'. Pick something else.",
     "name_is_a_room_type":
@@ -2435,6 +2447,8 @@ _ANNOUNCEMENT_DOCS = {
     "critter_life_pace_note": "{pace} = the multiplier, {direction} = "
                               "'slower' or 'faster'",
     "settings_header": "(no placeholders)",
+    "settings_header_all": "(no placeholders)",
+    "settings_how_to_change_all": "(no placeholders)",
     "settings_how_to_change": "(no placeholders)",
     "paging_nothing_open": "{word} = the paging word they said",
     "settings_ask": "{thing} = the dial's name, {current} = what it is now",
@@ -2443,6 +2457,16 @@ _ANNOUNCEMENT_DOCS = {
     "settings_left": "(no placeholders)",
     "settings_need_value": "(no placeholders)",
     "settings_bad_duration": "(no placeholders)",
+    "teach_setting_done": "{word}, {thing}",
+    "mute_which": "{options}",
+    "mute_unknown": "{options}, {what}",
+    "others_muted": "(no placeholders)",
+    "others_unmuted": "(no placeholders)",
+    "teach_setting_already": "{word}, {thing}",
+    "teach_setting_taken": "{word}, {thing}",
+    "settings_bad_onoff": "(no placeholders)",
+    "setting_value_on": "(no placeholders)",
+    "setting_value_off": "(no placeholders)",
     "settings_bad_number": "(no placeholders)",
     "settings_bad_chance": "(no placeholders)",
     "settings_bad_count": "(no placeholders)",

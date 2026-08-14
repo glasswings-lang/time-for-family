@@ -193,6 +193,16 @@ DEFAULT_SETTINGS = {
     # observations off) to disable.
     "ambient_interval_seconds": 1200,
     "ambient_quiet_seconds": 300,
+    # Sound cues on or off. Lived only in the old window's Tools menu, so
+    # when that went there was no way to quiet the park at all -- while the
+    # console kept right on playing them.
+    "sounds_on": 1,
+    # Whether another keeper's move is announced out loud. Separate from
+    # sounds and from the park's own ambient lines on purpose: in a shared
+    # park these are three different kinds of noise, and being unable to
+    # quiet one without losing the others is what made a busy park
+    # unusable rather than merely lively.
+    "others_announced": 1,
     # Note: per-room-type cost and slot count live in assets/types/room_types/<type>.json
     # (default_cost, default_slots) so they're moddable per type. Edit those JSON files
     # to change them. The settings dialog stays focused on global tunables.

@@ -21,6 +21,169 @@ from pathlib import Path
 # makes the built-ins truly editable, not merely extendable.
 OFF_TARGETS = frozenset(("off", "-", "none", "remove", "delete", "x", "no"))
 
+# The twin of OFF_TARGETS, for dials that are simply on or off (sound cues) and
+# for a dial measured in time that is switched off by being set to nothing
+# (the park speaking on its own). These were written inline, twice, the day
+# switching those on arrived -- player vocabulary in code, which is the one
+# thing this file exists to stop.
+ON_TARGETS = frozenset(("on", "yes", "yeah", "back on", "resume", "again"))
+
+
+def _on_words_seed():
+    lines = [
+        "# The words that mean 'switch this on'.",
+        "#",
+        "# Used where a dial is simply on or off:",
+        "#",
+        "#   change sound cues to on",
+        "#   change how often the park says something to on",
+        "#",
+        "# Any of these does the same job, so use whichever reads best. Add your",
+        "# own, or turn one off with a word from turning_off.txt:",
+        "#",
+        "#   aye              (add your own)",
+        "#   again = off      (stop 'again' meaning on)",
+        "#",
+        "# THE ONE RULE, same as its twin: you cannot remove the last one. If a",
+        "# change here would leave no way of switching anything on, the game",
+        "# keeps the words it ships with instead.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    lines += sorted(ON_TARGETS)
+    lines += ["#", "# --- Your own go below ---", "#   e.g.   aye", ""]
+    return "\n".join(lines)
+
+
+_ON_WORDS_CACHE = {"key": None, "data": None}
+
+# --------------------------------------------------------------------------
+# What 'mute' can quiet. Three separate kinds of noise share a shared park's
+# ears, and one switch for all of them is no switch at all: you end up closing
+# the whole thing to make it stop.
+# ONE table. A fourth kind of noise is a row here and nothing else: the words
+# that reach it, how it is switched, and the name it is listed under all come
+# from this, including the sentence a bare 'mute' answers with. Nothing that
+# lists the choices is written out by hand, so a new row cannot leave a message
+# quietly claiming there are three.
+#
+#   kind "onoff" -- 1 is heard, 0 is quiet
+#   kind "clock" -- an interval in seconds, 0 means never (so: quiet)
+MUTABLE = {
+    "sounds_on": {
+        "kind": "onoff",
+        "name": "the sounds",
+        "words": ("sounds", "sound", "chimes", "cues", "sound cues", "noises"),
+    },
+    "ambient_interval_seconds": {
+        "kind": "clock",
+        "name": "the ambient observations",
+        "words": ("ambient", "ambience", "observations", "the park"),
+    },
+    "others_announced": {
+        "kind": "onoff",
+        "name": "what other keepers do",
+        "words": ("others", "the others", "other keepers", "keepers", "kins",
+                  "everyone else"),
+    },
+}
+
+MUTE_TARGETS = {w: key for key, spec in MUTABLE.items()
+                for w in spec["words"]}
+
+
+def mutable_names():
+    """The kinds of noise, in the order they are declared -- for any message
+    that offers the choice, so no sentence has to know how many there are."""
+    return [spec["name"] for spec in MUTABLE.values()]
+
+_MUTE_WORDS_CACHE = {"key": None, "data": None}
+
+
+def _mute_targets_seed():
+    L = [
+        "# What 'mute' and 'unmute' can quiet.",
+        "#",
+        "# Each line is:   your word = which kind of noise",
+        "#",
+        "# There are three kinds, and they are deliberately separate:",
+        "#   sounds_on                -- the chimes",
+        "#   ambient_interval_seconds -- the park saying things on its own",
+        "#   others_announced         -- what other keepers are doing",
+        "#",
+        "#   chimes = sounds_on           (add your own word)",
+        "#   hush = off                   (stop a word meaning one)",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    for w in sorted(MUTE_TARGETS):
+        L.append("%s = %s" % (w, MUTE_TARGETS[w]))
+    L += ["#", "# --- Your own go below ---", ""]
+    return "\n".join(L)
+
+
+def mute_targets(vocab_dir, seed=True):
+    """{what you can say: which dial it quiets}."""
+    path = Path(vocab_dir) / "mute_targets.txt"
+    if seed:
+        seed_file(path, _mute_targets_seed())
+    try:
+        key = (str(path), path.stat().st_mtime)
+    except OSError:
+        key = (str(path), None)
+    if _MUTE_WORDS_CACHE["key"] == key and _MUTE_WORDS_CACHE["data"] is not None:
+        return _MUTE_WORDS_CACHE["data"]
+    merged = dict(MUTE_TARGETS)
+    overrides, removed = parse_map_file(path)
+    for w, t in overrides.items():
+        merged[w] = t
+    for w in removed:
+        merged.pop(w, None)
+    _MUTE_WORDS_CACHE["key"], _MUTE_WORDS_CACHE["data"] = key, merged
+    return merged
+
+
+
+def on_words(vocab_dir, seed=True):
+    """The words meaning "switch this on", merged with park_words/turning_on.txt."""
+    words = set(ON_TARGETS)
+    path = Path(vocab_dir) / "turning_on.txt"
+    if seed:
+        seed_file(path, _on_words_seed())
+    try:
+        key = (str(path), path.stat().st_mtime)
+    except OSError:
+        key = (str(path), None)
+    if _ON_WORDS_CACHE["key"] == key and _ON_WORDS_CACHE["data"] is not None:
+        return _ON_WORDS_CACHE["data"]
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        out = frozenset(words)
+        _ON_WORDS_CACHE["key"], _ON_WORDS_CACHE["data"] = key, out
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = line.split("=", 1)
+            w, t = w.strip().lower(), t.strip().lower()
+            if w and t in OFF_TARGETS:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    out = frozenset(words or ON_TARGETS)
+    _ON_WORDS_CACHE["key"], _ON_WORDS_CACHE["data"] = key, out
+    return out
+
+
 
 def _off_words_seed():
     lines = [
@@ -375,6 +538,12 @@ CATALOG_VERB_GROUPS = {
     # The park's own dials. A bare word, like 'rooms' and 'species', because
     # "what is this park set to?" is a question you ask, not a place you look.
     "settings": ("settings", "options", "dials", "preferences"),
+    # Quiet one KIND of noise without losing the others. Three separate
+    # things share a park's ears -- the chimes, the park talking to itself,
+    # and what everyone else is doing -- and one switch for all three is no
+    # switch at all.
+    "mute": ("mute", "quiet", "hush", "silence"),
+    "unmute": ("unmute", "unquiet", "unhush", "unsilence", "unsilence"),
     # What you're carrying. 'treasures' belongs here: you go and DIG for
     # treasures, so it's the obvious word for "show me what I found", and it
     # dead-ended on "I don't know the word 'treasures'".
@@ -741,11 +910,19 @@ NUMBER_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9, "ten": 10,
     # Up to a hundred so the duration parser can tell a WORD number from a typo
-    # off this one list ('two hours' gets the friendly "use digits" nudge, 'twa
-    # hours' gets a did-you-mean) instead of keeping a second copy of the same
-    # words in tff_engine.
-    "eleven": 11, "twelve": 12, "twenty": 20, "thirty": 30, "forty": 40,
-    "fifty": 50, "sixty": 60, "hundred": 100,
+    # off this one list, instead of keeping a second copy of the same words in
+    # tff_engine.
+    #
+    # This list now does real work: a length of time may be typed in words
+    # ('ten minutes'), and it is read through here. It used to stop at sixty
+    # and skip the teens, so 'thirteen minutes' and 'ninety minutes' were the
+    # only sizes of the same sentence that failed -- the arbitrary kind of gap
+    # that reads as the whole feature being broken.
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+    "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100,
     "few": 3, "several": 4,
 }
 
@@ -1293,6 +1470,12 @@ SETTING_SPECS = [
     ("full_decay_seconds", "duration", "how long a full meter lasts", True),
     ("affection_decay_seconds", "duration", "how long affection lasts", True),
     ("ambient_interval_seconds", "duration", "how often the park says something", True),
+    # Not everyday, deliberately. The everyday list is capped at what can be
+    # heard in one go, and adding these two pushed it over -- dev/settings_smoke
+    # caught it. They are not hidden: 'mute' reaches them directly and asks
+    # which if you don't say, which is a better door than a longer list.
+    ("sounds_on", "onoff", "sound cues", False),
+    ("others_announced", "onoff", "what other keepers do", False),
     ("auto_breed_interval_seconds", "duration", "how often auto-breeding tries", False),
     ("elder_production_seconds", "duration", "how often elders make something", False),
     ("wild_emigration_check_seconds", "duration", "how often leaving is rolled", False),
