@@ -372,3 +372,47 @@ Three reasons it is not just another row in `MUTABLE`:
 **Explicitly deferred until the hardcoding is done** (see
 `words-still-trapped-in-code.md`). Her call: the words being reachable comes
 first.
+
+---
+
+## When two keepers want the same creature in different rooms (2026-08-13)
+
+Raised while writing the note above. In a shared park people will move the same
+animal back and forth -- Moss: *"you know damn well people are gonna be
+yanking creatures back and forth... which... ugh"*.
+
+**Per-player muting does not solve this.** It stops you watching the
+tug-of-war; the creature is still being dragged. Worth being clear about,
+because the two features sit next to each other and it would be easy to ship
+the mute and think the problem is handled.
+
+**The obvious answers are all the wrong shape for this park.** Ownership,
+locks, permissions, "you can't touch mine" -- every one of them is a rules
+system with a punishment in it, in a game whose whole premise is that nothing
+punishes you. A permission error is a told-off.
+
+**The shape that fits: the creature gets a say.** The park already tracks how
+well an animal knows a keeper and how settled it is. So a creature who is
+beloved of someone and comfortable where it is does not simply teleport on a
+whim -- it takes a while to settle, or it wants to go home, or it plainly reads
+as unsettled: *"Cinders has been moved four times today and is out of sorts."*
+
+That turns a fight over property into something the animals FEEL. Nobody is
+told off, no move is refused, the cat is just miserable -- and everyone can see
+it. The consequence is care, which is the only currency this game has.
+
+Open questions, none of them decided:
+
+- Does a move ever actually fail, or only ever cost? (Leaning: only ever cost.
+  A refusal is a rule; unhappiness is a consequence.)
+- Does the creature's own bond decide, or the room's? A creature bonded to a
+  PERSON and a creature settled in a PLACE are different feelings.
+- How long is "settled"? Long enough to notice, short enough not to punish
+  ordinary tidying.
+
+**Missing regardless of any of the above: a trail.** Nothing records who last
+moved a creature, or when -- `grep` finds no `moved_by` / `last_moved` anywhere.
+Without it you cannot tell a disagreement from someone tidying up, and neither
+can the game. That much is worth having even if none of the rest is ever built.
+
+Much easier to get right before there are six people in the park than after.
