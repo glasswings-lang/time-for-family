@@ -141,10 +141,20 @@ DEFAULT_ANNOUNCEMENTS = {
     # "_many" / "_offline_*" pattern matches the auto-breeding family
     # and lets NVDA see one aggregated message rather than
     # per-conception lines if multiple rooms conceive in the same tick.
-    "breed_conceived": (
-        "Pair {pair_id} in {room_name} is expecting — "
-        "a {litter_label} of {species_word_plural} arrives in {gestation}."
-    ),
+    # `breed_conceived` was removed here, deliberately, rather than left to sit.
+    # It was a sentence PER PAIR -- "Pair 3 in living room is expecting, a
+    # litter of cats arrives in 40 minutes" -- and the manual breed reply
+    # stopped saying it on purpose: in a real park that built a 600-character
+    # line spoken in one breath, which is the wall the roll-call cap exists to
+    # stop. What replaced it aggregates ("living room is expecting"), so this
+    # was superseded, not stranded, and nothing was ever going to call it again.
+    # Kept out of the orphan pile for the same reason the pile is pinned rather
+    # than deleted: a line in the file a person opens to reword the park's words
+    # should DO something when they reword it.
+    # The timing it carried is the one thing worth keeping, and it belongs in
+    # the `expecting` list, which is asked for rather than pushed.
+    # NOTE for anyone editing near here: `auto_breed_conceived_one` and its
+    # three siblings CONTAIN this key as a substring. Match whole keys.
     "auto_breed_conceived_one": (
         "Auto-breeding: pair {pair_id} in {room_name} is expecting — "
         "a {litter_label} of {species_word_plural} arrives in {gestation}."
@@ -2484,7 +2494,6 @@ _ANNOUNCEMENT_DOCS = {
     "pair_formed_offline_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "pair_formed_offline_many": "{pair_descriptions}",
     "expecting_on_launch_summary": "{parts}",
-    "breed_conceived": "{pair_id}, {room_name}, {litter_label}, {species_word_plural}, {gestation}",
     "auto_breed_conceived_one": "{pair_id}, {room_name}, {litter_label}, {species_word_plural}, {gestation}",
     "auto_breed_conceived_many": "{summary}",
     "auto_breed_conceived_offline_one": "{pair_id}, {room_name}, {litter_label}, {species_word_plural}, {gestation}",

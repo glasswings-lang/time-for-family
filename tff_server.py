@@ -225,6 +225,65 @@ def _cap_names(names):
     return "%s and %d more" % (", ".join(names[:_FEED_NAME_CAP]), rest)
 
 
+def _autobreed_feed_lines(state, conceived, now):
+    """Auto-breeding's own news, as feed lines: which pairs are expecting.
+
+    Auto-breeding was the one pass on the beat whose results were still thrown
+    away. It bred for real -- babies appeared -- and said nothing, so the only
+    way to learn a litter was coming was to count the room. The words for it
+    have been written, registered and documented the whole time
+    (`auto_breed_conceived_one` / `_many`); they had never had a caller.
+
+    ONE line however many pairs caught, the same rule as every other line here:
+    these arrive unasked and are read aloud, so a line per pair is the flood
+    the roll-call cap exists to stop.
+
+    Deliberately NOT the `_offline_*` variants. Those belong to the catch-up
+    pass, which is a different question -- "while you were away" is a claim
+    about the reader's absence, and this beat has no idea whether anyone was
+    watching. Saying it here would be guessing, in the reader's own voice.
+    """
+    if not conceived:
+        return []
+
+    def _litter(rec, room):
+        sp = _species_word(rec.get("species", "cat"))
+        n = len(rec.get("babies") or [])
+        where = (room or {}).get("name", "a room")
+        return "%s in %s%s" % (sp, where, " (%d on the way)" % n if n else "")
+
+    if len(conceived) == 1:
+        room, rec = conceived[0]
+        due = rec.get("due_at")
+        gestation = ""
+        try:
+            if due:
+                gestation = E.format_duration_human(max(0, int(due - now)))
+        except Exception:
+            gestation = ""
+        return [A.format_announcement(
+            "auto_breed_conceived_one",
+            pair_id=rec.get("from_pair") or rec.get("id") or "a pair",
+            room_name=(room or {}).get("name", "a room"),
+            litter_label=_litter_word(rec),
+            species_word_plural=_species_word(rec.get("species", "cat")),
+            gestation=gestation)]
+
+    return [A.format_announcement(
+        "auto_breed_conceived_many",
+        summary=_cap_names([_litter(rec, room) for room, rec in conceived]))]
+
+
+def _litter_word(rec):
+    """What this species calls a litter ('litter', 'clutch', 'shimmer'), or
+    the plain word when the species doesn't say."""
+    try:
+        spec = E.SPECIES_DATA.get(rec.get("species", ""), {}).get("spec", {})
+        return spec.get("litter_label") or "litter"
+    except Exception:
+        return "litter"
+
+
 def _meter_feed_lines(state):
     """Rooms whose care has just slipped into 'getting low', as feed lines.
 
@@ -449,14 +508,39 @@ def tick_world(state, now, timescale=1.0):
     # Absent means OFF -- see the same rule in E.catch_up_auto_breeding. The
     # heartbeat is the one that ran day and night, so this default mattered
     # most here.
-    if state.get("auto_breeding", False):
+    #
+    # The gate is `any_auto_breeding`, not the park-wide flag, and each room is
+    # asked for its own answer. Both of those were wrong here, in opposite
+    # directions, and only while the park was actually RUNNING: the park-wide
+    # flag alone meant a room switched on by itself never bred unless the whole
+    # park was on, and breeding every room regardless meant a room switched OFF
+    # bred anyway. The offline catch-up has always done this correctly -- the
+    # helpers exist for exactly this, and `any_auto_breeding`'s own note says
+    # "a park switched off can still have one room that was switched on". So
+    # the per-room switch worked while you were away and was ignored while you
+    # were there, which is the hardest possible version to notice.
+    conceived = []
+    if _safe(lambda: E.any_auto_breeding(state)):
         interval = max(60, int(E.SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
         acc = state.get("_hb_breed_acc", 0.0) + delta
         n = min(48, int(acc // interval))
         state["_hb_breed_acc"] = acc - n * interval
         for _ in range(n):
             for room in list(state.get("rooms", [])):
-                _safe(lambda room=room: E.attempt_breed(state, room["id"], now=now))
+                if not _safe(lambda room=room: E.room_auto_breeding(state, room)):
+                    continue
+                res = _safe(lambda room=room:
+                            E.attempt_breed(state, room["id"], now=now))
+                # KEEP the result. Every other pass on this beat had its
+                # results wired to the feed; this one still dropped them, so
+                # auto-breeding bred in total silence -- babies appeared and
+                # nothing ever said a pair was expecting. The words were
+                # already written and registered (`auto_breed_conceived_*`),
+                # and had simply never had a caller.
+                if res and res[0] == "conceived" and res[1]:
+                    conceived.append((room, res[1]))
+            # A no-op by design: the village is a sanctuary and nothing breeds
+            # there. Kept as the stable seam its own docstring describes.
             _safe(lambda: E.auto_breed_village(state))
     # Settle a batch of whatever is still nesting. This is what makes a big
     # `breed` stop being a wait: the command starts the litters, the world
@@ -474,6 +558,7 @@ def tick_world(state, now, timescale=1.0):
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
     lines = _life_feed_lines(new_pairs, new_stages, new_friends)
+    lines.extend(_safe(lambda: _autobreed_feed_lines(state, conceived, now)) or [])
     lines.extend(_safe(lambda: _meter_feed_lines(state)) or [])
     if den_res:
         lines.extend(_den_feed_lines(state, den_res))
