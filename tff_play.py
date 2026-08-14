@@ -4229,9 +4229,24 @@ def _expecting_view(state):
         n = len(rec.get("babies") or [])
         count = (_say("expecting_how_many", " ({n} on the way)", n=n)
                  if n else "")
+        # How long until they arrive. `due_at` has been on every record since
+        # expecting existed and nothing ever printed it, so the one question
+        # this list is opened to answer -- when? -- was the one it couldn't.
+        # Omitted rather than guessed when the record has no due time, and
+        # omitted once it's overdue: "arriving in 0 seconds" for something the
+        # next tick will deliver is worse than saying nothing.
+        when = ""
+        try:
+            due = rec.get("due_at")
+            left = int(due - time.time()) if due else 0
+            if left > 0:
+                when = _say("expecting_when", ", arriving in {when}",
+                            when=tff_engine.format_duration_human(left))
+        except (TypeError, ValueError):
+            when = ""
         lines.append("  " + _say("expecting_row", "- {a} {kind} pair{where}"
-                                 "{count}", a=_an(sp), kind=sp, where=where,
-                                 count=count))
+                                 "{count}{when}", a=_an(sp), kind=sp,
+                                 where=where, count=count, when=when))
     return "\n".join(lines)
 
 

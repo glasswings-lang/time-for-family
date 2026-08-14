@@ -1440,11 +1440,21 @@ DEFAULT_ANNOUNCEMENTS = {
     "expecting_title":
         "Expecting babies soon:",
     "expecting_row":
-        "- {a} {kind} pair{where}{count}",
+        "- {a} {kind} pair{where}{count}{when}",
     "expecting_where":
         " in {room}",
     "expecting_how_many":
         " ({n} on the way)",
+    # The one thing the list never said, and the thing you actually open it to
+    # find out. `due_at` has been on every record the whole time; nothing
+    # printed it. A fragment like the two above rather than a sentence of its
+    # own, so it can be reworded or blanked on its own -- and so the row stays
+    # ONE line however much it carries. The full-sentence version of this
+    # ("...arrives in 40 minutes", one per pair) is the shape that flooded a
+    # screen reader over a big park and was retired for it; this is the same
+    # information asked for rather than pushed.
+    "expecting_when":
+        ", arriving in {when}",
 
     # ---- the help text, in four blocks under the verb table ----
     # Each is separate so you can reword one without holding the others in
@@ -2087,9 +2097,10 @@ _ANNOUNCEMENT_DOCS = {
     "meet_line": "{name}, {a} = a/an, {who} = their colouring and sex",
     "meet_line_with_personality": "{line} = the line above, {personality} = the personality they were born with",
     "expecting_title": "(no placeholders)",
-    "expecting_row": "{a} = a/an, {kind} = the animal, {where}, {count}",
+    "expecting_row": "{a} = a/an, {kind} = the animal, {where}, {count}, {when}",
     "expecting_where": "{room} = which room they are in",
     "expecting_how_many": "{n} = how many babies are on the way",
+    "expecting_when": "{when} = how long until they arrive",
     "help_table_intro": "(no placeholders)",
     "help_intro_extras": "(no placeholders)",
     "help_groups": "(no placeholders)",

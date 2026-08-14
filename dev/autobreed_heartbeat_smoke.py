@@ -97,19 +97,19 @@ check(control == {"a"},
 # The reported case. `any_auto_breeding`'s own note is written for exactly
 # this: "a park switched off can still have one room that was switched on."
 out = _bred_rooms(False, {"a": True, "b": None})
-check("a" in out, "a room switched ON breeds even with the park off",
-      "(bred %r)" % (out,))
-check("b" not in out, "...and a room following the OFF park stays put",
-      "(bred %r)" % (out,))
+# Both halves in ONE condition, deliberately: "b didn't breed" is equally true
+# of a beat that fell over, so it has to travel with something positive from
+# the same run (rule 4).
+check("a" in out and "b" not in out,
+      "a room switched ON breeds even with the park off, while a room "
+      "following the OFF park stays put", "(bred %r)" % (out,))
 
 # ---- park ON, one room switched OFF ----------------------------------
 # The other direction, and the one that costs materials: a room deliberately
 # held back filled up anyway, and the slots had to be dug by hand.
 out = _bred_rooms(True, {"a": False, "b": None})
-check("a" not in out,
-      "a room switched OFF is left alone while the park breeds",
-      "(bred %r)" % (out,))
-check("b" in out, "...and the rest of the park still breeds",
+check("b" in out and "a" not in out,
+      "a room switched OFF is left alone while the rest of the park breeds",
       "(bred %r)" % (out,))
 
 # ---- everything off --------------------------------------------------
