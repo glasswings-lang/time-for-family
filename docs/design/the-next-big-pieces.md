@@ -355,8 +355,17 @@ Three reasons it is not just another row in `MUTABLE`:
    you. A muted feed is still *there* to scroll back through; a filtered one is
    not, and that difference has to be a deliberate choice rather than a side
    effect of a switch that sounds similar.
-2. It is per PLAYER, not per park. "Quiet Quill but not Larch" is the useful
-   version of it, and none of the current dials are keyed to a person.
+2. **A blanket switch comes FIRST; per-player is a refinement on top of it, and
+   must never be the only route.** "Quiet Quill but not Larch" is a useful
+   thing to be able to say, but if hiding six players means six separate acts
+   then it is not a feature, it is a chore -- and it is the same barrier as
+   drawing an automation envelope one point at a time: the work is in the
+   assembling, not the reaching. Moss, on the first draft of this note:
+   *"It's not gonna be scalable per player... if that's going to exist like
+   that, then we need a global mute. Or a way of turning off all that."*
+   So: `hide others` as one act, first, and naming an individual only ever as
+   a narrowing of it. The noise half already works this way -- `mute others`
+   is one switch for everybody -- and the showing half should match.
 3. Anything hidden needs a way to find out it was hidden -- a count, a way to
    ask "what did I miss" -- or it becomes exactly the silent drop above.
 
