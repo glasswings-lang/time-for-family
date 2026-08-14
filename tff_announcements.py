@@ -155,21 +155,25 @@ DEFAULT_ANNOUNCEMENTS = {
     # the `expecting` list, which is asked for rather than pushed.
     # NOTE for anyone editing near here: `auto_breed_conceived_one` and its
     # three siblings CONTAIN this key as a substring. Match whole keys.
+    # No pair number in these. A pair id is bookkeeping -- you cannot type it,
+    # pet it, or move it -- and naming an animal by a number reads like a
+    # clipboard in a park whose whole register is warm. The room and the kind
+    # of animal are what a person can act on.
     "auto_breed_conceived_one": (
-        "Auto-breeding: pair {pair_id} in {room_name} is expecting — "
-        "a {litter_label} of {species_word_plural} arrives in {gestation}."
+        "Auto-breeding: a {species_word_plural} pair in {room_name} is "
+        "expecting — a {litter_label} arrives in {gestation}."
     ),
     "auto_breed_conceived_many": (
         "Auto-breeding: some pairs are expecting — {summary}."
     ),
-    "auto_breed_conceived_offline_one": (
-        "While you were away, pair {pair_id} in {room_name} started "
-        "expecting — a {litter_label} of {species_word_plural} "
-        "arrives in {gestation}."
-    ),
-    "auto_breed_conceived_offline_many": (
-        "While you were away, some pairs started expecting — {summary}."
-    ),
+    # The two `_offline_` variants of the above were removed, not wired. What
+    # was actually missing offline was BIRTHS: auto-breeding's catch-up settles
+    # its own records, so `_offline_births` -- the key the away report reads --
+    # came back empty whenever auto-breeding was on, and a park you returned to
+    # was simply fuller with nothing said. Those litters now join the other
+    # births in `away_births`, which names the babies. Names are the thing you
+    # can go and find; "pair 3 started expecting" is neither news you can act on
+    # nor a sentence anyone wants read to them on opening the game.
     "expecting_no_room_one": (
         "Pair {pair_id} is expecting in {room_name}, but no room has "
         "space for a {species_word} {baby_word}. Build or expand "
@@ -179,15 +183,16 @@ DEFAULT_ANNOUNCEMENTS = {
         "Some expecting pairs have no room for their babies — "
         "{summary}. Build or expand before the babies arrive."
     ),
-    "auto_breed_village_birth": (
-        "A {species_word} litter arrived — {name} is being raised at {den_name}."
-    ),
-    "auto_breed_village_birth_offline_one": (
-        "While you were away, a {species_word} litter arrived at {den_name}: {name}."
-    ),
-    "auto_breed_village_birth_offline_many": (
-        "While you were away, new litters are being raised at {den_name}: {names}."
-    ),
+    # Three `auto_breed_village_birth*` lines lived here and are gone. The
+    # village breeds nothing: it is a permanent home for those who can't return
+    # to the wild and for old ones who'd rather stay, and `auto_breed_village`
+    # is a documented no-op kept only as a stable seam for its callers. So
+    # these could never fire again -- dead by design rather than waiting on
+    # wiring, which is the whole distinction the orphan pile is pinned to make.
+    #
+    # The den still needs its own words and has them, below and in the away
+    # report: the den is the overflow nursery for litters a room had no space
+    # for, which is a real thing that really happens, unlike a village birth.
     # Den homecoming — a litter grew up and the family dispersed.
     "den_young_to_wild_one": (
         "{name} the {species_word} grew up at {den_name} and set off into the "
@@ -2505,15 +2510,10 @@ _ANNOUNCEMENT_DOCS = {
     "pair_formed_offline_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "pair_formed_offline_many": "{pair_descriptions}",
     "expecting_on_launch_summary": "{parts}",
-    "auto_breed_conceived_one": "{pair_id}, {room_name}, {litter_label}, {species_word_plural}, {gestation}",
+    "auto_breed_conceived_one": "{room_name}, {litter_label}, {species_word_plural}, {gestation}",
     "auto_breed_conceived_many": "{summary}",
-    "auto_breed_conceived_offline_one": "{pair_id}, {room_name}, {litter_label}, {species_word_plural}, {gestation}",
-    "auto_breed_conceived_offline_many": "{summary}",
     "expecting_no_room_one": "{pair_id}, {room_name}, {species_word}, {baby_word}, {litter_label}, {gestation}",
     "expecting_no_room_many": "{summary}",
-    "auto_breed_village_birth": "{species_word}, litter, {den_name}, {name}",
-    "auto_breed_village_birth_offline_one": "{species_word}, litter, {den_name}, {name}",
-    "auto_breed_village_birth_offline_many": "{den_name}, litters, {names}",
     "den_young_to_wild_one": "{name}, {species_word}, grew up, to the wild",
     "den_young_to_wild_many": "grown young to the wild, {names}",
     "den_young_to_village_one": "{name}, {species_word}, grew up, {village_name}",

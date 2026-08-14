@@ -261,9 +261,10 @@ def _autobreed_feed_lines(state, conceived, now):
                 gestation = E.format_duration_human(max(0, int(due - now)))
         except Exception:
             gestation = ""
+        # No pair number: it is bookkeeping nobody can type, pet or move, and
+        # a number where a name would go reads like a clipboard.
         return [A.format_announcement(
             "auto_breed_conceived_one",
-            pair_id=rec.get("from_pair") or rec.get("id") or "a pair",
             room_name=(room or {}).get("name", "a room"),
             litter_label=_litter_word(rec),
             species_word_plural=_species_word(rec.get("species", "cat")),

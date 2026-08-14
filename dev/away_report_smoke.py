@@ -140,6 +140,45 @@ def main():
     check("Rooms (" in r,
           "a malformed key still leaves the command answered", r[:90])
 
+    # ---- litters born while you were away, with auto-breeding ON --------
+    #
+    # `_offline_births` is a FINAL sweep, and its own comment says that with
+    # auto-breeding on it "usually finds nothing" -- the catch-up loop already
+    # settled those records, and its results went to `_offline_breeding`, which
+    # the report popped and discarded as plumbing. So the one configuration
+    # where the park grows by itself is the one where it never said so: you
+    # came back to more animals than you left and not a word about it.
+    #
+    # Driven through `_away_report` with the key the engine really stashes,
+    # rather than through a planted `away_births` line, because what broke was
+    # WHICH key gets read.
+    st = {"rooms": [], "village": [], "den": [], "expecting": [],
+          "_offline_elapsed": 60 * 60 * 24,
+          "_offline_births": [],
+          "_offline_breeding": [
+              [{"babies": [{"id": "n1", "name": "Bramble"},
+                           {"id": "n2", "name": "Nook"}]}],
+              [],
+          ]}
+    rep = t._away_report(st)
+    check("Bramble" in rep and "Nook" in rep,
+          "litters born while away are reported, by name, with auto-breeding on",
+          rep[:120])
+    # Paired in the same condition: "the key is gone" is equally true of a
+    # report that never ran (rule 4), so it travels with the report existing.
+    check(bool(rep) and "_offline_breeding" not in st,
+          "...and the key is consumed, so it can't repeat next command",
+          rep[:80])
+
+    # Deduped: a record reachable by both passes is one birth, not two.
+    _rec = {"babies": [{"id": "n1", "name": "Bramble"}]}
+    st = {"rooms": [], "village": [], "den": [], "expecting": [],
+          "_offline_elapsed": 60 * 60 * 24,
+          "_offline_births": [_rec], "_offline_breeding": [[_rec], []]}
+    rep = t._away_report(st)
+    check("Bramble" in rep and rep.count("Bramble") == 1,
+          "a birth both passes saw is reported once, not twice", rep[:120])
+
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} check(s)")

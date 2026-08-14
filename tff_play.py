@@ -11731,13 +11731,36 @@ def _away_report(state):
 
     # Births placed while away -- process_expecting's records.
     births = pop("_offline_births") or []
+    # Auto-breeding's own catch-up delivers babies too, and its results were
+    # popped and discarded further down as "not news". They are the same news:
+    # `_offline_births` is a FINAL sweep whose own comment says that when
+    # auto-breeding is on it "usually finds nothing", because the catch-up loop
+    # already matured those records. So with auto-breeding on, litters born
+    # while you were away were reported by nobody -- you came back to a fuller
+    # park and no line about it.
+    #
+    # Folded into the same line rather than given one of its own: a birth is a
+    # birth however it was started, and two lines for one event is how a report
+    # meant to be heard turns into a wall. Deduped by baby id, since a record
+    # can legitimately be reached by both passes.
+    breeding = pop("_offline_breeding") or []
+    if isinstance(breeding, (list, tuple)) and len(breeding) == 2:
+        room_births = breeding[0] or []
+        if isinstance(room_births, list):
+            births = list(births) + [r for r in room_births
+                                     if isinstance(r, dict)]
     if births:
-        _names = []
+        _names, _seen = [], set()
         for rec in births:
             if isinstance(rec, dict):
                 for baby in (rec.get("babies") or []):
-                    if isinstance(baby, dict) and baby.get("name"):
-                        _names.append(baby["name"])
+                    if not isinstance(baby, dict) or not baby.get("name"):
+                        continue
+                    key = baby.get("id") or (baby["name"], id(baby))
+                    if key in _seen:
+                        continue
+                    _seen.add(key)
+                    _names.append(baby["name"])
         if _names:
             lines.append(_say(
                 "away_births",
@@ -11809,8 +11832,11 @@ def _away_report(state):
     # Keys we deliberately don't report on, popped so they can't pile up in the
     # save: friendships (quiet by design), elder production (shown by the
     # inventory), cleared nursing tethers (plumbing, not news).
+    # `_offline_breeding` is no longer here: it carried the litters born while
+    # you were away and was thrown out with the plumbing. It is popped and
+    # reported alongside the other births, above.
     for _quiet in ("_offline_friends", "_offline_production",
-                   "_offline_dep_cleared", "_offline_breeding"):
+                   "_offline_dep_cleared"):
         pop(_quiet)
 
     if not lines:
