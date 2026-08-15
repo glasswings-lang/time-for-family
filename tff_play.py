@@ -4764,14 +4764,30 @@ def dig(save_path, times=1, who=""):
         times = 1
     times = max(1, min(100, times))
     found = {}
+    # do_dig has always said WHICH kind of thing you turned up -- a common or
+    # uncommon item, an object, or a treasure -- and hands back a description
+    # for the last two. The batch rewrite counted them all into one haul, so
+    # finding a treasure read exactly like finding an acorn and the description
+    # was dropped on the floor. Kept aside here so the rare ones can say what
+    # they are. (The five GUI-era messages that used to do this were retired in
+    # the same change; they were a duplicate set, not the missing wiring.)
+    notable = {}
     digs_done = 0
     for _ in range(times):
         event = do_dig(state)
         if event.get("kind") == "no_digs_left":
             break
         digs_done += 1
-        if event.get("kind") in ("item", "object", "treasure"):
-            found[event["name"]] = found.get(event["name"], 0) + 1
+        ekind = event.get("kind")
+        if ekind in ("item", "object", "treasure"):
+            name = event["name"]
+            found[name] = found.get(name, 0) + 1
+            if ekind in ("object", "treasure"):
+                entry = notable.setdefault(
+                    name, {"kind": ekind,
+                           "description": event.get("description", ""),
+                           "n": 0})
+                entry["n"] += 1
     _save(state)
     if digs_done == 0:
         return _say("dig_no_digs_left",
@@ -4780,13 +4796,33 @@ def dig(save_path, times=1, who=""):
     if not found:
         haul = _say("dig_nothing_found", "nothing this time")
     else:
-        haul = ", ".join(f"{n} {name}" for name, n in sorted(found.items()))
+        haul = _join_readable([
+            _say("dig_haul_entry", "{n} {name}",
+                 n=n, name=pluralize(name, n))
+            for name, n in sorted(found.items())])
     if digs_done == 1:
-        return _say("dig_report_one",
-                    "Dug 1 time and found: {haul}.", haul=haul)
-    return _say("dig_report_many",
-                "Dug {digs_done} times and found: {haul}.",
-                digs_done=digs_done, haul=haul)
+        lines = [_say("dig_report_one",
+                      "Dug 1 time and found: {haul}.", haul=haul)]
+    else:
+        lines = [_say("dig_report_many",
+                      "Dug {digs_done} times and found: {haul}.",
+                      digs_done=digs_done, haul=haul)]
+    # Name the rare finds, on the same roll-call cap every other bulk reply
+    # uses -- a 100-dig haul should not turn the reply into a wall.
+    shown = sorted(notable.items())
+    for name, info in shown[:_ROLL_CALL_MAX]:
+        if info["kind"] == "treasure":
+            lines.append(_say("dig_found_treasure",
+                              "You found a treasure: {name} — {description}",
+                              name=name, description=info["description"]))
+        else:
+            lines.append(_say("dig_found_object",
+                              "You found an object: {name} — {description}",
+                              name=name, description=info["description"]))
+    if len(shown) > _ROLL_CALL_MAX:
+        lines.append(_say("dig_found_more", "...and {n} more worth a look.",
+                          n=len(shown) - _ROLL_CALL_MAX))
+    return "\n".join(line for line in lines if line)
 
 
 def build(save_path, room_type, name="", who=""):

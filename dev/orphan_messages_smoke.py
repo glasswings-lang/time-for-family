@@ -44,7 +44,15 @@ import tff_announcements as A  # noqa: E402
 
 # Measured 2026-08-03, all of them stranded by the GUI retirement. Lower this
 # as they get wired up or retired; never raise it to make a run pass.
-ALLOWED_ORPHANS = 53
+#
+# 53 -> 48 on 2026-08-14: the whole dig cluster, and the first batch where the
+# answer was "retire" rather than "wire up". They were a SECOND set of messages
+# for an event the text game already speaks (dig_nothing / dig_no_left were
+# near-namesakes of the live dig_nothing_found / dig_no_digs_left), so wiring
+# them up would have doubled the wording, not restored anything. What they said
+# that the live ones had stopped saying -- which find was a treasure or an
+# object, and its description -- was put back instead. See dev/dig_finds_smoke.
+ALLOWED_ORPHANS = 48
 
 
 def orphans():

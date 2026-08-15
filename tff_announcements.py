@@ -245,12 +245,14 @@ DEFAULT_ANNOUNCEMENTS = {
     # Moves
     "creature_moved": "{name} moved to {room_name}.",
 
-    # Park / dig
-    "dig_no_left": "No digs left today. Come back tomorrow.",
-    "dig_nothing": "You dug, but found nothing this time.",
-    "dig_item": "You dug up {article} {name}.",
-    "dig_object": "You found an object: {name} — {description}",
-    "dig_treasure": "You found a treasure: {name} — {description}",
+    # Park / dig -- the five GUI-era dig messages that lived here were
+    # retired 2026-08-14. The text game's dig speaks through dig_report_one /
+    # _many and friends further down; these five were a second copy of the
+    # same event, registered alongside rather than reused, and two of them
+    # (dig_nothing, dig_no_left) were near-namesakes of the live ones. What
+    # they DID say that the batch rewrite had stopped saying -- which find was
+    # a treasure, and what it was -- is back, as dig_found_treasure /
+    # dig_found_object.
 
     # Build
     "build_no_type": "No room type selected.",
@@ -661,6 +663,17 @@ DEFAULT_ANNOUNCEMENTS = {
     "dig_nothing_found": "nothing this time",
     "dig_report_one": "Dug 1 time and found: {haul}.",
     "dig_report_many": "Dug {digs_done} times and found: {haul}.",
+    # One entry in that haul list. It was built in code as "{n} {name}", which
+    # both kept it out of your hands and said "2 acorn"; the name is pluralised
+    # through park_words/plurals.txt now, same as everywhere else.
+    "dig_haul_entry": "{n} {name}",
+    # A treasure and an object carry a description; a common item does not.
+    # do_dig has always handed all three back and the batch report used to
+    # flatten them together, so turning up a treasure read exactly like turning
+    # up an acorn. These say which was which, and what it was.
+    "dig_found_treasure": "You found a treasure: {name} — {description}",
+    "dig_found_object": "You found an object: {name} — {description}",
+    "dig_found_more": "...and {n} more worth a look.",
     #   Refill / meters
     "refill_no_meters": "There are no care meters to top up yet.",
     "refill_meters_list": "The meters you can top up are: {names}.",
@@ -2390,6 +2403,14 @@ _ANNOUNCEMENT_DOCS = {
         "{haul} = the comma list of items ('3 stone, 1 twig')",
     "dig_report_many":
         "{digs_done} = how many times you dug; {haul} = comma list of items",
+    "dig_haul_entry":
+        "{n} = how many of this one; {name} = the item, already pluralised",
+    "dig_found_treasure":
+        "{name} = the treasure; {description} = what it is",
+    "dig_found_object":
+        "{name} = the object; {description} = what it is",
+    "dig_found_more":
+        "{n} = how many more treasures and objects went unnamed",
     "refill_no_meters": "(no placeholders)",
     "refill_meters_list":
         "{names} = comma-and list of meter names ('Food, Water, and Nest')",
@@ -2537,11 +2558,6 @@ _ANNOUNCEMENT_DOCS = {
     "select_creature": "(no placeholders)",
     "select_species": "{species_label}",
     "creature_moved": "{name}, {room_name}",
-    "dig_no_left": "(no placeholders)",
-    "dig_nothing": "(no placeholders)",
-    "dig_item": "{article}, {name}",
-    "dig_object": "{name}, {description}",
-    "dig_treasure": "{name}, {description}",
     "build_no_type": "(no placeholders)",
     "build_failed_missing": "{kind_phrase}, {reason}, {recipe}",
     "build_failed": "{type_name}",
