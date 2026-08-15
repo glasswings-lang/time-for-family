@@ -6113,6 +6113,13 @@ def pluralize(word, count):
     _irr = _irregular_plurals()
     if low in _irr:
         return _irr[low]
+    # A name of several words whose LAST word is already plural is already
+    # saying "more than one" -- "bundle of letters" became "bundle of
+    # letterses". Single words are left exactly as they were, so "glass" still
+    # becomes "glasses"; it is only the phrase case that was wrong. The
+    # player's own plurals.txt is checked above and still overrides either way.
+    if " " in low.strip() and low.rstrip().endswith("s"):
+        return word
     if low.endswith(("s", "sh", "ch", "x", "z")):
         return word + "es"
     if low.endswith("y") and (len(word) < 2 or word[-2].lower() not in "aeiou"):

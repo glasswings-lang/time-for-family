@@ -96,6 +96,21 @@ def main():
     check("2 acorns" in reply,
           "two acorns are acorns -- the list was '2 acorn' before", reply)
 
+    print("\na name that is ALREADY plural is left alone")
+    # Pluralising the haul list is what surfaced this: "bundle of letters"
+    # ends in an s, so the s/sh/ch rule made it "bundle of letterses". A single
+    # word must still take its "es" -- "glass" -> "glasses" -- so it is only
+    # the several-word case that was ever wrong.
+    check(E.pluralize("bundle of letters", 2) == "bundle of letters",
+          "a phrase ending in a plural word stays as it is",
+          E.pluralize("bundle of letters", 2))
+    check(E.pluralize("glass", 2) == "glasses",
+          "control: a single word ending in s still gains 'es'",
+          E.pluralize("glass", 2))
+    check(E.pluralize("acorn", 2) == "acorns",
+          "control: an ordinary name still gains its s",
+          E.pluralize("acorn", 2))
+
     print("\nthe positive control: the old wording would fail the checks above")
     old_style = "Dug 4 times and found: 2 acorn, 1 sea glass marble, 1 toy mouse."
     check("Frosted green" not in old_style and "2 acorns" not in old_style,
