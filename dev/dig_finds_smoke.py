@@ -87,10 +87,16 @@ def main():
           "the treasure is named, with what it is", reply)
     check("treasure" in reply.lower(),
           "and it is called a treasure, not just listed", reply)
-    check("toy mouse" in reply and "Nibbled" in reply,
-          "the object is named too, with its description", reply)
-    check("object" in reply.lower(),
-          "and it is called an object", reply)
+    # Objects went quiet 2026-08-19. They are in the tally above and that is
+    # all -- a line each made the report a second pass over the same haul, and
+    # in a real 100-dig it was the same six openers every time -- reported by
+    # Moss as repetitive, on a report from its own park.
+    check("toy mouse" in reply and "Nibbled" not in reply,
+          "an object is counted in the haul and nothing more -- no second "
+          "pass describing it underneath", reply)
+    check("treasure" in reply.lower() and "an object:" not in reply.lower(),
+          "a treasure is still announced as one; an object is not announced "
+          "at all", reply)
 
     print("\nthe haul list still comes, and it counts properly")
     check("2 acorns" in reply,
@@ -139,9 +145,29 @@ def main():
     check("more worth a look" in reply,
           "and it says how many it left out", reply[-90:])
 
-    print("\nthe five retired keys are gone from the words file")
+    print("\nthe rarest find leads, so the cap can't hide it")
+    # The half that mattered more than the filter. `shown` was sorted
+    # ALPHABETICALLY and then cut at _ROLL_CALL_MAX -- so in a big dig the same
+    # six openers were described every single time and a one-off find sat in
+    # the "...and N more" bucket by construction. The cap wasn't hiding the
+    # boring ones. It was hiding the interesting one.
+    #
+    # Named so alphabetical order puts the rare one LAST: on the old code
+    # 'zz rare stone' is the seventh of seven and never described.
+    events = [{"kind": "treasure", "name": "zz rare stone",
+               "description": "The rare one."}]
+    for letter in "abcdef":
+        for _ in range(3):
+            events.append({"kind": "treasure", "name": f"{letter}{letter} stone",
+                           "description": f"Common {letter}."})
+    reply = dig_saying(save, events, len(events))
+    check("The rare one." in reply and "Common f." not in reply,
+          "the once-found treasure is described and a thrice-found one is "
+          "dropped instead -- rarest first, not A to Z", reply[-200:])
+
+    print("\nthe retired keys are gone from the words file")
     for key in ("dig_item", "dig_object", "dig_treasure",
-                "dig_nothing", "dig_no_left"):
+                "dig_nothing", "dig_no_left", "dig_found_object"):
         # The control rides INSIDE the condition rather than sitting beside it:
         # `key not in ...` is equally true of a dict that came back empty, and
         # a scanner reading one check at a time can't see a neighbour vouching

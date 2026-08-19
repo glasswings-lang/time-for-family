@@ -5096,9 +5096,11 @@ def dig(save_path, times=1, who=""):
     # uncommon item, an object, or a treasure -- and hands back a description
     # for the last two. The batch rewrite counted them all into one haul, so
     # finding a treasure read exactly like finding an acorn and the description
-    # was dropped on the floor. Kept aside here so the rare ones can say what
-    # they are. (The five GUI-era messages that used to do this were retired in
-    # the same change; they were a duplicate set, not the missing wiring.)
+    # was dropped on the floor. Treasures are kept aside here so they can say
+    # what they are. (The five GUI-era messages that used to do this were
+    # retired in that change; they were a duplicate set, not the missing
+    # wiring. `dig_found_object` was retired later, when objects stopped
+    # getting a line -- see the roll-call below.)
     notable = {}
     digs_done = 0
     for _ in range(times):
@@ -5110,7 +5112,7 @@ def dig(save_path, times=1, who=""):
         if ekind in ("item", "object", "treasure"):
             name = event["name"]
             found[name] = found.get(name, 0) + 1
-            if ekind in ("object", "treasure"):
+            if ekind == "treasure":
                 entry = notable.setdefault(
                     name, {"kind": ekind,
                            "description": event.get("description", ""),
@@ -5135,18 +5137,25 @@ def dig(save_path, times=1, who=""):
         lines = [_say("dig_report_many",
                       "Dug {digs_done} times and found: {haul}.",
                       digs_done=digs_done, haul=haul)]
-    # Name the rare finds, on the same roll-call cap every other bulk reply
-    # uses -- a 100-dig haul should not turn the reply into a wall.
-    shown = sorted(notable.items())
+    # TREASURES get a line of their own. Objects don't: they are already in
+    # the tally above, and describing every kind turned up made a 100-dig
+    # report a second pass over the same haul -- reported by Moss as
+    # repetitive, from a real 100-dig in its own park.
+    #
+    # Rarest first, and that half matters more than the filter. The list used
+    # to be sorted ALPHABETICALLY and then cut at six -- so a big dig showed
+    # the same six openers every single time (Hamster wheel, beeswax candle
+    # stub, bell on a string...) while the one-off find sat in the "...and 11
+    # more" bucket. The cap wasn't hiding the boring ones, it was hiding the
+    # interesting one, every time, by construction. Fewest-found leads now, so
+    # the thing worth reading is the thing that survives the cap.
+    shown = sorted(((name, info) for name, info in notable.items()
+                    if info["kind"] == "treasure"),
+                   key=lambda kv: (kv[1]["n"], kv[0]))
     for name, info in shown[:_ROLL_CALL_MAX]:
-        if info["kind"] == "treasure":
-            lines.append(_say("dig_found_treasure",
-                              "You found a treasure: {name} — {description}",
-                              name=name, description=info["description"]))
-        else:
-            lines.append(_say("dig_found_object",
-                              "You found an object: {name} — {description}",
-                              name=name, description=info["description"]))
+        lines.append(_say("dig_found_treasure",
+                          "You found a treasure: {name} — {description}",
+                          name=name, description=info["description"]))
     if len(shown) > _ROLL_CALL_MAX:
         lines.append(_say("dig_found_more", "...and {n} more worth a look.",
                           n=len(shown) - _ROLL_CALL_MAX))

@@ -253,8 +253,13 @@ DEFAULT_ANNOUNCEMENTS = {
     # same event, registered alongside rather than reused, and two of them
     # (dig_nothing, dig_no_left) were near-namesakes of the live ones. What
     # they DID say that the batch rewrite had stopped saying -- which find was
-    # a treasure, and what it was -- is back, as dig_found_treasure /
-    # dig_found_object.
+    # a treasure, and what it was -- is back, as dig_found_treasure.
+    #
+    # dig_found_object joined them in retirement 2026-08-19: objects stopped
+    # getting a line of their own (they are already in the tally, and a line
+    # each made a 100-dig report a second pass over the same haul). Left
+    # registered it would have been a line you can edit that does nothing --
+    # the exact shape orphan_messages_smoke exists to stop growing.
 
     # Build
     "build_no_type": "No room type selected.",
@@ -674,7 +679,6 @@ DEFAULT_ANNOUNCEMENTS = {
     # flatten them together, so turning up a treasure read exactly like turning
     # up an acorn. These say which was which, and what it was.
     "dig_found_treasure": "You found a treasure: {name} — {description}",
-    "dig_found_object": "You found an object: {name} — {description}",
     "dig_found_more": "...and {n} more worth a look.",
     #   Refill / meters
     "refill_no_meters": "There are no care meters to top up yet.",
@@ -2453,10 +2457,8 @@ _ANNOUNCEMENT_DOCS = {
         "{n} = how many of this one; {name} = the item, already pluralised",
     "dig_found_treasure":
         "{name} = the treasure; {description} = what it is",
-    "dig_found_object":
-        "{name} = the object; {description} = what it is",
     "dig_found_more":
-        "{n} = how many more treasures and objects went unnamed",
+        "{n} = how many more treasures went unnamed",
     "refill_no_meters": "(no placeholders)",
     "refill_meters_list":
         "{names} = comma-and list of meter names ('Food, Water, and Nest')",
