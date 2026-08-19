@@ -683,8 +683,14 @@ def update_species(sid, values):
             if rid and rid not in rids:
                 rids.append(rid)
         if not rids:
-            return None, ("I couldn't tell which room that is. Try a room type "
-                          "like 'indoor', or the name of one you made.")
+            # Names what IS accepted rather than repeating an offer that had
+            # just been refused: the old wording ended "or the name of one you
+            # made", which is exactly what a player types here.
+            _known = ", ".join(sorted(
+                (spec_.get("name") or t) for t, spec_ in ROOM_TYPES.items()))
+            return None, ("I couldn't tell which room that is. The kinds of "
+                          "room you have are: %s. You can also name a room "
+                          "you built and I'll use its kind." % _known)
         spec["compatible_room_types"] = rids
 
     # Pools — replace only the ones given; an all-blank answer keeps the old pool

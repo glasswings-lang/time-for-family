@@ -4846,6 +4846,34 @@ def _read_one(verb, index, phrase, state, who=""):
                                       if kind == "animal" else text))
 
 
+def _rooms_to_types(phrase, state=None):
+    """'aviary, the night sky' -> 'aviary, sky'.
+
+    Each part is left exactly as typed unless it names a ROOM the player
+    built, in which case it becomes that room's kind. Anything else -- a type
+    word, a typo, a word we've never seen -- passes through untouched, so the
+    ordinary answer (and the ordinary did-you-mean) is unchanged."""
+    parts = [p.strip() for p in re.split(r",|and", phrase or "") if p.strip()]
+    if not parts:
+        return phrase
+    if state is None:
+        try:
+            state = tff_engine.load_state()
+        except Exception:
+            return phrase
+    out = []
+    for part in parts:
+        try:
+            room = _resolve_room(state, part)
+        except (_DidYouMean, _Ambiguous):
+            raise
+        except Exception:
+            room = None
+        out.append(room.get("type") if isinstance(room, dict) and room.get("type")
+                   else part)
+    return ", ".join(out)
+
+
 def _read_slots(verb, phrase, state, who="", kinds=None):
     """Fill in `verb`'s declared blanks from `phrase`. See tff_slots.
 
@@ -10796,7 +10824,21 @@ def _edit_values_for(field_key, value):
     if field_key == "compatible_room_types":
         if not v:
             return None, _say("edit_hint_room", "Say a room, like 'indoor' or the name of one you made.")
-        return {"compatible_room_types": v}, None
+        # A room you BUILT counts as the kind of room it is. This field stores
+        # room TYPES, and until 2026-08-19 it would only take a type word -- so
+        # naming an actual room of yours was refused, by a message that then
+        # suggested "or the name of one you made". Which is what had just been
+        # typed. Larch, pointing owls at a room called 'the night sky':
+        #
+        #   > the night sky
+        #     I couldn't tell which room that is. Try a room type like
+        #     'indoor', or the name of one you made.
+        #
+        # and concluded, reasonably, that the sky was not a room type at all --
+        # when it is one, and had a room standing in it. The park calls that
+        # place 'the night sky'; that is the word a person will reach for, and
+        # the type id underneath is the game's bookkeeping, not theirs.
+        return {"compatible_room_types": _rooms_to_types(v)}, None
     if field_key == "meter_draw":
         m = re.search(r"\d+(\.\d+)?", v)
         if not m:
