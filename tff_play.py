@@ -4376,6 +4376,11 @@ def _expecting_view(state):
         n = len(rec.get("babies") or [])
         count = (_say("expecting_how_many", " ({n} on the way)", n=n)
                  if n else "")
+        # The same fact without the brackets, for the named row -- which
+        # already spends its brackets on the kind. Two nested parentheticals
+        # in one spoken line is a lot to hold.
+        count_plain = (_say("expecting_how_many_plain", ", {n} on the way", n=n)
+                       if n else "")
         # How long until they arrive. `due_at` has been on every record since
         # expecting existed and nothing ever printed it, so the one question
         # this list is opened to answer -- when? -- was the one it couldn't.
@@ -4391,9 +4396,37 @@ def _expecting_view(state):
                             when=tff_engine.format_duration_human(left))
         except (TypeError, ValueError):
             when = ""
-        lines.append("  " + _say("expecting_row", "- {a} {kind} pair{where}"
-                                 "{count}{when}", a=_an(sp), kind=sp,
-                                 where=where, count=count, when=when))
+        # WHO is expecting. Every record carries the babies, and every baby
+        # carries parent_ids -- so the names have been one lookup away since
+        # expecting existed, and the row said "a cat pair" anyway. Exactly the
+        # miss `due_at` above was, in the same function, one commit earlier.
+        #
+        # The named row is its OWN message rather than a {who} slot added to
+        # the old one: a park that has already reworded `expecting_row` keeps
+        # its wording for the unnamed case, and nobody's edited line suddenly
+        # acquires a placeholder it doesn't mention. Same reason the aggregated
+        # announcements ship _one / _many variants instead of one clever line.
+        who = ""
+        babies = rec.get("babies") or []
+        if babies:
+            mother, father = tff_engine.find_parents_of(state, babies[0])
+            names = [c.get("name") for c in (mother, father)
+                     if c and c.get("name")]
+            # Both or neither. One name reads as though the other parent isn't
+            # there, which is a sadder sentence than the game means.
+            if len(names) == 2:
+                who = _join_readable(names)
+        if who:
+            # Her shape, chosen over the literal one for length: NVDA reads
+            # this list aloud a row at a time.
+            lines.append("  " + _say(
+                "expecting_row_named", "- {who} ({kind}){where}{count}{when}",
+                who=who, kind=_species_word_plural(rec.get("species", "cat")),
+                where=where, count=count_plain, when=when))
+        else:
+            lines.append("  " + _say("expecting_row", "- {a} {kind} pair{where}"
+                                     "{count}{when}", a=_an(sp), kind=sp,
+                                     where=where, count=count, when=when))
     return "\n".join(lines)
 
 

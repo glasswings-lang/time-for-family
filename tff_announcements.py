@@ -1483,10 +1483,18 @@ DEFAULT_ANNOUNCEMENTS = {
         "Expecting babies soon:",
     "expecting_row":
         "- {a} {kind} pair{where}{count}{when}",
+    # The row when both parents are still findable, which is nearly always.
+    # A separate message rather than a slot bolted onto the line above, so a
+    # park that has already reworded that one keeps its words for the case
+    # where a parent has moved on or died.
+    "expecting_row_named":
+        "- {who} ({kind}){where}{count}{when}",
     "expecting_where":
         " in {room}",
     "expecting_how_many":
         " ({n} on the way)",
+    "expecting_how_many_plain":
+        ", {n} on the way",
     # The one thing the list never said, and the thing you actually open it to
     # find out. `due_at` has been on every record the whole time; nothing
     # printed it. A fragment like the two above rather than a sentence of its
@@ -2144,8 +2152,15 @@ _ANNOUNCEMENT_DOCS = {
     "meet_line_with_personality": "{line} = the line above, {personality} = the personality they were born with",
     "expecting_title": "(no placeholders)",
     "expecting_row": "{a} = a/an, {kind} = the animal, {where}, {count}, {when}",
+    "expecting_row_named":
+        "{who} = both parents by name, {kind} = the animals (plural), "
+        "{where}, {count}, {when}. Used whenever both parents can still be "
+        "found; the plain 'expecting_row' covers the rest",
     "expecting_where": "{room} = which room they are in",
     "expecting_how_many": "{n} = how many babies are on the way",
+    "expecting_how_many_plain":
+        "{n} = how many babies are on the way, without the brackets -- the "
+        "named row spends its brackets on the kind of animal",
     "expecting_when": "{when} = how long until they arrive",
     "help_table_intro": "(no placeholders)",
     "help_intro_extras": "(no placeholders)",
