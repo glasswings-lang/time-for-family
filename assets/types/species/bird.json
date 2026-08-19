@@ -23,5 +23,6 @@
   "text_directory": "bird",
   "name_generation": "markov",
   "min_babies": 2,
-  "max_babies": 5
+  "max_babies": 5,
+  "description": "Light-boned and full of song. Birds spend the day between perches, tilting their heads at everything, and start singing before anyone else is awake. They are braver than their size and settle nearest whoever is calmest."
 }

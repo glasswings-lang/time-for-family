@@ -23,5 +23,6 @@
   "max_babies": 7,
   "breed_cooldown_seconds": 43200,
   "gestation_seconds": 900,
-  "mother_dependency_seconds": 1800
+  "mother_dependency_seconds": 1800,
+  "description": "Quiet, quick, and softer than seems reasonable. Rabbits sit very still with their ears doing all the listening, then break into a sudden joyful hop for no reason at all. They like low, safe places with something to nibble and someone gentle nearby."
 }

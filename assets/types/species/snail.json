@@ -24,5 +24,6 @@
   "disability_chance": 0.0,
   "name_generation": "markov",
   "min_babies": 1,
-  "max_babies": 2
+  "max_babies": 2,
+  "description": "Unhurried in every possible way. A snail carries their whole home with them, leaves a small silver road behind, and finds the one cool damp spot in any room without ever appearing to search. There is no rushing them, and no need to."
 }

@@ -25,5 +25,6 @@
   "disability_chance": 0.0,
   "name_generation": "markov",
   "min_babies": 4,
-  "max_babies": 8
+  "max_babies": 8,
+  "description": "Tiny, tidy, and endlessly curious. Mice map a room whisker by whisker, carry off crumbs of enormous value, and pile together to sleep in a single warm heap. Nothing in the park notices more than a mouse does."
 }

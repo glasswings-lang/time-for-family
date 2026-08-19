@@ -23,5 +23,6 @@
   "max_babies": 4,
   "breed_cooldown_seconds": 86400,
   "gestation_seconds": 1800,
-  "mother_dependency_seconds": 3600
+  "mother_dependency_seconds": 3600,
+  "description": "Soft, deliberate, and entirely their own. A cat will pick the one warm square of floor in the whole room and hold it like it was always theirs. They come when they mean to, sit close when they've decided you're safe, and purr in a way you feel more than hear."
 }

@@ -25,5 +25,6 @@
   "disability_chance": 0.0,
   "name_generation": "markov",
   "min_babies": 1,
-  "max_babies": 1
+  "max_babies": 1,
+  "description": "A gentle green creature that grows a little garden on its own back. Mosslings move slowly, sit in damp shade, and seem happiest where things are quiet and growing. Being near one feels like the hush under old trees after rain."
 }

@@ -23,5 +23,6 @@
   "max_babies": 3,
   "breed_cooldown_seconds": 21600,
   "gestation_seconds": 0,
-  "mother_dependency_seconds": 0
+  "mother_dependency_seconds": 0,
+  "description": "Small bright shapes turning together in the water. Fish drift, dart, and hang perfectly still in a shaft of light, and watching them makes a room quieter. They ask for clean water, somewhere to hide, and to be left to their slow circuits."
 }

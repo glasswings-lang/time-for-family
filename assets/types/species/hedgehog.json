@@ -24,5 +24,6 @@
   "disability_chance": 0.0,
   "name_generation": "markov",
   "min_babies": 3,
-  "max_babies": 5
+  "max_babies": 5,
+  "description": "Prickly outside, entirely soft about it. Hedgehogs snuffle along the ground on small determined feet, curl into a neat ball when startled, and unroll again once they've decided all is well. They like leaf litter, dusk, and being approached slowly."
 }

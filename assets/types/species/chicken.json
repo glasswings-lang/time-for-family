@@ -23,5 +23,6 @@
   "max_babies": 12,
   "breed_cooldown_seconds": 21600,
   "gestation_seconds": 600,
-  "mother_dependency_seconds": 600
+  "mother_dependency_seconds": 600,
+  "description": "Busy from the moment it's light. Chickens patrol the ground in a companionable little crowd, muttering to themselves, investigating every leaf twice. They settle at dusk in a warm feathered row and are far more talkative than anyone expects."
 }

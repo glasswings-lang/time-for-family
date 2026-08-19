@@ -24,5 +24,6 @@
   "max_babies": 6,
   "breed_cooldown_seconds": 86400,
   "gestation_seconds": 1800,
-  "mother_dependency_seconds": 3600
+  "mother_dependency_seconds": 3600,
+  "description": "Delighted by you, every single time, as though you'd been gone a year. Dogs lean their whole weight against a leg, carry things about with great seriousness, and sleep in a heap wherever the people are. Whatever the day was, they think it's going fine now."
 }

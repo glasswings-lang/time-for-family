@@ -22,5 +22,6 @@
   "litter_label_plural": "litters",
   "name_generation": "markov",
   "min_babies": 5,
-  "max_babies": 9
+  "max_babies": 9,
+  "description": "Round, industrious, and mostly nocturnal. A hamster will fill both cheeks with far more than seems possible, rearrange their whole home overnight, and sleep the day away in a nest of their own construction. Warm, soft, and busier than they look."
 }

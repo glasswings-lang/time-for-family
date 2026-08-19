@@ -25,5 +25,6 @@
   "disability_chance": 0.0,
   "name_generation": "markov",
   "min_babies": 1,
-  "max_babies": 1
+  "max_babies": 1,
+  "description": "A flicker of light with opinions. Sprites dart, hover, and hide behind things to see what you'll do, and glow a little brighter when they're pleased. They keep to green places and to whoever is patient enough to wait for them."
 }

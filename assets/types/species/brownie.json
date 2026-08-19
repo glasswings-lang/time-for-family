@@ -25,5 +25,6 @@
   "disability_chance": 0.0,
   "name_generation": "markov",
   "min_babies": 1,
-  "max_babies": 1
+  "max_babies": 1,
+  "description": "A small house-spirit with a great sense of order. Brownies tidy quietly while nobody's looking, take great pleasure in a job finished, and are shy about being thanked for it. Leave out something nice and say nothing; that's the way it's done."
 }
