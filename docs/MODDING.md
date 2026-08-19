@@ -295,6 +295,24 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 
 ### The words you type to DO things
 
+- **`phrasings.txt`** — **what you can SAY, and what it does.** One rule per
+  line: the shape on the left, the command it means on the right.
+
+      put <creature> in <room> = move <creature> to <room>
+      turn off <switch> = mute <switch>
+      cuddle <creature> = pet <creature>
+
+  Say the left, and the game runs the right. Add a line any time — no restart,
+  it works next turn. Turn a shipped one off by repeating its left side
+  (`<switch> off = off`). If a line is wrong nothing breaks; the sentence just
+  carries on to the ordinary way of being understood.
+
+  The words in angle brackets are the finite kinds of thing the game keeps
+  track of — `<creature>` `<group>` `<room>` `<roomtype>` `<animal>` `<place>`
+  `<meter>` `<thing>` `<number>` `<switch>` `<onoff>` `<text>` — and they are
+  **checked**, so a rule only fires when the words really are that kind of
+  thing. That's what stops a broad rule like `<switch> off` from eating
+  `look at the cats off`.
 - **`actions.txt`** — **every verb the game answers to**, as editable lines
   (`examine = look`, `pet = care`, …), grouped by action. Add your own
   (`boops = pet`), turn one off (`x = off`), or translate the lot. Turning a

@@ -2707,6 +2707,82 @@ def _disabled_verbs():
     return off
 
 
+def _phrase_check(state, kind, phrase):
+    """Are those words really a <kind>? The gate that makes phrasings.txt safe.
+
+    Every answer comes from the game's OWN resolver for that kind, so a rule
+    can't develop a private opinion about what a room is -- which is the exact
+    disease the rest of the parser has (seventeen places, six different orders,
+    see dev/raw_phrase_smoke.py). One kind, one answer, one place.
+
+    Unknown kinds say no. A rule mentioning a slot the game doesn't track has
+    to not fire, rather than fire on anything."""
+    p = (phrase or "").strip()
+    if not p:
+        return False
+    low = _strip_lead(p.lower(), ("the", "a", "an", "my", "our"))
+    try:
+        if kind == "creature":
+            return _resolve_creature(state, p) is not None
+        if kind == "room":
+            return _resolve_room(state, p) is not None
+        if kind == "roomtype":
+            return _resolve_room_type(p) is not None
+        if kind == "animal":
+            return _resolve_species(p) is not None
+        if kind == "place":
+            return _resolve_place(state, p) is not None
+        if kind == "meter":
+            return _resolve_meter_target(state, p) is not None
+        if kind == "group":
+            return bool(low) and _is_group_vocab_token(low.split()[-1])
+        if kind == "number":
+            return _first_int(p, default=None) is not None
+        if kind == "onoff":
+            return (low in tff_vocab.on_words(_vocab_dir())
+                    or low in tff_vocab.off_words(_vocab_dir()))
+        if kind == "switch":
+            # A kind of noise, or one of the park's dials -- the two things a
+            # person means by "turn that off".
+            return (low in tff_vocab.mute_targets(_vocab_dir())
+                    or low in _setting_words())
+        if kind == "letter":
+            return len(low) == 1 and low.isalpha()
+        if kind == "thing":
+            return bool(_resolve_gift_item(state, p)) if                 "_resolve_gift_item" in globals() else bool(low)
+        if kind == "text":
+            # Your own words. Anything, but never a bare joining word -- that
+            # would let a rule swallow the scaffolding of the sentence.
+            return low not in _little_words() and low not in _joining_words()
+    except (_DidYouMean, _Ambiguous):
+        # A near-miss is a real referent as far as the rule is concerned: the
+        # ordinary path gets to ask the question, which it is much better at.
+        raise
+    except Exception:
+        return False
+    return False
+
+
+def _phrase_rewrite(save_path, text, who=""):
+    """The command `text` really means, per park_words/phrasings.txt -- or None.
+
+    Loading the park is the expensive part, so it's only done once a rule has a
+    literal word in common with what was typed. A park with no rules matching
+    pays nothing."""
+    import tff_phrases
+    rules = tff_phrases.load(_vocab_dir())
+    if not rules:
+        return None
+    words = {w.lower() for w in (text or "").split()}
+    if not any(all(isinstance(t, tuple) or t in words for t in left)
+               for left, _r in rules):
+        return None
+    state = _load(save_path)
+    return tff_phrases.rewrite(
+        text, lambda kind, phrase: _phrase_check(state, kind, phrase),
+        _vocab_dir())
+
+
 def _multiword_verb(text):
     """(verb, rest) when `text` STARTS with a verb of more than one word, else
     None. Longest wins, so 'turn off' beats a bare 'turn'.
@@ -12302,6 +12378,14 @@ def _run_command(save_path, text, who=""):
     # the cats!", "where are the babies", "go to Indoor 1") down to the bare
     # command before parsing the verb underneath.
     text = _normalize_input(text)
+    # park_words/phrasings.txt -- "a shape you can type = a command I know".
+    # Sits here, in front of everything, because a rewrite is not a second
+    # parser: it hands an ORDINARY command to the ordinary path, which then
+    # behaves exactly as it always has. A line that matches nothing costs
+    # nothing, so this can only add sentences the game understands.
+    _rewritten = _phrase_rewrite(save_path, text, who)
+    if _rewritten:
+        text = _rewritten
     parts = text.split(None, 1)
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""

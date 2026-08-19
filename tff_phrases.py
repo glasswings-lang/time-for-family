@@ -1,0 +1,270 @@
+"""tff_phrases.py -- what you can SAY, as lines in a file.
+
+Moss, 2026-08-18, after an evening of the game refusing sentences it had
+just printed at her:
+
+    "There are infinite ways of saying things. There are a finite number of
+     things the game can do. [...] just telling the game consult this file to
+     see if this phrasing works is a hell of a better alternative."
+
+She's right, and this is that file's reader.
+
+HOW IT WORKS
+------------
+`park_words/phrasings.txt` holds one rule per line:
+
+    turn off <switch> = mute <switch>
+    put <creature> in <room> = move <creature> to <room>
+
+The LEFT is a shape you're allowed to type. The RIGHT is a command the game
+already understands. Say the left, and the game runs the right. That's the
+whole mechanism -- a rewrite, not a second parser. Everything downstream is
+untouched, so a rule can't break a verb; at worst it doesn't fire.
+
+Adding a way to say something is now a LINE, not a branch in 12,000 lines of
+Python. Translating the game is adding lines. A kidlet who says "put the cat
+in the yard" gets a line, not a bug report.
+
+WHY THE ANGLE BRACKETS ARE THE WHOLE TRICK
+------------------------------------------
+The thing the game has to know is small and finite -- is this word a creature,
+a group of them, a room, a kind of room, a kind of animal, a place, a meter, a
+number, a switch? That's the list. It doesn't grow when you name a cat Bramble
+or invent a room called the Sunbeam Nook, because those are all still creatures
+and rooms.
+
+So a slot is CHECKED before a rule is allowed to fire. `<creature>` only
+matches if the words there are actually one of your animals. This is what stops
+a rule like `<switch> off` from eating `look at the cats off` -- 'look at the
+cats' is not a switch, so the rule simply doesn't apply and the sentence carries
+on to the ordinary path exactly as before.
+
+Without that check a rewrite file would be a foot-gun: broad rules would quietly
+swallow real commands, and the failure would look like the parser being mad
+again. With it, an unmatched rule costs nothing.
+
+WHAT THIS IS NOT, YET
+---------------------
+It sits IN FRONT of the existing parser rather than replacing it. Nothing is
+removed. A line that doesn't match any rule goes exactly where it went before,
+so this can only add sentences the game understands, never take one away.
+"""
+
+import re
+
+import tff_vocab
+
+PHRASES_FILE = "phrasings.txt"
+
+# The finite list of things the game keeps track of. A slot name that isn't
+# here is not a slot -- it's just a word in angle brackets, and the rule
+# containing it never fires (rather than firing wrongly).
+#
+# Deliberately the same names as tff_grammar.SLOT_TYPES, because that table is
+# the one that already describes what each verb takes.
+SLOT_KINDS = (
+    "creature", "group", "room", "roomtype", "animal", "place", "meter",
+    "thing", "number", "switch", "onoff", "letter", "text",
+)
+
+# Shapes the game ships knowing. Every one of these was either dead before
+# 2026-08-18 or reachable by exactly one sentence -- they are the phrasings a
+# real park tried and was refused. Seeded as REAL LINES so they can be read,
+# copied, translated, or turned off like anything else in park_words/.
+SHIPPED_RULES = [
+    ("turn off <switch>", "mute <switch>"),
+    ("turn <switch> off", "mute <switch>"),
+    ("<switch> off", "mute <switch>"),
+    ("turn on <switch>", "unmute <switch>"),
+    ("turn <switch> on", "unmute <switch>"),
+    ("<switch> on", "unmute <switch>"),
+    ("put <creature> in <room>", "move <creature> to <room>"),
+    ("put <creature> into <room>", "move <creature> to <room>"),
+    ("send <creature> to <room>", "move <creature> to <room>"),
+    ("take <creature> to <room>", "move <creature> to <room>"),
+    ("who lives in <room>", "list <room>"),
+    ("who is in <room>", "list <room>"),
+    ("what lives in <room>", "list <room>"),
+    ("how big is <room>", "look <room>"),
+    ("what is <room> for", "accepts <room>"),
+    ("who can live in <room>", "accepts <room>"),
+    ("<animal> live in <room>", "let <animal> live in <room>"),
+    ("make <room> bigger", "expand <room>"),
+    ("make <room> bigger by <number>", "expand <room> by <number>"),
+    ("give <room> <number> more slots", "expand <room> by <number>"),
+    ("tell me about <animal>", "look <animal>"),
+    ("what is a <animal>", "look <animal>"),
+    ("call <creature> <text>", "rename <creature> to <text>"),
+]
+
+
+def _seed_text():
+    L = [
+        "# What you can SAY, and what it does.",
+        "#",
+        "# Each line is:   a shape you can type = a command the game knows",
+        "#",
+        "#   put <creature> in <room> = move <creature> to <room>",
+        "#   turn off <switch> = mute <switch>",
+        "#",
+        "# Say the left, and the game runs the right. That's all it is. If a",
+        "# line here is wrong, nothing breaks -- the sentence just carries on",
+        "# to the ordinary way of understanding it.",
+        "#",
+        "# The words in <angle brackets> are the finite kinds of thing the",
+        "# game keeps track of. They are CHECKED, so a rule only fires when",
+        "# the words really are that kind of thing:",
+        "#",
+        "#   <creature>  one of your animals, by name",
+        "#   <group>     several of them -- 'all the cats', 'the elder ones'",
+        "#   <room>      a room of yours, by name",
+        "#   <roomtype>  a kind of room -- 'indoor', 'aviary'",
+        "#   <animal>    a kind of animal -- 'cat', 'glimmer'",
+        "#   <place>     the village, the den, the park",
+        "#   <meter>     something a room needs -- 'water', 'food'",
+        "#   <thing>     something from your pockets",
+        "#   <number>    a number",
+        "#   <switch>    something that can be quieted or switched",
+        "#   <onoff>     on, or off",
+        "#   <text>      your own words -- a name, a description",
+        "#",
+        "# A slot may only be used on the right if it appears on the left.",
+        "#",
+        "# Turn a shipped line off by repeating its left side:",
+        "#   <switch> off = off",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    for left, right in SHIPPED_RULES:
+        L.append("%s = %s" % (left, right))
+    L += ["#", "# --- Your own go below ---", ""]
+    return "\n".join(L)
+
+
+_TOKEN = re.compile(r"<([a-z_]+)>")
+_CACHE = {"key": None, "data": None}
+
+
+def _parse_side(text):
+    """'put <creature> in <room>' -> ['put', ('creature',), 'in', ('room',)].
+
+    A slot is a 1-tuple so it can never be confused with a literal word, no
+    matter what somebody types between the brackets."""
+    out = []
+    for word in (text or "").split():
+        m = _TOKEN.fullmatch(word)
+        out.append((m.group(1),) if m else word.lower())
+    return out
+
+
+def load(vocab_dir, seed=True):
+    """[(left_tokens, right_tokens), ...] from park_words/phrasings.txt.
+
+    Sorted so the most SPECIFIC rule is tried first -- most literal words wins,
+    then longest. 'turn off <switch>' has to beat '<switch> off' when both
+    could match, or a rule with one literal word decides a sentence that a
+    rule with two was written for."""
+    from pathlib import Path
+    path = Path(vocab_dir) / PHRASES_FILE
+    if seed:
+        tff_vocab.seed_file(path, _seed_text())
+    try:
+        st = path.stat()
+        # Size as well as the clock. Keying on the modified time ALONE means
+        # two edits inside the same tick of it look like no edit at all -- and
+        # the person most likely to save this file twice in a row is somebody
+        # trying a line, not liking it, and fixing it. They'd conclude the file
+        # doesn't work.
+        key = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = (str(path), None, None)
+    if _CACHE["key"] == key and _CACHE["data"] is not None:
+        return _CACHE["data"]
+    rules, off = [], set()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _seed_text()
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        left, right = line.split("=", 1)
+        left, right = left.strip(), right.strip()
+        if not left:
+            continue
+        if right.lower() in tff_vocab.OFF_TARGETS:
+            off.add(left.lower())
+            continue
+        lt, rt = _parse_side(left), _parse_side(right)
+        # A slot on the right that isn't on the left can never be filled, and
+        # would put a literal "<room>" into the command. Drop the rule rather
+        # than run it: a half-filled rewrite is worse than none.
+        have = {t[0] for t in lt if isinstance(t, tuple)}
+        if any(t[0] not in have for t in rt if isinstance(t, tuple)):
+            continue
+        if any(t[0] not in SLOT_KINDS for t in lt if isinstance(t, tuple)):
+            continue
+        rules.append((left.lower(), lt, rt))
+    rules = [(lt, rt) for left, lt, rt in rules if left not in off]
+    rules.sort(key=lambda r: (-sum(1 for t in r[0] if not isinstance(t, tuple)),
+                              -len(r[0])))
+    _CACHE["key"], _CACHE["data"] = key, rules
+    return rules
+
+
+def _match(tokens, words, check):
+    """Fit `words` to `tokens`, returning {slot: phrase} or None.
+
+    Slots take as FEW words as they can, so the literal words after them get
+    their chance -- 'put <creature> in <room>' must not let <creature> swallow
+    the 'in'. A trailing slot takes whatever is left.
+
+    `check(kind, phrase)` is what makes a broad rule safe: a slot only fills if
+    the words in it really are that kind of thing."""
+    def go(ti, wi, bound):
+        if ti == len(tokens):
+            return dict(bound) if wi == len(words) else None
+        tok = tokens[ti]
+        if not isinstance(tok, tuple):
+            if wi < len(words) and words[wi].lower() == tok:
+                return go(ti + 1, wi + 1, bound)
+            return None
+        kind = tok[0]
+        last = ti == len(tokens) - 1
+        for take in range(1, len(words) - wi + 1):
+            if last and wi + take != len(words):
+                continue
+            phrase = " ".join(words[wi:wi + take])
+            if not check(kind, phrase):
+                continue
+            got = go(ti + 1, wi + take, dict(bound, **{kind: phrase}))
+            if got is not None:
+                return got
+        return None
+    return go(0, 0, {})
+
+
+def rewrite(text, check, vocab_dir):
+    """The command `text` really means, or None if no rule applies.
+
+    `check(kind, phrase)` answers "are those words really a <kind>?" -- see
+    tff_play._phrase_check, which asks the game's own resolvers. Returns None
+    for anything unmatched, and the caller carries on exactly as before, so
+    this can only ever ADD sentences the game understands.
+    """
+    words = (text or "").strip().split()
+    if not words:
+        return None
+    for left, right in load(vocab_dir):
+        bound = _match(left, words, check)
+        if bound is None:
+            continue
+        out = " ".join(bound[t[0]] if isinstance(t, tuple) else t
+                       for t in right)
+        if out.strip().lower() == text.strip().lower():
+            return None          # a rule that rewrites to itself is a no-op
+        return out
+    return None

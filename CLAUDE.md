@@ -113,6 +113,8 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/room_is_for_smoke.py` — **a room you built for somebody has to be able to SAY who it's for.** The other half of `open_room_smoke`: a room type nobody claims is OPEN, which is right, and which made the first such room a black hole — it matched every species on the way past, so a Sunbeam Nook built for glimmers took the fish, and then the ais, while the aquatic room and the server room built for them sat empty further down the list, and the nook announced "It can house: no species yet" as it did it. `find_room_for_pair` now runs the rooms that NAME the species first and only then the open ones. The trap was that none of the three doors out of it worked: `edit type` offered six fields and not one was who lives here (so "what you look after" got answered "glimmers", and the room's care meters became a meter called glimmers); `let X live in <that room>` said "Done" and changed nothing, because the guest list is intersected with the type's compatible species and an empty set intersects to empty; and the only remaining route was the species' own "where they live", which you have to already know to look for. All three now work, and the claim is written to the SPECIES (the single source of truth) so it survives the reconcile on the next load — **a room-only fix comes undone on the very next command.** Nine checks fail on the old code.
 - `dev/switch_words_smoke.py` — **a verb can be more than one word.** `command()` split the line on the first space and took word one, so a multi-word verb could never fire — not a taught one, and not the ones already SHIPPED (`what i have`, `what i've got` sat in the verb table unreachable). `teach` had no idea: it accepted `teach turn off = mute`, wrote the line, said "Got it", and left a word that could never work. Moss's read of it was exact — "everything else can be taught but not used". `_multiword_verb` reads up to three words, longest first, and only ever matches a phrase actually in the verb table. Also pins the noise switches, which had exactly one working sentence (`mute ambient`): `ambient off`, `turn ambient off`, `turn off ambient`, `disable ambient` all dead-ended, and so did `mute the ambient observations` — **the park's own printed name for the thing**, refused by the very message that had just offered it. Thirteen checks fail on the old code.
 
+- `dev/phrasings_smoke.py` — **what you can say is a line in a file.** Pins that a shipped rule fires, that a rule YOU add fires with no code changed and no restart, that turning one off restores the old behaviour exactly (proving the rewrite sits in FRONT of the parser rather than replacing any of it), and the three ways a bad rule must fail SAFE: a slot that doesn't check out declines rather than swallowing the sentence, a slot naming a kind the game doesn't track never fires, and a right-hand slot with no left-hand twin drops the rule whole instead of putting a literal `<room>` into a command. The last two checks are structural over `SHIPPED_RULES`, so a rule added tomorrow with a typo'd slot fails here instead of silently never working. **Its control matters**: the first draft tested with `cuddle`, which the game already understands on its own, so the rule was a no-op and "turn it off" looked broken — the smoke now asserts the test word is unknown before relying on it.
+
 **Five rules for the smokes:**
 
 1. **A test that passes on broken code is worse than none.** When you add a smoke for a bug you just fixed, **verify it fails on the OLD code first** — then trust the green. This has bitten multiple times: a smoke that green-lit both the bug and the fix; a 50% threshold that let a UI freeze pass. When in doubt, add a check.
@@ -143,6 +145,18 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
   **If you add a multi-word verb, its first word must not already own the line
   on its own** (that's why `turn off` is safe: `turn` belongs to *change*, and
   the longer match wins).
+- **`park_words/phrasings.txt` is the front door: a shape you can type = a
+  command the game knows.** `tff_phrases.rewrite` runs FIRST in `_run_command`
+  and rewrites the line into an ordinary command; everything downstream is
+  untouched, so a rule can't break a verb — at worst it doesn't fire. Adding a
+  way to say something is a LINE, not a branch. **The slot check is what makes
+  it safe**: `<creature>`/`<room>`/`<switch>`/… are validated against the
+  game's own resolvers before a rule may fire, so a broad rule like
+  `<switch> off` declines `look at the cats off` instead of swallowing it. A
+  rule naming a kind the game doesn't track never fires; a rule whose right
+  side uses a slot its left side never captured is dropped whole. Slot names
+  match `tff_grammar.SLOT_TYPES` on purpose. Guarded by
+  `dev/phrasings_smoke.py`.
 - **`dev/vocab_surfacing_smoke.py` is a RATCHET** on player words trapped in
   code. Its `MAX_TODO` may only go DOWN. Surfacing a list means moving it to
   `SURFACED` and lowering the number. Currently **0**.
