@@ -1,6 +1,10 @@
 """raw_phrase_smoke - a RATCHET on verbs that guess at what a word means.
 
-THE NUMBER THIS GUARDS IS 41, AND IT MAY ONLY EVER GO DOWN.
+THE NUMBER THIS GUARDS IS 10, AND IT MAY ONLY EVER GO DOWN.
+(It was 41 before thirteen verbs were converted. Keep this line and
+MAX_GUESSING below in step -- a stale headline here was copied straight
+into CLAUDE.md on 2026-08-19 and documented the ratchet as four times
+looser than it is.)
 
 What it counts, in plain English: how many places in the game a verb takes the
 words you typed as raw text and tries, in its own private order, to work out
