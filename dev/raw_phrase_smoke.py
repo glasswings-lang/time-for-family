@@ -83,9 +83,10 @@ VERB_HANDLERS = {
 # tff_grammar.VERBS and reads its blanks through tff_slots, so it never sees
 # the raw words and cannot invent an order for them.
 CONVERTED = {"adopt", "care", "move", "build", "go_to_room",
-             "room_accepts", "convert", "let_live"}
+             "room_accepts", "convert", "let_live", "teach", "set_room_area",
+             "expand", "_move_group", "breed"}
 
-MAX_GUESSING = 19
+MAX_GUESSING = 10
 
 
 def _owners(tree):

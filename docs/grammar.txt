@@ -48,7 +48,7 @@ bonds [<room or place>]
     also:
       families, family, ties, together, who
 
-breed [<room or group>]
+breed [<group or room>]
     the room you're standing in
     also:
       breeding, breeds

@@ -65,6 +65,10 @@ hers, and it wasn't. What is hers: the verb synonyms, and the notes.
 # because there is no word to look up.
 SHAPES = {
     "letlive": {"slots": [(None, "animal", True), ("in", "room", False)]},
+    # 'teach boops = pet' -- is the MEANING an animal? One blank, one kind.
+    "teach_meaning": {"slots": [(None, "animal", True)]},
+    # 'put the owl roost in the aviaries' -- which room is being filed.
+    "set_area": {"slots": [(None, "room", True)]},
 }
 
 
@@ -138,7 +142,9 @@ VERBS = {
                "example": "pet",
                "note": "reaches only where you're standing; the meter kinds "
                        "are skipped for a bare 'pet'"},
-    "breed":  {"slots": [(None, "room|group", False)],
+    # A group before a room: 'breed all' and 'breed the birds' must not be
+    # hunted for as rooms first.
+    "breed":  {"slots": [(None, "group|room", False)],
                "example": "breed",
                "note": "the room you're standing in"},
     "build":  {"slots": [(None, "roomtype", True), (None, "text", False)],

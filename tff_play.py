@@ -1978,7 +1978,8 @@ def teach(word, meaning):
         return _say("teach_verb_done",
                     "Got it -- '{word}' now counts as '{means}'.",
                     word=word, means=canon)
-    sid = _resolve_species(meaning)
+    # Declared: is the meaning an <animal>? (Converted 2026-08-18.)
+    sid = _read_one("teach_meaning", 0, meaning, None).value("animal")
     if sid:
         if not _learn_alias("species", word, sid):
             return _teach_refused(word)
@@ -5179,14 +5180,13 @@ def _move_group(state, save_path, group, destination):
         return _say("move_group_nobody", "{label} -- no one to move.",
                     label=label[:1].upper() + label[1:])
 
-    try:
-        to_village = _resolve_place(state, dest)[0] == "village"
-    except _Ambiguous:
-        to_village = False
+    # Declared: the same WHERE blank as `move` -- a place before a room.
+    # (Converted 2026-08-18.) May raise _Ambiguous; command() asks which room.
+    _dst = _read_one("move", 1, dest, state)
+    to_village = _dst.value("place") == "village"
     dest_room = None
     if not to_village:
-        # May raise _Ambiguous -- command() catches and asks which room.
-        dest_room = _resolve_room(state, dest)
+        dest_room = _dst.value("room")
         if dest_room is None:
             if _near_rooms(state, dest):
                 return _did_you_mean_room(state, dest)  # raises -> answerable
@@ -6891,7 +6891,13 @@ def breed(save_path, room, who=""):
                     options=", ".join(room_names), first=room_names[0])
     # A group / whole-park phrase first ('breed all', 'breed the birds').
     # Breeding can't happen in the village or den, so keep the group room-only.
-    group = _resolve_collective(state, room, include_village=False)
+    # Declared: a <group> before a <room>. (Converted 2026-08-18.) Breeding
+    # can't happen in the village or den, so the group stays room-only -- which
+    # is a rule about breeding, not about reading, and stays here.
+    _bs = _read_one("breed", 0, room, state)
+    group = _bs.value("group")
+    if group is not None and _bs.text("group"):
+        group = _resolve_collective(state, room, include_village=False)
     if group is not None:
         if group.get("error"):
             return group["error"]
@@ -7340,7 +7346,10 @@ def give(save_path, item_phrase, creature_phrase, who=""):
         return _say("give_no_such_thing",
                     "You haven't got {thing} to give. You have: {things}.",
                     thing=item_phrase, things=_join_readable(sorted(stock)))
-    cat, where = _resolve_creature(state, creature_phrase)  # may raise
+    # Declared: give <thing> to <creature>. (The creature half; the thing half
+    # needs your pockets, not the park, so it keeps its own lookup.)
+    cat, where = (_read_one("give", 1, creature_phrase, state)
+                  .value("creature") or (None, None))   # may raise
     if cat is None:
         if _near_creatures(state, creature_phrase):
             return _did_you_mean_creature(state, creature_phrase)  # raises
@@ -7834,11 +7843,12 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
         if m:
             head, n = m.group(1).strip(), int(m.group(2))
             try:
-                if head and _resolve_room(state, head) is not None:
+                if head and _read_one("expand", 0, head, state).value("room"):
                     room, by = head, n
             except _Ambiguous:
                 pass  # ambiguous remainder -> keep the whole thing as the room
-    target = _resolve_room(state, room)
+    # Declared: expand takes a <room>. (Converted 2026-08-18.)
+    target = _read_one("expand", 0, room, state).value("room")
     if target is None:
         # 'expand all' / 'expand all the aviaries' -- every room, or every room
         # of one kind. Tried only AFTER a real room name misses, so the
@@ -9219,7 +9229,8 @@ def set_room_area(save_path, room_ref, area, who=""):
                         "You're out in the park, so there's no 'this room' "
                         "to place. Name the room, or step into it first.")
     else:
-        room = _resolve_room(state, room_ref)
+        # Declared: <room>. (Converted 2026-08-18.)
+        room = _read_one("set_area", 0, room_ref, state).value("room")
         if not isinstance(room, dict):
             names = [r.get("name", "") for r in state.get("rooms", [])
                      if r.get("name")]
