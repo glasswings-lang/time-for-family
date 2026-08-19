@@ -158,6 +158,32 @@ def resolve_house_species(values):
     return out
 
 
+def remove_room_type_from_species(sid, rid):
+    """Drop room type `rid` from species `sid`'s compatible_room_types on disk.
+
+    Refuses to leave a species homeless: if `rid` is the ONLY room type that
+    species claims, nothing is written and False comes back, so the caller can
+    say so rather than stranding every one of them in the village. Same guard
+    `room_type_delete_impact` applies from the other direction."""
+    path = SPECIES_DIR / f"{sid}.json"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            spec = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return False
+    compat = list(spec.get("compatible_room_types") or [])
+    if rid not in compat or len(compat) <= 1:
+        return False
+    compat.remove(rid)
+    spec["compatible_room_types"] = compat
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(spec, f, indent=2)
+    except OSError:
+        return False
+    return True
+
+
 def _add_room_type_to_species(sid, rid):
     """Add room type `rid` to species `sid`'s compatible_room_types on disk (the
     single source of truth for who lives where). Best-effort; returns True on a
@@ -179,6 +205,12 @@ def _add_room_type_to_species(sid, rid):
     except OSError:
         return False
     return True
+
+
+#: The public name. A room type nobody claims is OPEN to everybody, which is
+#: the right default and a trap the moment you want to narrow it -- so the text
+#: layer needs the same door the writer uses.
+add_room_type_to_species = _add_room_type_to_species
 
 
 def write_room_type_file(spec, house_species=()):
@@ -285,9 +317,13 @@ def update_room_type(rid, values):
     default_slots, treasure_cost, meters (friendly words or already-built dicts).
     Returns (rid, None) on success or (None, 'reason'). Never raises.
 
-    (Changing WHICH species live in a room is deliberately not here yet -- that's
-    a two-sided edit, since a species' compatible_room_types is the source of
-    truth; do it from the critter's 'where they live' instead.)
+    `species` IS handled -- it just writes to the other side. A species'
+    compatible_room_types is the source of truth, so setting a room's guest
+    list means editing every species named (and every species dropped). It
+    used to be left out on the grounds that the two-sidedness made it somebody
+    else's job, and the result was that the room-type editor offered six
+    fields, none of which was who the room is for. A player looking at a room
+    built for glimmers had no way to say "glimmers" from there.
     """
     path = ROOM_TYPES_DIR / f"{rid}.json"
     try:
@@ -318,7 +354,24 @@ def update_room_type(rid, values):
     if values.get("meters") not in (None, ""):
         spec["meters"] = _build_meters(values)
 
-    err = write_room_type_file(spec, house_species=())
+    # Who lives here. Written to the SPECIES files, which are the source of
+    # truth; the room type's own `compatible_species` stays ignored at read
+    # time, so there is nothing here that can drift out of step with it.
+    house = ()
+    if values.get("species") not in (None, ""):
+        house = resolve_house_species(values)
+        if not house:
+            return None, ("I don't know any of those animals. Say 'animals' to "
+                          "hear the ones I do.")
+        for sid in tff_engine.room_type_compatible_species(rid):
+            if sid not in house:
+                # A species whose ONLY home is this room type keeps it --
+                # remove_room_type_from_species refuses, and stranding every
+                # one of them in the village is not a thing a guest-list edit
+                # should be able to do by omission.
+                remove_room_type_from_species(sid, rid)
+
+    err = write_room_type_file(spec, house_species=house)
     if err:
         return None, err
     try:

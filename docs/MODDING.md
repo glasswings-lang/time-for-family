@@ -357,7 +357,12 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   also the one the game says back to you** in the little menu of what you can
   change — so turn the English one off, add yours, and the menu follows.
 - **`room_fields.txt`** — the same for a room type (`how big = default_slots`,
-  `cout = treasure_cost`).
+  `cout = treasure_cost`). Includes **`which animals live here`**, which is how
+  you say from the room's own side who it's for. That writes to the *species*
+  files (a species' `compatible_room_types` is the single source of truth), so
+  it does exactly what `let mice live in the mouse house` does. A species whose
+  only home is this room keeps it even if you leave it out — nothing here can
+  strand an animal in the village.
 
 ### The words for WHO (groups and filters)
 

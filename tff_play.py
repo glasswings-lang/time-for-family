@@ -5174,6 +5174,19 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
                     "{word_pl} can already live in {room_name}. Welcome a pair "
                     "with 'adopt {word}'.",
                     word_pl=word_pl, room_name=room["name"], word=word)
+    # Nobody claims this room TYPE yet, so there is nothing for the guest list
+    # to be a narrowing OF: `plan_room_retype` intersects with the type's compat
+    # set, an empty set intersects to empty, and the room came out exactly as
+    # open as it went in -- while the reply said "Done". Which means the one
+    # sentence in the game for saying who a custom room is FOR did nothing at
+    # all, and the room went on taking every species that walked past it.
+    # The species' own compatible_room_types is the single source of truth, so
+    # that is where the claim has to be written.
+    if not _type_compat:
+        import tff_room_author
+        tff_room_author.add_room_type_to_species(sid, room.get("type"))
+        tff_engine.load_types()
+        _type_compat = room_type_compatible_species(room.get("type"))
     plan = plan_room_retype(state, room["id"], allowed_species=allowed + [sid])
     if plan.get("status") != "ok":
         # A widen should always be 'ok'; if it somehow isn't, don't pretend.
@@ -10793,6 +10806,13 @@ def _room_edit_field_current(rid, key):
         return str(spec.get("treasure_cost", 0))
     if key == "build_recipe":
         return _recipe_words(spec.get("build_recipe"))
+    if key == "species":
+        living = [_species_word_plural(s)
+                  for s in room_type_compatible_species(rid)]
+        # "anybody" is the truth for an unclaimed type, not a gap: an empty
+        # allowed_species means OPEN. Saying "not set yet" invited the reading
+        # that nothing could live there, when in fact everything could.
+        return _join_readable(sorted(living)) if living else "anybody at all"
     return "not set yet"
 
 
@@ -10824,6 +10844,9 @@ def _room_edit_values_for(field_key, value):
         return {"description": v}, None
     if field_key == "meters":
         return {"meters": v}, None
+    if field_key == "species":
+        return ({"species": v}, None) if v else (
+            None, "Name at least one animal, like 'glimmer' or 'fish, snail'.")
     if field_key == "build_recipe":
         # Wrapped under the field name: the updater looks for
         # values["build_recipe"], so handing back the bare recipe made it find

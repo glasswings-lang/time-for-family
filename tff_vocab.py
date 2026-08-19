@@ -1436,6 +1436,15 @@ ROOM_FIELD_WORDS = {
     "treasure_cost": ("cost", "treasure", "treasure cost"),
     "meters": ("what you look after", "care", "meters", "look after",
                "care for"),
+    # Who the room is FOR. Missing until 2026-08-18, and its absence is the
+    # whole of a real park's worst evening: a Sunbeam Nook built for glimmers
+    # had no way to say so from the room's own side, so "what you look after"
+    # -- the only offered field that sounds like it might mean who -- got
+    # answered "glimmers", and the room's care meters became a meter called
+    # glimmers. Meanwhile the unclaimed room went on swallowing every animal
+    # adopted anywhere in the park.
+    "species": ("which animals live here", "who lives here", "who lives there",
+                "residents", "animals", "critters", "who"),
     # The first word listed is the one the game prints back, so this reads as
     # "what it takes to build" in the menu rather than as a jargon word.
     "build_recipe": ("what it takes to build", "recipe", "build recipe",

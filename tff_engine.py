@@ -1918,13 +1918,29 @@ def find_room_for_pair(state, species_id):
     together). Returns the room dict, or None if there's nowhere ready.
 
     Single source of truth for space-first adoption so the text layer
-    (`tff_play.adopt`) and the desktop Species dialog stay consistent."""
+    (`tff_play.adopt`) and the desktop Species dialog stay consistent.
+
+    **A room that NAMES the species beats an open one, always.** An empty
+    `allowed_species` means OPEN (see `room_allows_species`) -- which is right,
+    and which made the first such room a black hole: it matched every species
+    on the way past, so one custom room type nobody had claimed yet swallowed
+    every adoption in the park. From Moss's log, in one sitting: a Sunbeam
+    Nook built for glimmers took the fish, and then the ais, while the aquatic
+    room and the server room built for them sat empty two lines further down
+    the list. The room even said "It can house: no species yet" as it did it.
+    So: one pass for the rooms that say this species by name, and only then a
+    pass for the open ones."""
+    def _with_space(room):
+        return (room.get("slot_count", 0) - len(room.get("creatures", []))) >= 2
+
+    open_rooms = []
     for room in state.get("rooms", []):
-        if room_allows_species(room, species_id):
-            free = room.get("slot_count", 0) - len(room.get("creatures", []))
-            if free >= 2:
-                return room
-    return None
+        if not room_allows_species(room, species_id) or not _with_space(room):
+            continue
+        if room.get("allowed_species"):
+            return room                 # names them -- decided
+        open_rooms.append(room)         # takes anyone -- only if nothing does
+    return open_rooms[0] if open_rooms else None
 
 
 def find_empty_room_of_suitable_type(state, species_id, prefer_type=None,
