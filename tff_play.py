@@ -4742,6 +4742,84 @@ def _no_room_nudge(state):
     return ""
 
 
+# --- the one lookup -------------------------------------------------------
+#
+# tff_slots asks this, and only this, when it fills an action's blanks. One
+# kind, one answer, one place -- which is the whole point: a verb reading its
+# slots from here physically cannot develop a private opinion about what a room
+# is, because it never sees the raw words. dev/raw_phrase_smoke.py counts the
+# verbs that still do.
+#
+# Returning the THING (a room dict, a species id) rather than True, because a
+# verb that gets handed a boolean has to go and look the word up again itself,
+# which is exactly the habit being removed.
+
+def _slot_resolve(state, kind, text, who=""):
+    p = (text or "").strip()
+    if not p:
+        return None
+    if kind == "animal":
+        return _resolve_species(p)
+    if kind == "room":
+        return _resolve_room(state, p)          # may raise _Ambiguous
+    if kind == "creature":
+        return _resolve_creature(state, p)
+    if kind == "roomtype":
+        return _resolve_room_type(p)
+    if kind == "place":
+        return _resolve_place(state, p)
+    if kind == "meter":
+        return _resolve_meter_target(state, p, who)
+    if kind == "number":
+        return _first_int(p, default=None)
+    if kind == "text":
+        return p
+    return None
+
+
+def _peel_animal_words(phrase):
+    """The words in front of a KIND of animal that aren't part of its name.
+
+    Lived inside `adopt` until 2026-08-18, which meant every other verb was
+    without it. Two of them, both from the play log:
+
+      * a generic stand-in for "someone new" -- the placeholder a keeper is
+        literally TOLD to type -- used to be handed to the species lookup and
+        come back "I don't know 'someone new' yet";
+      * a sex word in front ('adopt female dog'), answered "I don't know
+        'female dog' yet", i.e. the game claiming not to know what a dog was.
+
+    Adoption welcomes pairs, so a sex word can't be honoured anyway -- but
+    refusing to understand the sentence is a different thing from saying so.
+    Both word lists are the player's (newcomers.txt, describing.txt)."""
+    p = (phrase or "").strip()
+    if _is_newcomer_word(p):
+        return ""
+    first, sep, rest = p.partition(" ")
+    if sep and first.lower() in _load_describing_words()[0] and rest.strip():
+        return rest.strip()
+    return p
+
+
+def _read_slots(verb, phrase, state, who=""):
+    """Fill in `verb`'s declared blanks from `phrase`. See tff_slots."""
+    import tff_grammar
+    import tff_slots
+    shape = (tff_grammar.VERBS.get(verb) or {}).get("slots") or []
+    # The table names one preposition; a player uses whichever they like, and
+    # those words live in park_words/joining_words.txt like every other word.
+    joins = tuple(_joining_words())
+    syn = {"into": joins, "to": joins, "in": joins, "with": joins,
+           "by": joins, "as": joins}
+    return tff_slots.read(
+        shape, phrase,
+        lambda kind, text: _slot_resolve(state, kind, text, who),
+        synonyms=syn,
+        strip_lead=lambda t: _strip_lead(t, ("a", "an", "the", "some", "my")),
+        normalise=lambda kind, text: (_peel_animal_words(text)
+                                      if kind == "animal" else text))
+
+
 def adopt(save_path, species, who=""):
     """Welcome a pair of a species into a room you've prepared for them.
     `species` is a loaded species name like 'cat' or 'rabbit', optionally with a
@@ -4750,50 +4828,40 @@ def adopt(save_path, species, who=""):
     them in. If no room that suits them has two free slots, this politely refuses
     and points you to the park — dig for materials, build a room, then adopt."""
     state = _load(save_path)
-    # Peel an optional 'to / into <room>' target off the species phrase, so
-    # 'adopt mossling to glade' welcomes them straight into the glade.
-    into = None
-    m = re.search(r"^(.*?)\s+(?:to|into)\s+(.+)$", (species or "").strip(), re.I)
-    if m:
-        species, into = m.group(1).strip(), m.group(2).strip()
-    # Bare 'adopt' with no species -> ask WHAT, don't fumble the verb as if it
-    # were an unknown animal. Without this, the empty string fell straight into
-    # _resolve_species (miss) -> _ask_learn_species, so 'adopt' answered
-    # "I don't know 'adopt' yet. My animals are: ..." -- treating the command
-    # word itself as the creature you wanted. A bare known verb should prompt
-    # for its object, the way 'make a new room' already does.
-    # A generic "someone new" placeholder is the object a keeper is TOLD to use
-    # ("welcome someone new") -- it names no species, so treat it as a bare adopt
-    # and ask which animal, rather than dead-ending in _ask_learn_species trying
-    # to learn 'someone new' as a creature. The placeholder list is operator-
-    # editable (park_words/newcomers.txt).
-    if _is_newcomer_word(species):
-        species = ""
-    if not (species or "").strip():
+    # ------------------------------------------------------------------
+    # ADOPT IS DECLARED, NOT HAND-READ.  (The first verb converted, 2026-08-18.)
+    #
+    # It used to do all of this for itself: a regex for 'to|into', a peel for
+    # sex words, a peel for the "someone new" placeholder, then its own two
+    # lookups in its own order. Every other verb did the same job differently,
+    # which is the measured disease (dev/raw_phrase_smoke.py).
+    #
+    # Now the shape is declared once, in tff_grammar.VERBS -- `adopt` takes an
+    # <animal> and, after 'into', a <room> -- and tff_slots fills the blanks in
+    # using the game's one lookup. This function never sees the raw words, so
+    # it cannot invent an order.
+    #
+    # What stayed: every sentence below. The messages are the good part.
+    # ------------------------------------------------------------------
+    slots = _read_slots("adopt", species, state, who)
+    sid = slots.value("animal")
+    typed = slots.text("animal")
+
+    if slots.empty("animal"):
         return _say("adopt_what",
                     "Adopt which animal? There are {n} kinds — name one like "
                     "'adopt cat', or say 'animals' to hear them all (or "
                     "'animals c' for just the ones starting with C).",
                     n=len(SPECIES_DATA))
-    # Peel a leading generic sex word ('adopt female dog' -> 'dog'). Adoption
-    # welcomes PAIRS -- both sexes come along -- so the sex qualifier isn't a
-    # constraint the game can honour, but a hard failure on it read as the
-    # game not knowing what a dog was. Play log had 'adopt female dog to front
-    # yard' answered as "I don't know 'female dog' yet." The word set comes
-    # from park_words/describing.txt (the same sex map the group parser uses),
-    # so an operator can add their own ('lass', 'lad') without touching code.
-    # Per-species sex nicknames ('hen', 'wisp') aren't peeled here -- those
-    # belong to the group parser for filtering ('care for the wisps'), not
-    # adoption.
-    _sex_words = _load_describing_words()[0]
-    _first, _sep, _rest = species.strip().partition(" ")
-    if _sep and _first.lower() in _sex_words and _rest.strip():
-        species = _rest.strip()
-    sid = _resolve_species(species)
     if sid is None:
-        return _ask_learn_species(save_path, species, f"adopt {species}", who)
+        return _ask_learn_species(save_path, typed, f"adopt {typed}", who)
+
+    species = typed
     word = _species_word(sid)
     word_pl = _species_word_plural(sid)   # 'fish' not 'fishs'
+    target = slots.value("room")
+    into = slots.text("room")
+
     # No room named, but you're STANDING in one that would have them: that's
     # the room you mean. Moss, on fighting to get her mice housed: "even when
     # I was right there". Adoption otherwise takes the first suitable room in
@@ -4808,12 +4876,11 @@ def adopt(save_path, species, who=""):
         _here = _here_room(state, who)
         if _here is not None and room_allows_species(_here, sid):
             if _here.get("slot_count", 0) - len(_here.get("creatures", [])) >= 2:
-                into = _here.get("name")
+                target, into = _here, _here.get("name")
 
     # A specific room was named -- honour it (validate species + two free
     # slots), rather than picking any suitable room.
     if into:
-        target = _resolve_room(state, into)   # may raise _Ambiguous -> asks which
         if target is None:
             if _near_rooms(state, into):
                 return _did_you_mean_room(state, into)
