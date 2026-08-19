@@ -172,7 +172,28 @@ say("hush now off")
 check(was_on and ambient_seconds() == 0,
       "a taught name for a kind of noise works as a switch", taught[:120])
 
-# --- 8. Not everything that ends in a switch word is a switch. -------------
+# --- 8. EVERY multi-word verb in the table is reachable. -------------------
+# Structural, not a list: the check is derived from the verb table itself, so a
+# multi-word verb added tomorrow fails this until the reader can reach it. That
+# is the shape of the original bug -- the table could say things the reader
+# could not read, and nothing anywhere said so. It caught a second one on the
+# day it was written: `what have i taught you` is FIVE words, and the first fix
+# had a hand-written ceiling of three.
+for phrase in sorted(w for w in tff_vocab.verb_word_map() if " " in w):
+    reply = say(phrase)
+    low = reply.lower()
+    check("i don't know" not in low and "i didn't catch" not in low,
+          f"the shipped multi-word verb {phrase!r} reaches its action",
+          reply[:90])
+
+# --- 9. A bare switch verb asks the way round it was typed. ----------------
+asked_off = say("turn off").lower()
+asked_on = say("turn on").lower()
+check(asked_off != asked_on,
+      "a bare 'turn on' doesn't ask which thing to QUIET",
+      (asked_off[:60], asked_on[:60]))
+
+# --- 10. Not everything that ends in a switch word is a switch. ------------
 say("turn on ambient")
 before = ambient_seconds()
 reply = say("look at the cats off")

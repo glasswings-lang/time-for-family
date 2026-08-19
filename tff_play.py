@@ -2714,14 +2714,19 @@ def _multiword_verb(text):
     Only phrases the game or the player has actually put in the verb table
     count, so this can't invent a verb out of an ordinary sentence -- and a
     one-word verb is left entirely alone, which is every command but a handful.
-    Three words is the ceiling because the longest shipped one ("what i've
-    got") is three."""
+
+    **The ceiling comes from the table, not from a number written here.** It
+    was three, on the reasoning that the longest shipped verb was three words
+    -- and `what have i taught you` was already sitting in the table at five,
+    still unreachable after the fix that was supposed to reach it. A reader
+    bounded by a guess about the data is the same bug in a smaller size."""
     words = (text or "").strip().split()
     if len(words) < 2:
         return None
     known = set(_known_verb_tokens_now()) | set(
         _effective_aliases().get("verbs", {}))
-    for n in range(min(3, len(words)), 1, -1):
+    longest = max((len(w.split()) for w in known if " " in w), default=1)
+    for n in range(min(longest, len(words)), 1, -1):
         phrase = " ".join(words[:n]).lower().strip(".,!?")
         if phrase in known:
             return phrase, " ".join(words[n:]).strip()
@@ -10775,6 +10780,14 @@ def mute(save_path, target, who="", quiet=True):
     # read as a list of things it was about to quiet all of.
     options = _join_or(tff_vocab.mutable_names())
     if not raw:
+        # Asked the other way round for the other direction. A bare 'turn on'
+        # answered "which would you like to QUIET", which is the opposite of
+        # what was typed -- the shared prompt had only ever been written from
+        # the muting side.
+        if not quiet:
+            return _say("unmute_which",
+                        "Which would you like to hear again -- {options}?",
+                        options=options)
         return _say("mute_which",
                     "Which would you like to quiet -- {options}?",
                     options=options)
