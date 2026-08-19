@@ -6141,6 +6141,24 @@ def _irregular_plurals():
         return dict(tff_vocab.IRREGULAR_PLURALS)
 
 
+def _joining_little_words():
+    """The little words that JOIN one thing to another -- from
+    park_words/little_words.txt, the same list the parser steps over.
+
+    Read from the file rather than hard-coded here so a park playing in
+    another language gets the head-noun rule below for free: turn the English
+    ones off, put your own in, and 'cloche sur une ficelle' pluralises its head
+    exactly like 'bell on a string' does. A copy in Python would be one more
+    list nobody can reach, which is the thing this project keeps having to undo.
+    """
+    try:
+        import tff_vocab
+        return set(tff_vocab.little_words(TEXT_DIR / "park_words"))
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        return set(tff_vocab.LEADING_NOISE)
+
+
 def pluralize(word, count):
     """Best-effort English pluralization for item names.
 
@@ -6160,6 +6178,27 @@ def pluralize(word, count):
     # player's own plurals.txt is checked above and still overrides either way.
     if " " in low.strip() and low.rstrip().endswith("s"):
         return word
+    parts = word.split()
+    if len(parts) > 1:
+        # A name joined by a little word pluralises its HEAD, not its tail:
+        # "3 bell on a strings" was in the dig report for months. The head is
+        # everything before the first joining word, and it goes back through
+        # this function so an irregular head still works ("leaf on a branch"
+        # -> "leaves on a branch"). Only from position 1 on, so a name that
+        # opens with one of these keeps its shape.
+        littles = _joining_little_words()
+        for i in range(1, len(parts)):
+            if parts[i].lower() in littles:
+                return "%s %s" % (pluralize(" ".join(parts[:i]), count),
+                                  " ".join(parts[i:]))
+        # No joining word, so the last word is the head -- and the player's
+        # own plurals.txt should get a say in it. It couldn't: the lookup
+        # above only ever tried the WHOLE name, so `mouse = mice` (the very
+        # example printed in that file's own header) did nothing for "toy
+        # mouse", and the dig report said "3 toy mouses".
+        tail = _irr.get(parts[-1].lower())
+        if tail:
+            return " ".join(parts[:-1] + [tail])
     if low.endswith(("s", "sh", "ch", "x", "z")):
         return word + "es"
     if low.endswith("y") and (len(word) < 2 or word[-2].lower() not in "aeiou"):

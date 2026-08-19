@@ -1264,6 +1264,10 @@ def normalize_placeholders(text, words=None):
 IRREGULAR_PLURALS = {
     # things you dig up
     "leaf": "leaves", "fish": "fish", "moss": "moss",
+    # 'toy mouse' is a shipped find, and 'mouse' a shipped species. The
+    # header of plurals.txt has printed `mouse = mice` as its example since
+    # the file existed; this makes the example true.
+    "mouse": "mice",
     # life stages, as used in 'all the baby cats'
     "baby": "babies", "adult": "adults", "elder": "elders",
 }
