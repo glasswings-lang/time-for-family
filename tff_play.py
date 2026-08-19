@@ -7901,6 +7901,30 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
                         "everyone who's settled there, and it never runs out "
                         "of room. Rooms are the ones you expand.",
                         place=_cap(_pn))
+        # A near-miss on the room's NAME is the commonest way to fail here, and
+        # a flat "there's no room called that" is a dead end when the answer is
+        # one letter away. From the keeper's own session, three of six stuck
+        # commands in one evening were this: 'expand gryphan roost by 5',
+        # 'expand snale jail by 118', 'expand sunbeam nook by 196'. Every
+        # other verb that resolves a room already offers the suggestion; expand
+        # was the one that didn't, and expanding is what you do MOST once a
+        # room fills up.
+        if _near_rooms(state, room):
+            return _did_you_mean_room(state, room)   # raises -> answerable
+        # A room TYPE, not a room: 'expand sunbeam nook' when the one you built
+        # got renamed. Say which rooms are of that kind rather than claiming
+        # the words mean nothing.
+        _tid = _resolve_room_type(room, synonyms=False)
+        if _tid:
+            _of_kind = [r.get("name", "") for r in state.get("rooms", [])
+                        if r.get("type") == _tid and r.get("name")]
+            if _of_kind:
+                return _say(
+                    "expand_which_of_kind",
+                    "'{token}' is a kind of room, not one of yours. Your "
+                    "{token} rooms are: {rooms}. Say 'expand {first} by 2'.",
+                    token=room, rooms=_join_readable(_of_kind),
+                    first=_of_kind[0])
         return _say("miss_room_simple",
                     "There's no room called '{token}'.", token=room)
     current = int(target.get("slot_count", len(target.get("creatures", []))))

@@ -151,6 +151,27 @@ def main():
           "the room called 'all the aviaries' grew, and nothing else did",
           f"{grew} :: {reply[:90]}")
 
+    print("")
+    print("a near-miss on the room name is answerable, not a dead end")
+    # From the keeper own session, 2026-08-19: three of six stuck commands in
+    # one evening were this shape -- expand gryphan roost by 5, expand snale
+    # jail by 118, expand sunbeam nook by 196. Every other verb that resolves
+    # a room already offered the suggestion. Expand did not -- and expanding
+    # is what you do most, once a room fills up.
+    stock(save)
+    _any_room = sorted(slots(save))[0]
+    t.command(save, "rename %s to the gryphon roost" % _any_room)
+    miss = t.command(save, "expand gryphan roost by 5")
+    check("did you mean" in miss.lower() and "gryphon roost" in miss.lower(),
+          "a typo-d room name offers the right room", miss[:110])
+    check("yes" in miss.lower(),
+          "and the offer is answerable (did_you_mean_smoke rule)", miss[:110])
+    before = slots(save).get("the gryphon roost")
+    t.command(save, "yes")
+    after = slots(save).get("the gryphon roost")
+    check(before is not None and after is not None and after > before,
+          "and saying yes actually expands it", "%s -> %s" % (before, after))
+
     print("\ncontrol: the sweep really is reading the words file")
     check("all" in t._load_everywhere_words(),
           "'all' is in everywhere.txt, not hard-coded in the verb")

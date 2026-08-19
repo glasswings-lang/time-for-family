@@ -1088,6 +1088,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "{hint}",
     "miss_move_no_room":
         "There's no room called '{token}'. Build one first, or move to 'village'.",
+    "expand_which_of_kind":
+        "'{token}' is a kind of room, not one of yours. Your {token} rooms are: {rooms}. Say 'expand {first} by 2'.",
     "miss_room_simple":
         "There's no room called '{token}'.",
     "miss_list":
@@ -2220,6 +2222,9 @@ _ANNOUNCEMENT_DOCS = {
     "miss_look": "{token} = the word you typed; {hint} = the 'you can:' line",
     "miss_move_no_room": "{token} = the room name you typed",
     "miss_room_simple": "{token} = the room name you typed",
+    "expand_which_of_kind":
+        "{token} = the kind word they typed; {rooms} = your rooms of that "
+        "kind; {first} = one of them, for the example",
     "miss_list": "{token} = the word you typed",
     "no_command": "{text} = what you typed; {hint} = the 'you can:' line",
     "not_understood": "{text} = what you typed; {hint} = the 'you can:' line",
