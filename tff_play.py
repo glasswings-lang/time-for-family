@@ -7166,6 +7166,18 @@ def rename(save_path, creature, new_name):
             old = room["name"]
             room["name"] = new_name
             _save(state)
+            # Carry every player's own name for this room across with it. A
+            # nickname left pointing at the old name doesn't just stop working:
+            # the translation layer rewrites the line INTO the vanished name,
+            # so the park answers "there's no room called 'Indoor 1'" about a
+            # command nobody typed. That sat unnoticed from the day rooms
+            # became renameable, because the play log records the line AFTER
+            # rewriting -- the evidence said she'd typed it.
+            try:
+                import tff_aliases
+                tff_aliases.rename_room(save_path, old, new_name)
+            except Exception:
+                pass          # a nickname must never cost you the rename
             return _say("room_edit_renamed",
                         "Renamed {old_name} to {new_name}. (That's the room's "
                         "real name, so everyone sees it. To give it a name "
@@ -10915,6 +10927,12 @@ def _advance_edit_session(save_path, session, text, who=""):
     if not field:
         fk = _edit_field_key(raw)
         if fk is None:
+            # Not a field -- but plainly a command? Then they've moved on, and
+            # holding them here is the "locked in" experience. Checked AFTER
+            # the field lookup, so a real answer ('care word') always wins.
+            if _walkthrough_escape(raw):
+                _set_edit_session(save_path, None, who)
+                return _left_walkthrough(save_path, raw, who)
             opts = ", ".join(lbl for lbl, _ in _edit_field_labels())
             return _say("edit_unknown_field", "I can change their: {options}. "
                         "Which one? (Or say 'done'.)", options=opts)
@@ -11308,6 +11326,9 @@ def _advance_room_edit_session(save_path, session, text, who=""):
     if not field:
         fk = _edit_room_field_key(raw)
         if fk is None:
+            if _walkthrough_escape(raw):
+                _set_edit_session(save_path, None, who)
+                return _left_walkthrough(save_path, raw, who)
             opts = ", ".join(lbl for lbl, _ in _room_edit_field_labels())
             return _say("room_edit_unknown", "I can change the room's: {options}. "
                         "Which one? (Or say 'done'.)", options=opts)
@@ -12172,6 +12193,29 @@ def _breaks_out_of_walkthrough(text, field=None):
 # (`reads_only`), not as a list of names here: a side list of "these verbs are
 # special" is precedence growing back one verb at a time, which is the thing
 # dev/verb_leak_smoke.py counts. It caught this one the day it was written.
+
+
+def _walkthrough_escape(text):
+    """True when this line is plainly a COMMAND, not an answer to a question.
+
+    A bare one-word verb already leaves a walkthrough. A verb with something
+    after it did not -- so 'go to the house', typed mid-edit, was read as the
+    name of a field to change, and answered with a wall of twenty field names
+    that never mentioned you were in a walkthrough or how to leave. Moss, at
+    two in the morning: "I'm locked out of the house."
+
+    Only consulted once the line has already FAILED to be an answer, so a real
+    answer always wins. That ordering is what makes this safe: 'care word' is a
+    field, and the field lookup gets it before this is ever asked."""
+    words = (text or "").strip().lower().strip(" .,!?").split()
+    if len(words) < 2:
+        return False               # bare verbs are handled the old way
+    try:
+        head = (tff_vocab.verb_word_map().get(words[0])
+                or _effective_aliases().get("verbs", {}).get(words[0]))
+    except Exception:
+        head = None
+    return bool(head)
 
 
 def _walkthrough_peek_verb(text):

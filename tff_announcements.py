@@ -1172,6 +1172,12 @@ DEFAULT_ANNOUNCEMENTS = {
         "Auto-breeding is ON - bonded pairs will have babies on their own over time, even between your visits.",
     "autobreed_park_off":
         "Auto-breeding is OFF - pairs will only breed when you say 'breed <room>'.",
+    "nicknames_yours": "Your own names for rooms: {names}.",
+    "nicknames_none":
+        "You haven't given any room a name of your own yet. Say: remember <room> as <your name for it>.",
+    "nicknames_none_live": "None of your room names point anywhere just now.",
+    "nicknames_dead":
+        "These don't point anywhere any more: {names}. Say 'forget <name>' to drop one, or 'remember <room> as <name>' to point it somewhere.",
     "nickname_saved":
         'Got it -- from now on "{nickname}" means {room}, just for you.',
     "nickname_many_rooms":
@@ -2004,6 +2010,10 @@ _ANNOUNCEMENT_DOCS = {
     "page_footer": "{page}, {pages}, {moves} = the paging words that work",
     "autobreed_park_on": "(no placeholders)",
     "autobreed_park_off": "(no placeholders)",
+    "nicknames_yours": "{names} = your names and the rooms they mean",
+    "nicknames_none": "(no placeholders)",
+    "nicknames_none_live": "(no placeholders)",
+    "nicknames_dead": "{names} = the names that point nowhere",
     "nickname_saved": "{nickname} = your name for it, {room} = its real name",
     "nickname_many_rooms": "{ref} = what you typed, {rooms} = the ones that matched",
     "nickname_no_such_room": "{ref} = what you typed, {rooms} = your rooms",

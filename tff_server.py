@@ -110,7 +110,8 @@ class Park:
                 return remembered
             # Rewrite this player's own room nicknames to real names before the
             # game sees them. Their private names never reach the engine.
-            text = tff_aliases.translate(self.store_path, who, text)
+            text = tff_aliases.translate(self.store_path, who, text,
+                                         save_path=self.save_path)
             # Cross-PROCESS lock. self.lock above only serializes this
             # server's own threads; a Hearthkin kin, its cron subprocess,
             # the console or the standalone GUI can all be pointed at this

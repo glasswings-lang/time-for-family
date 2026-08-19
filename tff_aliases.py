@@ -100,7 +100,17 @@ def _resolve_room_name(save_path, ref):
                        "There aren't any rooms yet to name.")
 
 
+# Asking to SEE your own room names. Bare 'remember' used to explain the
+# syntax and nothing else, so there was no way to find out what you had
+# already taught it -- and a name you can't list is a name you can't audit.
+_LIST_NAMES = re.compile(
+    r"^\s*(?:remember|nicknames?|my (?:room )?names?|"
+    r"what do i call (?:things|rooms|them)?)\s*[?.!]?\s*$", re.I)
+
+
 def handle_remember(save_path, store_path, player, text):
+    if _LIST_NAMES.match(text or ""):
+        return my_nicknames(save_path, store_path, player)
     m = _REMEMBER.match(text or "")
     if not m:
         return None
@@ -119,11 +129,45 @@ def handle_remember(save_path, store_path, player, text):
 _LEAD_ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
 
 
-def translate(store_path, player, text):
+def translate(store_path, player, text, save_path=None):
+    """Rewrite THIS player's nicknames into real room names, before the game
+    sees the line.
+
+    `save_path` is what keeps a nickname in its place, and it matters more than
+    it looks. Two rules, both learned the hard way on a real park:
+
+      * A nickname NEVER beats a real room. 'the house' is a room. It was also
+        a fragment of the nickname 'the cat house', so `go to the house` was
+        rewritten to `go Indoor 1` -- a room that had been renamed months
+        earlier -- and the park truthfully answered "there's no room called
+        'Indoor 1'" about a command the player never typed. Worse, the play log
+        records the line AFTER rewriting, so the evidence said she'd typed
+        something she hadn't.
+      * A nickname pointing at a room that no longer exists is DEAD and is
+        skipped. Renaming a room used to strand every nickname for it, and a
+        dead nickname doesn't merely stop working -- it actively eats the
+        sentence and hands the game a room that isn't there.
+
+    Without `save_path` neither check can run, and the old behaviour stands --
+    so a caller that hasn't got the park is no worse off than before."""
     data = _load(store_path)
     mine = data.get(player, {})
     if not mine or not text:
         return text
+    if save_path is not None:
+        real = {n.lower() for n in _room_names(save_path)}
+        # Dead nicknames first: they can only do harm.
+        mine = {k: v for k, v in mine.items() if str(v).lower() in real}
+        if not mine:
+            return text
+        # A real room named anywhere in the line means the player is using the
+        # park's own words. Leave them alone.
+        low = (text or "").lower()
+        # Whole words only -- a room called "the yard" must not be
+        # found inside "the yardstick".
+        edge = chr(92) + "b"
+        if any(re.search(edge + re.escape(n) + edge, low) for n in real):
+            return text
     out = text
     # Longest nicknames first, so "the cat cottage" wins over "the cat".
     for nick in sorted(mine, key=len, reverse=True):
@@ -224,3 +268,79 @@ def untranslate(store_path, player, text):
     for canonical in sorted(display, key=len, reverse=True):
         out = re.sub(r"\b" + re.escape(canonical) + r"\b", display[canonical], out)
     return out
+
+
+def rename_room(save_path, old_name, new_name):
+    """Carry every player's nicknames across a room rename.
+
+    Without this a rename strands them, and a stranded nickname is not merely
+    useless -- `translate` used to rewrite the line INTO the vanished name, so
+    the park answered "there's no room called 'Indoor 1'" about a command
+    nobody typed. Silent for months, because the play log records the line
+    AFTER rewriting.
+
+    Best effort and never raises: a nickname is a convenience, and no rename
+    should fail because of one."""
+    if not old_name or not new_name or old_name == new_name:
+        return 0
+    store = _store_path(save_path)
+    data = _load(store)
+    moved = 0
+    for player, mine in list(data.items()):
+        if not isinstance(mine, dict):
+            continue
+        for nick, target in list(mine.items()):
+            if str(target).lower() == str(old_name).lower():
+                mine[nick] = new_name
+                moved += 1
+    if moved:
+        _save(store, data)
+    return moved
+
+
+def my_nicknames(save_path, store_path, player):
+    """'the cottage -> Indoor 1' for this player, as a plain readable line.
+
+    Moss asked for it: "it would be nice to have a way to see the connection
+    between a nickname and the room it's talking about -- for administrative
+    purposes and also just to get oriented if it's been six months."
+
+    Dead ones are shown too, and SAID to be dead. A name pointing nowhere is
+    the single most useful thing this list can tell you, and hiding it is how
+    one sat unnoticed since the day rooms became renameable."""
+    mine = _load(store_path).get(player) or {}
+    if not mine:
+        return _line("nicknames_none",
+                     "You haven't given any room a name of your own yet. Say: "
+                     "remember <room> as <your name for it>.")
+    real = {n.lower(): n for n in _room_names(save_path)}
+    live, dead = [], []
+    for nick in sorted(mine):
+        target = str(mine[nick])
+        if target.lower() in real:
+            live.append('"%s" means %s' % (nick, real[target.lower()]))
+        else:
+            dead.append('"%s" (it pointed at %s, which is gone)'
+                        % (nick, target))
+    out = _line("nicknames_yours", "Your own names for rooms: {names}.",
+                names="; ".join(live)) if live else _line(
+        "nicknames_none_live", "None of your room names point anywhere just now.")
+    if dead:
+        out += " " + _line(
+            "nicknames_dead",
+            "These don't point anywhere any more: {names}. Say 'forget <name>' "
+            "to drop one, or 'remember <room> as <name>' to point it "
+            "somewhere.", names="; ".join(dead))
+    return out
+
+
+def forget_nickname(store_path, player, nickname):
+    """Drop one of this player's room names. True if it went."""
+    data = _load(store_path)
+    mine = data.get(player) or {}
+    key = (nickname or "").strip().lower()
+    if key not in mine:
+        return False
+    mine.pop(key, None)
+    _save(store_path, data)
+    return True
