@@ -34,7 +34,8 @@ from tff_engine import (
     SPECIES_DATA, ROOM_TYPES, SETTINGS,
     new_state, load_state, save_state, apply_elapsed_time,
     state_is_fresh, all_creatures, find_room, find_creature_by_id,
-    cat_age_seconds, is_mature, is_elder, format_age_for_list,
+    cat_age_seconds, cat_age_real_seconds, is_mature, is_elder,
+    format_age_for_list,
     seed_village_pair, seed_room_pair, find_room_for_pair,
     has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
     process_expecting,
@@ -662,7 +663,11 @@ def _fuss_phrase(pct):
 def _describe_creature(cat, tag=True, room=None):
     sid = cat.get("species", "cat")
     name = cat.get("name", "(unnamed)")
-    age = format_age_for_list(cat_age_seconds(cat))
+    # Their age in the hours the PLAYER lives in, not the scaled ones the
+    # lifecycle thresholds are written in -- see cat_age_real_seconds. Every
+    # other duration in this line's neighbourhood is wall-clock; this one used
+    # to be the odd one out, silently divided by the park's pace.
+    age = format_age_for_list(cat_age_real_seconds(cat))
     age_phrase = age if age == "newborn" else _say("creature_age_old",
                                                    "{age} old", age=age)
     # Show affection as a number, not just the mood word: it makes progress

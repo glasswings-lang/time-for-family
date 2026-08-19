@@ -4111,6 +4111,29 @@ def cat_age_seconds(cat):
     return 0.0
 
 
+def cat_age_real_seconds(cat):
+    """A creature's age measured in the PLAYER'S seconds -- how long they have
+    actually been alive by the clock on the wall.
+
+    `age_seconds` runs on the creature's own clock, which `lifecycle_pace`
+    divides down (see apply_elapsed_time): at the shipped pace of 4, a day of
+    real time adds six hours to it. That scaled number is the right one to
+    compare against the species' life-stage thresholds, which are written in
+    the same units -- and the WRONG one to ever print, because every other
+    duration the park says out loud ("ready again in about 2 hours", "about 3
+    hours to give them a room") is real time. Printing the raw number puts the
+    word 'hours' on two different lengths of hour in one sentence, with nothing
+    to say which is which: a cat adopted yesterday read as '6 hours old'.
+
+    So: comparisons use cat_age_seconds, display uses this. If the pace has
+    been changed part-way through a park's life this is an estimate (the age
+    was banked at whatever the pace was at the time), which is the right way to
+    be wrong -- an approximate number in the player's own hours beats an exact
+    one in units nobody can point at.
+    """
+    return cat_age_seconds(cat) * lifecycle_pace()
+
+
 def _spec_seconds(spec, seconds_key, days_key):
     """Read a species-spec field that's now stored in seconds, falling
     back to the old _days-suffixed variant for backward compat. Used by
@@ -4630,7 +4653,8 @@ def _status_line_for(cat):
     # format_announcement returns "" for a blanked template). See the
     # 'status_*' block in tff_announcements.
     parts = []
-    age = int(cat_age_seconds(cat))
+    # The player's own hours, not the creature's -- see cat_age_real_seconds.
+    age = int(cat_age_real_seconds(cat))
     if age <= 0:
         _p = format_announcement("status_age_just_born")
     else:
