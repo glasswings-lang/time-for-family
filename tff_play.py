@@ -4765,7 +4765,11 @@ def _slot_resolve(state, kind, text, who=""):
     if kind == "roomtype":
         return _resolve_room_type(p)
     if kind == "place":
-        return _resolve_place(state, p)
+        # Just a PLACE -- the village, the den, the park -- which is what the
+        # sheet says <place> means. Deliberately not _resolve_place, which
+        # falls through to rooms: a slot kind that quietly also matches the
+        # next kind along makes the declared order a lie.
+        return _place_kind_only(state, p)
     if kind == "meter":
         return _resolve_meter_target(state, p, who)
     if kind == "allmeter":
@@ -4811,6 +4815,36 @@ def _peel_animal_words(phrase):
     return p
 
 
+def _declared_shape(name):
+    """The blanks an action declares. Verbs are on the player's sheet; the
+    handful reached by the SHAPE of a sentence ('let mice live in ...') are in
+    SHAPES, because there is no word for a person to look up."""
+    import tff_grammar
+    row = tff_grammar.VERBS.get(name) or tff_grammar.SHAPES.get(name) or {}
+    return row.get("slots") or []
+
+
+def _read_one(verb, index, phrase, state, who=""):
+    """ONE of `verb`'s declared blanks, filled from `phrase`.
+
+    For a verb whose phrase was already cut in two upstream (move's 'X to Y').
+    The kinds and their ORDER still come from the table -- which is the part
+    that matters; splitting a sentence in half is a separate job from deciding
+    what each half means, and only the second one is what drifted."""
+    import tff_grammar
+    import tff_slots
+    shape = _declared_shape(verb)
+    if index >= len(shape):
+        return tff_slots.Slots([])
+    kinds = shape[index][1]
+    return tff_slots.read(
+        [(None, kinds, shape[index][2])], phrase,
+        lambda kind, text: _slot_resolve(state, kind, text, who),
+        strip_lead=lambda t: _strip_lead(t, ("a", "an", "the", "some", "my")),
+        normalise=lambda kind, text: (_peel_animal_words(text)
+                                      if kind == "animal" else text))
+
+
 def _read_slots(verb, phrase, state, who="", kinds=None):
     """Fill in `verb`'s declared blanks from `phrase`. See tff_slots.
 
@@ -4821,7 +4855,7 @@ def _read_slots(verb, phrase, state, who="", kinds=None):
     the one declared in tff_grammar, which is the whole point."""
     import tff_grammar
     import tff_slots
-    shape = (tff_grammar.VERBS.get(verb) or {}).get("slots") or []
+    shape = _declared_shape(verb)
     if kinds is not None and shape:
         keep = [k for k in str(shape[0][1]).split("|") if k in kinds]
         shape = [(shape[0][0], "|".join(keep), shape[0][2])] + list(shape[1:])
@@ -5082,7 +5116,8 @@ def build(save_path, room_type, name="", who=""):
         return _say("build_which",
                     "Build which kind of room? You can build: {options}. "
                     "Try 'build indoor'.", options=names)
-    tid = _resolve_room_type(room_type)
+    # Declared: build takes a <kind of room>. (Converted 2026-08-18.)
+    tid = _read_one("build", 0, room_type, state).value("roomtype")
     if tid is None:
         return _say("build_no_such_type",
                     "There's no room type called '{token}'. Available "
@@ -5342,7 +5377,9 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
     and never evicts anyone on a widen. Missing / typo'd pieces ask back (a
     did-you-mean), never dead-end."""
     state = _load(save_path)
-    sid = _resolve_species(species_phrase) if species_phrase else None
+    # Declared: <animal> lives in <room>. (Converted 2026-08-18.)
+    sid = (_read_one("letlive", 0, species_phrase, state).value("animal")
+           if species_phrase else None)
     if sid is None:
         if not species_phrase:
             return _say("letlive_which_species",
@@ -5365,7 +5402,8 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
         if room is None:
             room_phrase = ""            # so the guide below reads cleanly
     else:
-        room = _resolve_room(state, room_phrase)   # may raise _Ambiguous
+        # may raise _Ambiguous -> asks which
+        room = _read_one("letlive", 1, room_phrase, state).value("room")
     if room is None:
         if room_phrase and _near_rooms(state, room_phrase):
             return _did_you_mean_room(state, room_phrase)   # raises -> answerable
@@ -5590,7 +5628,13 @@ def go_to_room(save_path, target, who=""):
                     "Go where? Your rooms are: {options} (or 'go to the "
                     "village' / 'go to the den'). Try 'go to {first}'.",
                     options=", ".join(room_names), first=room_names[0])
-    kind, place = _resolve_place(state, phrase)   # may raise _Ambiguous
+    # Declared: go takes a <place> before a <room>, so 'go to the village'
+    # means the village. (Converted 2026-08-18.) A compass direction never
+    # reaches here -- command() answers those before the verb runs -- but it
+    # stays on the sheet because it is a thing you can say to 'go'.
+    _slot = _read_one("go", 0, phrase, state)     # may raise _Ambiguous
+    place = _slot.value("room")
+    kind = _slot.value("place") or ("room" if place is not None else None)
     if kind is None:
         if _near_rooms(state, phrase):
             return _did_you_mean_room(state, phrase)   # raises -> answerable
@@ -5651,23 +5695,27 @@ def move(save_path, creature, destination):
     can't be moved without its mother. A group phrase ('all in Indoor 1',
     'everyone', 'all the cats') moves the whole group at once."""
     state = _load(save_path)
-    # Group source -- 'move all in Indoor 1 to village', 'move everyone to
-    # Cozy Room'. Village creatures are movable sources here (unlike care).
-    group = _resolve_collective(state, creature, include_village=True)
+    # ------------------------------------------------------------------
+    # MOVE IS DECLARED, NOT HAND-READ.  (Converted 2026-08-18.)
+    #
+    # Both halves. WHO is a group before it is one animal -- 'all the cats'
+    # has to win over a creature lookup -- and WHERE is a place before it is
+    # a room, so 'to the village' means the village. Both orders are one line
+    # in tff_grammar.VERBS["move"] now instead of four lookups in here.
+    # ------------------------------------------------------------------
+    src = _read_one("move", 0, creature, state)
+    group = src.value("group")
     if group is not None:
         if group.get("error"):
             return group["error"]
         return _move_group(state, save_path, group, destination)
-    cat, where = _resolve_creature(state, creature)
+    cat, where = src.value("creature") or (None, None)
     if cat is None:
         return _did_you_mean_creature(state, creature)
     dest = (destination or "").strip()
 
-    try:
-        _dest_is_village = _resolve_place(state, dest)[0] == "village"
-    except _Ambiguous:
-        _dest_is_village = False
-    if _dest_is_village:
+    dst = _read_one("move", 1, dest, state)
+    if dst.value("place") == "village":
         if where == "village":
             return _say("move_already_in_village",
                         "{name} is already in {place}.",
@@ -5691,7 +5739,7 @@ def move(save_path, creature, destination):
                         name=cat["name"], village_name=_village_name(state))
         return _move_refusal(cat, reason)
 
-    dest_room = _resolve_room(state, dest)
+    dest_room = dst.value("room")
     if dest_room is None:
         if _near_rooms(state, dest):
             return _did_you_mean_room(state, dest)  # raises -> answerable
@@ -8137,7 +8185,8 @@ def room_accepts(save_path, room):
                         "and build one.")
         return ("Which room? Try 'what can live in %s'. Your rooms are: %s."
                 % (rooms[0], ", ".join(rooms)))
-    target = _resolve_room(state, room)      # may raise _Ambiguous -> asks which
+    # Declared: `accepts` takes a <room>. (Converted 2026-08-18.)
+    target = _read_one("accepts", 0, room, state).value("room")
     if target is None:
         return _did_you_mean_room(state, room)
     tid = target.get("type", "indoor")
@@ -8742,11 +8791,12 @@ def convert(save_path, room, new_type):
     """Change a room's type. Creatures that don't fit the new type are moved
     to another room or the village."""
     state = _load(save_path)
-    target = _resolve_room(state, room)
+    # Declared: <room> to <kind of room>. (Converted 2026-08-18.)
+    target = _read_one("convert", 0, room, state).value("room")
     if target is None:
         return _say("miss_room_simple",
                     "There's no room called '{token}'.", token=room)
-    tid = _resolve_room_type(new_type)
+    tid = _read_one("convert", 1, new_type, state).value("roomtype")
     if tid is None:
         names = ", ".join(sorted(
             (s.get("name") or t) for t, s in ROOM_TYPES.items()))

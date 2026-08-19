@@ -86,8 +86,14 @@ class Slots:
         return None
 
     def value(self, kind):
+        """What came out AS that kind -- or None.
+
+        Asking a blank that could hold several kinds "what's the group?" must
+        answer nothing when a creature is what landed there. Returning
+        whatever won regardless of what was asked is the same confusion this
+        whole refactor is removing, one level down."""
         s = self.by_kind(kind)
-        return s.value if s is not None else None
+        return s.value if s is not None and s.kind == kind else None
 
     def text(self, kind):
         s = self.by_kind(kind)

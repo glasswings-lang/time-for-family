@@ -58,6 +58,16 @@ hers, and it wasn't. What is hers: the verb synonyms, and the notes.
 # 'the elder ones') or a room, by name or something a room needs>]" -- unreadable
 # on the page and considerably worse read aloud, which is how this sheet will
 # mostly be met. So the shapes stay short and the meanings are explained once.
+# Actions reached by the SHAPE of a sentence rather than by a verb word --
+# 'let mice live in the mouse house' is triggered by living.txt, not by a verb
+# called 'let'. They declare their blanks exactly like a verb does, and read
+# them through the same reader; they simply have no row on the player's sheet,
+# because there is no word to look up.
+SHAPES = {
+    "letlive": {"slots": [(None, "animal", True), ("in", "room", False)]},
+}
+
+
 SLOT_TYPES = {
     "creature":  ("creature", "one animal, by name"),
     "group":     ("group", "several animals -- 'all the cats', 'the elder ones'"),
@@ -94,7 +104,10 @@ VERBS = {
                          ("in", "room", False)],
                "example": "look",
                "note": "with nothing after it, the room you're standing in"},
-    "go":     {"slots": [(None, "room|place|direction", True)],
+    # Place before room, so 'go to the village' is the village and not a hunt
+    # for a room by that name. A direction is answered before the verb ever
+    # runs, but it stays declared: it is a thing you can say to 'go'.
+    "go":     {"slots": [(None, "place|room|direction", True)],
                "example": "go to the village"},
     "leave":  {"slots": [], "example": "leave",
                "note": "step back out to the park"},
@@ -105,8 +118,11 @@ VERBS = {
     "adopt":  {"slots": [(None, "animal", True), ("into", "room", False)],
                "example": "adopt cats",
                "note": "without a room, the one you're standing in"},
-    "move":   {"slots": [(None, "creature|group", True),
-                         ("to", "room|place", True)],
+    # Order matters and is the declaration: a GROUP before one creature (or
+    # 'all the cats' would be hunted for as a name), and a PLACE before a room
+    # (or 'to the village' would be hunted for as a room).
+    "move":   {"slots": [(None, "group|creature", True),
+                         ("to", "place|room", True)],
                "example": "move all the cats to the village"},
     # ONE blank, several kinds, tried in THIS order. The order is the whole
     # declaration: 'fill water' has to be read as a meter before it is read as

@@ -100,7 +100,7 @@ give <thing> to <creature>
     also:
       gift, gifts, gives, giving, hand, hands, offer, offers
 
-go <room or place or direction>
+go <place or room or direction>
     also:
       enter, goto, visit
 
@@ -124,7 +124,7 @@ look [<creature or group or room or meter or kind of animal>] [in <room>]
 
 meters
 
-move <creature or group> to <room or place>
+move <group or creature> to <place or room>
     also:
       put, send
 
