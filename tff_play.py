@@ -7432,11 +7432,17 @@ def shrink(save_path, room, by=1, to=None):
                 room=target["name"], count=new_count)
 
 
-def expand(save_path, room, by=1, to=None):
+def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
     """Add slot(s) to a room, paid in common items (dig for them). `by` adds
     that many at once; `to` grows the room until it holds that many -- so a
     player can say 'expand indoor 1 by 8' or 'expand indoor 1 to 16' instead of
-    typing 'expand' eight times."""
+    typing 'expand' eight times.
+
+    `who` is the player, for 'expand by 30' -- an amount with no room means the
+    room you are standing in. `pay_with_override` is how the sweep in
+    `_expand_every_room` hands the payment down: it has already peeled the
+    'with a treasure' half off the phrase, and re-gluing it back on with the
+    word 'with' would put a paying word in code that lives in a file."""
     state = _load(save_path)
     # 'expand the nook with the old key' -- paying with a treasure or an object
     # instead of commons. Split off before anything else so the room half is
@@ -7451,6 +7457,8 @@ def expand(save_path, room, by=1, to=None):
         r"^(.*?)\s+(?:%s)\s+(.+)$"
         % "|".join(re.escape(w) for w in _load_paying_words()),
         (room or "").strip(), flags=re.I)
+    if pay_with_override is not None:
+        pay_with = pay_with_override
     if _m_with:
         room, pay_with = _m_with.group(1).strip(), _m_with.group(2).strip()
         # 'expand Indoor 2 BY 6 with treasure' -- the amount sits between the
@@ -7469,6 +7477,23 @@ def expand(save_path, room, by=1, to=None):
                 by = int(_m_by.group(2))
             else:
                 to = int(_m_by.group(3))
+    # 'expand by 30' / 'expand to 16' -- an amount and no room at all. The
+    # count parser only peels a TRAILING 'by N', so with nothing in front of it
+    # the whole phrase stayed on as the room name and came back "There's no
+    # room called 'by 30'". Read as the amount, and taken to mean the room
+    # you're standing in: naming a number but no room is only ambiguous if you
+    # are nowhere, and then the ask-which prompt below still catches it.
+    # Bare 'expand' deliberately does NOT do this -- it keeps asking which,
+    # because no amount and no room is a question, not an instruction.
+    _m_only = re.match(r"^(?:by\s+(\d+)|to\s+(\d+))$", (room or "").strip(),
+                       flags=re.I)
+    if _m_only:
+        if _m_only.group(1):
+            by = int(_m_only.group(1))
+        else:
+            to = int(_m_only.group(2))
+        here = _here_room(state, who)
+        room = here.get("name", "") if here else ""
     # Bare 'expand' with no room -> ask WHICH (with the room list), rather than
     # falling into _resolve_room('') -> "There's no room called ''" with no hint.
     # Same graceful-object-prompt as 'adopt'/'breed'; a keeper told to "expand a
@@ -7499,6 +7524,17 @@ def expand(save_path, room, by=1, to=None):
                 pass  # ambiguous remainder -> keep the whole thing as the room
     target = _resolve_room(state, room)
     if target is None:
+        # 'expand all' / 'expand all the aviaries' -- every room, or every room
+        # of one kind. Tried only AFTER a real room name misses, so the
+        # room-name-beats-everything rule still holds: a room actually called
+        # 'all the aviaries' is itself, not a sweep. The words meaning "every
+        # room" come from park_words/everywhere.txt, so adding your own phrasing
+        # is a text edit and not a code one.
+        _low = (room or "").strip().lower()
+        _first, _, _tail = _low.partition(" ")
+        if _low in _load_everywhere_words() or _first in _load_everywhere_words():
+            return _expand_every_room(save_path, _tail.strip(), by, to,
+                                      pay_with, who)
         # The village and the den are real PLACES a player can name, they just
         # have no slots to add -- "there's no room called 'village'" reads as
         # "you typed it wrong" about somewhere they can plainly see in `look`.
@@ -7577,11 +7613,79 @@ def expand(save_path, room, by=1, to=None):
             room=target["name"], cost=cost, alt=_alt)
     _save(state)
     plural = "s" if added != 1 else ""
-    short = "" if added >= by else (
-        f" (that used up your common items after {added}; dig for more to keep going)")
+    short = "" if added >= by else _say(
+        "expand_ran_short",
+        " (that used up your common items after {n}; dig for more to keep "
+        "going)", n=added)
     return _say("expand_added", "Added {n} slot{s} to {room} - it now holds "
                 "{total}.", n=added, s=plural, room=target["name"],
                 total=new_count) + short
+
+
+def _expand_every_room(save_path, type_word, by, to, pay_with=None, who=""):
+    """'expand all' / 'expand all aviary' -- grow every room, or every room of
+    one kind.
+
+    Each room goes back through `expand` itself rather than a second copy of
+    the paying rules. Whatever one room can be paid with, a sweep can too, and
+    the two can never drift apart -- which is the failure this project keeps
+    finding (a sentence, or a rule, quietly existing twice).
+
+    Running out of materials partway is the ordinary case, not an error: it
+    says how far it got and stops. Nothing is refunded and nothing is undone,
+    because each room's slot was really added.
+    """
+    state = _load(save_path)
+    rooms = [r for r in state.get("rooms", []) if r.get("name")]
+    if not rooms:
+        return _say("expand_none_yet",
+                    "There are no rooms to expand yet -- dig for materials "
+                    "and build a home first.")
+    if type_word:
+        tid = _resolve_room_type(type_word)
+        if tid is None:
+            return _say("expand_all_no_such_kind",
+                        "There's no kind of room called '{token}'. Say "
+                        "'expand all' for every room, or name a kind you "
+                        "have.", token=type_word)
+        rooms = [r for r in rooms if r.get("type") == tid]
+        if not rooms:
+            return _say("expand_all_none_of_kind",
+                        "You don't have any {kind} rooms to expand.",
+                        kind=type_word)
+    def _slots(name):
+        st = _load(save_path)
+        for rr in st.get("rooms", []):
+            if rr.get("name", "").lower() == (name or "").lower():
+                return int(rr.get("slot_count",
+                                  len(rr.get("creatures", []))))
+        return -1
+
+    grown, stopped = [], ""
+    for r in rooms:
+        name = r.get("name", "")
+        # Whether a room actually grew is read from the SAVE, not from the
+        # reply. Every one of those sentences is the keeper's to reword, so a
+        # sweep that decided "did that work?" by looking for words in them
+        # would quietly stop working the day she edited one.
+        before = _slots(name)
+        reply = expand(save_path, name, by=by, to=to,
+                       pay_with_override=pay_with, who=who)
+        if _slots(name) > before:
+            grown.append(name)
+        elif not grown:
+            return reply          # nothing worked -- let the real reason show
+        else:
+            stopped = reply
+            break
+    line = _say("expand_all_done",
+                "Grew {n} room{s}: {rooms}.",
+                n=len(grown), s="" if len(grown) == 1 else "s",
+                rooms=_join_readable(grown))
+    if stopped:
+        line += "\n" + _say("expand_all_stopped",
+                            "Then it stopped: {why}", why=stopped)
+    return line
 
 
 def _rooms_overview(save_path, state, who=""):
@@ -12392,7 +12496,7 @@ def _run_command(save_path, text, who=""):
         return rename(save_path, _old, _new)
     if _g == "expand":
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
-        return expand(save_path, room_str, by=by, to=to)
+        return expand(save_path, room_str, by=by, to=to, who=who)
     if _g == "shrink":
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return shrink(save_path, room_str, by=by, to=to)

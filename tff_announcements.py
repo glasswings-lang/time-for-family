@@ -741,6 +741,20 @@ DEFAULT_ANNOUNCEMENTS = {
 
     # Slot expansion
     "slot_added_commons": "Added a slot to {room_name} (now {total}). Used {used}.",
+    # The tail on a part-finished expand. It was glued onto the end of the
+    # reply in code, so it was the one half of that sentence nobody could
+    # reword -- and running short is the ordinary case, not a rare one.
+    "expand_ran_short":
+        " (that used up your common items after {n}; dig for more to keep "
+        "going)",
+    # 'expand all' / 'expand all aviary' -- growing every room at once.
+    "expand_all_done": "Grew {n} room{s}: {rooms}.",
+    "expand_all_stopped": "Then it stopped: {why}",
+    "expand_all_no_such_kind":
+        "There's no kind of room called '{token}'. Say 'expand all' for every "
+        "room, or name a kind you have.",
+    "expand_all_none_of_kind":
+        "You don't have any {kind} rooms to expand.",
     "expand_not_enough_commons":
         "Adding a slot to {room} costs {cost} common items, and you don't have "
         "enough. Dig in the park for more.{alt}",
@@ -2626,6 +2640,13 @@ _ANNOUNCEMENT_DOCS = {
     "birth_to_village_no_space": "{names}, {species_word}",
     "birth_to_village_no_room": "{names}, {species_word}",
     "slot_added_commons": "{room_name}, {total}, {used}",
+    "expand_ran_short": "{n} = how many slots it managed before running out",
+    "expand_all_done":
+        "{n} = how many rooms grew; {s} = the plural s; "
+        "{rooms} = their names, comma-and joined",
+    "expand_all_stopped": "{why} = the reply from the room it stopped at",
+    "expand_all_no_such_kind": "{token} = the kind word you typed",
+    "expand_all_none_of_kind": "{kind} = the kind of room you asked for",
     "expand_not_enough_commons":
         "{room} = the room; {cost} = commons needed; {alt} = the other ways to "
         "pay, may be empty",
