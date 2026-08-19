@@ -1633,11 +1633,28 @@ def setting_labels(vocab_dir, seed=True):
     return setting_vocab(vocab_dir, seed)[1]
 
 
+# The labels down the left of a species' needs.txt. Player-facing words: this
+# is the file it opens to say what an animal needs looking after, so the words
+# in it are its, like every other word in the game. Hard-coding them would have
+# locked the ONE feature whose whole point is that nothing is locked in code --
+# caught by vocab_surfacing_smoke on the first run, which is what it is for.
+NEED_FIELD_WORDS = {
+    "verb_present": ("you say", "you call it", "the word for doing it"),
+    "verb_past": ("they say", "the park says", "done word"),
+    "decay": ("runs out after", "runs out", "empties after", "lasts"),
+    "full_word": ("when it is full", "when full"),
+    "empty_word": ("when it is empty", "when empty"),
+    "low_word": ("when it is low", "when low"),
+}
+
+
 _FIELD_SETS = {
     "critter": ("critter_fields.txt", CRITTER_FIELD_WORDS,
                 "a critter", "edit the cat's colours"),
     "room": ("room_fields.txt", ROOM_FIELD_WORDS,
              "a room type", "change the pond's slots"),
+    "need": ("needs_fields.txt", NEED_FIELD_WORDS,
+             "a need", "you say: brush"),
 }
 
 

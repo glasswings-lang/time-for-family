@@ -2084,6 +2084,149 @@ def state_is_fresh(state):
     )
 
 
+# --------------------------------------------------------------------------
+# What a species needs looking after -- the first rule that stopped being an
+# if-chain in Python and became a file a person can open.
+#
+# The shape is Moss's, chosen by looking at both options side by side. A
+# sentence-per-need was a quarter of the navigation, and it turned it down:
+# reading English back means a sentence typed slightly differently might not
+# work, and duller-and-safer won. So: three labelled lines per need, blocks
+# separated by TWO blank lines because NVDA runs single-spaced blocks together.
+#
+#     Grooming
+#     you say: brush
+#     runs out after: 12 hours
+#
+#
+#     Sitting
+#     you say: practise
+#     runs out after: never
+#
+# `never` is training -- a track that only ever goes up. That single word is
+# the whole of it, and it says what it means far better than a 0 would.
+#
+# The READER takes one-or-more blank lines as a separator even though the
+# shipped files use two, so a hand-edit with a single gap still works. A file
+# format whose failure mode is silence is the thing this project keeps having
+# to undo.
+
+_NEEDS_CACHE = {}
+
+# The labels on the left of each line, and the field each fills. Plain words
+# rather than keys, and matched loosely (case and spaces ignored) so "You say:"
+# and "you  say :" both land.
+def _need_line_fields():
+    """{the words down the left of a needs.txt: the field they fill}.
+
+    From park_words/needs_fields.txt, so the labels in the file are the
+    player's like every other word -- a park playing in French turns the
+    English ones off and adds its own, and its needs.txt reads in French. A
+    hard-coded table here was caught by vocab_surfacing_smoke on the first run
+    of this feature, which is exactly the mistake that ratchet exists for: the
+    one feature whose whole point is that nothing is locked in code was about
+    to ship with its own vocabulary locked in code.
+    """
+    try:
+        import tff_vocab
+        typed, _labels = tff_vocab.field_words(TEXT_DIR / "park_words", "need")
+        return typed
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        return {w: k for k, ws in tff_vocab.NEED_FIELD_WORDS.items() for w in ws}
+
+_NEED_NEVER = "never"
+
+
+def _parse_needs_text(text):
+    """Read a needs.txt into the same shape a room type's meters have.
+
+    Deliberately forgiving in the ways a person is careless and strict in the
+    ways that would corrupt a park: an unknown label is skipped rather than
+    guessed at, and a duration it cannot read leaves the need out entirely
+    rather than storing junk that would decay at some surprising rate.
+    """
+    fields = _need_line_fields()
+    needs, block = [], []
+
+    def flush(block):
+        lines = [ln for ln in block if ln.strip()]
+        if not lines:
+            return
+        label = lines[0].strip()
+        # A trailing colon on the name is the commonest slip when the lines
+        # below all have one. Take it off rather than making it part of the name.
+        label = label.rstrip(":").strip()
+        if not label:
+            return
+        need = {"key": re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_"),
+                "label": label, "verb_present": "Tend", "verb_past": "Tended",
+                "low_word": "low on", "empty_word": "empty",
+                "full_word": "full", "decay_seconds": None}
+        if not need["key"]:
+            return
+        for raw in lines[1:]:
+            if ":" not in raw:
+                continue
+            name, _, value = raw.partition(":")
+            name = " ".join(name.strip().lower().split())
+            value = value.strip()
+            field = fields.get(name)
+            if not field or not value:
+                continue
+            if field == "decay":
+                if value.strip().lower() == _NEED_NEVER:
+                    need["decay_seconds"] = 0      # a track that only goes up
+                else:
+                    try:
+                        need["decay_seconds"] = int(parse_duration(value))
+                    except (ValueError, TypeError):
+                        need["decay_seconds"] = None
+            else:
+                need[field] = value
+        if need["decay_seconds"] is None:
+            # No readable "runs out after" -- skip it rather than invent a rate.
+            return
+        if need["verb_past"] == "Tended" and need["verb_present"] != "Tend":
+            # Work the past tense out, so the common case never has to say it.
+            v = need["verb_present"]
+            need["verb_past"] = v + ("ed" if not v.lower().endswith("e") else "d")
+        needs.append(need)
+
+    for line in (text or "").splitlines():
+        if line.strip().startswith("#"):
+            continue
+        if not line.strip():
+            flush(block)
+            block = []
+        else:
+            block.append(line)
+    flush(block)
+    return needs
+
+
+def species_needs(species_id):
+    """The needs a species declares, from its needs.txt. [] if it has none.
+
+    mtime-cached like every other word file, so editing it works next turn
+    without a restart.
+    """
+    path = TEXT_DIR / "species" / str(species_id) / "needs.txt"
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return []
+    hit = _NEEDS_CACHE.get(species_id)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        parsed = _parse_needs_text(path.read_text(encoding="utf-8"))
+    except OSError:
+        parsed = []
+    _NEEDS_CACHE[species_id] = (mtime, parsed)
+    return parsed
+
+
 def reconcile_room_meters(room):
     """Make a room's meters match the meters its TYPE declares. Returns the
     (added, removed) meter keys, so a caller can SAY what happened.

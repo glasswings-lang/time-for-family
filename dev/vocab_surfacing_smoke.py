@@ -151,6 +151,7 @@ SURFACED = {
     "tff_room_author.py:_DEFAULT_METER_LABELS": "text/new_room/meters.txt",
     "tff_vocab.py:CATALOG_VERB_GROUPS": "park_words/actions.txt (real editable lines)",
     "tff_vocab.py:CRITTER_FIELD_WORDS": "park_words/critter_fields.txt (typed words AND printed labels)",
+    "tff_vocab.py:NEED_FIELD_WORDS": "park_words/needs_fields.txt (the labels down the left of a species' needs.txt)",
     "tff_vocab.py:ROOM_FIELD_WORDS": "park_words/room_fields.txt (typed words AND printed labels)",
     # --- text/, the content pools the game prints ---
     "tff_engine.py:DEFAULT_ITEMS_COMMON": "text/items_common.txt",
