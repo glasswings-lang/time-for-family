@@ -37,6 +37,49 @@ if one tries. That is the guarantee that replaces a human reading the diff.
 
     python dev/raw_phrase_smoke.py
 
+WHAT IS LEFT, AND WHY IT IS NOT MORE OF THE SAME (handoff, 2026-08-19)
+----------------------------------------------------------------------
+Thirteen verbs are converted. They DECLARE their blanks in tff_grammar.VERBS
+(or SHAPES) and read them through tff_slots, so they never see the raw words.
+Converting one is mechanical: put the kinds in the table in the order the verb
+used to try them, call `_read_one` / `_read_slots`, use `slots.value(kind)`,
+add the verb to CONVERTED, drop the number.
+
+The remaining four are NOT mechanical, and doing them mechanically WILL change
+behaviour while looking like a refactor:
+
+  rename (3)  room -> creature -> place
+  list_group (3)  room -> collective -> creature
+  _start_edit_session (3)  room -> species_in_phrase -> room_type_in_phrase
+
+    These three do not PICK between kinds -- they COMPARE them. `rename`
+    resolves a room AND a creature and then applies a rule: a room the player
+    NAMED beats a fuzzy creature hit, because creature matching is loose and
+    "server room" once matched a creature called Ver. `list_group` falls back
+    to the room when the group phrase turns out not to be a group.
+    `_start_edit_session` needs to know whether the word is BOTH a critter and
+    a room type, so it can ask which you meant instead of guessing.
+
+    tff_slots stops at the first kind that resolves, so it cannot express any
+    of that. THE STEP THEY WANT: let a slot keep every kind it tried, not just
+    the winner -- Slot.values = {kind: value}, with Slot.kind still the first
+    in declared order. Two cautions, and they are the whole design question:
+      * resolving every kind means resolving kinds the verb would have
+        skipped, and some resolvers RAISE (a did-you-mean, an ambiguity). A
+        raise from a kind the old code never reached is a behaviour change.
+        Resolve lazily, or catch and record rather than propagate.
+      * `Slots.value(kind)` deliberately answers only when that kind WON
+        (fixed 2026-08-18 -- it used to hand back whatever won regardless of
+        what you asked, which broke `move`). Per-kind storage must not quietly
+        undo that.
+
+  give (1)  gift_item
+
+    Its <thing> is your POCKETS, not the park -- `_resolve_gift_item` needs
+    your stock. Either the shared lookup learns to read inventory from the
+    state it already has, or this one stays and the goal is 1, said out loud
+    rather than left looking unfinished.
+
 Lowering MAX_GUESSING by narrowing what gets counted is cheating, and it is the
 exact failure mode CLAUDE.md records for vocab_surfacing_smoke ("Don't narrow
 the scan to lower the number"). The scan walks the real syntax tree; keep it
