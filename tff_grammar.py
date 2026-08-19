@@ -66,6 +66,10 @@ SLOT_TYPES = {
     "animal":    ("kind of animal", "'cat', 'glimmer' -- a species, not one animal"),
     "roomtype":  ("kind of room", "'indoor', 'aviary' -- the template rooms are built from"),
     "meter":     ("meter", "something a room needs -- 'water', 'food'"),
+    # Its own kind, not a meter: 'fill water everywhere' is one meter across
+    # every room, which is a different act from filling the water in here.
+    "allmeter":  ("meter everywhere", "one thing a room needs, in every room "
+                                      "-- 'all water', 'water everywhere'"),
     "thing":     ("thing", "something from your pockets"),
     "number":    ("number", "a number"),
     "text":      ("your own words", "a name or a description, whatever you like"),
@@ -104,10 +108,20 @@ VERBS = {
     "move":   {"slots": [(None, "creature|group", True),
                          ("to", "room|place", True)],
                "example": "move all the cats to the village"},
-    "care":   {"slots": [(None, "creature|group|room|meter", False),
-                         ("in", "room", False)],
+    # ONE blank, several kinds, tried in THIS order. The order is the whole
+    # declaration: 'fill water' has to be read as a meter before it is read as
+    # anything else, and 'pet the cats' as a group before a room. It used to
+    # live as six lookups in a row inside care() -- the single worst offender
+    # in dev/raw_phrase_smoke.py.
+    #
+    # 'in <room>' is not a second blank here: a group phrase carries its own
+    # 'in the front yard', and splitting it off would take the scoping away
+    # from the one thing that understands it.
+    "care":   {"slots": [(None, "allmeter|meter|group|room|creature|animal",
+                          False)],
                "example": "pet",
-               "note": "reaches only where you're standing"},
+               "note": "reaches only where you're standing; the meter kinds "
+                       "are skipped for a bare 'pet'"},
     "breed":  {"slots": [(None, "room|group", False)],
                "example": "breed",
                "note": "the room you're standing in"},

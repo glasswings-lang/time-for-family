@@ -82,9 +82,9 @@ VERB_HANDLERS = {
 # 'adopt' was the first, 2026-08-18. It declares its shape in
 # tff_grammar.VERBS and reads its blanks through tff_slots, so it never sees
 # the raw words and cannot invent an order for them.
-CONVERTED = {"adopt"}
+CONVERTED = {"adopt", "care"}
 
-MAX_GUESSING = 36
+MAX_GUESSING = 30
 
 
 def _owners(tree):

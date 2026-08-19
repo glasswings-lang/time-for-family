@@ -4762,14 +4762,24 @@ def _slot_resolve(state, kind, text, who=""):
         return _resolve_species(p)
     if kind == "room":
         return _resolve_room(state, p)          # may raise _Ambiguous
-    if kind == "creature":
-        return _resolve_creature(state, p)
     if kind == "roomtype":
         return _resolve_room_type(p)
     if kind == "place":
         return _resolve_place(state, p)
     if kind == "meter":
         return _resolve_meter_target(state, p, who)
+    if kind == "allmeter":
+        # 'fill water everywhere' -- ONE meter, EVERY room. Its own kind
+        # because it is its own thing: not a meter in a room, a meter across
+        # the park.
+        return _resolve_all_rooms_meter(state, p) or None
+    if kind == "group":
+        return _resolve_collective(state, p, include_village=True)
+    if kind == "creature":
+        cat, where = _resolve_creature(state, p)
+        # (creature, where) or nothing. Handing back a half-pair would make
+        # every caller re-check, which is the habit being removed.
+        return (cat, where) if cat is not None else None
     if kind == "number":
         return _first_int(p, default=None)
     if kind == "text":
@@ -4801,11 +4811,20 @@ def _peel_animal_words(phrase):
     return p
 
 
-def _read_slots(verb, phrase, state, who=""):
-    """Fill in `verb`'s declared blanks from `phrase`. See tff_slots."""
+def _read_slots(verb, phrase, state, who="", kinds=None):
+    """Fill in `verb`'s declared blanks from `phrase`. See tff_slots.
+
+    `kinds` narrows the first blank to a subset of what the table declares,
+    for a verb whose ACCEPTABLE kinds depend on how it was said -- 'pet the
+    water' is nonsense, so the affection verbs don't offer the meter kinds.
+    It can only ever REMOVE kinds, and it never reorders them: the order stays
+    the one declared in tff_grammar, which is the whole point."""
     import tff_grammar
     import tff_slots
     shape = (tff_grammar.VERBS.get(verb) or {}).get("slots") or []
+    if kinds is not None and shape:
+        keep = [k for k in str(shape[0][1]).split("|") if k in kinds]
+        shape = [(shape[0][0], "|".join(keep), shape[0][2])] + list(shape[1:])
     # The table names one preposition; a player uses whichever they like, and
     # those words live in park_words/joining_words.txt like every other word.
     joins = tuple(_joining_words())
@@ -6246,8 +6265,31 @@ def care(save_path, room, mode="both", who=""):
     # group?"), and 'fill water in all rooms' was read as a meter NAME. Found in
     # the play log, where the same request was retyped five ways and bounced
     # every time.
-    if mode in ("both", "meters"):
-        allword = _resolve_all_rooms_meter(state, room)
+    # ------------------------------------------------------------------
+    # CARE IS DECLARED, NOT HAND-READ.  (Converted 2026-08-18.)
+    #
+    # This function used to try six lookups in a row, in an order written
+    # here and nowhere else: all-rooms-meter, then meter, then group, then
+    # room, then creature, then species. Every other verb had its own order.
+    # That is the measured disease (dev/raw_phrase_smoke.py), and care was the
+    # worst of them.
+    #
+    # The order now lives in tff_grammar.VERBS["care"] where it can be read,
+    # and tff_slots fills the blank using the one lookup. `mode` may REMOVE
+    # kinds -- 'pet the water' is nonsense, so the affection verbs don't offer
+    # the meter kinds -- but it cannot reorder them.
+    #
+    # Every sentence below is untouched. The messages are the good part.
+    # ------------------------------------------------------------------
+    _kinds = ("allmeter", "meter", "group", "room", "creature", "animal")
+    if mode == "affection":
+        _kinds = ("group", "room", "creature", "animal")
+    slots = _read_slots("care", room, state, who, kinds=_kinds)
+    picked = slots.by_kind("allmeter") or slots.by_kind("group")
+    found_kind = picked.kind if picked is not None else None
+
+    if found_kind == "allmeter":
+        allword = picked.value
         if allword:
             # Standing somewhere means THIS room's water, not all 25 rooms'.
             # Moss, on the chores: "I mean to refill in that room. If you
@@ -6310,8 +6352,8 @@ def care(save_path, room, mode="both", who=""):
                             meter=label, count=n, places=where)
     # A single meter -- 'refill the water in Glade 4', "top up Glade 4's spring".
     # (Skipped in affection mode: 'pet the water' is nonsensical.)
-    if mode in ("both", "meters"):
-        meter_target = _resolve_meter_target(state, room, who)
+    if found_kind == "meter":
+        meter_target = picked.value
         if meter_target is not None:
             mroom, mkey = meter_target
             # 'fill water in the front yard' from two rooms away is the same
@@ -6339,12 +6381,12 @@ def care(save_path, room, mode="both", who=""):
     # 'all <category>' / 'everyone in <where>' forms scope to a species, room,
     # or room-type. Village creatures are cared for too, so include them.
     # (May raise _Ambiguous on a genuinely ambiguous room name.)
-    group = _resolve_collective(state, room, include_village=True)
+    group = picked.value if found_kind == "group" else None
     if group is not None:
         if group.get("error"):
             return group["error"]
         return _care_group(state, group, mode=mode, who=who)
-    target = _resolve_room(state, room)
+    target = picked.value if found_kind == "room" else None
     # Naming a room you are not standing in doesn't reach it. Moss, on
     # `refill the owl roost` answering "In the owl roost: refilled all care
     # meters" while she stood in Indoor 2: "that's disorienting. It makes you
@@ -6368,7 +6410,7 @@ def care(save_path, room, mode="both", who=""):
                       else "pet" if mode == "affection" else "care"))
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
-        cat, where = _resolve_creature(state, room)
+        cat, where = picked.value if found_kind == "creature" else (None, None)
         if cat is not None:
             before_aff = cat.get("affection", 0.5)
             before_bond = tff_engine.bond_with(cat, who)
@@ -6390,7 +6432,7 @@ def care(save_path, room, mode="both", who=""):
             # the payoff when it reaches beloved) -- village/den included.
             return f"{body}{place_beat}{_affection_note(cat, before_bond, who)}"
         # Maybe they named a whole species ('care for the bunnies' -> rabbits).
-        sid = _resolve_species(room)
+        sid = picked.value if found_kind == "animal" else None
         if sid is not None:
             return _care_species_group(state, sid, who=who)
         # A meter-word typo ('refill the meaters', 'top up the fud') -> suggest
