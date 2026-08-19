@@ -1934,6 +1934,32 @@ def _learn_setting_word(word, dial):
     return True
 
 
+def _learn_mute_word(word, key):
+    """Write 'word = key' into mute_targets.txt. False if it's already there.
+
+    Same shape as `_learn_setting_word` next door, and here for the same
+    reason: `teach` knew about verbs, animals and dials, and a kind of NOISE is
+    none of those -- so `teach ambient = ambient observations` came back "I
+    don't know 'ambient observations' myself" about a phrase the park had
+    printed at her one line earlier. Appended, never inserted."""
+    path = _vocab_dir() / "mute_targets.txt"
+    try:
+        existing = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    for line in existing.splitlines():
+        if tff_engine.entry_key(line) == word:
+            return False
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            if not existing.endswith(chr(10)):
+                f.write(chr(10))
+            f.write("%s = %s%s" % (word, key, chr(10)))
+    except OSError:
+        return False
+    return True
+
+
 def teach(word, meaning):
     """Operator teaches the game that `word` means `meaning` -- where `meaning`
     is a verb or animal the game already knows. Used by park mode's teaching
@@ -1959,6 +1985,19 @@ def teach(word, meaning):
         return _say("teach_species_done",
                     "Got it -- '{word}' now means the {kind}.",
                     word=word, kind=_species_word(sid))
+    noise = tff_vocab.mute_targets(_vocab_dir()).get(meaning)
+    if noise and not _setting_words().get(meaning):
+        if not _learn_mute_word(word, noise):
+            return _say("teach_setting_already",
+                        "You've already taught me that -- '{word}' means "
+                        "{thing}.", word=word,
+                        thing=tff_vocab.MUTABLE.get(noise, {}).get("name",
+                                                                   noise))
+        return _say("teach_noise_done",
+                    "Got it -- '{word}' now means {thing}. Quiet it with: "
+                    "mute {word}, or {word} off.",
+                    word=word,
+                    thing=tff_vocab.MUTABLE.get(noise, {}).get("name", noise))
     dial = _setting_words().get(meaning)
     if dial:
         # Dials are not verbs, so `teach` had no idea what to do with one --
@@ -2666,6 +2705,27 @@ def _disabled_verbs():
         if word and target.strip().lower() in tff_vocab.off_words(_vocab_dir()):
             off.add(word)
     return off
+
+
+def _multiword_verb(text):
+    """(verb, rest) when `text` STARTS with a verb of more than one word, else
+    None. Longest wins, so 'turn off' beats a bare 'turn'.
+
+    Only phrases the game or the player has actually put in the verb table
+    count, so this can't invent a verb out of an ordinary sentence -- and a
+    one-word verb is left entirely alone, which is every command but a handful.
+    Three words is the ceiling because the longest shipped one ("what i've
+    got") is three."""
+    words = (text or "").strip().split()
+    if len(words) < 2:
+        return None
+    known = set(_known_verb_tokens_now()) | set(
+        _effective_aliases().get("verbs", {}))
+    for n in range(min(3, len(words)), 1, -1):
+        phrase = " ".join(words[:n]).lower().strip(".,!?")
+        if phrase in known:
+            return phrase, " ".join(words[n:]).strip()
+    return None
 
 
 def _known_verb_tokens_now():
@@ -10396,6 +10456,14 @@ def _start_edit_session(save_path, rest, who=""):
                 "right now: {rooms}.",
                 token=text, kind=kind, rooms=_room_list_of(save_path))
         return _begin_room_edit(save_path, text, who)
+    # 'turn ambient off' -- the switch named, with the direction on the END.
+    # `turn` belongs to the settings verb, so the whole tail arrived here as
+    # one token, 'ambient off', and matched nothing: no critter, no room, no
+    # dial by that name. The play log has this refusal five separate times over
+    # four days, each followed by giving up and typing 'mute ambient'.
+    _swap = _onoff_target(text)
+    if _swap:
+        return mute(save_path, _swap[0], who, quiet=_swap[1])
     return _say("edit_no_target", "I couldn't find a critter, a room or a "
                                   "park setting called '{token}'. Your "
                                   "critters: {crit}. Your rooms: {rooms}. "
@@ -10657,6 +10725,38 @@ def _begin_setting_edit(save_path, phrase, who=""):
                 current=_setting_value_words(key, cur))
 
 
+def _onoff_target(text):
+    """('ambient', False) from 'ambient off' / 'off ambient' / 'turn ambient
+    off'; None when the line isn't one of the noise switches with a direction
+    on it.
+
+    Kept apart from `mute` itself so the same reading serves both doors: a bare
+    'ambient off' typed on its own, and a tail that fell out of the settings
+    verb. The target has to be a real one from mute_targets.txt, so an ordinary
+    sentence that happens to end in 'off' can't be mistaken for a switch."""
+    words = (text or "").strip().lower().strip(" .,!?").split()
+    if len(words) < 2:
+        return None
+    on_words = tff_vocab.on_words(_vocab_dir())
+    off_words = tff_vocab.off_words(_vocab_dir())
+    direction = None
+    if words[-1] in on_words or words[-1] in off_words:
+        direction, words = words[-1], words[:-1]
+    elif words[0] in on_words or words[0] in off_words:
+        direction, words = words[0], words[1:]
+    if direction is None or not words:
+        return None
+    phrase = _strip_lead(" ".join(words), ("the", "all", "my", "turn", "switch",
+                                           "set", "change", "make"))
+    if not phrase or phrase not in tff_vocab.mute_targets(_vocab_dir()):
+        return None
+    # Returns "should this be QUIET?", which is what `mute` takes -- so 'off'
+    # is True. Reading it the other way round makes 'ambient off' turn the
+    # ambient observations ON, which is a bug that tests fine on the sentence
+    # and backwards in the park.
+    return phrase, direction in off_words
+
+
 def mute(save_path, target, who="", quiet=True):
     """Quiet (or unquiet) ONE kind of noise: the chimes, the park talking to
     itself, or what other keepers are doing.
@@ -10680,6 +10780,15 @@ def mute(save_path, target, who="", quiet=True):
                     options=options)
     key = tff_vocab.mute_targets(_vocab_dir()).get(raw)
     if not key:
+        # 'turn off autobreeding' / 'disable autobreed for the sky'. `turn off`
+        # and `disable` are switching words, and a person reaching for one
+        # doesn't sort the park's switches into "noise" and "not noise" first.
+        # Hand it to whichever verb actually owns the switch instead of
+        # refusing with a list that doesn't contain it.
+        _lead = raw.split()[0] if raw.split() else ""
+        if tff_vocab.verb_word_map().get(_lead) == "autobreed":
+            _tail = _strip_lead(" ".join(raw.split()[1:]), ("for", "in", "the"))
+            return autobreed(save_path, not quiet, _tail or None)
         return _say("mute_unknown",
                     "I can quiet {options} -- not '{what}'.",
                     options=options, what=raw)
@@ -12183,6 +12292,18 @@ def _run_command(save_path, text, who=""):
     parts = text.split(None, 1)
     verb = parts[0].lower().strip(".,!?")
     rest = parts[1].strip() if len(parts) > 1 else ""
+    # A verb can be MORE THAN ONE WORD, and until 2026-08-18 nothing here could
+    # ever see one. The split above takes the first word and stops, so
+    # 'what i have' sat in the shipped verb table unreachable, and -- worse --
+    # `teach` cheerfully accepted 'teach turn off = mute', said "Got it", wrote
+    # the line, and left a word that could never fire. From the play log, the
+    # whole shape of it in four lines: teach turn off = mute / "Got it" /
+    # turn off ambient / "I couldn't find a critter, a room or a park setting
+    # called 'off ambient'". Moss's read was exactly right -- "everything
+    # else can be taught but not used".
+    _multi = _multiword_verb(text)
+    if _multi:
+        verb, rest = _multi
 
     # 'where am I' -> your current room. A whole-line question, answered before
     # the verb parse (otherwise 'where' routes into a look via the phrasings).
@@ -12259,6 +12380,15 @@ def _run_command(save_path, text, who=""):
     # and the one that got typed.
     if (text or "").strip().lower().strip(" .,!?") in _looking_words("here"):
         return look(save_path, "here", who)
+
+    # 'ambient off' / 'sounds on' -- the switch named on its own, the way
+    # 'autobreed on' already reads. Sits here, after every real verb has had
+    # its go, so a room or creature that happens to be called Ambient still
+    # wins. `_onoff_target` only answers for a name that is genuinely in
+    # mute_targets.txt, so nothing else can fall in here by accident.
+    _bare_switch = _onoff_target(text)
+    if _bare_switch:
+        return mute(save_path, _bare_switch[0], who, quiet=_bare_switch[1])
 
     if verb not in _known_verb_tokens_now():
         # A word the player turned OFF stays off: don't let the alias map revive

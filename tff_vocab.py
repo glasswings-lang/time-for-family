@@ -80,7 +80,9 @@ MUTABLE = {
     "ambient_interval_seconds": {
         "kind": "clock",
         "name": "the ambient observations",
-        "words": ("ambient", "ambience", "observations", "the park"),
+        "words": ("ambient", "ambience", "observations", "the park",
+                  "ambient announcements", "announcements",
+                  "ambient sounds", "ambient moments"),
     },
     "others_announced": {
         "kind": "onoff",
@@ -90,8 +92,25 @@ MUTABLE = {
     },
 }
 
+def _name_forms(name):
+    """The printed NAME of a kind of noise, in the forms somebody would type it.
+
+    A word file has to work both ways. Every message that offers the choice
+    prints these names -- "I can quiet the sounds, the ambient observations, or
+    what other keepers do" -- and then the park refused the very words it had
+    just said: `mute the ambient observations` came back "not 'ambient
+    observations'". Reading a menu aloud back at it is the most ordinary thing
+    a person can do."""
+    low = (name or "").strip().lower()
+    forms = {low}
+    for lead in ("the ", "what ", "a "):
+        if low.startswith(lead):
+            forms.add(low[len(lead):])
+    return {f for f in forms if f}
+
+
 MUTE_TARGETS = {w: key for key, spec in MUTABLE.items()
-                for w in spec["words"]}
+                for w in tuple(spec["words"]) + tuple(_name_forms(spec["name"]))}
 
 
 def mutable_names():
@@ -542,8 +561,14 @@ CATALOG_VERB_GROUPS = {
     # things share a park's ears -- the chimes, the park talking to itself,
     # and what everyone else is doing -- and one switch for all three is no
     # switch at all.
-    "mute": ("mute", "quiet", "hush", "silence"),
-    "unmute": ("unmute", "unquiet", "unhush", "unsilence", "unsilence"),
+    # 'turn off' / 'switch off' are TWO WORDS on purpose. They are the phrase a
+    # person actually reaches for, and 'turn' alone already belongs to the
+    # settings verb ('turn how fast life goes to 1x'), so it can't be stolen.
+    # tff_play's `_multiword_verb` is what makes a phrase like this reachable.
+    "mute": ("mute", "quiet", "hush", "silence", "turn off", "switch off",
+             "shut off", "disable"),
+    "unmute": ("unmute", "unquiet", "unhush", "unsilence", "turn on",
+               "switch on", "enable"),
     # What you're carrying. 'treasures' belongs here: you go and DIG for
     # treasures, so it's the obvious word for "show me what I found", and it
     # dead-ended on "I don't know the word 'treasures'".

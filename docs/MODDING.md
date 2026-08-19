@@ -300,6 +300,11 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   (`boops = pet`), turn one off (`x = off`), or translate the lot. Turning a
   word off never breaks the action — the other words still reach it, and you
   can always give it a name of your own.
+  **A word here can be more than one word** — `turn off = mute`,
+  `shut it = mute`, `what i have = things`. Up to three words, and the longest
+  match wins, so `turn off ambient` reaches *mute* even though `turn` on its own
+  belongs to *change*. (Before 2026-08-18 the game read only the first word of a
+  line, so a two-word verb could be taught and never fired.)
 - **`emotes.txt`** — things you DO that aren't moves: `purr`, `smile`, `yawn`.
   They change nothing in the park; they just get a warm little reply. One word
   per line; add your own, or `yawn = off`.
@@ -397,6 +402,13 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   a word the sentence steps over is a word a room or creature can't be found by
   inside that sentence. Articles are start-words only, so a room called
   `the mouse house` still resolves.
+- **`mute_targets.txt`** — the three kinds of noise you can quiet separately
+  (the chimes, the park talking to itself, what other keepers are doing) and
+  every word that reaches them. `hush = sounds_on` adds a word; `ambient = off`
+  takes one away. **The name the game prints for each is always typeable back**,
+  so `mute the ambient observations` works because that's what the game calls
+  it. All of `turn off ambient`, `turn ambient off` and a bare `ambient off`
+  reach the same switch.
 - **`turning_off.txt`** — the words that mean "take this one away". Every
   other file lets you remove something the game ships with by writing
   `yard = off`; this is the list of words allowed on the right. Add your own,

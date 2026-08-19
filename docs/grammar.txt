@@ -130,7 +130,7 @@ move <creature or group> to <room or place>
 mute [<your own words>]
     mute sounds, ambient, or others -- ask with a bare 'mute'
     also:
-      hush, quiet, silence
+      disable, hush, quiet, shut off, silence, switch off, turn off
 
 nickname <room> as <your own words>
     a name only you see: remember <room> as <name>
@@ -191,7 +191,7 @@ tidy [<your own words>]
 unmute [<your own words>]
     the other way round
     also:
-      unhush, unquiet, unsilence
+      enable, switch on, turn on, unhush, unquiet, unsilence
 
 words [<your own words>]
     also:
