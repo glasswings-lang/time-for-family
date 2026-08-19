@@ -2084,6 +2084,54 @@ def state_is_fresh(state):
     )
 
 
+def reconcile_room_meters(room):
+    """Make a room's meters match the meters its TYPE declares. Returns the
+    (added, removed) meter keys, so a caller can SAY what happened.
+
+    Moss, 2026-08-19: edited the Sunbeam Nook type from a meter called
+    "Glimmers" to Light / Warmth / Reflectivity, was told "Lovely -- changed",
+    and `glimmer depths` went on saying `Care: Glimmers full.` for the rest of
+    the morning. `reload` didn't help, because nothing was stale: the type on
+    disk was correct and the ROOM carried its own copy of the meters, which
+    nothing reconciled. The edit worked and the game looked broken.
+
+    A room's allowed_species has been re-derived from the type on every load
+    for a long time (see the block in load_state that calls this). Meters never
+    were. This is that same rule, for the other half of a room type.
+
+    **New meters arrive FULL.** That is not politeness, it is the difference
+    between a fix and a disaster: an existing park whose rooms suddenly gained
+    three empty meters would open to a wall of neglect and animals that can't
+    breed, which is a worse bug than the one being fixed. Same reasoning as the
+    meter_draw scale -- no existing park may get harsher.
+
+    A meter the type no longer declares is dropped. It has nothing to refill it
+    and nothing to explain it; leaving it is how "Glimmers" survived.
+    """
+    type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {})
+    declared = [m["key"] for m in type_spec.get("meters", []) if m.get("key")]
+    if not declared:
+        # A type with no meters of its own: leave the room exactly as it is.
+        # Blanking it here would wipe a park whose types failed to load.
+        return [], []
+    meters = room.setdefault("meters", {})
+    added = [k for k in declared if k not in meters]
+    removed = [k for k in meters if k not in declared]
+    for key in added:
+        meters[key] = 1.0
+    for key in removed:
+        meters.pop(key, None)
+    # Prune the refill clock for ANY meter the type no longer declares, not
+    # just the ones dropped on this pass -- a timestamp can outlive its meter
+    # across several edits, and a leftover nobody can see is the same shape of
+    # bug as the one this function exists to fix.
+    stamps = room.get("meter_last_refilled")
+    if isinstance(stamps, dict):
+        for key in [k for k in stamps if k not in declared]:
+            stamps.pop(key, None)
+    return added, removed
+
+
 def load_state():
     if STATE_FILE.exists():
         try:
@@ -2203,6 +2251,7 @@ def load_state():
                 # Nothing claims this room type -- leave it open rather than
                 # inventing an occupant for it.
                 room["allowed_species"] = []
+        reconcile_room_meters(room)
         for cat in room.get("creatures", []):
             cat.setdefault("species", "cat")
             cat.setdefault("parent_pair_id", None)

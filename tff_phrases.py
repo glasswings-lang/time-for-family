@@ -90,6 +90,11 @@ SHIPPED_RULES = [
     ("who can live in <room>", "accepts <room>"),
     ("<animal> live in <room>", "let <animal> live in <room>"),
     ("make <room> bigger", "expand <room>"),
+    # Moss typed this first and got "I couldn't find a room called 'type
+    # sunbeam nook'" -- the natural phrasing dead-ended while the shorter one
+    # worked, with nothing to say which it wanted. A line, not a branch.
+    ("edit room type <roomtype>", "edit type <roomtype>"),
+    ("edit the room type <roomtype>", "edit type <roomtype>"),
     ("make <room> bigger by <number>", "expand <room> by <number>"),
     ("give <room> <number> more slots", "expand <room> by <number>"),
     ("tell me about <animal>", "look <animal>"),
