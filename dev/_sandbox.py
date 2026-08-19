@@ -73,6 +73,13 @@ def install():
     tff_engine.TYPES_DIR = ty
     tff_engine.SPECIES_DIR = ty / "species"
     tff_engine.ROOM_TYPES_DIR = ty / "room_types"
+    # ...and the default SAVE. Not part of user_data, and so not covered by
+    # anything above -- but `state.json` in the project root is where a SOLO
+    # game lives, and twelve smokes write straight to tff_engine.STATE_FILE.
+    # Running the suite therefore overwrote a real solo park with a test one,
+    # silently, every time. The mtime check that guards this rule only ever
+    # looked inside user_data, so it reported the suite clean while it did it.
+    tff_engine.STATE_FILE = tmp / "state.json"
 
     # The two authoring modules bind their dirs BY VALUE at import, so they need
     # rebinding by name rather than following tff_engine. Only if already
