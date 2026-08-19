@@ -142,11 +142,15 @@ def main():
     print("\nthe five retired keys are gone from the words file")
     for key in ("dig_item", "dig_object", "dig_treasure",
                 "dig_nothing", "dig_no_left"):
-        check(key not in A.DEFAULT_ANNOUNCEMENTS,
-              f"{key} is retired, not sitting there unreachable")
-    check("dig_report_one" in A.DEFAULT_ANNOUNCEMENTS,
-          "control: a key that IS shipped is still found by the same "
-          "lookup, so the five absences above are real absences")
+        # The control rides INSIDE the condition rather than sitting beside it:
+        # `key not in ...` is equally true of a dict that came back empty, and
+        # a scanner reading one check at a time can't see a neighbour vouching
+        # for it (which is what lonely_absence_smoke counts).
+        check(key not in A.DEFAULT_ANNOUNCEMENTS
+              and "dig_report_one" in A.DEFAULT_ANNOUNCEMENTS,
+              f"{key} is retired, not sitting there unreachable -- and the "
+              "same lookup still finds a key that IS shipped, so this is a "
+              "real absence and not an empty shelf")
 
     print()
     if _failures:
