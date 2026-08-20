@@ -83,6 +83,10 @@ ANSWERS = [
     ("sex_words", "vixen, tod"),
     ("room_type", "glade"),
     ("care_action", "greet"),
+    # One draining need and one training one, so the run-through proves both
+    # shapes reach disk -- 'never' is the whole of training and is the half a
+    # scripted answer would otherwise never exercise.
+    ("needs", "grooming, brush, 12 hours\nsitting, practise, never"),
     ("meter_draw", "0.5"),
     ("growth_pace", "slow"),
     ("breeding_age", "3 hours"),
@@ -159,12 +163,39 @@ def main():
               f"all {len(EXPECTED)} answers landed"
               + ("" if not wrong else f" -- wrong: {wrong}"))
 
+    # Needs don't live in the JSON -- they go to the species' own needs.txt,
+    # in the block format Moss chose. So the check goes to the file, and
+    # goes through the PARSER rather than reading the text: what matters is
+    # that the game can read back what the walkthrough just wrote.
+    needs_path = E.TEXT_DIR / "species" / "glimmerfox" / "needs.txt"
+    check(needs_path.exists(), "needs.txt was written too")
+    if needs_path.exists():
+        got = {n["key"]: n for n in E._parse_needs_text(
+            needs_path.read_text(encoding="utf-8"))}
+        check(sorted(got) == ["grooming", "sitting"],
+              f"both needs round-trip back out (got {sorted(got)})")
+        check(got.get("grooming", {}).get("decay_seconds") == 43200
+              and got.get("sitting", {}).get("decay_seconds") == 0,
+              "the draining one kept its 12 hours and the taught one is "
+              "'never' -- the half a one-shape answer would never exercise")
+        check(got.get("grooming", {}).get("verb_past") == "brushed",
+              "and the park can say the action word back, worked out for you")
+        blanks = needs_path.read_text(encoding="utf-8")
+        check("12 hours\n\n\nSitting" in blanks,
+              "TWO blank lines between needs -- single spacing is what NVDA "
+              "runs together, which is why it asked for two")
+
     print("\n-- 3. a wrong answer is re-asked, not swallowed --")
     save = fresh_park()
     t.command(save, "make a new critter")
     # A different name: species live in the shared content dir, not the save,
     # so re-using 'glimmerfox' here would collide with the one just made.
-    for field, answer in ANSWERS[:9]:  # up to and including 'greet'
+    # Walk to just before the first question that wants a NUMBER, which is
+    # what this section is testing. Indexed by field name rather than a bare
+    # count: inserting a question used to silently shift this and leave the
+    # test feeding a number answer to whatever happened to land there.
+    _upto = [f for f, _ in ANSWERS].index("meter_draw")
+    for field, answer in ANSWERS[:_upto]:
         t.command(save, "mothcat" if field == "name" else answer)
     bad = t.command(save, "loads and loads")       # meter_draw wants a number
     check("number" in bad.lower(), "an unreadable number is explained")

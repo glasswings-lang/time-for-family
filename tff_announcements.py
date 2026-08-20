@@ -75,6 +75,17 @@ DEFAULT_ANNOUNCEMENTS = {
     # and -- worse -- unreadable, which is why the header and the value wording
     # matter as much as the change itself.
     "critter_bad_duration": "Try a length of time, like '2 hours' or '3 days'.",
+    "make_species_ask_needs":
+        "Besides that, does anything else need doing for them? Each one is "
+        "three things: what it is, what you call doing it, and how long until "
+        "it empties. Like 'grooming, brush, 12 hours'. For something you teach "
+        "them rather than top up, say 'never' -- 'sitting, practise, never'. "
+        "One per line, or say 'nothing'.",
+    "edit_hint_needs":
+        "I couldn't read \"{line}\". Each one is three things, comma "
+        "separated -- what it is, what you call doing it, and how long until "
+        "it empties. Like 'grooming, brush, 12 hours' -- or 'sitting, "
+        "practise, never' for something you teach them.",
     "critter_life_pace_note": " (and the park's own pace makes all of it "
                               "{pace}x {direction})",
     "settings_header": "The park's settings:",
@@ -2538,6 +2549,11 @@ _ANNOUNCEMENT_DOCS = {
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",
     "make_room_recipe_empty": "(no placeholders)",
+    "make_species_ask_needs":
+        "(no placeholders) -- the walkthrough question for what a species "
+        "needs looking after, beyond petting",
+    "edit_hint_needs":
+        "{line} = the line that couldn't be read, quoted back",
     "critter_bad_duration": "(no placeholders)",
     "critter_life_pace_note": "{pace} = the multiplier, {direction} = "
                               "'slower' or 'faster'",

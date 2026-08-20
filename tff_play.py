@@ -10172,6 +10172,7 @@ _SPECIES_QUESTIONS = [
     # --- where they live, and what they need ---
     ("room_type", "make_species_ask_room"),
     ("care_action", "make_species_ask_care"),
+    ("needs", "make_species_ask_needs"),
     ("meter_draw", "make_species_ask_meter_draw"),
     # --- growing up ---
     ("growth_pace", "make_species_ask_growth"),
@@ -10201,6 +10202,7 @@ _SPECIES_QUESTIONS = [
 _SPECIES_FINE_DETAIL_FIELDS = {
     "name_style": "name_generation",
     "sex_words": "sex_words",
+    "needs": "needs",
     "meter_draw": "meter_draw",
     "breeding_age": "breeding_age_seconds",
     "elder_age": "elder_age_seconds",
@@ -10238,6 +10240,7 @@ _SPECIES_ANSWER_KEYS = {
     # The twelve added later. `sex_words` fills two keys; naming the female one
     # is enough for 'back' to see that the question was answered.
     "name_style": "name_generation", "sex_words": "sex_label_female",
+    "needs": "needs",
     "meter_draw": "meter_draw", "breeding_age": "breeding_age_seconds",
     "elder_age": "elder_age_seconds",
     "mother_dependency": "mother_dependency_seconds",
@@ -10841,6 +10844,34 @@ def _edit_values_for(field_key, value):
                 "Tell me what they are, in as many words as you like -- the "
                 "shape of them, how they move.")
         return {"description": v}, None
+    if field_key == "needs":
+        # What this species needs looking after, beyond petting. One per line:
+        #     grooming, brush, 12 hours
+        #     sitting, practise, never
+        # Shared with the make-a-critter walkthrough on purpose, so making one
+        # and changing one afterwards understand the same words.
+        # "nothing" is a real answer here and the one most people will give.
+        # The words come from park_words/answers.txt like every other yes/no
+        # in the game -- a hard-coded triple here was caught by
+        # vocab_surfacing_smoke, correctly: these are words a player types.
+        try:
+            import tff_vocab
+            _no = tff_vocab.answer_words(tff_engine.TEXT_DIR / "park_words")["no"]
+        except Exception:                       # pragma: no cover
+            import tff_vocab
+            _no = set(tff_vocab.DENY_WORDS)
+        if not v or v.strip().lower().strip(" .,!?") in _no or _is_skip(v):
+            return {"needs": []}, None
+        needs, bad = tff_engine.parse_needs_answer(v)
+        if bad is not None:
+            return None, _say(
+                "edit_hint_needs",
+                "I couldn't read \"{line}\". Each one is three things, comma "
+                "separated -- what it is, what you call doing it, and how long "
+                "until it empties. Like 'grooming, brush, 12 hours' -- or "
+                "'sitting, practise, never' for something you teach them.",
+                line=bad)
+        return {"needs": needs}, None
     if field_key == "colors":
         return {"colors": v}, None
     if field_key == "descriptions":

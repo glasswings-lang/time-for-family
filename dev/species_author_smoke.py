@@ -220,8 +220,15 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "home answered -> asks how you care for them", r[:70])
 
     r = do("greet")
+    check("anything else need doing" in r.lower() or "need doing for them" in r.lower(),
+          "care verb answered -> asks what ELSE needs doing for them", r[:70])
+
+    # Needs, added 2026-08-19: petting first, then everything else a species
+    # declares it needs looking after. 'nothing' is a real answer and the one
+    # a person answering quickly will give, so it is the one worth walking.
+    r = do("nothing")
     check("care do they use" in r.lower() or "appetite" in r.lower(),
-          "care verb answered -> asks how much care they use", r[:70])
+          "needs answered -> asks how much care they use", r[:70])
 
     r = do("you pick")
     check("grow" in r.lower(),
@@ -410,7 +417,10 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         check("nothing was saved" not in r.lower(),
               "answering the care question with '%s' doesn't throw it away" % word,
               r[:70])
-        check("care do they use" in r.lower() or "appetite" in r.lower(),
+        # The question AFTER the care verb is now "what else needs doing",
+        # so that is what moving on looks like. What is being tested here is
+        # unchanged: a bare verb answer isn't read as walking out.
+        check("need doing for them" in r.lower(),
               "...it's taken as the answer and moves on", r[:70])
         do("cancel")
 

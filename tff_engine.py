@@ -2256,6 +2256,99 @@ def _parse_needs_text(text):
     return needs
 
 
+def render_needs_text(needs, species_label="them"):
+    """Turn parsed needs back into the file a person reads. The twin of
+    _parse_needs_text -- kept beside it so the round trip can be tested, and so
+    a change to one is obviously a change to the other.
+
+    TWO blank lines between blocks. Moss's instruction, and the reason is
+    NVDA: single-spaced blocks get run together when it reads them out. The
+    parser takes one or more, so a hand-edit that uses a single gap still
+    works; what we WRITE follows the rule.
+    """
+    out = [
+        f"# What {species_label} need looking after, and what you call doing it.",
+        "#",
+        "# Each need is three lines:",
+        "#",
+        "#     Grooming",
+        "#     you say: brush",
+        "#     runs out after: 12 hours",
+        "#",
+        "# Leave TWO blank lines between one need and the next.",
+        "#",
+        "# 'runs out after: never' means it only ever goes up -- that is how",
+        "# you write something you teach them, rather than something you keep",
+        "# topped up.",
+        "#",
+        "# Delete a need to remove it. Lines starting with # are ignored.",
+        "# Works next turn.",
+        "",
+    ]
+    blocks = []
+    for need in needs or []:
+        lines = [need.get("label") or need.get("key") or "",
+                 "you say: %s" % (need.get("verb_present") or "tend")]
+        rate = need.get("decay_seconds") or 0
+        lines.append("runs out after: %s"
+                     % ("never" if rate <= 0 else format_duration_human(int(rate))))
+        # Only state the past tense when it isn't what we'd work out anyway,
+        # so the common file never carries a line nobody needs to read.
+        want = need.get("verb_past")
+        if want and want != past_tense(need.get("verb_present") or ""):
+            lines.insert(2, "they say: %s" % want)
+        blocks.append("\n".join(lines))
+    # THREE newlines between blocks is TWO blank lines. Moss's instruction,
+    # and it is easy to be off by one here: "\n\n" looks like a gap in the
+    # source and renders as a single blank line, which is exactly the spacing
+    # NVDA runs together. The smoke counts the blank lines rather than trusting
+    # this comment.
+    return "\n".join(out) + "\n" + "\n\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def parse_needs_answer(text):
+    """Read a typed answer into needs. Returns (needs, hint).
+
+    One need per line, three parts: what it is, what you call doing it, and how
+    long until it empties.
+
+        grooming, brush, 12 hours
+        sitting, practise, never
+
+    The walkthrough and `edit <critter> what they need` both go through here,
+    so making a critter and changing one afterwards understand the same words
+    -- the convergence this project keeps asking for. A line it cannot read
+    comes back as a hint rather than being stored wrong.
+    """
+    needs, bad = [], []
+    for raw in re.split(r"[\n;]+", text or ""):
+        line = raw.strip().strip(".")
+        if not line:
+            continue
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 3 or not all(parts[:3]):
+            bad.append(line)
+            continue
+        label, verb, when = parts[0], parts[1], parts[2]
+        if when.lower() == _NEED_NEVER:
+            rate = 0
+        else:
+            try:
+                rate = int(parse_duration(when))
+            except (ValueError, TypeError):
+                bad.append(line)
+                continue
+        needs.append({
+            "key": re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_"),
+            "label": label[:1].upper() + label[1:],
+            "verb_present": verb, "verb_past": past_tense(verb),
+            "low_word": "low on", "empty_word": "empty", "full_word": "full",
+            "decay_seconds": rate})
+    if bad:
+        return None, bad[0]
+    return needs, None
+
+
 def species_needs(species_id):
     """The needs a species declares, from its needs.txt. [] if it has none.
 

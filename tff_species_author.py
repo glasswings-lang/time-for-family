@@ -349,6 +349,20 @@ def write_species_files(spec, text_pools, only=None):
                         f.write(line + "\n")
         except OSError as e:
             return f"Couldn't write {fname}: {e}"
+
+    # needs.txt is a BLOCK format, not one-entry-per-line, so it can't go
+    # through the pool loop above (which drops blank lines -- and the blank
+    # lines are the format). Rendered by the engine, beside the parser that
+    # reads it back, so the two can't drift apart unnoticed.
+    if "needs" in (text_pools or {}) and (only is None or "needs" in only):
+        import tff_engine
+        label = (spec.get("name_plural") or spec.get("name") or "them").lower()
+        try:
+            with open(species_text_dir / "needs.txt", "w", encoding="utf-8") as f:
+                f.write(tff_engine.render_needs_text(text_pools.get("needs"),
+                                                     label))
+        except OSError as e:
+            return f"Couldn't write needs.txt: {e}"
     return None
 
 
@@ -532,6 +546,13 @@ def build_and_write_species(values):
         "pet_responses": _as_lines(values.get("pet_responses"), prose=True) or _new_critter_pool("pet_responses.txt"),
         "disabilities": _as_lines(values.get("disabilities"), prose=True),  # empty is fine
     }
+    # Needs are a list of dicts, not a pool of lines, and the writer renders
+    # them into needs.txt's block format. Added only when the caller actually
+    # mentioned them: a key that is always present would have every species
+    # ever made write out an empty needs.txt, and an empty LIST is a real
+    # answer meaning "nothing beyond petting".
+    if "needs" in values:
+        text_pools["needs"] = values.get("needs") or []
 
     err = write_species_files(spec, text_pools)
     if err:
@@ -580,6 +601,11 @@ def update_species(sid, values):
         "disabilities": list(data.get("disabilities") or []),
         "colors": list(data.get("colors") or []),
     }
+    # Needs come from the species' own needs.txt rather than SPECIES_DATA, and
+    # only ride along when this edit actually mentions them -- absent means
+    # "leave the file alone", which is what `only` below enforces for the rest.
+    if "needs" in values:
+        pools["needs"] = values.get("needs") or []
 
     # Simple label fields.
     for key in ("name", "name_plural", "description", "care_action_label",
@@ -723,6 +749,12 @@ def update_species(sid, values):
     if values.get("disabilities") not in (None, ""):
         pools["disabilities"] = _as_lines(values["disabilities"], prose=True)
         touched.add("disabilities")
+    # Needs are a LIST, and an empty one is a real answer ("nothing beyond
+    # petting"), so the test is presence of the key rather than truthiness --
+    # the `not in (None, "")` guard above would read [] as "don't touch it"
+    # and silently ignore somebody clearing their needs.
+    if "needs" in values:
+        touched.add("needs")
 
     err = write_species_files(spec, pools, only=touched)
     if err:

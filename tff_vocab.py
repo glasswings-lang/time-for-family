@@ -1394,7 +1394,10 @@ AFFIRM_WORDS = ("yes", "yep", "yeah", "yup", "y", "correct", "right", "sure",
                 "ok", "okay", "aye", "exactly")
 DENY_WORDS = ("no", "nope", "nah", "naw", "nay", "wrong", "nevermind",
               "never mind", "not that", "not that one", "not it",
-              "no thanks", "nuh uh", "no way", "nada")
+              "no thanks", "nuh uh", "no way", "nada",
+              # How a person says no to a question shaped "does anything
+              # else need doing for them?" -- added with the needs walkthrough.
+              "nothing", "none")
 
 # THE TRAP IN THIS FILE: 'no' is a legitimate right-hand side here ('nuh uh =
 # no'), and it is ALSO in OFF_TARGETS. Reading this file with the generic
@@ -1485,6 +1488,12 @@ CRITTER_FIELD_WORDS = {
     "babies_word": ("babies word", "babies", "baby word"),
     "care_action_label": ("care word", "care", "care action"),
     "growth_pace": ("how they grow", "growth", "grow"),
+    # What this species needs looking after, beyond being petted. Registering
+    # it here is what makes dev/species_questions_smoke go RED until the
+    # make-a-critter walkthrough asks about it -- that guard only guards
+    # fields listed here, so a field could otherwise hide from it by never
+    # being registered. Guard first, then satisfy the guard.
+    "needs": ("what they need", "needs", "looking after", "what needs doing"),
     # The individual life stages. Editable at last: the growth-pace answer is
     # NOT stored -- it multiplies these six once when the species is made and
     # the word is discarded -- so without these a species made "normal" was

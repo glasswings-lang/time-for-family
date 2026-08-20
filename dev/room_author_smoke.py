@@ -191,7 +191,8 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     print("\n4) Auto-pair: a new species offers a room of its own:\n")
 
     do("make a new critter")
-    # The walkthrough asks all 24 of a critter's settings since 2026-08-09,
+    # The walkthrough asks all 25 of a critter's settings (24 since
+    # 2026-08-09, plus what else they need looking after since 08-19),
     # grouped by idea; only the two this test cares about (where they live, and
     # a big litter to fill a room) get real answers.
     do("Glimmer / Glimmers")   # name
@@ -203,6 +204,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("you pick")             # boy/girl words
     do("the water")            # where they live
     do("you pick")             # care action
+    do("nothing")              # anything else they need looking after
     do("you pick")             # how much care they use
     do("fast")                 # growth pace
     do("you pick")             # grown up at
@@ -237,7 +239,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("make a new critter")
     answers = ["Nubbin / Nubbins", "you pick", "brown", "you pick",   # who
                "you pick", "you pick", "you pick",                    # names, style, sexes
-               "indoors", "you pick", "you pick",                     # home, care, appetite
+               "indoors", "you pick", "nothing", "you pick",          # home, care, needs, appetite
                "normal", "you pick", "you pick", "you pick",          # growing up
                "1 to 2", "you pick", "you pick", "you pick",          # babies
                "you pick", "you pick", "you pick",
