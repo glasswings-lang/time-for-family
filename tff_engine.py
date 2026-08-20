@@ -2278,6 +2278,68 @@ def species_needs(species_id):
     return parsed
 
 
+def creature_need_value(cat, need):
+    """Where this creature stands on one of its species' needs, 0..1.
+
+    An absent value means never touched, and what that SHOULD read as depends
+    on the need:
+
+    * a need that DRAINS starts FULL. Inventing "grooming" for cats must not
+      retroactively neglect every cat alive -- exactly the rule
+      reconcile_room_meters follows for a new room meter, and the one the
+      meter_draw scale was chosen for: no existing park may get harsher.
+    * a need that never drains is TRAINING, and starts at nothing, because you
+      have not taught them anything yet.
+
+    So the same absent value means "fine" for grooming and "not started" for
+    sitting, which is what a person would expect of each.
+    """
+    stored = (cat.get("needs") or {}).get(need.get("key"))
+    if stored is not None:
+        try:
+            return max(0.0, min(1.0, float(stored)))
+        except (TypeError, ValueError):
+            pass
+    return 0.0 if not need.get("decay_seconds") else 1.0
+
+
+def decay_creature_needs(state, elapsed_seconds):
+    """Run every ROOM creature's species-declared needs down by the elapsed
+    window. Returns nothing; mutates in place.
+
+    ONE function, called from both apply_elapsed_time and the server's
+    heartbeat. Those are the two copies of the world's clock, and
+    dev/meter_draw_smoke.py exists because a previous pair of them drifted --
+    so this one is shared rather than mirrored, and the smoke pins that
+    calling either route lands in the same place.
+
+    Room creatures only, matching affection exactly: the village is a
+    sanctuary with its meters frozen, and the den is a nursery. Decaying a
+    need for an animal nobody can reach would be a chore you cannot do.
+
+    A need whose decay is 0 is skipped entirely -- that is training, a track
+    that only ever goes up.
+    """
+    if elapsed_seconds <= 0:
+        return
+    by_species = {}
+    for room in state.get("rooms", []):
+        for cat in room.get("creatures", []):
+            sid = cat.get("species", "cat")
+            if sid not in by_species:
+                by_species[sid] = species_needs(sid)
+            needs = by_species[sid]
+            if not needs:
+                continue
+            bag = cat.setdefault("needs", {})
+            for need in needs:
+                rate = need.get("decay_seconds") or 0
+                if rate <= 0:
+                    continue            # never runs out; this is training
+                now_at = creature_need_value(cat, need)
+                bag[need["key"]] = max(0.0, now_at - elapsed_seconds / rate)
+
+
 def reconcile_room_meters(room):
     """Make a room's meters match the meters its TYPE declares. Returns the
     (added, removed) meter keys, so a caller can SAY what happened.
@@ -2756,6 +2818,9 @@ def apply_elapsed_time(state):
         # breeding chances.
         for cat in room["creatures"]:
             cat["affection"] = max(0.0, cat.get("affection", 0.5) - affection_decay)
+    # Whatever else this species says it needs looking after -- from its own
+    # needs.txt, alongside the affection above rather than instead of it.
+    decay_creature_needs(state, elapsed)
     # Also age every creature by elapsed real time — village creatures
     # age too, they're living their lives just not in the player's home.
     # lifecycle_pace divides the elapsed wall-clock seconds so a value of

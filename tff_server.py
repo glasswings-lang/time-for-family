@@ -501,6 +501,11 @@ def tick_world(state, now, timescale=1.0):
     for room in state.get("rooms", []):
         for c in room.get("creatures", []):
             c["affection"] = max(0.0, c.get("affection", 0.5) - aff_dec)
+    # And whatever else each species declares it needs. Deliberately the SAME
+    # function apply_elapsed_time calls, not a mirror of it: the meter loop
+    # above is a hand-copy and carries a comment begging it not to drift, which
+    # is a rule a shared call enforces instead of asking for.
+    E.decay_creature_needs(state, delta)
     # Captured, not discarded: these are the park's own life and the feed is
     # how anyone hears it. Both passes already computed this on every beat.
     new_pairs = _safe(lambda: E.progress_pairing(state, delta)) or []
