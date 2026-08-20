@@ -46,12 +46,25 @@ word for each one:
 ```
 
 Everything in that block is editable by hand tonight, no model involved. The
-need has a name, a label, **its own verb in both tenses**, its own vocabulary
-for every state it can be in, and its own rate. Invent a meter called `hay`
-with `verb_present: "Fork"` and the park will understand `fork the hay` and say
-`Forked the hay` back. That is precisely the shape being asked for, already
-shipping, already load-bearing, already ticking over every room in the live
-park every few seconds.
+need has a name, a label, its own verb in both tenses, its own vocabulary for
+every state it can be in, and its own rate. That is most of the shape being
+asked for, already shipping, already ticking over every room in the live park
+every few seconds.
+
+> **CORRECTION, 2026-08-19, and it matters.** An earlier version of this
+> paragraph said: *invent a meter called `hay` with `verb_present: "Fork"` and
+> the park will understand `fork the hay`.* **That is false, and it was tested
+> only after it had been written down here and repeated in a commit message.**
+> The park answers *"I don't know the word 'fork' yet."*
+>
+> A meter's verb reaches the DISPLAY only — the room line and the confirmation
+> the park says back. **The parser never learns it.** So data can declare a
+> verb and the game cannot hear it, which is a wall running underneath both
+> room meters and species needs, and neither of them clears it today.
+>
+> Left in rather than quietly edited out, because the pattern is the one this
+> project keeps paying for: a confident claim in Markdown that nobody had run.
+> See the `sky` room in CLAUDE.md for the same shape doing real damage.
 
 A **species** declares twenty-seven fields. Here they are, in full:
 
@@ -274,6 +287,34 @@ per-species, per-pair, or per-relationship-tier (`_relation_tier` already knows
 partner / friend / parent / child / sibling); and whether it should ever reach
 zero-cost, or only slow things down. **The last one is a value question, not a
 mechanical one** — a room that needs you never is a room you stop visiting.
+
+## The wall the last slice actually hits
+
+Making needs *playable* means two things: seeing one, and raising one. The
+first is small. The second turned out to be the harder half, for a reason that
+was not visible until it was run:
+
+**A verb declared in data cannot reach the parser.** Verbs come from
+`tff_vocab.verb_word_map()`; a room meter's `verb_present` and a species need's
+`you say:` are both just strings that get printed. So `brush` will be shown to
+the player as the word for the thing, and typing it will be answered with "I
+don't know the word 'brush' yet" — which is the two-way-words failure exactly:
+the file says a word and the game won't hear it.
+
+**This is not a needs problem.** It is equally true of room meters today, and
+has been since meters had verbs. Fixing it once serves both, and it is the
+piece that turns "needs exist" into "needs are playable":
+
+1. collect every verb declared in data — room meter verbs across loaded room
+   types, need verbs across loaded species
+2. let the parser resolve them, without letting one shadow a shipped verb
+3. route each to the right action on the right target
+4. and the smoke that matters: **a word invented in a file is understood by the
+   game**, in both directions, for a meter AND for a need
+
+Until that lands, needs should NOT be shown to the player. Showing a need
+draining with no way to raise it is worse than not showing it — it is a chore
+you can watch and cannot do, which is the opposite of what this game is.
 
 ## Open decisions — Moss's, not a maintainer's
 
