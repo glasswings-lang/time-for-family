@@ -151,6 +151,7 @@ SURFACED = {
     "tff_room_author.py:_DEFAULT_METER_LABELS": "text/new_room/meters.txt",
     "tff_vocab.py:CATALOG_VERB_GROUPS": "park_words/actions.txt (real editable lines)",
     "tff_vocab.py:CRITTER_FIELD_WORDS": "park_words/critter_fields.txt (typed words AND printed labels)",
+    "tff_vocab.py:IRREGULAR_PAST": "park_words/past_tense.txt (the action words that aren't just +ed)",
     "tff_vocab.py:NEED_FIELD_WORDS": "park_words/needs_fields.txt (the labels down the left of a species' needs.txt)",
     "tff_vocab.py:ROOM_FIELD_WORDS": "park_words/room_fields.txt (typed words AND printed labels)",
     # --- text/, the content pools the game prints ---
@@ -305,6 +306,7 @@ INTERNAL = {
     # them are surfaced (park_words/placeholders.txt) and translatable.
     "tff_vocab.py:PLACEHOLDER_BRACKETS": "which brackets count as a fill-in -- a rule",
     "tff_vocab.py:_PLURALS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_PAST_CACHE": "mtime/data cache dict",
     "tff_play.py:change|give|go": "canonical group ids skipped when building the offered-verb list, not words",
 }
 

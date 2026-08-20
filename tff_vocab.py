@@ -1272,6 +1272,66 @@ IRREGULAR_PLURALS = {
     "baby": "babies", "adult": "adults", "elder": "elders",
 }
 
+# Verbs whose past tense isn't just "+ed". Exactly the same idea as
+# IRREGULAR_PLURALS above, and for the same reason: a species' needs.txt names
+# the action ("you say: feed") and the park has to say it back ("Fed the
+# chickens"). The mechanical rules -- doubling, and conjugating the head of a
+# phrasal verb -- live in code because they are rules. These are words.
+IRREGULAR_PAST = {
+    "feed": "fed", "leave": "left", "sing": "sang", "sit": "sat",
+    "give": "gave", "take": "took", "make": "made", "hold": "held",
+    "feel": "felt", "keep": "kept", "sweep": "swept", "read": "read",
+    "put": "put", "let": "let", "cut": "cut", "set": "set",
+}
+
+_PAST_CACHE = {"mtime": None, "data": None}
+
+
+def _past_tense_seed():
+    L = [
+        "# Past tenses -- the action words that DON'T just take an '-ed'.",
+        "#",
+        "# A species' needs.txt says what you call doing something:",
+        "#     you say: feed",
+        "# and the park has to say it back afterwards -- 'Fed the chickens'.",
+        "# Most work themselves out. These are the awkward ones.",
+        "#",
+        "# Each line is:   doing it = done it",
+        "#   feed = fed",
+        "#   sing = sang",
+        "#   feed = off        (go back to the plain '-ed' rule)",
+        "#",
+        "# You don't need a line for 'pet' (petted) or 'chat with'",
+        "# (chatted with) -- those follow rules the game already knows.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    for one, done in IRREGULAR_PAST.items():
+        L.append(f"{one} = {done}")
+    L += ["#", "# --- Your own go below ---", "#   e.g.   forage = foraged", ""]
+    return "\n".join(L)
+
+
+def past_tense_words(vocab_dir, seed=True):
+    """{doing it: done it} from park_words/past_tense.txt (mtime-cached)."""
+    path = Path(vocab_dir) / "past_tense.txt"
+    if seed:
+        seed_file(path, _past_tense_seed())
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return dict(IRREGULAR_PAST)
+    if _PAST_CACHE["mtime"] == mtime and _PAST_CACHE["data"] is not None:
+        return _PAST_CACHE["data"]
+    overrides, removed = parse_map_file(path)
+    merged = {k: v for k, v in IRREGULAR_PAST.items() if k not in removed}
+    merged.update({k: v for k, v in overrides.items() if v})
+    _PAST_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
 _PLURALS_CACHE = {"mtime": None, "data": None}
 
 

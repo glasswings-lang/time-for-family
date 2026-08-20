@@ -97,6 +97,28 @@ def main():
           "and a stated one wins, for the ones -ed gets wrong",
           got["tidying"]["verb_past"])
 
+    print("\nthe past tense against the REAL shipped action words")
+    # The gate for this feature was "can petting be written in the new format".
+    # These eleven are what the twenty-one shipped species actually put in
+    # care_action_label today, so they are exactly what a needs.txt will carry.
+    # The first draft's plain "+ed" got four wrong -- including 'Pet', which
+    # nine species use, making it the commonest word in the game to mangle:
+    # 'Peted', 'Feeded', 'chat withed', 'Leave giftsed'.
+    real = {"chat with": "chatted with", "Visit": "Visited",
+            "Leave gifts": "Left gifts", "Pet": "Petted", "Feed": "Fed",
+            "Dust-bathe": "Dust-bathed", "Greet": "Greeted", "Mist": "Misted",
+            "Watch": "Watched", "Cuddle": "Cuddled", "Tend": "Tended"}
+    wrong = {v: E.past_tense(v) for v, want in real.items()
+             if E.past_tense(v) != want}
+    check(not wrong and len(real) == 11,
+          "every action word the shipped species use says itself back "
+          "correctly", str(wrong))
+    check(E.past_tense("visit") == "visited",
+          "and a longer verb is NOT doubled -- 'visited', not 'visitted'",
+          E.past_tense("visit"))
+    check(E.past_tense("greet") == "greeted",
+          "nor one with two vowels together", E.past_tense("greet"))
+
     print("\nforgiving where a person is careless")
     messy = ("# what a cat needs\n"
              "Grooming:\n"

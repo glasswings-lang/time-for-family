@@ -2138,6 +2138,59 @@ def _need_line_fields():
 _NEED_NEVER = "never"
 
 
+def past_tense(verb):
+    """'brush' -> 'brushed', 'pet' -> 'petted', 'chat with' -> 'chatted with'.
+
+    So a species' needs.txt only has to say what you CALL doing something and
+    the park can say it back afterwards. Three layers, in the order English
+    actually works:
+
+      1. The player's own list (park_words/past_tense.txt) -- the truly
+         irregular ones. Same split as pluralize and plurals.txt: rules in
+         code, words in a file.
+      2. A phrasal verb conjugates its HEAD and keeps the rest. Real labels
+         this matters for: 'chat with' -> 'chatted with', 'leave gifts'.
+         Without it the shipped species read 'chat withed'.
+      3. Doubling: a one-syllable verb ending consonant-vowel-consonant
+         doubles it. 'pet' -> 'petted', which the plain rule made 'peted' --
+         and 'Pet' is the shipped action for nine of the twenty-one species,
+         so this was the commonest word in the game to get wrong.
+
+    Deliberately does not try to be clever about stress in longer words
+    ('visit' -> 'visited', not 'visitted'): a wrong guess there is what the
+    file in layer 1 is for.
+    """
+    if not verb:
+        return verb
+    try:
+        import tff_vocab
+        irregular = tff_vocab.past_tense_words(TEXT_DIR / "park_words")
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        irregular = dict(tff_vocab.IRREGULAR_PAST)
+
+    def one_word(w):
+        hit = irregular.get(w.lower())
+        if hit:
+            return hit.capitalize() if w[:1].isupper() else hit
+        low = w.lower()
+        if low.endswith("e"):
+            return w + "d"
+        # One syllable, ending consonant-vowel-consonant -> double it.
+        # 'greet' has two vowels together, so it stays 'greeted'.
+        vowels = "aeiou"
+        if (len(low) >= 3 and sum(c in vowels for c in low) == 1
+                and low[-1] not in vowels and low[-1] not in "wxy"
+                and low[-2] in vowels and low[-3] not in vowels):
+            return w + w[-1] + "ed"
+        return w + "ed"
+
+    parts = verb.split()
+    if len(parts) > 1:
+        return " ".join([one_word(parts[0])] + parts[1:])
+    return one_word(verb)
+
+
 def _parse_needs_text(text):
     """Read a needs.txt into the same shape a room type's meters have.
 
@@ -2188,9 +2241,7 @@ def _parse_needs_text(text):
             # No readable "runs out after" -- skip it rather than invent a rate.
             return
         if need["verb_past"] == "Tended" and need["verb_present"] != "Tend":
-            # Work the past tense out, so the common case never has to say it.
-            v = need["verb_present"]
-            need["verb_past"] = v + ("ed" if not v.lower().endswith("e") else "d")
+            need["verb_past"] = past_tense(need["verb_present"])
         needs.append(need)
 
     for line in (text or "").splitlines():
