@@ -244,6 +244,37 @@ are the same shape, and building the needs table well is what makes them cheap.
 
 ---
 
+## Animals looking after each other (captured 2026-08-19, not yet designed)
+
+Moss's idea, written down mid-conversation so it wasn't lost. Recorded here
+because it arrived as a fully-formed shape and because it answers a mechanical
+problem the needs work is about to have.
+
+**The idea.** Animals groom each other. Depending on what they are and how the
+species get on, that is a place to put interactions between animals that aren't
+friendship — the thing a room is *doing* while you stand in it, feeding the
+ambient observations rather than leaving them decorative.
+
+**Why it is more than flavour.** It caps decay in a crowded room. A room with a
+hundred cats in it is a hundred creatures' worth of grooming to keep up with,
+and that is a lot — it would turn a big happy room into a chore, which is
+squarely against cozy-by-default. If animals tend each other, a full room
+partly looks after itself and a lone animal needs you more.
+
+**The symmetry worth noticing.** `room_meter_load` already scales a ROOM's
+meters by how many live there — more animals, faster drain. This is the
+mirror image for a CREATURE's needs: more animals who can tend each other,
+*slower* drain. Same input, opposite sign, and the two together mean a big room
+costs more in bowls and less in brushing. That feels right and is worth
+prototyping before anything more elaborate.
+
+**Not designed. Open questions if it gets picked up:** which needs can be met
+by another animal (grooming yes, training obviously not); whether it is
+per-species, per-pair, or per-relationship-tier (`_relation_tier` already knows
+partner / friend / parent / child / sibling); and whether it should ever reach
+zero-cost, or only slow things down. **The last one is a value question, not a
+mechanical one** — a room that needs you never is a room you stop visiting.
+
 ## Open decisions — Moss's, not a maintainer's
 
 1. **Do a species' needs live on the species, on the room, or both?** A cat
