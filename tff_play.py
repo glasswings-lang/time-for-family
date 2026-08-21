@@ -2810,6 +2810,46 @@ def _multiword_verb(text):
     return None
 
 
+def tend_need(save_path, key, target_phrase="", who=""):
+    """Do one of the things a species declares it needs -- `brush the cats`.
+
+    The need is named by the VERB, so what follows is WHO, never what. Empty
+    means everyone here, matching a bare `pet`.
+    """
+    state = _load(save_path)
+    loc = _here_room(state, who)
+    if loc is None:
+        return _say("need_nowhere",
+                    "Go into a room first -- say 'go to <room>' and then try "
+                    "again.")
+    tail = _strip_lead((target_phrase or "").strip().lower(),
+                       ("the", "a", "an", "some", "my", "all")).strip()
+    here = [c for c in loc.get("creatures", [])
+            if any(n.get("key") == key
+                   for n in tff_engine.species_needs(c.get("species", "cat")))]
+    if tail:
+        named = [c for c in here if _name_key(c.get("name", "")) == _name_key(tail)]
+        if named:
+            here = named
+    if not here:
+        return _say("need_nobody",
+                    "No one in {room} needs that doing.",
+                    room=loc.get("name", "here"))
+    need = next((n for n in tff_engine.species_needs(
+        here[0].get("species", "cat")) if n.get("key") == key), {})
+    for c in here:
+        tff_engine.tend_creature_need(c, key)
+    _save(state)
+    # The park says it back in the file's own past-tense word -- the other half
+    # of a two-way word file, and the whole reason data verbs exist.
+    return _say("need_tended", "{done} {who}.",
+                done=(need.get("verb_past") or "Tended").capitalize(),
+                who=_join_readable([c.get("name", "?") for c in here[:6]])
+                + ("" if len(here) <= 6 else _say("need_and_more",
+                                                  " and {n} more",
+                                                  n=len(here) - 6)))
+
+
 def _data_verb_action(verb):
     """A callable(save_path, rest, who) for a verb the CONTENT declares, or
     None if the content doesn't claim that word.
@@ -2849,6 +2889,12 @@ def _data_verb_action(verb):
             return care(save_path, (tail + " " + key).strip() if tail else key,
                         mode="meters", who=who)
         return _do
+    if claimed.get("kind") == "need":
+        key = (claimed.get("key") or "").strip().lower()
+
+        def _do_need(save_path, rest, who=""):
+            return tend_need(save_path, key, (rest or "").strip(), who=who)
+        return _do_need
     return None
 
 
@@ -6640,6 +6686,14 @@ def care(save_path, room, mode="both", who=""):
     before_map = {c.get("id"): c.get("affection", 0.5) for c in petted}
     for c in petted:
         pet_cat(state, target["id"], c["id"], amount=_MASS_CARE_AFFECTION)
+        # Whatever else this species says it needs. Alongside affection rather
+        # than instead of it -- a bundled `care` was always "everything in this
+        # room", and a need that `care` skipped would be a chore with no bulk
+        # way to do it, which is how you get a room you stop visiting.
+        for _n in tff_engine.species_needs(c.get("species", "cat")):
+            if _n.get("decay_seconds"):      # training is taught, not tended
+                tff_engine.tend_creature_need(c, _n["key"],
+                                              amount=_MASS_CARE_AFFECTION)
     _save(state)
     # Meters-only reply (refill / fill / feed / clean).
     if mode == "meters":

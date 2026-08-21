@@ -2371,6 +2371,29 @@ def species_needs(species_id):
     return parsed
 
 
+def tend_creature_need(cat, key, amount=0.34):
+    """Raise one creature's need by `amount`, and say where it landed.
+
+    The twin of pet_cat, for everything a species declares beyond petting. The
+    default is a third, so three goes fill an empty one -- caring for a whole
+    room shouldn't be one keystroke, and shouldn't be twenty either.
+
+    Reads through creature_need_value, so a need nobody has touched starts from
+    the right place: full if it drains, nothing if it's training. Without that,
+    the first `brush` on a fresh cat would jump it from 0 to a third and read
+    as though the animal had been neglected all along.
+    """
+    needs = [n for n in species_needs(cat.get("species", "cat"))
+             if n.get("key") == key]
+    if not needs:
+        return None
+    need = needs[0]
+    bag = cat.setdefault("needs", {})
+    was = creature_need_value(cat, need)
+    bag[key] = min(1.0, was + max(0.0, amount))
+    return bag[key]
+
+
 def data_declared_verbs():
     """{the word: what it tends} for every verb the CONTENT declares.
 
@@ -5124,6 +5147,25 @@ def _status_line_for(cat):
     # format_announcement returns "" for a blanked template). See the
     # 'status_*' block in tff_announcements.
     parts = []
+    # What this species needs looking after, in its own words. Shown on the
+    # single-creature view only: a room listing that carried every need for
+    # every animal would be the wall the roll-call caps exist to prevent.
+    for need in species_needs(cat.get("species", "cat")):
+        at = creature_need_value(cat, need)
+        if need.get("decay_seconds"):
+            word = (need.get("full_word") or "full") if at > 0.66 else (
+                (need.get("low_word") or "low on") if at > 0.25
+                else (need.get("empty_word") or "empty"))
+        else:
+            # Training: a track that only goes up, so "full" would be an odd
+            # word for it. Say how far along, in plain thirds.
+            word = ("not started" if at <= 0.01 else
+                    "coming along" if at < 0.66 else "got it")
+        _p = format_announcement("status_need",
+                                 label=need.get("label") or need.get("key"),
+                                 state=word)
+        if _p:
+            parts.append(_p)
     # The player's own hours, not the creature's -- see cat_age_real_seconds.
     age = int(cat_age_real_seconds(cat))
     if age <= 0:

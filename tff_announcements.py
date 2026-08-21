@@ -75,6 +75,12 @@ DEFAULT_ANNOUNCEMENTS = {
     # and -- worse -- unreadable, which is why the header and the value wording
     # matter as much as the change itself.
     "critter_bad_duration": "Try a length of time, like '2 hours' or '3 days'.",
+    "status_need": "{label}: {state}.",
+    "need_tended": "{done} {who}.",
+    "need_nobody": "No one in {room} needs that doing.",
+    "need_nowhere":
+        "Go into a room first -- say 'go to <room>' and then try again.",
+    "need_and_more": " and {n} more",
     "make_species_ask_needs":
         "Besides that, does anything else need doing for them? Each one is "
         "three things: what it is, what you call doing it, and how long until "
@@ -2549,6 +2555,14 @@ _ANNOUNCEMENT_DOCS = {
     "make_room_recipe_unknown_near": "{item} = what they typed, {near} = the "
                                      "closest real item",
     "make_room_recipe_empty": "(no placeholders)",
+    "status_need":
+        "{label} = the need's name from the species' needs.txt; "
+        "{state} = the word for where it stands, also from that file",
+    "need_tended": "{done} = the past-tense word from the species' needs.txt "
+        "('Brushed'); {who} = who you did it to",
+    "need_nobody": "{room} = where you are",
+    "need_nowhere": "(no placeholders)",
+    "need_and_more": "{n} = how many more went unnamed",
     "make_species_ask_needs":
         "(no placeholders) -- the walkthrough question for what a species "
         "needs looking after, beyond petting",
