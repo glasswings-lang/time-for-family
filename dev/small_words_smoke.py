@@ -129,7 +129,8 @@ def main():
     check("the cottage" in reply and "Indoor 1" in reply,
           "'remember' names the room -- so a 'remember: help' alias did not "
           "hijack it", reply[:90])
-    check("Type a command in plain words" not in reply,
+    check("the cottage" in reply
+          and "Type a command in plain words" not in reply,
           "...and the reply is not the help text the alias points at",
           reply[:70])
     check("- describe" not in reply and "look  " not in reply,

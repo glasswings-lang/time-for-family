@@ -1254,6 +1254,94 @@ def _write_default_file(path, header, defaults):
                 f.write(entry + "\n")
 
 
+def _handed_over_path():
+    """Where we record what the game has already offered this park."""
+    return USER_DATA_DIR / "_shipped_content.json"
+
+
+def hand_over_new_shipped_content():
+    """Give a park that already exists any species or room type the game has
+    started shipping since. Returns {"species": [ids], "room_types": [ids]}
+    for whatever actually arrived.
+
+    **The gap this closes.** ensure_user_data_dir fills in whole missing
+    subtrees and stops there: `user_data/types/species` exists, so it skips it
+    and never looks inside. A species added to assets/ therefore reached
+    nobody who had ever played -- not its spec, not its names, not the animal
+    at all -- and the only route in was somebody copying files by hand. Moss
+    asked for the obvious thing: take whatever is in the folder.
+
+    **Why the obvious thing needs a memory.** Deleting a species removes it
+    from user_data. A pass that simply copies anything missing would put it
+    back on the next launch, and the next, and the next. So this keeps a record
+    of every id it has ever handed over: an id in the record and absent from
+    the park was DELETED and stays deleted; an id in neither is genuinely new.
+
+    **The cautious first run is load-bearing**, exactly as it is for
+    announcements and for the text top-up. With no record yet we cannot tell a
+    species you deleted from one you never had, so we write the record and
+    hand over nothing. That makes this strictly better than what came before
+    and never worse: a park that is missing something today goes on missing it
+    (copy it in by hand, as always), and everything shipped from now on
+    arrives by itself.
+
+    Never overwrites. A file you already have is yours, untouched.
+    """
+    out = {"species": [], "room_types": []}
+    record, first_run = {}, False
+    path = _handed_over_path()
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            record, first_run = {}, True
+    except (OSError, ValueError):
+        first_run = True
+
+    # (kind, shipped specs, live specs, shipped text dir, live text dir)
+    kinds = [
+        ("species", ASSETS_TYPES_DIR / "species", TYPES_DIR / "species",
+         ASSETS_TEXT_DIR / "species", TEXT_DIR / "species"),
+        ("room_types", ASSETS_TYPES_DIR / "room_types",
+         TYPES_DIR / "room_types", None, None),
+    ]
+    for kind, src_dir, dest_dir, src_text, dest_text in kinds:
+        known = set(record.get(kind) or [])
+        if not src_dir.exists():
+            record[kind] = sorted(known)
+            continue
+        for spec in sorted(src_dir.glob("*.json")):
+            sid = spec.stem
+            if first_run or sid in known:
+                known.add(sid)          # already yours, or already refused
+                continue
+            known.add(sid)
+            try:
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                if not (dest_dir / spec.name).exists():
+                    shutil.copy2(spec, dest_dir / spec.name)
+                # Its words come with it. Without them a new animal arrives
+                # with no names, no descriptions and no needs -- which reads
+                # exactly like a broken install.
+                if src_text is not None:
+                    words = src_text / sid
+                    if words.is_dir():
+                        dest_words = dest_text / sid
+                        dest_words.mkdir(parents=True, exist_ok=True)
+                        for f in sorted(words.glob("*.txt")):
+                            if not (dest_words / f.name).exists():
+                                shutil.copy2(f, dest_words / f.name)
+                out[kind].append(sid)
+            except OSError:
+                known.discard(sid)      # couldn't land it; offer again later
+        record[kind] = sorted(known)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    except OSError:
+        pass                            # a park that can't record just retries
+    return out
+
+
 def ensure_user_data_dir():
     """Populate user_data/ from shipped assets/ on first launch (or after
     a folder gets nuked). Idempotent — only fills what's missing.
@@ -1301,6 +1389,15 @@ def ensure_user_data_dir():
                 shutil.copytree(child, target)
             else:
                 shutil.copy2(child, target)
+    # ...and one level further down, where the whole-subtree rule above can't
+    # reach: a species or room type the game started shipping after this park
+    # was made. That needs a memory of what has already been offered, so a
+    # species somebody deleted doesn't climb back in every launch. See
+    # hand_over_new_shipped_content.
+    try:
+        hand_over_new_shipped_content()
+    except Exception:                   # pragma: no cover
+        pass                            # never let this stop a park opening
 
 
 def _migrate_flat_text_files():

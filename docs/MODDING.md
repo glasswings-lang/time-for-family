@@ -31,6 +31,7 @@ This used to be "restart the game". It mostly isn't any more:
 | Name / description / colour pools, `announcements.txt` | Say **`reload`**. |
 | A sound file | Relaunch the console. |
 | The game's Python | Restart the game — or, if you play on a server, **restart the server**. `reload` will not do it. |
+| A species or room type newly added to `assets/` | Next time the game starts — see [Installing into a park that already exists](#installing-into-a-park-that-already-exists). |
 
 `reload` re-reads every definition from disk and tells you what it found. It
 never touches your save.
@@ -1139,16 +1140,18 @@ English ones off, adds its own, and its `needs.txt` files read in French.
 > question the walkthrough asks when you `make a new critter`. Both understand
 > the same words, and both write this same file.
 
-> **There is no top-up for a needs.txt**, deliberately. Every other file under
+> **A needs.txt comes along when a species first arrives, and not after
+> that.** The file is copied in whole with the rest of the species. What
+> doesn't happen is a LATER change to it reaching a park that already has one
+> — and that is deliberate. Every other file under
 > a species is a pool — one entry per line — and the game can append what it
 > has started shipping since your copy was written. A need is three labelled
 > lines that only mean anything together, and merging one line-wise loses
 > pieces of it silently: ship a new need whose rate line matches one already in
 > your file and the rate is dropped as "already there", leaving a need the game
 > then ignores while you can see it sitting in the file. So a `needs.txt` added
-> to a shipped species later reaches **new parks only**. If you want one for a
-> park that already exists — including your own — copy the file across by hand,
-> the same as you would a species JSON.
+> to a species somebody ALREADY has reaches nobody. Copy that one across by
+> hand.
 
 ### 4. Make the matching room type
 
@@ -1716,25 +1719,29 @@ that file.
 
 ### Installing into a park that already exists
 
-**A player who has already played won't get your species just by dropping it
-into `assets/`.** `user_data/` is filled in from `assets/` on first launch and
-for whole subtrees that are missing — and since they already have a
-`user_data/types/species/` folder, the loop skips it and never looks inside.
-Your file sits in `assets/` doing nothing, which reads exactly like a broken
-mod.
+**It just arrives.** Drop the species JSON into `assets/types/species/` and its
+text folder into `assets/text/species/`, and the next time someone opens their
+park it is there — spec, names, descriptions, `needs.txt` and all. Same for a
+new room type. You don't have to touch `user_data/` and nor do they.
 
-So the install instruction to give people is **copy, don't wipe**:
+Two rules it follows, both of which matter:
 
-```
-copy  assets/types/species/<your-species>.json   ->  user_data/types/species/
-copy  assets/text/species/<your-species>/        ->  user_data/text/species/
-```
+- **A species you deleted never comes back.** The game keeps a note of every
+  one it has handed you (`user_data/_shipped_content.json`). Something in that
+  note and missing from your park was deleted on purpose, and it is left
+  alone — for good. Only an id the game has never given you counts as new.
+- **Nothing you already have is overwritten.** Ever. Your names, your
+  wording, your edits are yours.
 
-then say `reload` in the game. It'll appear in `species` straight away.
+> **The first time this ran in an existing park it handed over nothing**, and
+> that is deliberate rather than a bug. With no note yet, a species you deleted
+> and a species you never had look exactly the same, and guessing wrong means
+> resurrecting something you got rid of. So the first pass just writes the note
+> down. Anything shipped from then on arrives by itself; anything already
+> missing at that moment stays missing, and is copied in by hand as before.
 
 > **Please don't tell anyone to delete `user_data/`.** It is the whole of their
 > park's words — every name they've written, every message they've reworded,
-> every word they've taught the game. Two files copied across does the same job
-> and costs them nothing.
+> every word they've taught the game.
 
 Have fun.
