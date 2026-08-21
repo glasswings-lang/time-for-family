@@ -624,7 +624,9 @@ def main():
     check("what does it take to build" in r.lower(),
           "...it answers, then asks the question again", r[-90:])
     r = do("skip")
-    check("don't know the word" not in r.lower(),
+    # 'skip' is the LAST answer, so the positive is that it finished -- the
+    # reply names the room it just made.
+    check("nook" in r.lower() and "don't know the word" not in r.lower(),
           "...and the walkthrough is still there to finish", r[:80])
 
     # The catalogs -- what the park HAS, listed. The pattern was consistent
@@ -1060,7 +1062,8 @@ def main():
     r = do("words all")
     check("Doing words -- how you ask" in r,
           "the name of a word file is itself a word you can change", r[:70])
-    check("what a kin does" not in r, "...and the shipped one is gone", r[:70])
+    check("Doing words -- how you ask" in r and "what a kin does" not in r,
+          "...and the shipped one is gone", r[:70])
     if _old_wf is None:
         _A_wf.ANNOUNCEMENTS.pop("wordfile_actions", None)
     else:
@@ -1260,7 +1263,7 @@ def main():
     check("couldn't find" not in r.lower() and "couldn't tell" not in r.lower(),
           "'care for adult cats' (no determiner) -> resolves as a group", r[:80])
     r = do("care for cats from Cozy Room")
-    check("couldn't find" not in r.lower(),
+    check("cozy room" in r.lower() and "couldn't find" not in r.lower(),
           "'from <room>' understood as 'in <room>'", r[:80])
     r = do("care for 1 cat from Cozy Room")
     check("couldn't find" not in r.lower() and "couldn't tell" not in r.lower(),
@@ -1429,8 +1432,10 @@ def main():
           "'little ones' -> the baby group")
     check(tff_play._parse_collective_scope("little guys") == "babies",
           "'little guys' -> the baby group")
-    check(tff_play._parse_collective_scope("everyone") == "",
-          "'everyone' still means the whole park")
+    check(tff_play._parse_collective_scope("little guys") == "babies"
+          and tff_play._parse_collective_scope("everyone") == "",
+          "'everyone' still means the whole park -- while a real group word "
+          "beside it still resolves, so this isn't a dead resolver")
 
     # --- hand-editable group words (park_words/groups.txt) ---
     _gv = pathlib.Path(tempfile.mkdtemp())
@@ -1472,8 +1477,10 @@ def main():
               "hand-added 'hutch = outdoor' resolves for build/convert")
         # Group scoping must NOT pick up loose synonyms (a creature named
         # 'Wild' shouldn't be read as the glade room type).
-        check(tff_play._as_room_type("wild") is None,
-              "group scoping ignores loose synonyms ('wild' is not a room type)")
+        check(tff_play._as_room_type("hutch") == "outdoor"
+              and tff_play._as_room_type("wild") is None,
+              "group scoping ignores loose synonyms ('wild' is not a room "
+              "type) -- while a real one beside it still resolves")
         check(tff_play._as_room_type("hutch") == "outdoor",
               "...but a TAUGHT room-type word does resolve in group scoping")
 
@@ -1566,7 +1573,7 @@ def main():
           "a bare room name with no verb walks you there", r[:90])
     # ...and the natural words for stepping back out work outside a walkthrough.
     r = fy("out")
-    check("i don't know" not in r.lower(),
+    check("park" in r.lower() and "i don't know" not in r.lower(),
           "'out' steps back to the park (not an unknown word)", r[:90])
 
     # --- 'lonely' means ALONE, not merely unpetted -------------------------
@@ -1744,7 +1751,7 @@ def main():
         r = fy("memorial")
         check("showing" in r.lower(),
               "a long memorial paginates instead of capping", r[:90])
-        check("more before them" not in r.lower(),
+        check("showing" in r.lower() and "more before them" not in r.lower(),
               "...so nobody is dropped off the end", r[:90])
         r2 = fy("next")
         check("showing" in r2.lower() and r2 != r,
@@ -1765,8 +1772,9 @@ def main():
     # and would have made EVERY command starting with 'the' run that action.
     # Refused on write AND filtered on read, so old poisoned data can't fire.
     tff_play._learn_alias("verbs", "the", "look")
-    check(tff_play._effective_aliases()["verbs"].get("the") is None,
-          "a structural word ('the') can never be taught as a verb")
+    check(isinstance(tff_play._effective_aliases().get("verbs"), dict)
+          and tff_play._effective_aliases()["verbs"].get("the") is None,
+          "a structural word ('the') can never be taught as a verb -- and there IS an alias store, so it was refused rather than absent")
     r = fy("the front yard")
     check("front yard" in r.lower(),
           "...so 'the <room>' still means that room, not a learned action",
@@ -1790,8 +1798,10 @@ def main():
         kf = _kv / "room_types.txt"
         kf.write_text(kf.read_text(encoding="utf-8") + "\nyard = off\n",
                       encoding="utf-8")
-        check("yard" not in tff_play._kind_words(True),
-              "'yard = off' turns off a shipped kind-word (built-ins are editable)")
+        check(tff_play._kind_words(True)
+              and "yard" not in tff_play._kind_words(True),
+              "'yard = off' turns off a shipped kind-word (built-ins are "
+              "editable) -- the other kind words are still there")
     finally:
         tff_play.set_vocab_dir(None)
 
@@ -1805,8 +1815,10 @@ def main():
         avf = _vv / "actions.txt"
         avf.write_text(avf.read_text(encoding="utf-8")
                        + "\ndig = off\nexcavate = dig\n", encoding="utf-8")
-        check("dig" not in tff_play._known_verb_tokens_now(),
-              "'dig = off' removes 'dig' from the typed-verb set")
+        check("look" in tff_play._known_verb_tokens_now()
+              and "dig" not in tff_play._known_verb_tokens_now(),
+              "'dig = off' removes 'dig' from the typed-verb set -- while the "
+              "rest of the verbs are still in it")
         r = do("dig 3")
         check("dug" not in r.lower() and "did you mean 'dig'" not in r.lower(),
               "'dig = off': typing 'dig' no longer digs and isn't suggested back",
@@ -1840,7 +1852,7 @@ def main():
         nums = tff_play._number_words()
         check(nums.get("dozen") == 12,
               "hand-added 'dozen = 12' loads as a number word")
-        check("ten" not in nums,
+        check(nums.get("dozen") == 12 and "ten" not in nums,
               "'ten = off' turns off a shipped number word")
         check(tff_play._peel_count(["dozen", "cats"]) == (12, ["cats"]),
               "a taught number word is read as a count ('dozen cats' -> 12)")
@@ -1869,18 +1881,20 @@ def main():
         check("ousuisje" in tff_play._looking_words("whereami"),
               "hand-added 'ousuisje = whereami' asks where you are")
         r = do("ousuisje")
-        check("i don't know" not in r.lower(),
+        check(bool(r.strip()) and "i don't know" not in r.lower(),
               "...and typing it actually answers where you are", r[:70])
         check("dream up" in tff_play._creation_leads(),
               "hand-added 'dream up = start' begins a make")
         r = do("wander to Cozy Room")
-        check("i don't know" not in r.lower(),
+        check("cozy room" in r.lower() and "i don't know" not in r.lower(),
               "hand-added 'wander to = in' walks you into a room", r[:70])
         # Turning a shipped one off works too.
         lf.write_text(lf.read_text(encoding="utf-8") + "\nabout = off\n",
                       encoding="utf-8")
-        check("about" not in tff_play._looking_words("park"),
-              "'about = off' turns off a shipped looking word")
+        check(tff_play._looking_words("park")
+              and "about" not in tff_play._looking_words("park"),
+              "'about = off' turns off a shipped looking word, and the rest "
+              "of them are still there")
     finally:
         do("leave")          # 'wander to' stepped us in; don't leave the
         tff_play.set_vocab_dir(None)   # later whole-park checks standing inside
@@ -1932,8 +1946,10 @@ def main():
     check("others settle in" in phrase and len(phrase) < 300,
           "bulk care summarises past the roll-call cap (no wall)", phrase[:80])
     small = [tff_engine.new_creature("cat", "F") for _ in range(2)]
-    check("others settle in" not in tff_play._pet_reactions_phrase(small),
-          "a small group still gets named, not summarised")
+    _small_phrase = tff_play._pet_reactions_phrase(small)
+    check(bool(_small_phrase.strip())
+          and "others settle in" not in _small_phrase,
+          "a small group still gets named, not summarised", _small_phrase[:80])
 
     # --- round-trip: the game names these, so you can act on them by name ---
     r = do("care for the village")
@@ -2011,7 +2027,9 @@ def main():
     # --- creation-word mapper: 'make a room' / 'create a species' open the
     #     right wizard; plain 'build <type>' must NOT ---
     r = do("build aquatic")
-    check("what's it called" not in r.lower(),
+    check(("built" in r.lower() or "materials" in r.lower()
+           or "dig" in r.lower())
+          and "what's it called" not in r.lower(),
           "'build aquatic' stays plain building, not the make-a-room wizard",
           r[:60])
     r = do("make a new room")
@@ -2167,7 +2185,7 @@ def main():
     # hijack guard: an ordinary sentence that merely contains 'let' is NOT
     # swallowed by the new command.
     r = dpl("let me look at the cats")
-    check("can live" not in r.lower(),
+    check(bool(r.strip()) and "can live" not in r.lower(),
           "'let me look at the cats' isn't mistaken for a let-live command", r[:90])
 
     # --- 'you are here': stepping into rooms, and per-room looking. Drives a
@@ -2672,7 +2690,7 @@ def main():
           r[:90])
     for _c in ("list here", "care here", "expand here by 2"):
         r = tff_play.command(_ws2, _c, who="W")
-        check("no room called" not in r.lower(),
+        check(bool(r.strip()) and "no room called" not in r.lower(),
               "'%s' knows where here is" % _c, r[:90])
     # ...and out in the park, 'here' isn't a typo -- it's just not anywhere yet.
     tff_play.command(_ws2, "leave", who="W")
@@ -2723,7 +2741,7 @@ def main():
     # A room really named after a direction must still win.
     tff_play.command(_cs, "rename Indoor 1 to North", who="C")
     r = tff_play.command(_cs, "go to North", who="C")
-    check("no compass" not in r.lower(),
+    check("north" in r.lower() and "no compass" not in r.lower(),
           "a room actually named North still beats the compass word", r[:110])
 
     # --- a park never grows behind your back -------------------------------
@@ -2787,7 +2805,7 @@ def main():
         _groom["creatures"].append(_gc)
     tff_play._save(_gst)
     _big = tff_play.command(_gs, "look Indoor 1", who="G")
-    check("\n  - " not in _big,
+    check("Indoor 1" in _big and "\n  - " not in _big,
           "a 300-creature room doesn't roll-call a single resident",
           _big[:160])
     check(len(_big) < 400,
@@ -2942,7 +2960,7 @@ def main():
     # ...and not on every single look, which is what would flood a screen
     # reader. One per ambient_interval_seconds, however often you look.
     _again = tff_play.command(_ks, "look").strip().splitlines()[-1].strip()
-    check(_again not in _known_ambient,
+    check(bool(_again) and _again not in _known_ambient,
           "...but not on the very next look -- one per interval, not one per turn",
           _again)
 
@@ -3063,7 +3081,7 @@ def main():
     _typo = _R("moss 5, dewdrp 4")
     check("dewdrop" in _typo,
           "a typo'd material is caught with the real name suggested", _typo[:60])
-    check(_recipe("moss_hollow") is None,
+    check("dewdrop" in _typo and _recipe("moss_hollow") is None,
           "...and nothing is written while it's still being asked")
     _bad = _R("unobtainium 3")
     check("unobtainium" in _bad,

@@ -123,7 +123,7 @@ def main():
     check("9 creatures" in r,
           "...with its count, not a bare 'creatures'", r[:110])
     check("waterside" in r, "another area is named", r[:140])
-    check("the glimmer pond" not in r,
+    check("waterside" in r and "the glimmer pond" not in r,
           "...but that area's ROOMS are not listed - that is the win", r[:140])
     check("Aviary 11" in r and "empty" in r.lower(),
           "an empty neighbour is collapsed but still named", r[:140])
@@ -131,7 +131,8 @@ def main():
     print("\nrule 2: the village is reachable, never 'nearby'")
     village = t._village_name(t._load(save))
     nearby_half = r.split("Other areas")[0]
-    check(village.lower() not in nearby_half.lower(),
+    check(bool(nearby_half.strip())
+          and village.lower() not in nearby_half.lower(),
           "the village is not listed among nearby rooms", nearby_half[:90])
 
     print("\nrule 3: a room with no area stays reachable")
@@ -161,7 +162,8 @@ def main():
           "the park answers with its areas", r[:100])
 
     print("\na line naming a room that no longer exists")
-    check("woodland" not in ask("the owl roost"),
+    check(bool(ask("the owl roost").strip())
+          and "woodland" not in ask("the owl roost"),
           "a stale line is skipped in silence, not announced or crashed on")
 
     print("\nthe reply is lines, and each line is its own editable entry")
@@ -214,10 +216,11 @@ def main():
     set_line(KEY, " " + BACKUP)
     check(t._say(KEY, BACKUP, **kw) != "", "test setup: it speaks normally")
     set_line(KEY, "")
-    check(t._say(KEY, BACKUP, **kw) == "",
-          "emptied, it says nothing at all")
+    check(BACKUP and t._say(KEY, BACKUP, **kw) == "",
+          "emptied, it says nothing at all -- with a real fallback available, "
+          "so this is a decision and not an empty default")
     A2.load_announcements(E.TEXT_DIR)
-    check(t._say(KEY, BACKUP, **kw) == "",
+    check(BACKUP and t._say(KEY, BACKUP, **kw) == "",
           "...and is still silent on the next launch")
 
     print("\nbut DELETING the line is a gap, not a decision")
@@ -236,7 +239,8 @@ def main():
           "no blank line is left behind", r)
     check(len([ln for ln in r.split("\n") if ln.strip()]) == 3,
           "three lines now, not four with a gap", r)
-    check("Say 'leave'" not in r, "the silenced line is genuinely gone", r)
+    check(bool(r.strip()) and "Say 'leave'" not in r,
+          "the silenced line is genuinely gone", r)
 
     print("\nsetting an area from inside the game")
     t.command(save, "leave")
@@ -266,7 +270,7 @@ def main():
                 "add an area the woodland",
                 "new area the woodland"):
         r = t.command(save, cmd)
-        check("don't know the word" not in r.lower(),
+        check(bool(r.strip()) and "don't know the word" not in r.lower(),
               f"{cmd!r} isn't a dead end", r[:60])
         check("is in" in r,
               "...it points at the phrasing that does work", r[:80])
@@ -288,7 +292,10 @@ def main():
 
     print("\n'put' still moves a creature -- the verb isn't stolen")
     r = t.command(save, "put Resident 1 in the bird house")
-    check("area" not in r.lower(),
+    # The reply may be a which-one question rather than a move -- either is
+    # fine here, and neither is the AREA code. The positive is just that the
+    # park answered as itself.
+    check(bool(r.strip()) and "area" not in r.lower(),
           "'put <creature> in <room>' never reaches the area code", r[:80])
 
     print("\nthe keeper's file keeps its shape when we write to it")
@@ -306,7 +313,8 @@ def main():
           "so is the line we can't resolve")
     check("the owl roost = the aviaries" in after_write,
           "and the new line was added")
-    check("\n\n\n" not in after_write,
+    check("the owl roost = the aviaries" in after_write
+          and "\n\n\n" not in after_write,
           "no blank-line creep from repeated writes",
           repr(after_write[-60:]))
     t.command(save, "the owl roost is in the woodland")
