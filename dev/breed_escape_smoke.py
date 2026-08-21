@@ -109,10 +109,10 @@ def main():
     # one line per room was ~600 characters at 27 rooms and lagged NVDA. A
     # redirect must not become a wall either, so it is still measured.
     reply = tff_play.command(save, "breed all")
-    check("Elsewhere -" not in reply,
+    check(bool(reply.strip()) and "Elsewhere -" not in reply,
           "the reply never enumerates room-by-room ('Elsewhere -')",
           reply[:120])
-    check("Test Room 14" not in reply,
+    check(bool(reply.strip()) and "Test Room 14" not in reply,
           "and never names a room individually",
           reply[:120])
     check("go to" in reply.lower() or "step into" in reply.lower(),
@@ -142,7 +142,7 @@ def main():
     # one, now that standing there is the requirement.
     tff_play.command(save, "go to Test Room 1")
     inside = tff_play.command(save, "breed")
-    check("Elsewhere -" not in inside,
+    check(bool(inside.strip()) and "Elsewhere -" not in inside,
           "breeding a room you're in doesn't enumerate either", inside[:120])
     check(len(inside) < 400,
           "and is bounded too", f"len={len(inside)}")
@@ -162,15 +162,16 @@ def main():
     check("which animals" not in out.lower() and "who lives" not in out.lower(),
           "'look' is NOT swallowed as the room name (no next question)",
           out[:120])
-    check(tff_play._get_room_session(save2) is None,
-          "'look' cleared the walkthrough session")
+    check(bool(out.strip()) and tff_play._get_room_session(save2) is None,
+          "'look' cleared the walkthrough session -- and it answered, so the "
+          "session went because the look ran, not because nothing did")
     check(("room" in out.lower() or "park" in out.lower()
            or "nobody" in out.lower() or "no rooms" in out.lower()),
           "'look' actually ran (park/room view came back)", out[:120])
 
     # A following ordinary command must behave normally, not as an answer.
     after = tff_play.command(save2, "look")
-    check("which animals" not in after.lower(),
+    check(bool(after.strip()) and "which animals" not in after.lower(),
           "a later command is not treated as a walkthrough answer", after[:120])
 
     # ---- 3. the existing abort word still works (regression guard) --------

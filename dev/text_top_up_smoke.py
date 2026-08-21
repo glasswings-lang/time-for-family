@@ -98,8 +98,10 @@ def main():
     added = tff_engine.top_up_text_file(live, V3)
     check([tff_engine.entry_key(a) for a in added] == ["beeswax candle stub"],
           "the new one arrives...", str(added))
-    check(not any(tff_engine.entry_key(e) == "jar of buttons"
-                  for e in entries()),
+    check(any(tff_engine.entry_key(e) == "beeswax candle stub"
+              for e in entries())
+          and not any(tff_engine.entry_key(e) == "jar of buttons"
+                      for e in entries()),
           "...and the one they deleted does NOT creep back",
           str([e for e in entries() if "jar" in e]))
 

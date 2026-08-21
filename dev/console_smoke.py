@@ -141,7 +141,7 @@ check(len(ticks) > expected * 0.75,
 text = frame.transcript.GetValue()
 check("look at village" in text,
       "a command typed during the stall still ran and landed")
-check("reaching the park" not in text,
+check("look at village" in text and "reaching the park" not in text,
       "the placeholder was replaced once the park answered")
 
 # --- 4. The transcript stays bounded, and keeps the NEWEST end ---------
@@ -159,7 +159,7 @@ check(size <= frame.SCROLLBACK + 2000,
 tail = frame.transcript.GetValue()
 check("command 59" in tail and "reply 59" in tail,
       "and keeps the newest end, not the oldest")
-check("command 0" not in tail,
+check("command 59" in tail and "command 0" not in tail,
       "trimming takes from the front")
 
 frame.Destroy()

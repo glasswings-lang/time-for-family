@@ -134,7 +134,7 @@ C("edit cat")
 _shown = C("how they grow")
 check("elder at" in _shown, "'how they grow' shows the real stages in plain time",
       _shown[:70])
-check("however you set it" not in _shown,
+check("elder at" in _shown and "however you set it" not in _shown,
       "...not the placeholder that answered nothing")
 C("done")
 

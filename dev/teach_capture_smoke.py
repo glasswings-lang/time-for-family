@@ -111,7 +111,7 @@ def main():
           "an unknown word is reported, not swallowed")
 
     out = run(save, "look")
-    check("floogle" not in learned(),
+    check(bool(out.strip()) and "floogle" not in learned(),
           "a bare retry after an unknown word does NOT become a lesson")
     check(learned() == before,
           "...and nothing else is learned from it either")
@@ -146,7 +146,7 @@ def main():
     # ── structural words stay unteachable by every route ─────────────────
     run(save, "the")
     run(save, "out")
-    check("the" not in learned(),
+    check(learned() is not None and "the" not in learned(),
           "'the' is never learned, whatever the answer looks like")
 
     print()

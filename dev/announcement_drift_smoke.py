@@ -181,8 +181,10 @@ def main():
             A.DEFAULT_ANNOUNCEMENTS.pop(retire_dead, None)
             A.DEFAULT_ANNOUNCEMENTS.pop(retire_kept, None)
             A.load_announcements(tmp)
-            check(line_in(tmp, retire_dead) is None,
-                  "an untouched line the game no longer has is retired")
+            check(line_in(tmp, retire_kept) is not None
+                  and line_in(tmp, retire_dead) is None,
+                  "an untouched line the game no longer has is retired -- "
+                  "while the file still has its other lines"),
             check(line_in(tmp, retire_kept) == "Words I chose myself.",
                   "...but a line THEY reworded stays, game or no game")
             # and nothing else went with them

@@ -102,7 +102,7 @@ def main():
 
     print("\n  positive control -- the detector can still fail:")
     planted = "definitelynotaspecieslabel"
-    check(planted not in never,
+    check(bool(never) and planted not in never,
           "a word that is not a label is correctly absent, so the checks "
           "above mean something")
 

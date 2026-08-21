@@ -75,7 +75,8 @@ def main():
     add("leaving.txt", "ciao")
     check("ciao" in V.leaving_words(vd), "a word you add works")
     add("leaving.txt", "q = off")
-    check("q" not in V.leaving_words(vd), "'q = off' turns one off")
+    check("ciao" in V.leaving_words(vd) and "q" not in V.leaving_words(vd),
+          "'q = off' turns one off")
 
     # -- 2. time words ---------------------------------------------------------
     print("\nhow long something takes")
@@ -99,9 +100,13 @@ def main():
     check(pw.get("first") == 0 and pw.get("second") == 1,
           "the file counts from 1, the code gets 0-based", dict(list(pw.items())[:3]))
     add("picking.txt", "le premier = 1")
-    check(V.picking_words(vd).get("le premier") == 0, "a phrase you add works")
+    check(V.picking_words(vd).get("le premier") == 0
+          and V.picking_words(vd).get("second") == 1,
+          "a phrase you add works, and the shipped ones still do")
     add("picking.txt", "top one = off")
-    check("top one" not in V.picking_words(vd), "'top one = off' turns one off")
+    check("le premier" in V.picking_words(vd)
+          and "top one" not in V.picking_words(vd),
+          "'top one = off' turns one off")
 
     # -- 4. the nickname verbs are real verbs ---------------------------------
     print("\nthe room-nickname words")

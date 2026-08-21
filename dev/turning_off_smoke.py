@@ -74,13 +74,13 @@ def main():
     emotes = tmp / "emotes.txt"
     V.emote_words(tmp)
     add(emotes, "yawn = weg")
-    check("yawn" not in V.emote_words(tmp),
+    check(V.emote_words(tmp) and "yawn" not in V.emote_words(tmp),
           "...and 'yawn = weg' removes a shipped emote")
 
     print("\n  you can turn off 'off' itself:")
     add(path, "off = none")
     words = V.off_words(tmp)
-    check("off" not in words, "'off' is gone")
+    check("none" in words and "off" not in words, "'off' is gone")
     check("none" in words and "remove" in words,
           "...and the others are still there to work with (control)")
 
@@ -96,7 +96,7 @@ def main():
     tmp2 = pathlib.Path(tempfile.mkdtemp(prefix="turningoff2-"))
     V.off_words(tmp2)
     add(tmp2 / "turning_off.txt", "off = none")
-    check("off" not in V.off_words(tmp2),
+    check("none" in V.off_words(tmp2) and "off" not in V.off_words(tmp2),
           "a line here is read using the shipped words, so 'off = none' "
           "is understood while 'off' is being removed")
 

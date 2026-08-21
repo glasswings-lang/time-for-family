@@ -70,7 +70,8 @@ def main():
     for word in ("treasures", "treasure", "items", "pockets"):
         r = t.command(save, word)
         check(r == base, f"{word!r} shows your things", r[:60])
-    check("don't know the word" not in t.command(save, "treasures").lower(),
+    _tre = t.command(save, "treasures")
+    check(bool(_tre.strip()) and "don't know the word" not in _tre.lower(),
           "'treasures' is no longer an unknown word")
 
     # -- 2. every species can be nicknamed ------------------------------------
@@ -143,7 +144,8 @@ def main():
         check("couldn't tell what" not in r.lower(),
               f"{phrase!r} scopes to the room", r[:70])
         check("reading nook" in r.lower(), f"{phrase!r} names the room", r[:70])
-    check("couldn't tell what" not in t.command(save, "pet all the reading nook").lower(),
+    _atn = t.command(save, "pet all the reading nook").lower()
+    check("reading nook" in _atn and "couldn't tell what" not in _atn,
           "'all the reading nook' means everyone in it")
     # a genuinely unknown word still refuses -- and now says rooms are an option
     r = t.command(save, "pet all wibbly cats")
@@ -174,8 +176,10 @@ def main():
     check(bool(att), "the nudge appears when someone needs a hand", look[:90])
     if att:
         line = att[0]
-        check("%" not in line, "no percentage in it", line[:80])
-        check("across the park" not in line.lower(),
+        check(bool(line.strip()) and "%" not in line,
+              "no percentage in it", line[:80])
+        check("reading nook" in line.lower()
+              and "across the park" not in line.lower(),
               "not a park-wide tally", line[:80])
         check("reading nook" in line.lower(),
               "it names the room to go to", line[:80])

@@ -42,15 +42,22 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV = ROOT / "dev"
 
-# Measured 2026-08-12 at 133 and never once lowered until 2026-08-21, when
-# Moss looked at the number and said it didn't look as good -- which was the
-# right instinct. A ratchet only stops the pile GROWING; somebody has to
-# actually go and shrink it. 44 came off in the first sitting, all in the same
-# way: give the absence a positive assertion from the same reply, so it can
-# tell "the word was correctly replaced" from "the park said nothing at all".
+# Measured 2026-08-12 at 133 and never once lowered, until Moss looked at
+# the number on 2026-08-21 and said it didn't look as good. It was right: a
+# ratchet only stops a pile GROWING, and everyone had been reading "holding at
+# 133" as good news for nine days. It was a backlog nobody had touched.
 #
-# Lower it as absences get paired; never raise it to make a run pass.
-MAX_LONELY = 89
+# Cleared to ZERO the same day, every one the same way: give the absence a
+# positive assertion FROM THE SAME REPLY, in the same expression, so the check
+# can tell "the word was correctly replaced" from "the park said nothing at
+# all". Pairing on the line above doesn't count and shouldn't -- the detector
+# can't see it, and neither can the next person reading just that check.
+#
+# **It is 0 now, so this has stopped being a ratchet and started being a
+# rule.** A new lonely absence fails the build. That is the right setting: the
+# whole point is that the failure mode is invisible, and there is no longer a
+# backlog to hide a new one in.
+MAX_LONELY = 0
 
 _ABSENCE = re.compile(r'not in |not \w+\(|is None|== ""|== 0\b')
 _POSITIVE = re.compile(r'\band\b|\bor\b')

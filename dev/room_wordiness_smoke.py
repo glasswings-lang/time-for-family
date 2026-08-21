@@ -85,7 +85,8 @@ def main():
 
     print("\n  and one you turn off stops being stepped over:")
     add(path, "outdoor = off")
-    check("outdoor" not in C._load_room_qualifiers(),
+    check("the room" in C._load_room_qualifiers()
+          and "outdoor" not in C._load_room_qualifiers(),
           "'outdoor' has left the list")
     check("the room" in C._load_room_qualifiers(),
           "...and the others are untouched (control)")

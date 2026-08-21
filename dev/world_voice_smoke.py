@@ -114,7 +114,7 @@ E.SETTINGS["ambient_interval_seconds"] = 1200
 P._AMBIENT_LAST_WINDOW.clear()
 first = P._ambient_moment("/tmp/park.json")
 check(bool(first), "the heartbeat can claim an ambient moment")
-check(P._ambient_moment("/tmp/park.json") == "",
+check(bool(first) and P._ambient_moment("/tmp/park.json") == "",
       "...and the SAME park won't produce a second one in the same window")
 check(bool(P._ambient_moment("/tmp/other.json")),
       "...while a different park is unaffected")

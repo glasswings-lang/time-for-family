@@ -97,7 +97,8 @@ def main():
     with open(path, "a", encoding="utf-8") as fh:
         fh.write("\nup = off\n")
     words = tff_vocab.little_words(tmp)
-    check("up" not in words, "the turned-off word has left the set")
+    check("the" in words and "up" not in words,
+          "the turned-off word has left the set")
     check(head_of("look up the hill", words).startswith("up"),
           "...and the parser keeps it as part of what you typed")
     check("the" in words,
@@ -130,7 +131,8 @@ def main():
     with open(jpath, "a", encoding="utf-8") as fh:
         fh.write("\nonto = off\n")
     joins = tff_vocab.joining_words(tmp)
-    check("onto" not in joins, "a joining word you turn off is gone")
+    check("to" in joins and "onto" not in joins,
+          "a joining word you turn off is gone")
     check("to" in joins, "...and the others are untouched (control)")
 
     print("\n  and the 'let X live in Y' frame reads the same files:")
@@ -163,7 +165,8 @@ def main():
         fh.write("\nsome = off\n")
     tff_play._LIVING_FRAME_CACHE["mtime"] = None
     start, mid = tff_play._load_living_frame()
-    check("some" not in start, "a word you turn off is no longer stepped over")
+    check("let" in start and "some" not in start,
+          "a word you turn off is no longer stepped over")
     check("let" in start and "live" in mid,
           "...and the rest of the frame is untouched (control)")
 

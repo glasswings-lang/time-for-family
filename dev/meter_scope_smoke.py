@@ -112,14 +112,15 @@ def main():
         ask = t.command(p, "fill water")
         check("which room" in ask.lower(), "'fill water' still asks which room")
         ans = t.command(p, "all").lower()
-        check("don't know the word" not in ans,
+        check(bool(ans.strip()) and "don't know the word" not in ans,
               "answering 'all' is still understood, not a dead end")
 
         # 3. looking at a real meter reads it out; never echoes the input back.
         look = t.command(p, "look water")
         check("room by room" in look.lower() or "indoor 1" in look.lower(),
               "'look water' reads that meter out room by room")
-        check("did you mean water" not in look.lower(),
+        check(("room by room" in look.lower() or "indoor 1" in look.lower())
+              and "did you mean water" not in look.lower(),
               "'look water' never suggests back the word you typed")
         # A genuine typo still gets a helpful (different) suggestion.
         typo = t.command(p, "look watr").lower()
@@ -128,7 +129,7 @@ def main():
 
         # 4. the meter-miss line doesn't promise a fill on a look.
         miss = t.command(p, "look meaters").lower()
-        check("top it up" not in miss,
+        check(bool(miss.strip()) and "top it up" not in miss,
               "the meter-miss line no longer promises to 'top it up' on a look")
 
         # 5. affection needs you present; chores do not.
@@ -181,12 +182,12 @@ def main():
         # that outlives any particular rule here: the park never answers a
         # perfectly ordinary sentence with a wall.
         r = t.command(p, "fill all water")
-        check("topped up" not in r.lower(),
+        check("go to" in r.lower() and "topped up" not in r.lower(),
               "chores no longer reach every room from the park")
         check("go to" in r.lower(),
               "...and say where to go instead")
         r = t.command(p, "pet the village")
-        check("aren't here" not in r,
+        check(bool(r.strip()) and "aren't here" not in r,
               "the village is never gated -- it isn't a room you stand in")
 
         print("\n" + "=" * 54)

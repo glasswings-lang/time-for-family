@@ -121,7 +121,7 @@ def main():
 
         print("\n  an unreadable park degrades quietly:")
         broken = tff_server.Park(str(tmp / "does-not-exist.json"))
-        check(broken.hint() is None,
+        check(isinstance(broken, tff_server.Park) and broken.hint() is None,
               "a park it cannot read yields no hint rather than raising")
     finally:
         httpd.shutdown()

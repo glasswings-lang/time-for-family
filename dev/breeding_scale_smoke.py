@@ -120,7 +120,8 @@ def main():
           "%d calls for %d pairs" % (counts.get("find_room", 0), PAIRS))
 
     # ---- 4. it still breeds -------------------------------------------
-    check(blocking is None, "nothing blocked the room", str(blocking))
+    check(bool(results) and blocking is None,
+          "nothing blocked the room", str(blocking))
     conceived = [r for r in results if r[0] == "conceived"]
     check(len(conceived) == PAIRS,
           "every ready pair conceived exactly once",
@@ -134,7 +135,7 @@ def main():
     check(len(names) > PAIRS, "the litters actually carry babies",
           "%d babies" % len(names))
     dupes = len(names) - len(set(names))
-    check(dupes == 0,
+    check(len(names) > PAIRS and dupes == 0,
           "no two babies conceived in one command share a name",
           "%d repeats among %d" % (dupes, len(names)))
 

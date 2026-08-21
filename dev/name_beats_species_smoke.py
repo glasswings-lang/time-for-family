@@ -69,7 +69,7 @@ def main():
     print("")
     print("-- the creature wins --")
     reply = t.command(save, "pet Mossling")
-    check("no one to care for" not in reply,
+    check("Mossling" in reply and "no one to care for" not in reply,
           "'pet <name>' finds the creature, not the species", reply[:80])
     check("Mossling" in reply, "...and says their name back", reply[:80])
 
@@ -103,7 +103,7 @@ def main():
     t.command(save, "cancel")
     t.command(save, "make a new critter")
     quiet = t.command(save, "zorbit")
-    check("already someone here" not in quiet,
+    check(bool(quiet.strip()) and "already someone here" not in quiet,
           "and says nothing when there is no clash", quiet[:70])
     t.command(save, "cancel")
 

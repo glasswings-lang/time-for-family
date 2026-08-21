@@ -95,7 +95,8 @@ def main():
         # Now do EXACTLY what she did: change one setting, nothing else.
         sid2, err2 = tff_species_author.update_species(
             sid, {"name_generation": "markov"})
-        check(err2 is None, f"changed just the name style (err={err2})")
+        check(sid2 is not None and err2 is None,
+              f"changed just the name style (err={err2})")
 
         check(names_f.read_text(encoding="utf-8") == before_names,
               "hand-edited NAMES survived a name-style change")
@@ -129,7 +130,8 @@ def main():
             spec_now, {"colors": ["clobbered"], "name_pool_f": ["x"],
                        "name_pool_m": ["y"], "descriptions": ["d"],
                        "pet_responses": ["p"], "disabilities": []})
-        check("silver" not in colors.read_text(encoding="utf-8"),
+        check("clobbered" in colors.read_text(encoding="utf-8")
+              and "silver" not in colors.read_text(encoding="utf-8"),
               "positive control: writing with no `only` DOES still clobber")
 
         print("\n" + "=" * 58)

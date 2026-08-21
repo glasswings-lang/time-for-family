@@ -106,15 +106,16 @@ def main():
 
     print("\nand it is delivered exactly once")
     second = t.command(save, "look")
-    check("While you were away" not in second,
+    check(bool(second.strip()) and "While you were away" not in second,
           "the next command doesn't repeat it", second[:90])
     third = t.command(save, "look")
-    check("While you were away" not in third, "nor the one after that")
+    check(bool(third.strip()) and "While you were away" not in third,
+          "nor the one after that", third[:90])
 
     print("\na quiet absence says nothing at all")
     quiet = build_park(days_away=0)
     r = t.command(quiet, "look")
-    check("While you were away" not in r,
+    check(bool(r.strip()) and "While you were away" not in r,
           "no 'nothing happened' line when nothing did", r[:90])
 
     print("\nit stays bounded -- 2,151 in the village would be a wall")

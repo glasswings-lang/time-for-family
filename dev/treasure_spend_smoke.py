@@ -135,7 +135,7 @@ def main():
     now = slots(save, "the nook")
     r = t.command(save, "expand the nook")
     check(slots(save, "the nook") == now + 1, "commons still buy a slot", r[:70])
-    check("Spent treasure" not in r,
+    check(slots(save, "the nook") == now + 1 and "Spent treasure" not in r,
           "and don't quietly spend a treasure instead", r[:70])
 
     # Caught in real play, from the log: 'expand Indoor 2 by 6 with treasure'
@@ -163,7 +163,7 @@ def main():
     check(bool(_re.search(r"\d+ sea glass marbles", r))
           and bool(_re.search(r"\d+ old keys", r)),
           "each kind is named once, with a count", r[:130])
-    check("old key, old key" not in r,
+    check("old key" in r and "old key, old key" not in r,
           "...never the same name six times over", r[:130])
 
     # 'with a treasure' used to take the alphabetically first kind, so a lone
@@ -181,7 +181,7 @@ def main():
     check("sea glass marble" in r, "it spent one of the forty", r[:90])
     check(held(save, "treasures", "antique brass button") == 1,
           "the only-one-of-its-kind is left alone")
-    check("antique" not in r,
+    check("sea glass marble" in r and "antique" not in r,
           "...and isn't even mentioned, alphabet notwithstanding", r[:90])
 
     print("\n'to N with a treasure' grows it to that size")

@@ -85,18 +85,20 @@ def main():
     # -- 3. a word you turn OFF actually goes off ----------------------------
     print("\nturning a word off")
     add("aye = off")
-    check("aye" not in t._affirm_words(), "'aye = off' removes it",
-          "aye" in t._affirm_words())
+    check("yes" in t._affirm_words() and "aye" not in t._affirm_words(),
+          "'aye = off' removes it", "aye" in t._affirm_words())
     check("yes" in t._affirm_words(), "and leaves the others alone")
     add("nada = off")
-    check("nada" not in t._deny_words(), "'nada = off' removes a no-word too")
+    check(t._deny_words() and "nada" not in t._deny_words(),
+          "'nada = off' removes a no-word too")
 
     # -- 4. turning off the word 'no' itself ---------------------------------
     # The one that reads like a contradiction: the WORD is 'no', the TARGET is
     # 'off'. Must remove it, not be mistaken for teaching.
     print("\nturning off the word 'no' itself")
     add("no = off")
-    check("no" not in t._deny_words(), "'no = off' turns off the word 'no'")
+    check("nope" in t._deny_words() and "no" not in t._deny_words(),
+          "'no = off' turns off the word 'no'")
     check("nope" in t._deny_words(), "the other no-words survive")
 
     # -- 5. a full translation ------------------------------------------------

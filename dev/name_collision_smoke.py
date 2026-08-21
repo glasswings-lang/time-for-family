@@ -85,7 +85,7 @@ def main():
     state = json.loads(pathlib.Path(save).read_text(encoding="utf-8"))
     names = sorted(c["name"] for c in state["rooms"][0]["creatures"])
     check(names == ["Glint", "Sparkle"], f"all duplicates cleared: {names}")
-    check("still" not in reply.lower(),
+    check(bool(reply.strip()) and "still" not in reply.lower(),
           "the last one renamed doesn't claim others share the name")
 
     print("\nA name that is only an article is refused kindly:")

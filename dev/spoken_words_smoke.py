@@ -116,7 +116,8 @@ def main():
     base = t._verb_suggestions()
     check("dig" in base and "adopt" in base, "the shipped verbs are offered", base)
     add(actions, "dig = off")
-    check("dig" not in t._verb_suggestions(),
+    check("adopt" in t._verb_suggestions()
+          and "dig" not in t._verb_suggestions(),
           "a verb you turned off is no longer recommended", t._verb_suggestions())
     check("adopt" in t._verb_suggestions(), "the others still are")
 
@@ -124,7 +125,8 @@ def main():
     print("\nthe verbs that get a worked example")
     check("examine" in t._simple_target_verbs(), "'examine' is one")
     add(actions, "examine = off")
-    check("examine" not in t._simple_target_verbs(),
+    check("look" in t._simple_target_verbs()
+          and "examine" not in t._simple_target_verbs(),
           "and stops being one once turned off")
     check("look" in t._simple_target_verbs(), "'look' still is")
 
@@ -133,9 +135,9 @@ def main():
     import tff_server
     lw = tff_server.Park._look_words()
     check("look" in lw, "'look' counts as looking", sorted(lw))
-    check("status" not in lw,
+    check("look" in lw and "status" not in lw,
           "'status' does NOT -- the game never understood it", sorted(lw))
-    check("examine" not in lw,
+    check("look" in lw and "examine" not in lw,
           "and a turned-off word drops out with the rest", sorted(lw))
 
     print()

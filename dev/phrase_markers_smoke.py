@@ -91,7 +91,8 @@ def main():
     print("\n  an empty phrase matches nothing, not everything:")
     pat = tff_play._phrase_pattern("   ")
     import re
-    check(re.compile(pat).match("pet the grey cat") is None,
+    check(isinstance(pat, str)
+          and re.compile(pat).match("pet the grey cat") is None,
           "a blank line cannot rewrite every command")
 
     tff_play_core.set_vocab_dir(None)

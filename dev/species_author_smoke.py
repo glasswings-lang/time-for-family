@@ -345,8 +345,10 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     r = do("cancel")
     check("dropped" in r.lower() or "nothing was saved" in r.lower(),
           "'cancel' abandons the in-progress species", r[:70])
-    check("axolotl" not in tff_engine.SPECIES_DATA,
-          "the cancelled axolotl was never written")
+    check("cat" in tff_engine.SPECIES_DATA
+          and "axolotl" not in tff_engine.SPECIES_DATA,
+          "the cancelled axolotl was never written -- and the real species "
+          "are still loaded, so this isn't an empty library")
 
     # After cancelling, ordinary play still works (session fully cleared).
     r = do("look")
@@ -414,7 +416,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         do("you pick")            # boy/girl words
         do("aviary")
         r = do(word)
-        check("nothing was saved" not in r.lower(),
+        check(bool(r.strip()) and "nothing was saved" not in r.lower(),
               "answering the care question with '%s' doesn't throw it away" % word,
               r[:70])
         # The question AFTER the care verb is now "what else needs doing",

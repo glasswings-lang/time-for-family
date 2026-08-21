@@ -99,7 +99,7 @@ def main():
 
     print("\n-- and it still understands the words you may type --")
     reply = t.command(save, "pet the babies")
-    check("don't know" not in reply.lower(),
+    check(bool(reply.strip()) and "don't know" not in reply.lower(),
           "'babies' is still a word you can type")
 
     print("\n-- how full a meter is, and the units of time --")
@@ -135,7 +135,9 @@ def main():
     paging.write_text(
         paging.read_text(encoding="utf-8").replace("next = next", "next = off")
         + "\nonwards = next\n", encoding="utf-8")
-    check(t._paging_intent("next") is None, "'next = off' takes a word away")
+    check(t._paging_intent("onwards") == "next"
+          and t._paging_intent("next") is None,
+          "'next = off' takes a word away")
     check(t._paging_intent("onwards") == "next", "...and yours works instead")
     footer = C._render_page({"title": "Things", "rows": ["a"] * 80}, 0)
     # The positive is that the footer still EXISTS and still offers paging --
@@ -197,8 +199,8 @@ def main():
     # back on nearly every bulk command.
     check("wee one" in t.command(save, "pet all the baby cats"),
           "a group is named back to you in YOUR stage word")
-    check("baby" not in t.command(save, "pet all the baby cats"),
-          "...and not in ours")
+    _bulk = t.command(save, "pet all the baby cats")
+    check("wee one" in _bulk and "baby" not in _bulk, "...and not in ours")
     describing.write_text(
         describing.read_text(encoding="utf-8")
         .replace("call a bunch of them = ones",

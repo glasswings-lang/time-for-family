@@ -90,7 +90,7 @@ def main():
     miss = t.command(save, "care for outdor 3", who=W)
     check("front yard" in miss.lower(),
           f"'outdor 3' -> the outdoor room ({miss.splitlines()[0][:52]})")
-    check("indoor" not in miss.lower(),
+    check("front yard" in miss.lower() and "indoor" not in miss.lower(),
           "and does not offer an indoor room instead")
 
     print("\nSuggestions are ranked closest first:")

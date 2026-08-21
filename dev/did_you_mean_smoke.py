@@ -120,7 +120,7 @@ def main():
     print("\nBut it stays THEIR question, not the park's:")
     t.command(save, "look meaters", who="moss")
     stranger = t.command(save, "yes", who="wren").lower()
-    check("care meters" not in stranger,
+    check(bool(stranger.strip()) and "care meters" not in stranger,
           "another player's 'yes' does nothing")
     mine = t.command(save, "yes", who="moss").lower()
     check("meter" in mine,
@@ -131,7 +131,8 @@ def main():
     again = t.command(save, "look meeters")
     check("did you mean" in again.lower(),
           "a second typo still gets a suggestion (not a wall)")
-    check("say it again" not in first.lower(),
+    check("did you mean" in first.lower()
+          and "say it again" not in first.lower(),
           "the reply never asks for the typo to be retyped")
 
     print("\n" + "=" * 56)

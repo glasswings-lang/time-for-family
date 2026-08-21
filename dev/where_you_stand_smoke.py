@@ -75,7 +75,8 @@ def main():
     check("village" in step.lower(), "you can step into the village", step[:60])
     for cmd in ("here", "look here", "pet everyone here", "pet all cats here"):
         r = t.command(save, cmd)
-        check(NOWHERE not in r, f"{cmd!r} knows you're in the village", r[:70])
+        check(bool(r.strip()) and NOWHERE not in r,
+              f"{cmd!r} knows you're in the village", r[:70])
     check("village" in t.command(save, "pet everyone here").lower(),
           "and the reply names the village",
           t.command(save, "pet everyone here")[:70])
@@ -108,7 +109,7 @@ def main():
           "out in the park it still asks which room", r[:70])
     t.command(save, "go to the nook")
     r = t.command(save, "breed")
-    check("which room" not in r.lower(),
+    check(bool(r.strip()) and "which room" not in r.lower(),
           "standing in a room it does NOT ask which room", r[:80])
     check(r == t.command(save, "breed the nook"),
           "and gives exactly what naming the room gives", r[:80])
@@ -143,7 +144,7 @@ def main():
     t.command(save, "go to the nook")
     before = _count("the far room")
     r = t.command(save, "move all here to the far room")
-    check("couldn't tell" not in r.lower(),
+    check(bool(r.strip()) and "couldn't tell" not in r.lower(),
           "'move all here to <room>' is understood", r[:90])
     check(_count("the far room") > before,
           "...and actually moves them",
@@ -183,7 +184,7 @@ def main():
     check("settled now" in r.lower(),
           "crossing out of lonely is announced", r[:110])
     again = t.command(save, "pet everyone")
-    check("settled now" not in again.lower(),
+    check(bool(again.strip()) and "settled now" not in again.lower(),
           "and not repeated once they are settled", again[:90])
 
     # And the refusal you get for reaching from elsewhere has to read like a
@@ -199,7 +200,7 @@ def main():
           "and still says where they actually are", away[:110])
 
     print("\nthe blanket line")
-    check("settle in around you, content" not in r,
+    check(bool(r.strip()) and "settle in around you, content" not in r,
           "no mood label tacked onto the summary line", r[:90])
 
     # -- 7. who speaks after a bulk pet varies -------------------------------

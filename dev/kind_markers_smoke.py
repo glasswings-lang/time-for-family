@@ -78,7 +78,7 @@ def main():
 
     print("\n  the boundary that INVENTORY taught us, by name:")
     r = " ".join(tff_play.command(save, "inventory").split())
-    check("ory" not in r.lower().split(),
+    check(bool(r.strip()) and "ory" not in r.lower().split(),
           "'inventory' is not chopped into 'invent' + 'ory'")
     check(not r.lower().startswith(("i don", "i couldn")),
           "...and it still answers as itself")
@@ -88,7 +88,8 @@ def main():
           "'invent' starts a make to begin with (control)")
     with open(path, "a", encoding="utf-8") as fh:
         fh.write("\ninvent = off\n")
-    check("invent" not in tff_play._creation_leads(),
+    check("make" in tff_play._creation_leads()
+          and "invent" not in tff_play._creation_leads(),
           "'invent = off' really removes it")
     check("make" in tff_play._creation_leads(),
           "...and the others are untouched (control)")
@@ -96,7 +97,8 @@ def main():
     print("\n  a marker can be turned off too:")
     with open(path, "a", encoding="utf-8") as fh:
         fh.write("\nsort of = off\n")
-    check("sort of" not in tff_play._creation_markers(),
+    check("kind of" in tff_play._creation_markers()
+          and "sort of" not in tff_play._creation_markers(),
           "'sort of = off' removes a shipped marker")
     check("kind of" in tff_play._creation_markers(),
           "...and the rest stay (control)")

@@ -111,8 +111,10 @@ def main():
           "%.3f vs %.3f" % (many, few))
     check(abs(many - few * 5) < 0.01, "and in proportion to how many there are",
           "%.4f vs %.4f" % (many, few * 5))
-    check(drained(room({}, slots=20)) == 0.0,
-          "an empty room doesn't run its meters down at all")
+    check(drained(room({"cat": 20}, slots=20)) > 0.0
+          and drained(room({}, slots=20)) == 0.0,
+          "an empty room doesn't run its meters down at all -- while a full "
+          "one does, so the measurement works")
 
     # ---- 3. hungry vs easy, and silence means ordinary ------------------
     E.SPECIES_DATA.setdefault("guzzler", {})["spec"] = {"meter_draw": 3.0}

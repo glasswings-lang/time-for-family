@@ -196,15 +196,16 @@ def main():
     st = state_for(room("One Litter", sibs))
     formed = E.progress_pairing(st, 5000.0)
     check(not formed, "eight siblings form no pairs", "%d" % len(formed))
-    check(bookkeeping(st) == 0,
-          "a room where nobody can pair carries no bonding clocks at all",
+    check(len(sibs) == 8 and bookkeeping(st) == 0,
+          "a room where nobody can pair carries no bonding clocks at all -- "
+          "with eight of them in it, so there was something to count",
           "%d" % bookkeeping(st))
     # Repeat ticks must not accumulate anything either -- this is the room
     # shape where a scan-per-creature would run forever finding nobody.
     for _ in range(5):
         E.progress_pairing(st, 5000.0)
-    check(bookkeeping(st) == 0, "and still none after five more ticks",
-          "%d" % bookkeeping(st))
+    check(len(sibs) == 8 and bookkeeping(st) == 0,
+          "and still none after five more ticks", "%d" % bookkeeping(st))
 
     # An outsider joins that litter -- now the girls have somebody.
     outsider = cat("out", "Wren", "M", parent="p2")
@@ -226,7 +227,7 @@ def main():
               for a, b, _ in formed), "both halves share one pair id")
     check(all(a["species"] == b["species"] for a, b, _ in formed),
           "and each couple is the same species")
-    check(not any(c.get("bonding_seconds") for c in six),
+    check(bool(formed) and not any(c.get("bonding_seconds") for c in six),
           "a formed pair carries no leftover clock")
 
     # A newcomer arriving among the already-paired doesn't pair instantly.
@@ -248,10 +249,13 @@ def main():
     save.write_text(json.dumps(raw), encoding="utf-8")
     E.STATE_FILE = save
     loaded = E.load_state()
-    check("pair_progress" not in loaded,
-          "an old park's couple-timers are dropped when it loads",
+    check(loaded.get("rooms") is not None
+          and "pair_progress" not in loaded,
+          "an old park's couple-timers are dropped when it loads -- and the "
+          "rest of the save came through, so it wasn't simply unreadable",
           "%d left" % len(loaded.get("pair_progress", {})))
-    check("pair_progress" not in E.new_state(),
+    check(E.new_state().get("rooms") is not None
+          and "pair_progress" not in E.new_state(),
           "and a fresh park never makes them")
 
     print()

@@ -75,9 +75,9 @@ def main():
 
     print("\na couple that isn't ready yet")
     r = t.command(save, "breed")
-    check("soon" not in r.lower(),
+    check(has_a_time(r) and "soon" not in r.lower(),
           "the reply doesn't say 'soon'", r[:110])
-    check("a little longer" not in r.lower(),
+    check(has_a_time(r) and "a little longer" not in r.lower(),
           "nor 'a little longer'", r[:110])
     check(has_a_time(r), "it names an actual length of time", r[:110])
 
@@ -97,8 +97,8 @@ def main():
             ]
     t._save(st)
     r2 = t.command(save, "breed")
-    check("soon" not in r2.lower(), "this one doesn't say 'soon' either",
-          r2[:110])
+    check(has_a_time(r2) and "soon" not in r2.lower(),
+          "this one doesn't say 'soon' either", r2[:110])
     check(has_a_time(r2), "it names a length of time too", r2[:110])
     check(("Pip" in r2 and "Nan" in r2),
           "and names the couple, so you know who to wait on", r2[:110])
@@ -121,7 +121,7 @@ def main():
     t._save(st)
     r3 = t.command(save, "breed")
     check("resting" in r3.lower(), "test setup: the pair is on cooldown", r3[:90])
-    check("cooldown" not in r3.lower(),
+    check("resting" in r3.lower() and "cooldown" not in r3.lower(),
           "it no longer just says 'after their cooldown'", r3[:110])
     check(has_a_time(r3), "it names how long the rest has left", r3[:110])
 
@@ -136,7 +136,8 @@ def main():
         if "Expecting" in ln:
             line = ln
     check(bool(line), "the survey still has an Expecting line", line)
-    check("soon" not in line.lower(), "it doesn't say 'soon'", line)
+    check(bool(line) and "soon" not in line.lower(),
+          "it doesn't say 'soon'", line)
     check(has_a_time(line), "it says when the FIRST one is due", line)
 
     print("\nthe two replies are genuinely different messages")

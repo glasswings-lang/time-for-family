@@ -120,8 +120,10 @@ def main():
           t._edit_field_key("colours"))
     for w in ("colors", "colour", "color", "colour list"):
         add(crit, f"{w} = off")
-    check(t._edit_field_key("colours") is None,
-          "with the whole family off, 'colours' stops resolving",
+    check(t._edit_field_key("names") is not None
+          and t._edit_field_key("colours") is None,
+          "with the whole family off, 'colours' stops resolving -- while "
+          "another field beside it still does",
           t._edit_field_key("colours"))
     check(t._edit_field_key("coat colours") == "colors",
           "the word you added still reaches it",

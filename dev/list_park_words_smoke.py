@@ -93,7 +93,8 @@ def main():
     views = tmp / "views.txt"
     with open(views, "a", encoding="utf-8") as fh:
         fh.write("\noverview = off\n")
-    check(not scan("list overview").lower().startswith("rooms"),
+    check(bool(scan("list overview").strip())
+          and not scan("list overview").lower().startswith("rooms"),
           "'overview = off' in views.txt really stops it -- so this is "
           "file-driven, not still hardcoded")
     check(scan("list rooms").lower().startswith("rooms"),

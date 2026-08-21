@@ -98,8 +98,10 @@ def main():
     with open(qpath, "a", encoding="utf-8") as fh:
         fh.write("\nwhat can i build = off\n")
     reload_questions()
-    check(recognised("what can i build") is None,
-          "the turned-off question is no longer recognised")
+    check(recognised("what can i adopt") == "list species"
+          and recognised("what can i build") is None,
+          "the turned-off question is no longer recognised -- while the ones "
+          "beside it still are"),
     check(recognised("what can i adopt") == "list species",
           "...and the others are untouched (control)")
 

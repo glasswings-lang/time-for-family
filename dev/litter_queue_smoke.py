@@ -82,7 +82,8 @@ def main():
     # ---- 1. the command settles a batch and says what's left -----------
     state = build(BIG)
     results, blocking, nesting = E.attempt_breed_all(state, "r1", limit=BATCH)
-    check(blocking is None, "nothing blocked the room", str(blocking))
+    check(bool(results) and blocking is None,
+          "nothing blocked the room", str(blocking))
     check(len(results) == BATCH,
           "one command settles a batch, not the whole room",
           "%d of %d pairs" % (len(results), BIG))
@@ -101,7 +102,9 @@ def main():
               "%d" % len(batch)) if rounds == 0 else None
         settled += len(batch)
         rounds += 1
-    check(E.nesting_count(state) == 0, "the queue drains completely",
+    check(rounds > 0 and E.nesting_count(state) == 0,
+          "the queue drains completely -- and it took real rounds to do it, "
+          "so there was a queue",
           "%d left after %d rounds" % (E.nesting_count(state), rounds))
     check(settled == BIG, "every pair was settled, none dropped, none twice",
           "%d of %d" % (settled, BIG))
@@ -176,7 +179,7 @@ def main():
     while E.nesting_count(state) and rounds < 50:
         E.deliver_nesting(state)
         rounds += 1
-    check(E.nesting_count(state) == 0,
+    check(rounds > 0 and E.nesting_count(state) == 0,
           "and the rest of the queue still drains past it",
           "%d left" % E.nesting_count(state))
 

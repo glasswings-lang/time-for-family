@@ -170,7 +170,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
 
     # Plain build must NOT open the wizard.
     r = do("build aquatic")
-    check("what's it called" not in r.lower(),
+    check(bool(r.strip()) and "what's it called" not in r.lower(),
           "'build aquatic' stays plain building, not the wizard", r[:60])
 
     r = do("create a habitat")
