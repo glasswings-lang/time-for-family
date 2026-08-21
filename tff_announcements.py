@@ -1847,6 +1847,10 @@ DEFAULT_ANNOUNCEMENTS = {
         "or 'done'.)",
     "room_edit_unknown":
         "I can change the room's: {options}. Which one? (Or say 'done'.)",
+    "need_low_one":
+        "{name} is {word}.",
+    "need_low_many":
+        "{names} are {word}.",
     "room_edit_rooms_gained_one":
         "{rooms} now looks after {things} too, starting full.",
     "room_edit_rooms_gained_many":
@@ -2268,6 +2272,8 @@ _ANNOUNCEMENT_DOCS = {
     "room_edit_menu": "{options}; {room}",
     "room_edit_saved": "{room}; {thing}",
     "room_edit_unknown": "{options}",
+    "need_low_one": "{name}; {word}",
+    "need_low_many": "{names}; {word}",
     "room_edit_rooms_gained_one": "{rooms}; {things}",
     "room_edit_rooms_gained_many": "{rooms}; {things}",
     "room_edit_rooms_lost_one": "{rooms}; {things}",

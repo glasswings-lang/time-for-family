@@ -1099,6 +1099,17 @@ when it is low: getting scruffy
 when it is empty: badly needs brushing
 ```
 
+**You get told when one runs low.** *"Juniper is looking for the light."* —
+in the words that need's own block gives that band, not in ours, and animals
+the park would describe the same way are named together in one line. Said once,
+and again only if the need properly recovers and then falls back; a small
+top-up doesn't buy a second telling.
+
+**A training need is never announced**, and that's the same rule rather than an
+exception to it: a track that only goes up has no "low" to report. It starts at
+nothing and stays there until you teach somebody, so a line about it would say
+the same thing every day. You'll see it on the animal when you look at them.
+
 **How it behaves.** A need runs down for animals living in rooms only — the
 village is a sanctuary and the den a nursery, and draining a need for an
 animal you can't reach is a chore you can't do. A need you've never touched
@@ -1568,7 +1579,8 @@ are yours like everything else:
 - **reword** any of them (`pair_formed_one`, `pair_formed_many`,
   `friendship_formed_one/_many`, `creature_became_elder_one/_many`,
   `creature_retired_one/_many`, `creature_settled_one/_many`, `meter_low_one`,
-  `meter_low_many`, `auto_breed_conceived_one/_many`);
+  `meter_low_many`, `need_low_one`, `need_low_many`,
+  `auto_breed_conceived_one/_many`);
 - **silence** one by leaving its template blank — `meter_low_many:` on its own.
   The event still happens; you just won't be told.
 

@@ -12774,6 +12774,78 @@ def _meter_feed_lines(state):
         summary=_cap_names(["%s in %s" % (m, r) for m, r in names]))]
 
 
+def _need_feed_lines(state):
+    """Animals whose species-declared needs have just slipped low, as feed
+    lines. The twin of _meter_feed_lines, one layer in.
+
+    A room's meters were watched; an ANIMAL's needs were not, so a need could
+    drain the whole way to empty and the park never mentioned it -- you would
+    only find out by looking at each animal, one at a time. Moss, on being
+    asked whether saying so would nag: *"it's not a nag if you don't know."*
+
+    Said in the SPECIES' OWN WORDS, which is the whole point of needs.txt
+    carrying them: "Juniper is looking for the light", not "cat need low".
+    Grouped by the word rather than by the need, so everyone the park would
+    describe the same way is named in one line.
+
+    **Training is skipped entirely.** A track that only goes up has no "low" to
+    report; it starts at nothing and stays there until you teach somebody, and
+    a park telling you daily that nobody has learned to sit yet is the nag this
+    isn't.
+
+    One-shot per creature+need, remembered on the creature so a restart doesn't
+    start it over, and re-armed only when the need genuinely climbs back out of
+    the low band -- so topping one up a little doesn't buy you a second telling.
+
+    Room creatures only, matching where needs decay at all: the village is a
+    sanctuary and the den a nursery, and being told about a need you cannot
+    reach is the chore-you-can't-do this feature exists to avoid.
+
+    Linear in the animals, not in animals x needs x rooms: species' needs are
+    looked up once per species, not once per creature (the breeding_scale
+    lesson -- a park of 3,044 makes that difference the whole cost).
+    """
+    low_bands = ("call a low one", "call an empty one")
+    by_word, marks = {}, 0
+    by_species = {}
+    for room in state.get("rooms", []):
+        for cat in room.get("creatures", []):
+            sid = cat.get("species", "cat")
+            if sid not in by_species:
+                by_species[sid] = [n for n in tff_engine.species_needs(sid)
+                                   if n.get("decay_seconds")]
+            needs = by_species[sid]
+            if not needs:
+                continue
+            noticed = cat.get("needs_low_noticed")
+            if not isinstance(noticed, dict):
+                noticed = {}
+            for need in needs:
+                key = need.get("key")
+                at = tff_engine.creature_need_value(cat, need)
+                is_low = tff_engine.need_level_key(need, at) in low_bands
+                if is_low and not noticed.get(key):
+                    noticed[key] = True
+                    marks += 1
+                    word = tff_engine.need_state_word(need, at)
+                    by_word.setdefault(word, []).append(cat.get("name", "one"))
+                elif not is_low and noticed.get(key):
+                    noticed.pop(key, None)  # climbed back out -- may speak again
+                    marks += 1
+            if marks:
+                cat["needs_low_noticed"] = noticed
+
+    lines = []
+    for word, names in by_word.items():
+        if len(names) == 1:
+            lines.append(format_announcement("need_low_one",
+                                             name=names[0], word=word))
+        else:
+            lines.append(format_announcement("need_low_many",
+                                             names=_cap_names(names), word=word))
+    return [l for l in lines if l]
+
+
 def _life_feed_lines(pairs, stages, friendships=None):
     """The park's own life, as feed lines: pairs forming, and creatures
     crossing into elderhood, retirement, or deciding a room is home.
@@ -12945,6 +13017,10 @@ def _park_news(state, pop):
         pass
     try:
         lines.extend(_meter_feed_lines(state) or [])
+    except Exception:                       # pragma: no cover
+        pass
+    try:
+        lines.extend(_need_feed_lines(state) or [])
     except Exception:                       # pragma: no cover
         pass
     # Everything else this turn computed and nobody is saying yet. Popped, not

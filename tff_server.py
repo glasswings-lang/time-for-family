@@ -216,6 +216,7 @@ _cap_names = P._cap_names
 _autobreed_feed_lines = P._autobreed_feed_lines
 _litter_word = P._litter_word
 _meter_feed_lines = P._meter_feed_lines
+_need_feed_lines = P._need_feed_lines
 _life_feed_lines = P._life_feed_lines
 _den_feed_lines = P._den_feed_lines
 
@@ -337,6 +338,7 @@ def tick_world(state, now, timescale=1.0):
     lines = _life_feed_lines(new_pairs, new_stages, new_friends)
     lines.extend(_safe(lambda: _autobreed_feed_lines(state, conceived, now)) or [])
     lines.extend(_safe(lambda: _meter_feed_lines(state)) or [])
+    lines.extend(_safe(lambda: _need_feed_lines(state)) or [])
     if den_res:
         lines.extend(_den_feed_lines(state, den_res))
     return lines
