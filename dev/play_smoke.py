@@ -599,7 +599,10 @@ def main():
     do("cancel")
     do("make a new room")
     r = do("Larch's nook")
-    check("couldn't make a name" not in r.lower(),
+    # The positive is that it MOVED ON -- the reply is the next question, not
+    # an echo of the name -- which is what "the name was accepted" looks like
+    # from outside.
+    check("?" in r and "couldn't make a name" not in r.lower(),
           "...but an apostrophe INSIDE a name is left alone", r[:70])
     do("cancel")
 
@@ -615,7 +618,7 @@ def main():
     do("you pick")                         # who lives here
     do("food, water")                      # what you look after
     r = do("items")                        # the way out the refusal offered
-    check("left those questions" not in r.lower(),
+    check("?" in r and "left those questions" not in r.lower(),
           "a read-only word mid-walkthrough doesn't throw the room away",
           r[:80])
     check("what does it take to build" in r.lower(),
@@ -742,7 +745,7 @@ def main():
     check("Lots at once:" in r and "baby / adult / elder" not in r,
           "help_groups override -- a block under the table is file-editable",
           r[-200:])
-    check("help <word>" not in r,
+    check("Lots at once:" in r and "help <word>" not in r,
           "blanking a help block turns that section off, rather than leaving "
           "a gap or reverting", r[-120:])
     for _k, _v in _old_help.items():
@@ -877,7 +880,8 @@ def main():
     _st_self = tff_engine.load_state()
     _rm_self = _st_self["rooms"][0]["name"]
     r = do("rename %s to the %s" % (_rm_self, _rm_self))
-    check("already a room called" not in r.lower(),
+    check(_rm_self.lower() in r.lower()
+          and "already a room called" not in r.lower(),
           "a room can be renamed to its own name with a 'the' on the front -- "
           "it isn't a clash with anything but itself", r[:90])
     _rooms_now = [rm["name"] for rm in tff_engine.load_state()["rooms"]]
@@ -939,7 +943,7 @@ def main():
     # down.
     check("pebble" in r.lower() and "no room or creature" not in r.lower(),
           "'care for Pebble' -> pets one creature", r[:80])
-    check("%" not in r,
+    check("pebble" in r.lower() and "%" not in r,
           "...and reports it in words, not a percentage", r[:80])
 
     # Petting a VILLAGE creature reaches beloved/100% and SAYS so — the fix for
@@ -1454,7 +1458,8 @@ def main():
     check(tff_play._resolve_room_type("house") == "indoor",
           "'house' resolves to indoor (built-in synonym)")
     r = do("build water")
-    check("no room type called" not in r.lower(),
+    check(("built" in r.lower() or "aquatic" in r.lower())
+          and "no room type called" not in r.lower(),
           "'build water' finds a room type, not 'no such type'", r[:70])
     _rtv = pathlib.Path(tempfile.mkdtemp())
     tff_play.set_vocab_dir(_rtv)
@@ -1584,7 +1589,7 @@ def main():
     r = fy("look at the front yard")
     _line1 = next((l for l in r.splitlines() if "Pal1" in l), "")
     _line3 = next((l for l in r.splitlines() if "Pal3" in l), "")
-    check("lonely" not in _line1.lower(),
+    check("Pal1" in _line1 and "lonely" not in _line1.lower(),
           "a creature beside its partner is NOT described as lonely", _line1)
     check("lonely" in _line3.lower(),
           "a creature with nobody it knows IS still described as lonely",
@@ -1607,7 +1612,7 @@ def main():
     check("pal2" in r2.lower() and "partner" in r2.lower(),
           "'look at <creature>' names their partner", r2[:110])
     r3 = fy("look at Pal3")
-    check("here with them" not in r3.lower(),
+    check("pal3" in r3.lower() and "here with them" not in r3.lower(),
           "a creature with nobody gets no company line", r3[:110])
     # The words are the player's: closeness lines come from an editable pool.
     check(hasattr(tff_engine, "CLOSENESS_LINES") and tff_engine.CLOSENESS_LINES,
@@ -1624,7 +1629,7 @@ def main():
     check("1 feeling lonely" in _fyrow,
           "the survey counts only the genuinely alone, as the room view does",
           _fyrow)
-    check("3 feeling lonely" not in _fyrow,
+    check("front yard" in _fyrow.lower() and "3 feeling lonely" not in _fyrow,
           "...so a roomful of family is never reported lonely in the survey",
           _fyrow)
 

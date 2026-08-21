@@ -92,7 +92,8 @@ def main():
         encoding="utf-8")
     line = creature_line(save)
     check("wee one" in line, "the park says YOUR word for a baby")
-    check("baby" not in line, "...and stops saying its own")
+    check("wee one" in line and "baby" not in line,
+          "...and stops saying its own")
     check("settled" in line or "wants company" in line,
           "the park says YOUR mood word")
 
@@ -120,7 +121,8 @@ def main():
     # header since the day it shipped, and honoured only the half you type.
     check("heures" in creature_line(save),
           "an hour is called what YOU call it -- the file said so all along")
-    check("hours" not in creature_line(save),
+    check("heures" in creature_line(save)
+          and "hours" not in creature_line(save),
           "...and the shipped word is gone")
 
     print("\n-- the page footer offers words that actually work --")
@@ -136,7 +138,10 @@ def main():
     check(t._paging_intent("next") is None, "'next = off' takes a word away")
     check(t._paging_intent("onwards") == "next", "...and yours works instead")
     footer = C._render_page({"title": "Things", "rows": ["a"] * 80}, 0)
-    check("'next'" not in footer,
+    # The positive is that the footer still EXISTS and still offers paging --
+    # 'onwards' is the word for it now, but the footer may phrase the offer
+    # without quoting any word at all, so pin the footer itself.
+    check(bool(footer.strip()) and "'next'" not in footer,
           "the footer stops offering a word you turned off")
 
     print("\n-- who someone is to someone else --")
@@ -221,7 +226,9 @@ def main():
         encoding="utf-8")
     listing = t.command(save, "settings")
     check("how quick life is" in listing, "a dial is called what YOU call it")
-    check("how fast life goes" not in listing, "...and the shipped word is gone")
+    check("how quick life is" in listing
+          and "how fast life goes" not in listing,
+          "...and the shipped word is gone")
     check("how quick life is" in t.command(save, "change how quick life is to 2"),
           "...and changing it answers in your word too")
     # Adding a word is not renaming: the shipped one still prints, exactly as
