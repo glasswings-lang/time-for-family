@@ -1,0 +1,11 @@
+# What hedgehogs need looking after.
+#
+# Prickly outside, entirely soft about it. That IS the need -- and it's a track that only ever goes up.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Uncurling
+you say: sit with
+runs out after: never

@@ -1531,8 +1531,35 @@ def _shipped_text_targets():
     if species_dir.exists():
         for sp in sorted(p for p in species_dir.iterdir() if p.is_dir()):
             for pool in sorted(sp.glob("*.txt")):
+                if pool.name in _NOT_A_LIST:
+                    continue
                 rels.append("species/%s/%s" % (sp.name, pool.name))
     return rels
+
+
+# Files under a species that are NOT a list of entries, and so must never go
+# through the top-up. It matches line by line, keyed on the part before the
+# first `|` or `=`, and appends what it hasn't seen -- which is exactly right
+# for a pool of names and exactly wrong for a needs.txt, where a need is a
+# BLOCK of three labelled lines that only mean anything together.
+#
+# Both failure modes were run before this list existed, and both are the
+# silent kind:
+#
+#   * a newly shipped need that shares a line with one already there arrives
+#     with that line missing -- ship "Sitting / you say: practise / runs out
+#     after: never" into a file that already says "runs out after: never" and
+#     the rate is deduped away as already-present. The half-need that lands
+#     has no readable duration, so _parse_needs_text drops it in silence: the
+#     player can SEE "Sitting" in their file and the game does not have it.
+#   * a shipped RATE change appends a bare "runs out after: 3 days" on its
+#     own, an orphan line that names nothing and does nothing.
+#
+# The cost of leaving it out is the same one species JSON already has: a
+# needs.txt added to a shipped species later reaches new parks only. That is a
+# known gap somebody can be told about. A file that quietly loses a need is
+# not.
+_NOT_A_LIST = ("needs.txt",)
 
 
 def top_up_shipped_text():

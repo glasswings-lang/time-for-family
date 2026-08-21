@@ -1,0 +1,14 @@
+# What snails need looking after.
+#
+# Unhurried in every possible way. Damp, and never in a rush about it.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Damp
+you say: mist
+when it is full: glossy
+when it is low: drying off
+when it is empty: tucked away and dry
+runs out after: 3 days

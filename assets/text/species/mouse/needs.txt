@@ -1,0 +1,11 @@
+# What mice need looking after.
+#
+# Maps a room whisker by whisker. The map is knowledge -- it doesn't drain.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Knowing the room
+you say: guide
+runs out after: never

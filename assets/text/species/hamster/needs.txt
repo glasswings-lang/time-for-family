@@ -1,0 +1,14 @@
+# What hamsters need looking after.
+#
+# Fills both cheeks with far more than seems wise. Give them things worth stashing.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Hoarding
+you say: restock
+when it is full: cheeks full
+when it is low: running short
+when it is empty: nothing left to move
+runs out after: 2 days

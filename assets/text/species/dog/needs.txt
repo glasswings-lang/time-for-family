@@ -1,0 +1,19 @@
+# What dogs need looking after.
+#
+# Delighted every time. A good run drains; recall never does -- once a dog knows their name, they know it.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+A good run
+you say: walk
+when it is full: pleasantly tired
+when it is low: ready for another
+when it is empty: pacing
+runs out after: 1 day
+
+
+Recall
+you say: whistle for
+runs out after: never

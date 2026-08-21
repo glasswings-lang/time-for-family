@@ -1,0 +1,11 @@
+# What sprites need looking after.
+#
+# Hides behind things to see what you'll do. Being seen is the whole arc.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Coming out
+you say: wait for
+runs out after: never

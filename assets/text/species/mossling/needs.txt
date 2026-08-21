@@ -1,0 +1,22 @@
+# What mosslings need looking after.
+#
+# Grows a little garden on its own back. Gardens want water and weeding.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Watering
+you say: sprinkle
+when it is full: green and springy
+when it is low: thirsty
+when it is empty: dry at the edges
+runs out after: 1 day
+
+
+Weeding
+you say: weed
+when it is full: tidy
+when it is low: getting shaggy
+when it is empty: straggly
+runs out after: 4 days

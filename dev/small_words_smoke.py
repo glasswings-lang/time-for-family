@@ -114,9 +114,24 @@ def main():
     tff_play_core._ALIASES_PATH_OVERRIDE = str(tmp / "aliases.json")
     (tmp / "aliases.json").write_text('{"verbs": {"remember": "help"}}',
                                       encoding="utf-8")
+    # Give it a room to name, so the check can watch the word DO its job
+    # rather than explain itself. Until 2026-08-21 a solo park printed the
+    # syntax and stopped -- the nickname layer lived in the server -- and this
+    # check proved the alias hadn't hijacked the word by matching that
+    # explanation. The invariant is the same; the evidence for it moved.
+    E.STATE_FILE = pathlib.Path(save)
+    _st = E.load_state()
+    _st.setdefault("rooms", []).append(
+        {"id": "sw1", "name": "Indoor 1", "type": "indoor", "slots": 4,
+         "creatures": [], "meters": {}})
+    E.save_state(_st)
     reply = t.command(save, "remember Indoor 1 as the cottage")
-    check("remember <room> as <name>" in reply,
-          "a 'remember: help' alias can no longer hijack it", reply[:70])
+    check("the cottage" in reply and "Indoor 1" in reply,
+          "'remember' names the room -- so a 'remember: help' alias did not "
+          "hijack it", reply[:90])
+    check("Type a command in plain words" not in reply,
+          "...and the reply is not the help text the alias points at",
+          reply[:70])
     check("- describe" not in reply and "look  " not in reply,
           "and it does not dump the whole help text", reply[:70])
     tff_play_core._ALIASES_PATH_OVERRIDE = None

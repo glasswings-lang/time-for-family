@@ -990,6 +990,13 @@ doesn't happen.
 | `closeness.txt` | how two of THEM are close (optional) |
 | `needs.txt` | what they need looking after — see below |
 
+**All thirteen shipped species have a `needs.txt`** as of 2026-08-21 — a cat
+wants somewhere to sun and can learn to come when called, a snail wants
+misting, a hedgehog can learn to uncurl. Fish have one that is deliberately
+empty: not every animal should want something, and a park where every creature
+needs attention is a park you stop opening. Open any of them for a worked
+example; delete one and that species simply has no needs.
+
 
 
 **`names_female.txt`**
@@ -1131,6 +1138,17 @@ English ones off, adds its own, and its `needs.txt` files read in French.
 > You can do all of this by typing, too: `edit dragons what they need`, or the
 > question the walkthrough asks when you `make a new critter`. Both understand
 > the same words, and both write this same file.
+
+> **There is no top-up for a needs.txt**, deliberately. Every other file under
+> a species is a pool — one entry per line — and the game can append what it
+> has started shipping since your copy was written. A need is three labelled
+> lines that only mean anything together, and merging one line-wise loses
+> pieces of it silently: ship a new need whose rate line matches one already in
+> your file and the rate is dropped as "already there", leaving a need the game
+> then ignores while you can see it sitting in the file. So a `needs.txt` added
+> to a shipped species later reaches **new parks only**. If you want one for a
+> park that already exists — including your own — copy the file across by hand,
+> the same as you would a species JSON.
 
 ### 4. Make the matching room type
 

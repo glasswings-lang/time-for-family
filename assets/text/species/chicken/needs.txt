@@ -1,0 +1,14 @@
+# What chickens need looking after.
+#
+# Patrols the ground in a companionable little crowd. Ground worth patrolling needs turning over.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Scratching ground
+you say: rake
+when it is full: freshly turned
+when it is low: scratched over
+when it is empty: picked bare
+runs out after: 2 days

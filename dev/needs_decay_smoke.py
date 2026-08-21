@@ -155,6 +155,16 @@ def main():
           via_engine)
 
     print("\na species with no needs.txt is untouched")
+    # Make sure it really has no file, rather than trusting that it doesn't.
+    # This check just said "dog", which was true right up until dogs shipped a
+    # needs.txt -- at which point it began failing for a reason that had
+    # nothing to do with what it is testing.
+    _dogs = td / "species" / "dog" / "needs.txt"
+    if _dogs.exists():
+        _dogs.unlink()
+    E._NEEDS_CACHE.pop("dog", None)
+    check(not E.species_needs("dog"),
+          "the species used as the control genuinely has no needs file")
     st = park()
     st["rooms"][0]["creatures"][0]["species"] = "dog"     # no needs.txt
     E.decay_creature_needs(st, 50 * 3600)

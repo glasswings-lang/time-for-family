@@ -1,0 +1,9 @@
+# What fish need looking after.
+#
+# Left with nothing on purpose -- see the README.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+

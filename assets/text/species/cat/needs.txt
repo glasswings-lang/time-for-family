@@ -1,0 +1,19 @@
+# What cats need looking after.
+#
+# A cat picks the one warm square of floor. So: somewhere to sun, and -- because it's funny and slow -- learning to come when beckoned.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Sunning
+you say: sun
+when it is full: stretched out and warm
+when it is low: in the last of the sun
+when it is empty: looking for the light
+runs out after: 2 days
+
+
+Coming when called
+you say: beckon
+runs out after: never

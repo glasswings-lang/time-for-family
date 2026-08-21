@@ -1,0 +1,19 @@
+# What rabbits need looking after.
+#
+# Sits very still with ears down. Stillness near you is learned, not maintained.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Stillness
+you say: sit still with
+runs out after: never
+
+
+Digging
+you say: loosen earth for
+when it is full: paws earthy
+when it is low: eyeing the ground
+when it is empty: restless
+runs out after: 3 days

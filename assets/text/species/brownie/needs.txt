@@ -1,0 +1,19 @@
+# What brownies need looking after.
+#
+# A great sense of order, and tidies while nobody's looking. The pact is a saucer set out -- and the trust is in not watching.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+The saucer
+you say: pour cream for
+when it is full: honoured
+when it is low: getting shallow
+when it is empty: pointedly empty
+runs out after: 2 days
+
+
+Trust
+you say: step back
+runs out after: never

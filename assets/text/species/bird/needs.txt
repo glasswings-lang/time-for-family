@@ -1,0 +1,20 @@
+# What birds need looking after.
+#
+# Light-boned and full of song. Song is answered, not supplied -- so it's both.
+#
+# Three lines per need, TWO blank lines between them.
+# 'runs out after: never' means it only goes up -- that's training.
+# Delete anything you don't want. Rewrite anything you do.
+
+Song
+you say: sing to
+they say: sang to
+when it is full: in full voice
+when it is low: humming to itself
+when it is empty: quiet
+runs out after: 1 day
+
+
+Your whistle
+you say: whistle to
+runs out after: never
