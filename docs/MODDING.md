@@ -1,57 +1,120 @@
 # Modding Time for Family
 
-Everything in Time for Family that's user-facing — the species, the room
-types, the names, the descriptions, the things you find while digging — is
-loaded from plain files. Edit those files and the game changes the next
-time you launch.
+Everything in Time for Family that you can see or say — the animals, the
+rooms, the names, the descriptions, the things you find while digging, the
+words the game understands and the words it says back — is loaded from plain
+files. Change a file, and the game changes.
 
-You don't need to write any code to mod the game. There are two ways to
-add or change content:
+**You never need to write code.** There are three ways in, and they all write
+the same files, so you can mix them freely:
 
-1. **The Mods menu inside the game** (easiest). Lets you add, edit, and
-   delete species and room types through dialogs. No JSON to write by
-   hand. See **Modding via the Mods menu** below.
-2. **Editing the files directly** (still fully supported). Useful for
-   bulk edits, sharing mods as a zip, or tweaking the text pools (names,
-   descriptions, pet responses, dig items). The rest of this guide
-   covers this path.
+1. **Type it, in the game.** `make a new critter`, `edit cats colours`,
+   `make a new room`, `teach fuss = pet`, `change how fast life goes`. The
+   game asks plain questions and writes the files for you. This is the main
+   way in now — see **[Doing it from inside the game](#doing-it-from-inside-the-game)**.
+2. **Open the file and edit it.** Every one of them is plain text or plain
+   JSON with a commented header explaining itself. Best for bulk edits,
+   translating, or packing a mod up to share.
+3. **The desktop window's Mods menu.** Still there, still works — but it is
+   being retired, and new things arrive in the text game first. See
+   **[The desktop window](#the-desktop-window-being-retired)**.
 
-> **Restart Time for Family after editing any file by hand.** Changes
-> made through the Mods menu apply immediately.
+### When does an edit take effect?
 
-## Starter set + adding species
+This used to be "restart the game". It mostly isn't any more:
 
-A fresh save starts **completely empty** — no rooms, no village
-creatures. The first time you launch (or after **File → New game**)
-the **Species** dialog opens and asks you to pick one species from
-the loaded library, or design a brand-new one with **Create a new
-species…**. A starter pair of babies arrives in the village; from
-there you build rooms and play normally. The dialog stays open after
-each action so you can keep curating, and it re-opens any time from
-**File → Species** when you want to bring another species in, edit
-one, or delete one you don't want any more.
+| What you changed | When it counts |
+|---|---|
+| Anything in `park_words/` | **Your very next line.** No restart, no `reload`. |
+| A species' `needs.txt` | **Your very next line.** |
+| A species or room-type `.json` | Say **`reload`**. |
+| Name / description / colour pools, `announcements.txt` | Say **`reload`**. |
+| A sound file | Relaunch the console. |
+| The game's Python | Restart the game — or, if you play on a server, **restart the server**. `reload` will not do it. |
 
-Five species ship loaded by default: **cat** (indoor),
-**dog** (indoor + outdoor), **rabbit** (outdoor), **fish** (aquatic),
-and **chicken** (aviary). These all appear in the Species picker
-without any extra setup.
+`reload` re-reads every definition from disk and tells you what it found. It
+never touches your save.
 
-To add a new species (yours or someone else's), drop its JSON spec
-into `user_data/types/species/<id>.json` and its text pools in
-`user_data/text/species/<id>/`. Restart the game; it'll appear in
-the Species dialog. If you also want it to survive a `user_data/`
-wipe (a "factory reset"), put copies in `assets/types/species/` and
-`assets/text/species/` too — `ensure_user_data_dir()` copies any
-missing assets/ subtree into user_data/ on launch.
+> **If you play on a server** (the usual setup for more than one person):
+> `reload` is per-process, so run it once and everyone gets the fresh
+> content. Code is different — a code change needs the *server* stopped and
+> started again, and no amount of `reload` substitutes for it.
 
-Removing a species through the Species dialog deletes the spec
-from `user_data/types/species/` and the text pool directory from
-`user_data/text/species/`. The shipped factory copy in `assets/`
-is not touched — you can always copy it back to undo the removal.
-If the species has creatures in your save, the delete confirmation
-asks whether to also remove those creatures (rooms, village, and
-any pending births) before clearing the spec; declining cancels the
-whole operation.
+## What's in here
+
+- [Starting from nothing, and adding animals](#starting-from-nothing-and-adding-animals)
+- [Two folders: assets/ (factory) and user_data/ (live)](#two-folders-assets-factory-and-user_data-live)
+- [Doing it from inside the game](#doing-it-from-inside-the-game)
+- [The desktop window (being retired)](#the-desktop-window-being-retired)
+- [What lives where](#what-lives-where)
+- [Colours and inheritance](#colours-and-inheritance)
+- [Editing the simple text files](#editing-the-simple-text-files)
+- [Words a file invents](#words-a-file-invents)
+- [Teaching the game your own words (park_words/)](#teaching-the-game-your-own-words-park_words)
+- [Renaming, and growing your name list](#renaming-and-growing-your-name-list)
+- [Adding a new species](#adding-a-new-species)
+- [Adding a new room type](#adding-a-new-room-type)
+- [Adding new items, objects, or treasures](#adding-new-items-objects-or-treasures)
+- [Disabilities (representational)](#disabilities-representational)
+- [Elders and what they produce](#elders-and-what-they-produce)
+- [The wild](#the-wild)
+- [Renaming the village](#renaming-the-village)
+- [Customising the announcement messages](#customising-the-announcement-messages)
+- [Replacing sounds](#replacing-sounds)
+- [File format gotchas](#file-format-gotchas)
+- [Testing your mod](#testing-your-mod)
+- [Sharing mods](#sharing-mods)
+
+## Starting from nothing, and adding animals
+
+A fresh save is **completely empty** — no rooms, no animals, nobody in the
+village. That's deliberate: you build the place before anyone moves in.
+
+The order the game expects is **dig → build → adopt**:
+
+```
+dig 50
+build an indoor room called the parlour
+go to the parlour
+adopt cat
+```
+
+**Adoption is space-first.** `adopt cat` looks for a room that will take cats
+and has two free slots, and welcomes a pair into it. If there's nowhere for
+them it says so and points you at building, rather than parking them
+somewhere. Nobody is ever adopted into the village — the village is a
+sanctuary for animals who can't go back to the wild, not a waiting room.
+
+**Thirteen species ship with the game:** cat, dog, rabbit, chicken, fish,
+bird, brownie, hamster, hedgehog, mossling, mouse, snail and sprite. Say
+`species` to see what's loaded, and `look cat` (or any of them) to read what
+that animal actually is.
+
+> **No completion counters, by design.** The game will not tell you "3 of 13
+> installed", offer an "install all" button, or nudge you toward collecting
+> the set. Optional content stays optional. If you're adding features, please
+> keep it that way.
+
+### Adding somebody else's species
+
+Drop the JSON spec into `user_data/types/species/<id>.json` and its text pool
+folder into `user_data/text/species/<id>/`, then say `reload`. It'll show up
+in `species` straight away.
+
+If you also want it to survive a `user_data/` wipe (a factory reset), put
+copies in `assets/types/species/` and `assets/text/species/` too — on launch,
+anything missing from `user_data/` is copied across from `assets/`.
+
+### Removing one
+
+Deleting a species removes its spec from `user_data/types/species/` and its
+text folder from `user_data/text/species/`. **The shipped copy in `assets/`
+is never touched**, so you can always copy it back to undo.
+
+If you have animals of that species, you'll be asked whether to remove them
+too (from rooms, the village, and any pending births) before the spec goes;
+saying no cancels the whole thing. There's no undo on the animals, so if you
+want to keep them, rename the species rather than deleting it.
 
 ## Two folders: `assets/` (factory) and `user_data/` (live)
 
@@ -59,9 +122,9 @@ Time for Family ships factory copies of every species, room type, name
 pool, and announcement template under `assets/`. The first time you
 launch the game, those are copied into a sibling `user_data/` folder
 and from then on the game reads and writes only to `user_data/`. The
-`assets/` tree is treated as read-only — the in-game tools (File →
-Species, Mods → Manage room types, the rename-and-save flow, etc.)
-never modify it.
+`assets/` tree is treated as read-only — nothing the game writes for you
+(`make a new critter`, `edit`, `teach`, the desktop window's editors) ever
+touches it.
 
 What this means in practice:
 
@@ -123,94 +186,229 @@ file in `park_words/`. Announcements have their own, older version of
 the same idea (`announcements_baseline.txt`) — see *Customising the
 announcement messages*.
 
-## Modding via the in-game menus
+## Doing it from inside the game
 
-Open **File → Species** for everything to do with species (pick a
-starter pair, add, edit, delete) and **Mods → Manage room types…**
-for room types.
+Everything below can be typed. The game asks plain questions, one at a time,
+and writes the same files this guide documents — so something you make by
+typing can be hand-edited later, and something you hand-edit shows up in the
+questions. There is no "advanced mode" you get locked out of.
 
-The Species dialog is browser-style: list of loaded species, a detail
-panel that updates per selection, and four buttons — **Bring [species]
-home** (seeds a starter pair into the village), **Edit selected…**
-(opens the species editor), **Delete selected…** (with a confirmation
-that names how many creatures of that species are currently in your
-save), and **Create a new species…** (opens the editor blank). It
-stays open after each action so you can keep working without
-re-opening it. The species editor's basic view stays focused on the
-fields most species need; rarely-touched knobs (sex shorts, starter
-age range, twin / disability chances, litter overrides) hide inside
-an "Advanced settings" section that you expand only when you need it.
+`help` lists every command. `help <word>` explains one on its own.
 
-Manage room types shows a list of room types with Add…, Edit…, and
-Delete buttons. The Add and Edit dialog exposes every field this
-guide describes — IDs, names, meters, recipes, compatible species,
-treasure cost, and so on.
+### Making a whole new animal
 
-Deleting:
+```
+make a new critter
+```
 
-- **Deleting a species** removes every creature of that species from your
-  rooms, your village, and any pending births. The game warns you with
-  the count before going through. There is no undo, so if you want to
-  preserve creatures, move or rename the species instead.
-- **Deleting a room type** removes every room of that type. Creatures
-  living in those rooms are moved back to the village. Their pair bonds
-  are cleared (they'll re-pair automatically once you build a compatible
-  room). After a room-type delete, restart the game so the room picker
+It walks you through **everything an animal has** — what it's called, what it
+looks like, its colours, its names, how it reacts to being petted, what it
+needs looking after, how fast it grows, when it can breed, litter sizes, and
+so on. Straight through, all of it; there's no short path that leaves things
+unasked, because a half-made animal quietly keeping defaults is worse than a
+few more questions.
+
+While you're in it:
+
+- **`back`** — redo the last question.
+- **`review`** — hear what you've said so far.
+- **`you pick`** — let the game choose that one.
+- **`cancel`** — stop, nothing saved.
+
+If an answer doesn't make sense it asks again with a hint, rather than storing
+something odd.
+
+### Changing an animal you already have
+
+```
+edit cats                 (lists everything you can change)
+edit cats colours         (goes straight to that one)
+edit cats what they need
+```
+
+The things you can change are: *what they are, description, colours, names,
+reactions, babies word, care word, how they grow, what they need, when they
+can breed, when they become an elder, rest between litters, how long a
+pregnancy lasts, how long babies need their mother, name style, litter size,
+love boost, home boost, where they live, how much they use, twins, disability
+chance, disabilities, boy/girl words, their name.*
+
+Say `done` when you're finished.
+
+### Making and changing a kind of room
+
+```
+make a new room           (walks you through a new room type)
+edit type indoor          (change one you have)
+```
+
+A room **type** is the template — its name, how many animals it holds, what it
+costs to build, what needs looking after in it, and which animals live there.
+A room is one actual place built from that template.
+
+**A room follows the type it was built from.** Change what a type looks after
+and every room already built from it catches up on the next command: new
+meters arrive **full** (so nobody wakes up to a wall of neglect), a meter the
+type dropped is removed, and anything you'd already run down stays where it
+was — reconciling is not a free refill. `look` at one of the rooms to see it;
+the confirmation only talks about the template.
+
+### Saying who a room is for
+
+```
+let mice live in the mouse house
+```
+
+This is for a room type **you invented** that nobody has claimed yet. It opens
+the door; it doesn't move anyone in (that's `adopt`).
+
+It will refuse to put a fish in an aviary — if the room's type is already
+claimed by other animals and yours isn't one of them, it says so and names the
+kinds of room they *do* belong in. And it always writes the answer to the
+**species**, never to the one room, because the room's guest list is worked
+out from the species every time the game loads. A room-only change would come
+undone on your very next command.
+
+### Teaching the game your words
+
+```
+teach fuss = pet          (your word for something it already does)
+forget fuss
+taught                    (everything you've taught it here)
+words                     (where your word files live)
+words all                 (the full list of files)
+```
+
+A word you teach goes straight into `park_words/actions.txt` as an ordinary
+line you can reword, turn off, or delete. Nothing is hidden.
+
+You can also just **type your word at it**. When the game doesn't know a word
+it asks what you meant, and remembers your answer.
+
+Structural words — `the`, `a`, `and` — are refused, because they're the
+scaffolding every other command is built on.
+
+### The park's own dials
+
+```
+settings                  (the ones you're most likely to want)
+settings all              (every one)
+change how fast life goes
+```
+
+The names of the dials are yours too, in `park_words/settings.txt` — that file
+ships one line per dial spelt out, so editing the shipped line **is** the
+rename.
+
+### Your own name for a room
+
+```
+remember Indoor 1 as the cottage
+```
+
+A private nickname — only you see it, and it's rewritten to the real room name
+before the game ever sees it, so two people on one park can't collide. Renaming
+a room carries your nicknames with it.
+
+> **Only works when you play on a server.** Solo, the game prints the
+> instructions for it and doesn't act on them. Editing `park_words/rooms.txt`
+> by hand works either way: `the cottage = Indoor 1`.
+
+### Everything else worth knowing
+
+| Say this | For |
+|---|---|
+| `species` | what animals are loaded |
+| `look cat` | what a cat actually is — the species' own write-up |
+| `rooms` | one line per room |
+| `accepts <room>` | which animals a room will take, and free slots |
+| `meters` | what needs looking after, everywhere |
+| `rename <creature or room> to <name>` | the real name, for everybody |
+| `tidy names` | give anyone sharing a name their own |
+| `reload` | re-read your files from disk |
+
+## The desktop window (being retired)
+
+The wxPython window still opens and still works, but **the text game is where
+the game is now** — new things land there first, and the window is not being
+developed further. If you're choosing, choose typing.
+
+In the window: **File → Species** for anything to do with animals (bring a
+pair home, add, edit, delete), and **Mods → Manage room types…** for room
+types. Both write exactly the same files as the text commands above, into
+`user_data/types/species/` and `user_data/types/room_types/`.
+
+Two things to know about deleting there:
+
+- **Deleting a species** removes every animal of that species from your rooms,
+  your village, and any pending births. You're warned with the count first.
+  There's no undo — if you want to keep them, rename the species instead.
+- **Deleting a room type** removes every room of that type. The animals living
+  in them move to the village and their pair bonds are cleared; they'll re-pair
+  once you build somewhere they can live. Restart afterwards so the room picker
   refreshes.
-
-The Mods menu writes the same JSON files documented below, into
-`user_data/types/species/` and `user_data/types/room_types/`. You can
-edit the files by hand later, or hand off your mod as a zip.
 
 ## What lives where
 
 ```
 time-for-family/
-├── time_for_family.pyw      # the game itself — don't touch unless you know Python
-├── state.json               # your save file — also don't touch unless you know what you're doing
+├── play.pyw                 # the launcher — solo, host, or join someone
+├── tff_*.py                 # the game itself — don't touch unless you know Python
+├── state.json               # a solo save — don't hand-edit unless you know what you're doing
 ├── assets/                  # SHIPPED — factory copies, never modified after first launch
 │   ├── sounds/              # .wav files — replace any with your own to swap a sound
 │   ├── types/
 │   │   ├── species/         # factory species specs
 │   │   └── room_types/      # factory room-type specs
-│   └── text/
-│       ├── species/<id>/    # factory text pools (names, descriptions, pet responses, disabilities)
-│       ├── items_common.txt
-│       ├── items_uncommon.txt
-│       ├── objects.txt
-│       ├── treasures.txt
-│       ├── ambient.txt
-│       └── announcements.txt
+│   └── text/                # the factory copy of everything under user_data/text/
 ├── user_data/               # LIVE — created on first launch, copied from assets/
 │   ├── types/
-│   │   ├── species/         # what the game reads and the in-game editors write
-│   │   └── room_types/
-│   └── text/
-│       ├── species/<id>/    # per-species name, description, and pet-response pools
-│       │   ├── names_female.txt
-│       │   ├── names_male.txt
-│       │   ├── descriptions.txt
-│       │   ├── pet_responses.txt
-│       │   ├── disabilities.txt
-│       │   └── closeness.txt      # how THIS species is close (empty = use the park's)
-│       ├── items_common.txt        # park-wide: common dig finds (used in recipes too)
-│       ├── items_uncommon.txt      # park-wide: uncommon dig finds
-│       ├── objects.txt             # park-wide: dig-found objects (`name | description`)
-│       ├── treasures.txt           # park-wide: dig-found treasures (`name | description`)
-│       ├── ambient.txt             # park-wide: ambient observation pool
-│       └── announcements.txt       # every line of NVDA / status-bar text the game can speak
-└── lib/                     # third-party libraries (NVDA controller client)
+│   │   ├── species/<id>.json      # what the game reads, and what the editors write
+│   │   └── room_types/<id>.json
+│   ├── text/
+│   │   ├── species/<id>/          # everything about ONE animal that is words
+│   │   │   ├── names_female.txt
+│   │   │   ├── names_male.txt
+│   │   │   ├── descriptions.txt
+│   │   │   ├── pet_responses.txt
+│   │   │   ├── colors.txt
+│   │   │   ├── disabilities.txt
+│   │   │   ├── closeness.txt      # how TWO OF THEM are close (empty = use the park's)
+│   │   │   └── needs.txt          # what they need looking after
+│   │   ├── park_words/            # ~50 files: the words you TYPE and the words it SAYS
+│   │   │   └── creatures/<id>.txt # your nicknames per species
+│   │   ├── new_critter/           # what a critter you invent STARTS with
+│   │   ├── new_room/              # what a room type you invent starts with
+│   │   ├── _shipped/              # bookkeeping: what the game last shipped (see above)
+│   │   ├── items_common.txt       # park-wide: common dig finds (used in recipes too)
+│   │   ├── items_uncommon.txt     # park-wide: uncommon dig finds
+│   │   ├── objects.txt            # park-wide: dig-found objects (`name | description`)
+│   │   ├── treasures.txt          # park-wide: dig-found treasures (`name | description`)
+│   │   ├── ambient.txt            # park-wide: the park talking to itself
+│   │   ├── closeness.txt          # park-wide: how any two animals are close
+│   │   ├── names_common_*.txt     # names any species can draw on
+│   │   ├── announcements.txt      # every line the game can say
+│   │   └── announcements_baseline.txt   # bookkeeping for the line above
+│   ├── <save>.json                # a multiplayer park
+│   ├── <save>.feed.jsonl          # what happened, for everyone playing
+│   ├── <save>.play.jsonl          # every command typed, and whether it worked
+│   └── *.aliases.json             # each player's private room nicknames
+├── docs/                    # this file, and the design notes
+└── dev/                     # the tests — `*_smoke.py`, all runnable by hand
 ```
 
-The park-wide text files (`items_common.txt`, `items_uncommon.txt`,
-`objects.txt`, `treasures.txt`, `ambient.txt`) and the per-species
-text files get recreated empty if missing, so you can delete one to
-clear it or copy one to use as a template.
+**Everything a modder touches is under `user_data/`.** Nothing needs
+`assets/` except a mod you intend as a new factory default.
+
+The park-wide text files and the per-species text files get recreated empty if
+missing, so you can delete one to clear it, or copy one to use as a template.
+Files in `park_words/` re-seed themselves with a fresh commented header, so
+deleting one is how you get the instructions back.
 
 The species and room-type JSON files in `user_data/types/` are **not**
-auto-recreated if you delete them. If you delete one and want it back,
-copy it from `assets/types/` (the factory copy is still there), or
-recreate it from the **Mods** menu.
+auto-recreated if you delete them. If you delete one and want it back, copy it
+from `assets/types/` (the factory copy is still there), or make a new one with
+`make a new critter` / `make a new room`.
 
 ## Colours and inheritance
 
@@ -220,8 +418,8 @@ inherited from each parent:
 
 - Most births: the baby gets one colour from each parent's colour
   list (random pick from the parent's two colours per slot).
-- Mutation slot (default ~5% per colour, per Settings →
-  `color_mutation_chance`): instead of inheriting that slot, the
+- Mutation slot (default ~5% per colour — the `color_mutation_chance`
+  dial; say `settings all` to find it): instead of inheriting that slot, the
   baby rolls a fresh colour from the species' pool. Set the chance
   to 0 for strict inheritance, or to 1 for parents-don't-matter.
 
@@ -247,7 +445,7 @@ double-spaces and stray articles.
 
 ## Editing the simple text files
 
-The text files (everything in `assets/text/`) all follow the same
+The text files (everything under `user_data/text/`) all follow the same
 conventions:
 
 - **One entry per line.**
@@ -272,6 +470,50 @@ Pet responses use `{name}` as a placeholder for the creature's name:
 
 When the game picks one of those, `{name}` gets replaced with the actual
 cat's name.
+
+## Words a file invents
+
+When you give a room meter a `verb_present`, or a species need a `you say:`,
+you are not just choosing a caption. **The parser learns the word.**
+
+```
+# in a room type's meters
+"verb_present": "Fork",  "verb_past": "Forked",   ->  fork the hay
+# in a species' needs.txt
+you say: brush                                    ->  brush the cats
+```
+
+The park says it back in the same file's own past tense — *Forked the hay* /
+*Brushed Cinders and Grey* — so the word works in both directions, which is
+the point. A file that says a word the game won't hear is the worst shape a
+change can take: you make the edit, nothing happens, and the sane conclusion
+is that the whole thing is broken.
+
+> **This was documented as working before anybody ran it, and it wasn't.**
+> Until 2026-08-19 a meter's verb reached the display only, and the park
+> answered *"I don't know the word 'fork' yet"*. The claim sat in a design doc
+> and a commit message first. It works now; the correction is kept in place
+> rather than quietly edited out, because confident Markdown nobody has run is
+> this project's most expensive recurring mistake.
+
+**Three rules, and they matter:**
+
+1. **A word the game already knows is not up for grabs.** Of the eighteen
+   verbs the shipped content declares, seven are already commands.
+   `pet` / `feed` / `clean` / `tend` / `refill` / `tidy` all already mean
+   *care*, which is harmless — but `refresh` reloads your files from disk and
+   `visit` walks you to a room. If content could capture those, an existing
+   command would silently change meaning in a park somebody has been typing in
+   for months. So the shipped word always wins, and your invented verb only
+   exists for a word the game doesn't already own.
+2. **A two-word phrase whose first word is taken is dropped whole.** `leave
+   gifts` can never fire, because `leave` owns that line on its own.
+3. **Nothing is lost by the collision** — the need or meter still exists, still
+   drains, still shows, and `care` still tops it up. You just reach it by the
+   word the game already had.
+
+If your word gets swallowed, pick another one — or teach the game yours:
+`teach fork = refill` puts it in `park_words/actions.txt` where you own it.
 
 ## Teaching the game your own words (`park_words/`)
 
@@ -360,6 +602,17 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 - **`plurals.txt`** — the words that don't just take an "s" (`leaf = leaves`,
   `fish = fish`). Everything else gets the ordinary rule.
 - **`paging.txt`** — words for "show me more" (`next`, `back`, `all`).
+- **`past_tense.txt`** — the action words that don't just take an `-ed`
+  (`feed = fed`). A species' `needs.txt` says what you call *doing* something
+  and the park has to say it back afterwards; most work themselves out, and
+  this is where the awkward ones go. Rules stay in code, words stay here —
+  the same bargain as `plurals.txt`.
+- **`what_each_does.txt`** — the little note printed under each command in
+  `help` (`look = with nothing after it, the room you're standing in`).
+  Reword any of them, or `look = off` for no note at all.
+- **`needs_fields.txt`** — the words down the left of a species' `needs.txt`
+  (`you say`, `runs out after`, `when it is full`). Turn the English ones off,
+  add your own, and your `needs.txt` files read in your language.
 
 ### The words for WHAT and WHERE
 
@@ -374,6 +627,20 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   `remember Indoor 1 as the cottage`.
 - **`places.txt`** — your words for the village / den / park
   (`the meadow = village`, `the crib = den`).
+- **`areas.txt`** — which parts of the park are near each other, so the game
+  can say what's nearby. `the glimmer pond = waterside`. Optional: rooms
+  sharing an area count as neighbours.
+- **`area_phrasings.txt`** — how you *say* which area a room is in. `phrase =
+  joiner` is the bit in the middle (*the owl roost **is in** the aviaries*);
+  `phrase = here` is your way of meaning the room you're standing in.
+- **`directions.txt`** — compass words (`north`, `up`, `in`). The park isn't
+  laid out on a compass — it's places with names — so typing one gets you the
+  list of where you actually *can* go, rather than a dead end. Delete any you'd
+  rather use for something else: if you name a room *north*, take the word out
+  here first.
+- **`paying.txt`** — how you say what you're paying **with** when you spend a
+  dig find on a room: *expand the nook **with** a treasure*, *…**using** the
+  old key*.
 - **`looking.txt`** — what a plain `look` shows, and how you ask where you are:
   `word = park` (the whole park), `= here` (just this room), or `= whereami`
   (the question "where am I?"). Translate freely — `partout = park`.
@@ -435,6 +702,8 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   so `mute the ambient observations` works because that's what the game calls
   it. All of `turn off ambient`, `turn ambient off` and a bare `ambient off`
   reach the same switch.
+- **`turning_on.txt`** — the words that mean "switch this on", for a dial
+  that's simply on or off (`change sound cues to on`). Its twin is below.
 - **`turning_off.txt`** — the words that mean "take this one away". Every
   other file lets you remove something the game ships with by writing
   `yard = off`; this is the list of words allowed on the right. Add your own,
@@ -495,21 +764,34 @@ with — so the starting flavour of your creations is yours, not the game's:
 Change these and every critter or room type you make from then on starts from
 your words.
 
-## Renaming creatures and growing your name list
+## Renaming, and growing your name list
 
-When you rename a creature in-game, there's a checkbox: **"Also add this
-name to my [doe rabbit] names list"**. Tick that, and the new name gets
-appended to the right text file (e.g. `assets/text/species/rabbit/names_female.txt`)
-so future babies can be born with it. The file gets a clean newline appended
-even if the previous line didn't end with one.
+`rename <creature> to <name>` changes that one animal's name, for everybody.
+`tidy names` gives anyone who ended up sharing a name their own.
+
+Renaming one animal doesn't add the name to the pool future babies draw from —
+that's a separate thing, on purpose, so a one-off nickname doesn't start
+turning up on strangers. To grow the pool:
+
+```
+edit cats names
+```
+
+which tells you the list as it stands and takes a new one, or open
+`user_data/text/species/cat/names_female.txt` and add a line. Same file either
+way.
+
+> In the desktop window there's a checkbox on the rename dialog — *"Also add
+> this name to my [doe rabbit] names list"* — which appends to the same file.
 
 ## Adding a new species
 
-The fastest path is **File → Species → Create a new species…** in-game — that
-dialog has the same fields described below. Read on if you'd rather edit
-the JSON directly, or you want to understand what each field does.
+The fastest path is to type **`make a new critter`** in the game — it asks
+about every field below, in plain questions, and writes the files for you.
+Read on if you'd rather edit the JSON directly, if you're translating, or if
+you want to know what each field means.
 
-Say you want to add **dragons**. Three steps:
+Say you want to add **dragons**. Four steps:
 
 ### 1. Make the species spec
 
@@ -520,18 +802,33 @@ Create `assets/types/species/dragon.json`:
   "id": "dragon",
   "name": "Dragon",
   "name_plural": "Dragons",
+  "description": "Enormous and unhurried, all warm scale and slow breath. Sleeps where the sun lands.",
   "sex_label_female": "queen",
   "sex_label_male": "king",
   "sex_short_female": "F",
   "sex_short_male": "M",
   "compatible_room_types": ["lair"],
-  "starter_age_min": 100,
-  "starter_age_max": 500,
+  "starter_age_min_seconds": 3600,
+  "starter_age_max_seconds": 18000,
   "starter_pairs": 2,
   "text_directory": "dragon",
-  "care_action_label": "Honor"
+  "care_action_label": "Honour",
+  "litter_label": "brood",
+  "litter_label_plural": "broods",
+  "name_generation": "pool",
+  "breeding_age_seconds": 86400,
+  "elder_age_seconds": 72000,
+  "gestation_seconds": 3600,
+  "mother_dependency_seconds": 7200,
+  "breed_cooldown_seconds": 86400,
+  "meter_draw": 3,
+  "disability_chance": 0
 }
 ```
+
+**Every duration ends in `_seconds` and is real, wall-clock seconds.** There
+are no game-days. When you're asked one of these in the game you can answer in
+plain words — "3 days", "20 hours" — and it stores the number.
 
 What each field does:
 
@@ -546,15 +843,38 @@ What each field does:
   expect F/M).
 - **`compatible_room_types`** — list of room type IDs this species can
   live in. They have to exist (see next section).
-- **`starter_age_min` / `starter_age_max`** — when a new creature is
-  created, their starting age (in days) is a random number in this range.
+- **`description`** — what somebody reads when they look the animal up,
+  before they've ever seen one. This is what `look dragon` prints. **Write
+  one.** Thirteen shipped species went without for a long time and the park
+  said "No write-up for hamsters yet" about an animal it ships. There is no
+  top-up for species JSON, so a `description` added in `assets/` never
+  reaches a park that already exists — write it into **both**
+  `assets/types/species/<id>.json` and `user_data/types/species/<id>.json`,
+  and never over the top of somebody's own words.
+- **`starter_age_min_seconds` / `starter_age_max_seconds`** — when a new
+  creature is created, their starting age is a random number of **real
+  seconds** in this range. (Old specs saying `starter_age_min` /
+  `starter_age_max` are read as legacy game-days and migrated on load.)
+- **`name_generation`** *(optional, default `"pool"`)* — where names come
+  from. `"pool"` draws from this species' `names_female.txt` /
+  `names_male.txt`. The alternative is a made-up-syllables style for
+  species that shouldn't sound like pets.
+- **`gestation_seconds`** *(optional)* — how long between a successful
+  breeding and the babies actually arriving. While it runs, the pair shows
+  up under `look expecting`, by name.
+- **`mother_dependency_seconds`** *(optional)* — how long a newborn needs
+  its mother nearby before it can be moved on its own.
+- **`breed_cooldown_seconds`** *(optional)* — how long a pair rests between
+  litters.
 - **`starter_pairs`** — when the player builds a room compatible with
   this species, this many breeding pairs are spawned automatically.
 - **`text_directory`** — name of the folder under `assets/text/species/`
   that holds this species' text pools. Usually matches the `id`.
-- **`care_action_label`** — what the pet button says ("Honor selected
-  dragon" instead of "Pet selected cat"). Common choices: "Pet", "Feed",
-  "Visit", "Brush".
+- **`care_action_label`** — your word for the everyday caring-for of this
+  animal. Common choices: "Pet", "Feed", "Visit", "Brush". It's what the
+  park says back when you've done it, and — if the word isn't one the game
+  already owns — a word you can **type**: see *[Words a file
+  invents](#words-a-file-invents)*.
 - **`meter_draw`** *(optional, default 1)* — how much of a room's care one
   of them uses up. `1` is an ordinary appetite. A room FULL of ordinary
   appetites runs its meters down at exactly the rate the room type
@@ -576,6 +896,11 @@ What each field does:
   same kind of room — fish and snails in the same tank draw on the water
   very differently. Omit it and your species behaves exactly as every
   species did before this existed.
+- **`affection_litter_bonus` / `condition_litter_bonus`** *(optional,
+  default 0)* — extra babies a well-loved pair, or a well-kept room, can
+  add to a litter. Both scale with how high the thing actually is, so the
+  bonus is earned rather than a flat cliff. Leave them out and litters are
+  the plain size.
 - **`twin_chance`** *(optional, default 0)* — probability per baby in a
   clutch of producing a fraternal twin (fresh sex, name, and description,
   same parent pair). Birds use `0.10`. Set to `0.0` (or omit) for species
@@ -625,8 +950,7 @@ What each field does:
   Settings)* — the smallest and biggest number of babies that arrive
   in a single successful breeding for this species. Same fall-back
   pattern as a meter's `decay_seconds`: omit to use the global
-  Smallest / Biggest litter size from File → Settings (default 1 and
-  4); set either or both to give this species its own range. Both
+  Smallest / Biggest litter size dials (default 1 and 4); set either or both to give this species its own range. Both
   must be ≥ 1 and `min_babies` must be ≤ `max_babies` if both are
   set. The species editor UI exposes the same two fields with empty
   meaning "inherit". No species ships with overrides — the global
@@ -638,7 +962,7 @@ Old saves and old species JSONs that used the legacy game-day fields
 `starter_age_max`, and `age_days` on creatures) are auto-migrated to
 the new `_seconds` fields on load — multiplied by the legacy default
 of 3600 seconds per game day. Modder JSONs are not rewritten on disk
-until you next Save them in the File → Species editor.
+until you next save them through an editor.
 
 After the **elder/retire merge**, a legacy spec carrying both
 `elder_age_seconds` and `max_breeding_age_seconds` will treat
@@ -649,7 +973,22 @@ spec through the species editor drops the legacy key.
 
 ### 2. Make the species' text files
 
-Create the folder `assets/text/species/dragon/` and put four files inside:
+Create the folder `assets/text/species/dragon/`. Seven files can live there;
+**none of them is required** — leave one out and that part of the animal just
+doesn't happen.
+
+| File | What it holds |
+|---|---|
+| `names_female.txt` | one name per line |
+| `names_male.txt` | one name per line |
+| `descriptions.txt` | one description per line |
+| `pet_responses.txt` | what they do when you care for them |
+| `colors.txt` | the colours they come in |
+| `disabilities.txt` | see *[Disabilities](#disabilities-representational)* |
+| `closeness.txt` | how two of THEM are close (optional) |
+| `needs.txt` | what they need looking after — see below |
+
+
 
 **`names_female.txt`**
 ```
@@ -700,17 +1039,98 @@ close still get the park's lines, which are written to be true of anyone.
 {other} shifts a coin from their hoard onto {name}'s.
 ```
 
-### 3. Make the matching room type
+### 3. Say what they need looking after (`needs.txt`)
+
+A room type has always been able to invent things that need doing in it. An
+animal couldn't: it got petting, with a nickname. `needs.txt` is where that
+changed.
+
+Create `assets/text/species/dragon/needs.txt`:
+
+```
+Hoard-tending
+you say: polish
+runs out after: 12 hours
+
+
+Sitting
+you say: practise
+runs out after: never
+```
+
+**Three lines per need, and two blank lines between one need and the next.**
+The double gap is not fussiness — NVDA runs single-spaced blocks together when
+it reads them out. (Reading is forgiving: one blank line still parses. It's
+what the game *writes* that follows the rule.)
+
+The three lines:
+
+- **the first line is its name** — what you'll see: *Hoard-tending: gleaming*.
+- **`you say:`** — the word for doing it. `polish the dragons` now works —
+  see *[Words a file invents](#words-a-file-invents)*.
+- **`runs out after:`** — how long from full to empty. Plain words:
+  `12 hours`, `2 days`, `90 minutes`.
+
+**`runs out after: never` is the whole of training.** A need that never runs
+out is a track that only ever goes up — something you teach them, not
+something you keep topped up. It reads as *not started* → *coming along* →
+*got it* rather than full and empty, and a bundled `care` deliberately does
+**not** touch it: teaching every animal in the room to sit with one word would
+empty the word of meaning.
+
+Two optional lines:
+
+- **`they say:`** — the past tense, if the game would get it wrong. It works
+  out `polish` → `Polished` and `pet` → `Petted` on its own, so you only need
+  this for a genuinely odd one. (You can also put irregular verbs in
+  `park_words/past_tense.txt` and every species gets them.)
+- **`when it is full:` / `when it is low:` / `when it is empty:`** — this
+  need's own words for how it's doing, instead of the park-wide ones in
+  `park_words/needs_words.txt`.
+
+```
+Grooming
+you say: brush
+runs out after: 12 hours
+when it is full: gleaming
+when it is low: getting scruffy
+when it is empty: badly needs brushing
+```
+
+**How it behaves.** A need runs down for animals living in rooms only — the
+village is a sanctuary and the den a nursery, and draining a need for an
+animal you can't reach is a chore you can't do. A need you've never touched
+reads as **full** if it drains (inventing "grooming" must not retroactively
+neglect every cat alive) and **empty** if it's training (you genuinely haven't
+taught anyone anything yet). Nothing is gated on a need — a hungry-for-a-brush
+dragon still breeds, still pairs, still ages. Cozy by default.
+
+**It's forgiving where you'd be careless and strict where being wrong would
+matter.** Comments, odd spacing, stray capitals and a trailing colon on the
+name are all fine. A duration it can't read drops that one need rather than
+storing a junk rate, and a label it doesn't recognise is skipped rather than
+guessed at.
+
+The words down the left (`you say`, `runs out after`) are yours too — they're
+in `park_words/needs_fields.txt`, so a park playing in French turns the
+English ones off, adds its own, and its `needs.txt` files read in French.
+
+> You can do all of this by typing, too: `edit dragons what they need`, or the
+> question the walkthrough asks when you `make a new critter`. Both understand
+> the same words, and both write this same file.
+
+### 4. Make the matching room type
 
 Dragons need somewhere to live. See **Adding a new room type** below.
 
-That's the whole flow. Restart the game and Dragons will show up as a
-buildable room type's compatible species.
+That's the whole flow. Say **`reload`** and Dragons will show up in `species`
+and as a buildable room type's compatible species.
 
 ## Adding a new room type
 
-Same deal: **Mods → Manage room types… → Add…** in-game does this with
-no JSON. The dialog mirrors the fields below.
+Same deal: **`make a new room`** in the game asks you all of this in plain
+questions and writes the JSON. `edit type <name>` changes one you already
+have. Read on for what each field means, or if you'd rather write it yourself.
 
 Continuing the dragon example, create `assets/types/room_types/lair.json`:
 
@@ -723,8 +1143,8 @@ Continuing the dragon example, create `assets/types/room_types/lair.json`:
     {
       "key": "food",
       "label": "Hoard",
-      "verb_present": "Refresh",
-      "verb_past": "Refreshed",
+      "verb_present": "Stock",
+      "verb_past": "Stocked",
       "low_word": "depleted in",
       "empty_word": "depleted",
       "full_word": "stocked"
@@ -772,9 +1192,14 @@ What each field does:
   is a dict with:
   - `key` — the internal name; this is the key in `room["meters"]`.
   - `label` — what the user sees (and hears).
-  - `verb_present` — the button verb ("Refill", "Clean", "Refresh").
-  - `verb_past` — past-tense verb shown in status ("Refilled 5 minutes
-    ago").
+  - `verb_present` — your word for doing it ("Refill", "Clean", "Stock").
+    **This is a word you can type**: `stock the hoard` works, as long as
+    it isn't a word the game already owns — see *[Words a file
+    invents](#words-a-file-invents)*. (The dragon example above says
+    `Stock` rather than `Refresh` for exactly this reason: `refresh` is
+    already how you reload your files.)
+  - `verb_past` — what the park says back once you've done it ("Stocked
+    the Hoard").
   - `low_word` — what the status says when the meter is partially full
     ("empty in 30 minutes", "needs cleaning in", "stale in").
   - `empty_word` — what the status says at 0% ("empty", "needs cleaning
@@ -791,13 +1216,36 @@ What each field does:
   these rooms. Keys are item names from `items_common.txt` or
   `items_uncommon.txt`; values are how many of each. The game checks both
   tiers when looking up items.
-- **`default_slots`** — how many creatures fit in a freshly-built room
-  of this type. The room can hold more if you increase the slot count
-  later (not yet implemented in V1).
+- **`default_slots`** — how many animals fit in a freshly-built room of this
+  type. It's a starting point, not a ceiling: `expand <room> by 2` adds slots
+  for materials, `expand <room> with <a treasure>` spends a dig find instead,
+  and `shrink <room>` takes slots back (never below what already lives
+  there).
 
 A new room of this type, when built, automatically gets its meters
 initialised to 100% (full / fresh / etc.) — so you don't need to set
 starting values.
+
+**A room built earlier follows the type when you change it.** Change what a
+type looks after and every room already built from it catches up on the next
+command:
+
+- a **new** meter arrives **full**, never empty — a park waking up to three
+  empty meters and animals that can't breed is a worse thing than whatever
+  you were fixing;
+- a meter the type no longer declares is **dropped**, and takes its refill
+  clock with it;
+- a value you'd already run down is **not** reset — reconciling is not a free
+  refill;
+- a type that declares **no** meters leaves rooms alone, so a park whose types
+  failed to load isn't blanked.
+
+> **The confirmation doesn't yet name what your rooms gained or lost** — it
+> says "Lovely — changed" about the template and leaves the rooms to catch up
+> quietly. They *do* catch up; you just have to `look` at one to see it. This
+> is worth knowing because the reverse of it once cost a whole morning: before
+> rooms followed their type at all, that same cheerful "Lovely — changed" was
+> followed by a room that went on saying the old thing for hours.
 
 #### Per-instance allowed species
 
@@ -807,17 +1255,20 @@ room type's id is in. That's the upper bound for what a built room of
 this type can accept. A specific room **instance** can narrow that
 further: a player can build a single Indoor room and restrict it to
 "cats only" even though Indoor allows both cats and dogs. The
-narrowing is set in the Build a new room dialog and can be changed
-later via Edit room.
+narrowing is set when the room is built and can be changed afterwards.
 
 The narrowing is stored as `allowed_species` on the room dict in
 `state.json` — always a subset of the species-derived compat list for
 the room's type. Modders adding a species to a room type's compat
-list do it by ticking the room type in the species editor's
-"Compatible room types" section, not by touching the room-type JSON.
-If you tick a new room type for an existing species, existing rooms
-of that type keep their per-instance narrowing; the player can opt
-the new species in via Edit room.
+list do it on the species — `let mice live in the mouse house`,
+`edit mice where they live`, the room-type editor's "which animals live here"
+(which writes to the species), or `compatible_room_types` in the species JSON.
+Not by touching the room-type JSON.
+
+**Writing the room alone does nothing.** A room's guest list is worked out
+afresh from the species every time the game loads, so a change written only to
+the room is erased on the very next command. Every route above goes to the
+species for this reason.
 
 ### Recipes — what to know
 
@@ -841,21 +1292,26 @@ explicit `build_recipe`.
 
 ## Adding new items, objects, or treasures
 
-Open the matching text file in `assets/text/`:
+Open the matching text file in `user_data/text/`:
 
 - **`items_common.txt`** — common dig finds. Plain names, one per line.
   These are also the items recipes can require.
 - **`items_uncommon.txt`** — same format, slightly rarer. Recipes can
   require these too.
 - **`objects.txt`** — dig-found objects. `name | description` per line.
-  In V1 they're collectibles only; placement-in-rooms is a future feature.
 - **`treasures.txt`** — same format. Rarer, more flavourful.
 
-Add a line to any file, save, restart the game, and the new item will
+Objects and treasures aren't only collectibles. You can spend one to make a
+room bigger (`expand the parlour with the old key`), or `give <thing> to
+<creature>` — they keep it, and it turns up in what the park says about
+them.
+
+Add a line to any file, save, say `reload`, and the new item will
 start appearing in the dig pool.
 
 The proportions of nothing/common/uncommon/object/treasure that come out
-of digs are tunable in the game's **Settings** dialog (File → Settings…).
+of digs are tunable dials — say `settings all` to see them, and
+`change <the one you mean>` to set one.
 They normalise at runtime, so they don't have to add up to 1.0.
 
 ## Disabilities (representational)
@@ -909,8 +1365,8 @@ builds before it adopts).
 
 How to enable for a species:
 
-1. Open File → Species → Edit → set **Disability chance** to
-   something non-zero (e.g. `0.05`).
+1. Say `edit dragons disability chance` and give it something non-zero
+   (e.g. `0.05`). (Or set `disability_chance` in the species JSON.)
 2. Add lines to the **Disabilities** pool — one per line, written in
    factual, neutral language: *"Born blind."*, *"Three legs."*,
    *"Doesn't see well in dim light."* Avoid pity language; these are
@@ -945,13 +1401,13 @@ merged):
 
 Tuning levers:
 
-- **Speed it up or slow it down** in Settings → "How often each elder
-  produces one item from their room's build recipe (seconds)".
+- **Speed it up or slow it down** with the "how often each elder produces
+  one item" dial — `settings all`, then `change` it.
 - **Change what a room's elders produce** by editing the room type's
-  recipe (Mods → Manage room types). The recipe doubles as both the
+  recipe (`edit type <name>`). The recipe doubles as both the
   build cost AND the elder production pool.
 - **Mute the announcements** by blanking `elders_produced` and
-  `elders_produced_offline` in `assets/text/announcements.txt`. The
+  `elders_produced_offline` in `user_data/text/announcements.txt`. The
   items still appear in inventory; you just won't hear about each
   one. (Useful if you have lots of elders and the chatter gets old.)
 
@@ -992,7 +1448,7 @@ Tuning levers (Settings):
 - **Speed it up** by raising `wild_emigration_chance` (toward 1.0)
   or lowering `wild_emigration_check_seconds` (toward 60).
 - **Mute the announcements** by blanking the relevant lines in
-  `assets/text/announcements.txt` (`wild_emigration_one`,
+  `user_data/text/announcements.txt` (`wild_emigration_one`,
   `wild_emigration_many`, `wild_emigration_offline_one/many`,
   `sanctuary_arrival_one/many`).
 
@@ -1003,11 +1459,17 @@ you've sent away from rooms go, and where disabled retirees stay
 rather than auto-emigrating to the wild. It's the sanctuary of the
 world.
 
-You can rename it. From the Village section, click **Rename this
-place…** — Sanctuary, Home, Refuge, whatever fits the tone of your
-save. The room picker updates immediately, the panel intro updates
-immediately, and every announcement, dialog, and Help text that
-references the village uses the new name.
+You can rename it:
+
+```
+rename the village to the meadow
+```
+
+Sanctuary, Home, Refuge, the meadow — whatever fits your park. Everything that
+mentions the village uses the new name from then on, and **`village` keeps
+working** as a word you can type, so nothing you're used to saying stops
+working. The den renames the same way. (In the desktop window it's **Rename
+this place…** in the Village section.)
 
 The name is stored in `state.json` as `village_name`. Default is
 `"Village"`. The internal dict key for the creatures themselves stays
@@ -1021,11 +1483,13 @@ or rewrite can use it freely.
 
 ## Customising the announcement messages
 
-Every line of text the game speaks (via NVDA) / shows in the status
-bar / writes to the activity log lives in
-`assets/text/announcements.txt`. The first time you launch Time for
-Family, that file is written for you with all the default messages —
-edit it freely.
+Every line the game says — spoken by NVDA, printed in the console, written to
+the activity log — lives in `user_data/text/announcements.txt`. It's written
+for you on first launch with all the default messages in it. Edit it freely.
+
+(The factory copy is at `assets/text/announcements.txt`. Edit `user_data/` for
+your own park; edit `assets/` only if you're making a new default for
+everybody.)
 
 Each entry is `event_id: template`, one per line. Templates use
 `{placeholder}` for runtime values like creature names, room names,
@@ -1056,17 +1520,49 @@ A few useful tricks:
   that event, so you can't crash the game mid-announcement by
   forgetting a brace.
 
-If you delete the file, it'll be regenerated from defaults on the next
-launch. If you delete just one entry, that event uses its shipped
-default; other entries you customised stay customised.
+If you delete the file, it'll be regenerated from defaults on the next launch.
+If you delete just one entry, that event uses its shipped default; other
+entries you customised stay customised.
 
-Save the file and restart the game to pick up changes.
+### One entry, one line
+
+**A message occupies exactly one line of the file.** It's read back with a
+per-line loop that needs `key:` at the front, so a real newline in the middle
+of a message orphans everything after it — and the orphan is skipped in
+silence. If you want a message with a line break in it, write a literal `
+`
+and the game unfolds it when it reads:
+
+```
+some_event: First line.
+Second line.
+```
+
+### When the game changes its own wording
+
+`announcements_baseline.txt` next to it records what the game **last shipped**.
+That's what lets a new version improve a message without stepping on yours:
+
+- a line still **exactly** as the game wrote it follows the game and gets the
+  new wording;
+- a line you changed by so much as a comma is **yours, permanently**, and is
+  never touched again;
+- with **no** baseline — first run after this arrived, or you deleted it —
+  nothing is refreshed at all. Without proof a line is untouched, staying out
+  of the way beats being helpful.
+
+A message the game stops having is retired from your file too, on the same
+proof: only a line still exactly as shipped is removed. Reworded, it stays,
+game or no game.
+
+Save the file and say `reload` to pick up changes.
 
 ## Replacing sounds
 
-The sounds in `assets/sounds/` are tone-synthesized .wav files generated
-the first time the game starts. To swap one out, just put a `.wav` file
-with the same filename in there. The current sound names are:
+The sounds in `assets/sounds/` are tone-synthesised .wav files generated the
+first time the game starts. To swap one out, put a `.wav` file with the same
+filename in there — **a file that already exists is never overwritten**, so
+your own recordings are safe. The current sound names are:
 
 - `welcome.wav` — opening chime when the app launches
 - `care.wav` — a "ding" when you refill / clean a meter
@@ -1078,8 +1574,12 @@ with the same filename in there. The current sound names are:
 - `pair_formed.wav` — two creatures became a breeding pair
 - `meter_low.wav` — a care meter dropped past the warning threshold
 
-Use any short .wav file. They play asynchronously, so longer files won't
-block the game; they just keep playing.
+Use any short .wav file. They play asynchronously, so longer files won't block
+the game; they just keep playing. **Relaunch the console after swapping one** —
+sounds are read at startup, and `reload` doesn't cover them.
+
+You can also just turn them off: `mute sounds`, `unmute sounds`. The words for
+which things can be hushed are yours, in `park_words/mute_targets.txt`.
 
 ## File format gotchas
 
@@ -1097,16 +1597,25 @@ block the game; they just keep playing.
 
 ## Testing your mod
 
-The fastest way to see if your mod works:
+The fastest way to see if it works:
 
 1. Save your file.
-2. Restart Time for Family.
-3. Open **File → About** to confirm the game launched without crashing.
-4. Open the room picker and switch to the **Park** section — your new
-   room type should show up in **Build a new room** with its recipe and
-   status.
-5. If it doesn't show up, check `crash.log` in the project folder for
-   any error from the loader.
+2. Say **`reload`** — it lists every species and room type it found. If yours
+   isn't in that list, it didn't load.
+3. Say **`species`** and **`rooms`**, and `look <your species>` to see the
+   write-up.
+4. For a new room type, go out to the park and `build <your room type>` — it
+   will tell you what it costs and whether you can afford it.
+5. For a new need, `look at <one of them>` — the need should be on their line,
+   and the word from `you say:` should work.
+6. If something didn't load, check `crash.log` in the project folder for an
+   error from the loader. A JSON file with a syntax error is skipped in
+   silence, so an animal that simply never appears is nearly always that.
+
+> **If you play on a server, and your change was to the game's Python rather
+> than to content**, `reload` will not pick it up — the server is a
+> long-running process holding the old code in memory. Stop it and start it
+> again. More than one "my fix didn't work" has been a stale server.
 
 ## Sharing mods
 
@@ -1127,6 +1636,8 @@ If your mod adds a species, your zip should include:
 - `assets/text/species/<your-species>/pet_responses.txt`
 - `assets/text/species/<your-species>/disabilities.txt`
 - `assets/text/species/<your-species>/colors.txt`
+- `assets/text/species/<your-species>/closeness.txt` *(if you wrote any)*
+- `assets/text/species/<your-species>/needs.txt` *(if it needs looking after)*
 
 If it adds a room type, include:
 
@@ -1135,12 +1646,27 @@ If it adds a room type, include:
 If it tweaks an existing pool (names, items, descriptions), share just
 that file.
 
-> If a player has already played and their `user_data/` is populated,
-> they have to copy your new files from `assets/` into `user_data/`
-> manually for the change to take effect — `user_data/` is only
-> auto-populated from `assets/` on first launch and to fill in
-> missing subtrees, not to overlay updates onto an existing live tree.
-> The simplest install instruction: "delete `user_data/` and relaunch"
-> (after backing up any of their own customisations).
+### Installing into a park that already exists
+
+**A player who has already played won't get your species just by dropping it
+into `assets/`.** `user_data/` is filled in from `assets/` on first launch and
+for whole subtrees that are missing — and since they already have a
+`user_data/types/species/` folder, the loop skips it and never looks inside.
+Your file sits in `assets/` doing nothing, which reads exactly like a broken
+mod.
+
+So the install instruction to give people is **copy, don't wipe**:
+
+```
+copy  assets/types/species/<your-species>.json   ->  user_data/types/species/
+copy  assets/text/species/<your-species>/        ->  user_data/text/species/
+```
+
+then say `reload` in the game. It'll appear in `species` straight away.
+
+> **Please don't tell anyone to delete `user_data/`.** It is the whole of their
+> park's words — every name they've written, every message they've reworded,
+> every word they've taught the game. Two files copied across does the same job
+> and costs them nothing.
 
 Have fun.
