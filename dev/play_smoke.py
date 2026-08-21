@@ -1807,9 +1807,17 @@ def main():
     finally:
         tff_play.set_vocab_dir(None)
     # And with nothing turned off, the full built-in set is intact (no drift).
-    check("dig" in tff_play._known_verb_tokens_now()
-          and tff_play._known_verb_tokens_now() == tff_play._KNOWN_VERB_TOKENS,
-          "with no 'off' lines, every built-in verb is still recognised")
+    # Was `== _KNOWN_VERB_TOKENS` until 2026-08-19, when a room type's meter
+    # verb and a species' need verb started reaching the parser -- so the set
+    # legitimately CONTAINS words that aren't built-ins. What this check is
+    # for is drift in the other direction: a built-in going missing. So it
+    # asks for the built-ins as a subset, and names what's extra if it grows
+    # in a way nobody expected.
+    _now = tff_play._known_verb_tokens_now()
+    _extra = _now - tff_play._KNOWN_VERB_TOKENS
+    check("dig" in _now and tff_play._KNOWN_VERB_TOKENS <= _now,
+          "with no 'off' lines, every built-in verb is still recognised"
+          + (f" (content also declares: {sorted(_extra)})" if _extra else ""))
 
     # --- number words editable / translatable in park_words/numbers.txt ---
     _nv = pathlib.Path(tempfile.mkdtemp())

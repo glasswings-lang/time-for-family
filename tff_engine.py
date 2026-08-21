@@ -2371,6 +2371,60 @@ def species_needs(species_id):
     return parsed
 
 
+def data_declared_verbs():
+    """{the word: what it tends} for every verb the CONTENT declares.
+
+    A room type's meters and a species' needs both name the action word for
+    the thing they describe. Until now those words only ever reached the
+    DISPLAY -- the park would say "Forked the hay" and then answer "I don't
+    know the word 'fork' yet" when you typed it. A file that says a word the
+    game won't hear is the two-way-words failure in its purest form.
+
+    Values are {"kind": "meter"|"need", "key": ..., "sources": [...]}.
+
+    **Shipped verbs are excluded here, by construction.** Seven of the
+    eighteen words the current content declares are already verbs, and two of
+    those are dangerous: `refresh` (a glade's water) is how you reload the
+    game's definitions, and `visit` (a bird's care action) is how you walk to
+    a room. Letting content capture them would change what an existing command
+    does, in a park where somebody has been typing it for months. So the rule
+    is: the shipped table always wins, and a data verb only exists for a word
+    the game does not already know. `pet` / `feed` / `clean` / `tend` are
+    already care verbs and keep doing exactly what they do.
+
+    A multi-word phrase whose FIRST word is already a verb is dropped whole --
+    'leave gifts' can never fire, because `leave` owns that line on its own.
+    That is the rule in CLAUDE.md about multi-word verbs, applied to content.
+    """
+    try:
+        import tff_vocab
+        shipped = set(tff_vocab.verb_word_map())
+    except Exception:                       # pragma: no cover
+        shipped = set()
+    out = {}
+
+    def offer(word, kind, key, source, label=""):
+        word = (word or "").strip().lower()
+        if not word or word in shipped:
+            return
+        if " " in word and word.split()[0] in shipped:
+            return                          # 'leave gifts' -- leave is taken
+        slot = out.setdefault(word, {"kind": kind, "key": key,
+                                     "label": label, "sources": []})
+        if slot["kind"] == kind and slot["key"] == key:
+            slot["sources"].append(source)
+
+    for tid, spec in (ROOM_TYPES or {}).items():
+        for meter in (spec or {}).get("meters", []) or []:
+            offer(meter.get("verb_present"), "meter", meter.get("key"),
+                  f"{tid}/{meter.get('key')}", meter.get("label"))
+    for sid in (SPECIES_DATA or {}):
+        for need in species_needs(sid):
+            offer(need.get("verb_present"), "need", need.get("key"), sid,
+                  need.get("label"))
+    return out
+
+
 def creature_need_value(cat, need):
     """Where this creature stands on one of its species' needs, 0..1.
 

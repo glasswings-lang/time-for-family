@@ -2810,13 +2810,63 @@ def _multiword_verb(text):
     return None
 
 
+def _data_verb_action(verb):
+    """A callable(save_path, rest, who) for a verb the CONTENT declares, or
+    None if the content doesn't claim that word.
+
+    Only reached after the shipped verb table has missed, so this can never
+    take a word the game already knows -- which is what keeps `refresh`
+    meaning reload and `visit` meaning go, in a park where somebody has been
+    typing them for months.
+
+    A meter verb is routed to the ordinary care path with that meter named, so
+    it inherits everything `refill` already does: finding the room you're
+    standing in, the did-you-mean when you aren't, the announcements. It is a
+    new WORD for an existing action, not a second way to perform it.
+    """
+    try:
+        claimed = tff_engine.data_declared_verbs().get(
+            (verb or "").strip().lower())
+    except Exception:                       # pragma: no cover
+        claimed = None
+    if not claimed:
+        return None
+    if claimed.get("kind") == "meter":
+        key = (claimed.get("key") or "").strip().lower()
+
+        label = (claimed.get("label") or key or "").strip().lower()
+
+        def _do(save_path, rest, who=""):
+            # The meter is named by the VERB, so anything after it is a PLACE
+            # -- except that naming the thing again is exactly what a person
+            # types. 'fork the hay' is the natural sentence, and gluing that
+            # onto the key gave 'the hay hay'. So a tail that just says the
+            # meter back is absorbed, and anything else is where.
+            tail = _strip_lead((rest or "").strip().lower(),
+                               ("the", "a", "an", "some", "up", "out")).strip()
+            if tail in ("", key, label, key + "s", label + "s"):
+                tail = ""
+            return care(save_path, (tail + " " + key).strip() if tail else key,
+                        mode="meters", who=who)
+        return _do
+    return None
+
+
 def _known_verb_tokens_now():
     """The built-in verb tokens a TYPED word is matched against, minus any the
     player turned off in actions.txt. (Alias targets still use the full set --
     see _disabled_verbs -- so a turned-off word can be re-reached under a new
     name.)"""
     off = _disabled_verbs()
-    return (_KNOWN_VERB_TOKENS - off) if off else _KNOWN_VERB_TOKENS
+    base = (_KNOWN_VERB_TOKENS - off) if off else _KNOWN_VERB_TOKENS
+    # Plus whatever the content declares. Excluded from that set by
+    # construction is anything already shipped, so this can only ever ADD
+    # words the game would otherwise have refused.
+    try:
+        extra = set(tff_engine.data_declared_verbs())
+    except Exception:                       # pragma: no cover
+        extra = set()
+    return (base | extra) if extra else base
 
 
 
@@ -13181,6 +13231,19 @@ def _run_command(save_path, text, who=""):
         return reload_content()
     if _g == "help":
         return _help_text(_strip_lead(rest, ("with", "on", "about", "for", "me")))
+    # Last of all: a verb the CONTENT declares. A room type's meter and a
+    # species' need each name their action word, and until now those words
+    # only ever reached the display -- the park said "Forked the hay" and then
+    # refused `fork the hay`, which is the two-way-words failure exactly.
+    #
+    # Here, after every shipped group, rather than up at the unknown-word
+    # branch: data verbs ARE in the known-token set (so a multi-word one can be
+    # read at all), which means that branch never sees them. And being last is
+    # what keeps `refresh` meaning reload and `visit` meaning go -- content can
+    # only ever claim a word the game had no answer for.
+    _dv = _data_verb_action(verb)
+    if _dv is not None:
+        return _dv(save_path, rest, who)
     return _say("not_understood", "I didn't understand '{text}'. {hint} Say "
                 "'help' for the full list.", text=text, hint=_actions_hint())
 
