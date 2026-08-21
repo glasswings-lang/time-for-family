@@ -1595,8 +1595,13 @@ def main():
     # they have with them, aggregated into one line.
     check(any("Pal1" in l and "Pal2" in l for l in r.splitlines()),
           "the room view notices a pair who belong together", r[-90:])
+    # Counted within the ROOM LISTING, whose lines are indented -- not across
+    # the whole reply. Since 2026-08-21 a solo turn can be led by the park's
+    # own news ("Some have decided this is home: Pal1 and Pal2."), which names
+    # the same two and is not a closeness line. Widening the count to the
+    # whole reply made this read as a regression in the room view.
     check(sum(1 for l in r.splitlines()
-              if "Pal1" in l and "Pal2" in l) == 1,
+              if l[:1].isspace() and "Pal1" in l and "Pal2" in l) == 1,
           "...exactly ONE closeness line, however many pairs are in the room")
     r2 = fy("look at Pal1")
     check("pal2" in r2.lower() and "partner" in r2.lower(),

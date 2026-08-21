@@ -293,6 +293,7 @@ INTERNAL = {
     "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_NEED_WORDS_CACHE": "mtime/data cache dict",
+    "tff_play.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_MUTE_WORDS_CACHE": "mtime/data cache dict",

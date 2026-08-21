@@ -11526,8 +11526,84 @@ def _advance_room_edit_session(save_path, session, text, who=""):
     _set_edit_session(save_path, session, who)
     # room name may have changed; re-read for the reply.
     name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
-    return _say("room_edit_saved", "Lovely -- changed the {room}'s {thing}. "
-                "Anything else? (Say another, or 'done'.)", room=name, thing=label)
+    # What happened to the ROOMS goes first and the prompt goes last: the
+    # last thing a screen reader says is the thing you have to answer, and
+    # "Anything else?" landing in the middle of the news reads like a stumble.
+    return (_rooms_caught_up(save_path, rid)
+            + _say("room_edit_saved", "Lovely -- changed the {room}'s {thing}. "
+                   "Anything else? (Say another, or 'done'.)",
+                   room=name, thing=label))
+
+
+def _rooms_caught_up(save_path, rid):
+    """Say what the rooms ALREADY BUILT from this type just gained or lost, or
+    ''. Appended to the confirmation of a room-type edit.
+
+    The rooms have caught up by themselves since 2026-08-19 -- a room carries
+    its own copy of its meters, and reconcile_room_meters brings them back in
+    line every load. What was still missing was SAYING so. Moss edited the
+    Sunbeam Nook, was told "Lovely -- changed", and spent a morning on a room
+    that appeared to be ignoring it; that half is fixed, and answering only
+    about the invisible template is the same silence with a smaller radius.
+    Nothing here is new behaviour -- reconcile_room_meters has always handed
+    back exactly this, and nobody was reading it.
+
+    Reconciled HERE rather than left to the next load, because the sentence has
+    to be true when it is said. update_room_type has already re-read the types
+    off disk, so ROOM_TYPES is current by the time we get here.
+    """
+    try:
+        state = _load(save_path)
+        gained, lost = {}, {}
+        for room in state.get("rooms", []):
+            if room.get("type") != rid:
+                continue
+            added, removed = tff_engine.reconcile_room_meters(room)
+            for key in added:
+                gained.setdefault(key, []).append(room.get("name", "a room"))
+            for key in removed:
+                lost.setdefault(key, []).append(room.get("name", "a room"))
+        if not gained and not lost:
+            return ""
+        _save(state)
+    except Exception:                       # pragma: no cover
+        return ""                           # a reply that can't be embellished
+
+    def _named(bag, key):
+        # Rooms grouped by WHAT changed, so a park where every room gained the
+        # same meter says it once. _cap_and_tally keeps a big park from
+        # rebuilding the wall the roll-call caps exist to prevent.
+        return _cap_and_tally(sorted(bag[key]), "room"), _meter_label(rid, key)
+
+    # Each wording sits at its own _say call rather than being handed to a
+    # helper as an argument. dev/hardcoded_sentences_smoke.py only exempts a
+    # string it can SEE going into _say, and a default passed through a
+    # parameter reads to it -- correctly -- as a sentence nobody can reword.
+    lines = []
+    for key in gained:
+        rooms, things = _named(gained, key)
+        if len(gained[key]) == 1:
+            lines.append(_say("room_edit_rooms_gained_one",
+                              "{rooms} now looks after {things} too, "
+                              "starting full.", rooms=rooms, things=things))
+        else:
+            lines.append(_say("room_edit_rooms_gained_many",
+                              "{rooms} now look after {things} too, "
+                              "starting full.", rooms=rooms, things=things))
+    for key in lost:
+        rooms, things = _named(lost, key)
+        if len(lost[key]) == 1:
+            lines.append(_say("room_edit_rooms_lost_one",
+                              "{rooms} no longer looks after {things}.",
+                              rooms=rooms, things=things))
+        else:
+            lines.append(_say("room_edit_rooms_lost_many",
+                              "{rooms} no longer look after {things}.",
+                              rooms=rooms, things=things))
+    # One per line: NVDA reads a run-on of near-identical sentences as one
+    # blur, and these are exactly the kind that differ by a word.
+    lines = [ln for ln in lines if ln]
+    return (NEWS_SEP.join(lines) + NEWS_SEP) if lines else ""
 
 
 # ----- "make a room": invent a new ROOM TYPE by answering questions --------- #
@@ -12438,7 +12514,40 @@ def _left_walkthrough(save_path, text, who=""):
     return note + "\n\n" + command(save_path, text, who=who)
 
 
-def command(save_path, text, who=""):
+def _room_nicknames_around(save_path, text, who, run):
+    """Run one turn with this player's own room names understood and spoken.
+
+    Three things, in order: a "remember <room> as <name>" is stored and never
+    reaches the game; the player's nicknames in what they typed are rewritten
+    to real room names before the engine sees a word of it; and real room
+    names in the reply are rewritten back into theirs.
+
+    **This used to live only in the server**, which meant a solo park printed
+    the instructions for `remember Indoor 1 as the cottage` -- its own worked
+    example -- and then did nothing with it. Two players sharing a park had
+    private names for rooms; one player alone did not, and was told otherwise.
+
+    The server still does its own, and passes `aliases=False` so this stays
+    out of the way: its feed has to carry the REAL room names (they are
+    everyone's common ground) while each player's reply speaks in theirs, so
+    it needs the two halves separately and this helper hands back only the
+    finished one.
+    """
+    try:
+        import tff_aliases
+        store = tff_aliases._store_path(save_path)
+        said = tff_aliases.handle_remember(save_path, store, who, text)
+        if said is not None:
+            return said
+        text = tff_aliases.translate(store, who, text, save_path=save_path)
+        return tff_aliases.untranslate(store, who, run(text))
+    except Exception:
+        # A nickname store that can't be read is a park without nicknames,
+        # never a park that won't take a command.
+        return run(text)
+
+
+def command(save_path, text, who="", hosted=False):
     """The text-adventure front door: run ONE plain-English command and
     return the narrated result. The AI sends a line like 'adopt cat' or
     'move Mittens to Cozy Room'; this parses the verb, validates and performs
@@ -12466,6 +12575,14 @@ def command(save_path, text, who=""):
     name, GameHost's kin name). Passing none keeps the old single-session
     behaviour, so a solo player is unaffected.
 
+    `hosted` says a SERVER is driving this turn, and turns off the two things
+    a server already does for itself: the player's own room names (it needs the
+    real-name reply for the shared feed and the nicknamed one for the player,
+    so it does the two halves separately), and the park's news (its heartbeat
+    computes the same events every five seconds and posts them to the feed,
+    where everyone sees them rather than only whoever happened to type). Both
+    are ON for a solo park, which is what they were missing.
+
     Also the boundary of the one-load-per-command cache (see _load): the park
     is read once here and shared for the whole turn, then dropped. Depth-counted
     because a did-you-mean answer re-runs the original line through here, and an
@@ -12481,7 +12598,16 @@ def command(save_path, text, who=""):
         # reason: a did-you-mean answer re-runs the original line through here.
         begin_turn_messages()
     try:
-        return _command_body(save_path, text, who)
+        # Only at the outermost turn: a did-you-mean answer re-runs the
+        # original line through here, and that line has already been through
+        # the nickname pass. Re-running it is harmless (a real room name wins
+        # over a nickname, so translate is idempotent) but pointless, and
+        # untranslating a reply twice would be neither.
+        if not hosted and _LOAD_DEPTH == 1:
+            return _room_nicknames_around(
+                save_path, text, who,
+                lambda line: _command_body(save_path, line, who, hosted))
+        return _command_body(save_path, text, who, hosted)
     finally:
         _LOAD_DEPTH -= 1
         if _LOAD_DEPTH == 0:
@@ -12489,12 +12615,356 @@ def command(save_path, text, who=""):
             _LOADED.clear()
 
 
+# --------------------------------------------------------------------------
+# The park's own life, put into words: pairs forming, animals growing up,
+# litters conceived and born, the den's young ready to be kept, a room's care
+# slipping. Every one of these is computed on every turn by the engine.
+#
+# **These lived in tff_server until 2026-08-21, and that was the whole of the
+# difference between playing alone and playing together.** A hosted park's
+# heartbeat ran them every five seconds and posted them to the shared feed, so
+# everyone saw the place living around them. A solo park -- same engine, same
+# events, same registered wording -- said nothing at all, because the only code
+# that turned those events into sentences lived in a module a solo player never
+# loads. Pairs formed in silence; young grew up and left the den in silence,
+# which is the one that costs something, because a young one nobody welcomes
+# goes to the wild.
+#
+# Moved down rather than copied. A second copy is how the two decay loops
+# drifted (see dev/meter_draw_smoke.py); tff_server imports tff_play already,
+# so the server keeps its own names pointing here and not one of its call sites
+# changed.
+# --------------------------------------------------------------------------
+
+
+def _join_names(names):
+    names = [n for n in names if n]
+    if len(names) <= 1:
+        return names[0] if names else ""
+    if len(names) == 2:
+        return "%s and %s" % (names[0], names[1])
+    return "%s, and %s" % (", ".join(names[:-1]), names[-1])
+
+
+_FEED_NAME_CAP = 4
+
+
+def _cap_names(names):
+    """Names for a feed line, capped and tallied. A line that names all forty
+    is the wall of text the roll-call cap exists to stop, arriving unasked and
+    read aloud."""
+    names = [n for n in names if n]
+    if len(names) <= _FEED_NAME_CAP:
+        return _join_names(names)
+    # Commas only for the named ones -- _join_names would put an 'and' before
+    # the last, and "A, B, C, and D and 2 more" is a sentence nobody can hear.
+    rest = len(names) - _FEED_NAME_CAP
+    return "%s and %d more" % (", ".join(names[:_FEED_NAME_CAP]), rest)
+
+
+def _autobreed_feed_lines(state, conceived, now):
+    """Auto-breeding's own news, as feed lines: which pairs are expecting.
+
+    Auto-breeding was the one pass on the beat whose results were still thrown
+    away. It bred for real -- babies appeared -- and said nothing, so the only
+    way to learn a litter was coming was to count the room. The words for it
+    have been written, registered and documented the whole time
+    (`auto_breed_conceived_one` / `_many`); they had never had a caller.
+
+    ONE line however many pairs caught, the same rule as every other line here:
+    these arrive unasked and are read aloud, so a line per pair is the flood
+    the roll-call cap exists to stop.
+
+    Deliberately NOT the `_offline_*` variants. Those belong to the catch-up
+    pass, which is a different question -- "while you were away" is a claim
+    about the reader's absence, and this beat has no idea whether anyone was
+    watching. Saying it here would be guessing, in the reader's own voice.
+    """
+    if not conceived:
+        return []
+
+    def _litter(rec, room):
+        sp = _species_word(rec.get("species", "cat"))
+        n = len(rec.get("babies") or [])
+        where = (room or {}).get("name", "a room")
+        return "%s in %s%s" % (sp, where, " (%d on the way)" % n if n else "")
+
+    if len(conceived) == 1:
+        room, rec = conceived[0]
+        due = rec.get("due_at")
+        gestation = ""
+        try:
+            if due:
+                gestation = tff_engine.format_duration_human(max(0, int(due - now)))
+        except Exception:
+            gestation = ""
+        # No pair number: it is bookkeeping nobody can type, pet or move, and
+        # a number where a name would go reads like a clipboard.
+        return [format_announcement(
+            "auto_breed_conceived_one",
+            room_name=(room or {}).get("name", "a room"),
+            litter_label=_litter_word(rec),
+            species_word_plural=_species_word(rec.get("species", "cat")),
+            gestation=gestation)]
+
+    return [format_announcement(
+        "auto_breed_conceived_many",
+        summary=_cap_names([_litter(rec, room) for room, rec in conceived]))]
+
+
+def _litter_word(rec):
+    """What this species calls a litter ('litter', 'clutch', 'shimmer'), or
+    the plain word when the species doesn't say."""
+    try:
+        spec = SPECIES_DATA.get(rec.get("species", ""), {}).get("spec", {})
+        return spec.get("litter_label") or "litter"
+    except Exception:
+        return "litter"
+
+
+def _meter_feed_lines(state):
+    """Rooms whose care has just slipped into 'getting low', as feed lines.
+
+    Nothing anywhere noticed this. The words (`meter_low_one` / `_many`) and
+    even the sound cue survived the old window's retirement; the watcher that
+    fired them did not, so meters ran down in silence and the first anyone knew
+    was a room that wouldn't breed.
+
+    The threshold is the band the game ALREADY calls low (_meter_word), not a
+    number of its own. A separate setting could drift from the word, and then
+    the park would announce "getting low" about a meter it describes as fine.
+
+    One-shot per room+meter, remembered on the room itself so a restart doesn't
+    start the nagging again, and re-armed only when the meter genuinely
+    recovers. Without that this fires every five seconds forever."""
+    # The BANDS, not the words for them. _meter_word returns whatever
+    # meters.txt says, and that file is the player's -- comparing against the
+    # English we shipped meant renaming "getting low" silently switched this
+    # whole notice off. Compare the key, print the word.
+    low_bands = ("call a low one", "call an empty one")
+    names, marks = [], 0
+    for room in state.get("rooms", []):
+        noticed = room.get("meters_low_noticed")
+        if not isinstance(noticed, dict):
+            noticed = {}
+        for key, value in (room.get("meters") or {}).items():
+            try:
+                is_low = _meter_level_key(float(value)) in low_bands
+            except (TypeError, ValueError):
+                continue
+            if is_low and not noticed.get(key):
+                noticed[key] = True
+                marks += 1
+                names.append((_meter_label(room.get("type", "indoor"), key),
+                              room.get("name", "a room")))
+            elif not is_low and noticed.get(key):
+                noticed.pop(key, None)      # recovered -- may speak again
+                marks += 1
+        if marks:
+            room["meters_low_noticed"] = noticed
+
+    if not names:
+        return []
+    if len(names) == 1:
+        meter, room_name = names[0]
+        return [format_announcement("meter_low_one",
+                                      meter=meter, room_name=room_name)]
+    return [format_announcement(
+        "meter_low_many",
+        summary=_cap_names(["%s in %s" % (m, r) for m, r in names]))]
+
+
+def _life_feed_lines(pairs, stages, friendships=None):
+    """The park's own life, as feed lines: pairs forming, and creatures
+    crossing into elderhood, retirement, or deciding a room is home.
+
+    Every one of these was already computed on each beat and thrown away. The
+    wording comes from announcements.txt keys that have been registered and
+    unreachable since the old window was retired -- `pair_formed_one` and its
+    five siblings -- so this gives them a way to be said rather than inventing
+    new ones.
+
+    ONE line per kind of event, however many creatures it covers. A line each
+    is what floods a screen reader, and these arrive unasked."""
+    lines = []
+
+    if pairs:
+        if len(pairs) == 1:
+            a, b, room = pairs[0]
+            lines.append(format_announcement(
+                "pair_formed_one",
+                cat_a_name=a.get("name", "one"),
+                cat_b_name=b.get("name", "another"),
+                room_name=room))
+        else:
+            lines.append(format_announcement(
+                "pair_formed_many",
+                pair_descriptions=_cap_names(
+                    ["%s and %s" % (a.get("name", "one"), b.get("name", "another"))
+                     for a, b, _r in pairs])))
+
+    # Friendship: the quieter thing, and the commoner one. Two creatures who
+    # simply live together, any age, any sex. Computed on every beat since it
+    # was written and never once spoken.
+    if friendships:
+        if len(friendships) == 1:
+            a, b, room = friendships[0]
+            lines.append(format_announcement(
+                "friendship_formed_one",
+                cat_a_name=a, cat_b_name=b, room_name=room))
+        else:
+            lines.append(format_announcement(
+                "friendship_formed_many",
+                friend_descriptions=_cap_names(
+                    ["%s and %s" % (a, b) for a, b, _r in friendships])))
+
+    if stages and len(stages) == 3:
+        elders, retirees, settled = stages
+        for group, one_key, many_key in (
+            (elders, "creature_became_elder_one", "creature_became_elder_many"),
+            (retirees, "creature_retired_one", "creature_retired_many"),
+            (settled, "creature_settled_one", "creature_settled_many"),
+        ):
+            names = [n for n, _sp in (group or []) if n]
+            if not names:
+                continue
+            if len(names) == 1:
+                lines.append(format_announcement(one_key, name=names[0]))
+            else:
+                lines.append(format_announcement(
+                    many_key, names=_cap_names(names)))
+    return [l for l in lines if l]
+
+
+def _den_feed_lines(state, result):
+    """Turn a den_homecoming_pass result into warm feed lines using the game's
+    own announcement wording, so what NVDA hears on the console matches what the
+    desktop speaks. Parents commuting home stay silent (same as the desktop);
+    the cozy beat is the young growing up, not the parents' commute."""
+    den_name = state.get("den_name", "the den")
+    village_name = state.get("village_name", "Village")
+    lines = []
+
+    def _introduce(names):
+        """Names -> one introduction per line, so a little one arrives as
+        somebody rather than as a word. The colouring, sex and personality
+        line were all rolled the moment the creature existed; this feed only
+        ever printed the name, which is the least of what it knew."""
+        try:
+            by_name = {c.get("name"): c for c in _all_creatures(state)}
+        except Exception:
+            return _join_names(names)
+        lines = []
+        for n in names:
+            cat = by_name.get(n)
+            try:
+                lines.append(_meet_line(cat) if cat else n)
+            except Exception:
+                lines.append(n)
+        if not any(l != n for l, n in zip(lines, names)):
+            return _join_names(names)       # nothing extra known; stay terse
+        # Trailing full stop dropped: each personality line already ends in
+        # one, and the template supplies the sentence break after the list.
+        body = chr(10).join("  - " + l.rstrip() for l in lines)
+        return chr(10) + body.rstrip(".")
+
+    def emit(bucket, one_key, many_key):
+        items = result.get(bucket, [])
+        if not items:
+            return
+        if len(items) == 1:
+            name, species = items[0]
+            s = format_announcement(
+                one_key, name=name, species_word=_species_word(species),
+                den_name=den_name, village_name=village_name)
+        else:
+            s = format_announcement(
+                many_key, den_name=den_name, village_name=village_name,
+                names=_introduce([n for n, _ in items]))
+        if s:
+            lines.append(s)
+
+    emit("young_ready", "den_young_ready_one", "den_young_ready_many")
+    emit("young_to_wild", "den_young_to_wild_one", "den_young_to_wild_many")
+    emit("young_to_village", "den_young_to_village_one", "den_young_to_village_many")
+    return lines
+
+
 # Ten minutes. Long enough that you left the keyboard, short enough that a
 # tea break still gets you the news.
 _AWAY_REPORT_MIN_SECONDS = 600
 
 
-def _away_report(state):
+_NEWS_KEYS = ("_offline_pairs", "_offline_births", "_offline_life_stages",
+              "_offline_sanctuary", "_offline_den_home", "_offline_friends",
+              "_offline_production", "_offline_dep_cleared",
+              "_offline_breeding")
+
+
+def _drop_news(pop):
+    """Consume this turn's event keys without saying anything, and return ''.
+
+    For a HOSTED park, where the feed has already said all of it. The keys
+    still have to go: the engine writes them onto the state every turn, and a
+    key nobody pops is a key that gets saved to the park and read again next
+    turn, so silence has to mean cleared rather than skipped.
+    """
+    for key in _NEWS_KEYS:
+        pop(key)
+    return ""
+
+
+def _park_news(state, pop):
+    """What the park did during an ordinary turn, or ''.
+
+    The live twin of _away_report: same events, but worded as things that just
+    happened rather than things you missed, because you were sitting right
+    here. Built from the same six line-makers a hosted park's heartbeat posts
+    to the feed, so the two never say it differently.
+
+    Quiet by default. Every source is one-shot -- a pair forms once, a creature
+    crosses into elderhood once, a meter is noticed as low once and re-arms
+    only when it genuinely recovers -- so an ordinary turn adds nothing at all
+    and this stays out of the way of the reply you asked for.
+    """
+    lines = []
+    try:
+        lines.extend(_life_feed_lines(pop("_offline_pairs") or [],
+                                      pop("_offline_life_stages") or None,
+                                      pop("_offline_friends") or []) or [])
+    except Exception:                       # pragma: no cover
+        pass
+    # The den first among the rest: a young one who is ready to be welcomed
+    # leaves for the wild if nobody does, so of everything here this is the one
+    # line that is worth a turn's attention.
+    try:
+        den = pop("_offline_den_home")
+        if den:
+            lines.extend(_den_feed_lines(state, den) or [])
+    except Exception:                       # pragma: no cover
+        pass
+    try:
+        lines.extend(_meter_feed_lines(state) or [])
+    except Exception:                       # pragma: no cover
+        pass
+    # Everything else this turn computed and nobody is saying yet. Popped, not
+    # left: an unread key is re-read on the next turn and said twice.
+    for _k in ("_offline_births", "_offline_sanctuary", "_offline_production",
+               "_offline_dep_cleared", "_offline_breeding"):
+        pop(_k)
+    # One per line, and NO trailing one: the caller already puts a blank line
+    # between the news and your reply, and a third newline reads as a gap
+    # that something was meant to fill.
+    lines = [ln for ln in lines if ln]
+    return NEWS_SEP.join(lines) if lines else ""
+
+
+# These arrive unasked, beside the answer to something you did ask, and NVDA
+# runs a paragraph of near-identical sentences together into one blur.
+NEWS_SEP = "\n"
+
+
+def _away_report(state, speak=True):
     """What happened while you weren't here, as one short block -- or ''.
 
     The engine has always worked this out. apply_elapsed_time runs every offline
@@ -12526,12 +12996,16 @@ def _away_report(state):
     # news you came back to.
     away = pop("_offline_elapsed", 0.0) or 0.0
     if away < _AWAY_REPORT_MIN_SECONDS:
-        for _k in ("_offline_pairs", "_offline_births", "_offline_life_stages",
-                   "_offline_sanctuary", "_offline_den_home",
-                   "_offline_friends", "_offline_production",
-                   "_offline_dep_cleared", "_offline_breeding"):
-            pop(_k)
-        return ""
+        # Not an absence -- an ordinary turn. These used to be dropped on the
+        # floor here, which is why a solo session was SILENT: play steadily and
+        # the window is never ten minutes, so pairs formed, animals grew up and
+        # the den's young came of age with nothing ever said. A hosted park
+        # said all of it, every five seconds, in the feed. Same events, same
+        # words, and only one of the two was allowed to speak them.
+        return _park_news(state, pop) if speak else _drop_news(pop)
+
+    if not speak:
+        return _drop_news(pop)
 
     # New pairs -- (cat_a, cat_b, room_name)
     pairs = pop("_offline_pairs") or []
@@ -12669,7 +13143,7 @@ def _away_report(state):
             "While you were away ", "") for ln in lines)
 
 
-def _command_body(save_path, text, who=""):
+def _command_body(save_path, text, who="", hosted=False):
     """One command, start to finish. Split out so command() can bound the
     load cache around it without indenting the whole body under a try."""
     text = (text or "").strip()
@@ -12683,7 +13157,13 @@ def _command_body(save_path, text, who=""):
     _away = ""
     try:
         _st = _load(save_path)
-        _away = _away_report(_st)
+        # hosted: the server's heartbeat already puts all of this in the
+        # shared feed, where every player sees it -- saying it again here
+        # would give it to whoever happened to type and to nobody else.
+        # It still RUNS, because the report is what clears the keys the
+        # engine leaves on the state; skipping the call outright would
+        # quietly accumulate them in a hosted park's save forever.
+        _away = _away_report(_st, speak=not hosted)
         if _away:
             _save(_st)          # the keys were popped; don't report them twice
     except Exception:

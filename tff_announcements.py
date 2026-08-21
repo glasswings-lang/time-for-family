@@ -1847,6 +1847,14 @@ DEFAULT_ANNOUNCEMENTS = {
         "or 'done'.)",
     "room_edit_unknown":
         "I can change the room's: {options}. Which one? (Or say 'done'.)",
+    "room_edit_rooms_gained_one":
+        "{rooms} now looks after {things} too, starting full.",
+    "room_edit_rooms_gained_many":
+        "{rooms} now look after {things} too, starting full.",
+    "room_edit_rooms_lost_one":
+        "{rooms} no longer looks after {things}.",
+    "room_edit_rooms_lost_many":
+        "{rooms} no longer look after {things}.",
 
     "tidy_names_only":
         "I can only tidy names so far — say 'tidy names' and I'll give anyone "
@@ -2260,6 +2268,10 @@ _ANNOUNCEMENT_DOCS = {
     "room_edit_menu": "{options}; {room}",
     "room_edit_saved": "{room}; {thing}",
     "room_edit_unknown": "{options}",
+    "room_edit_rooms_gained_one": "{rooms}; {things}",
+    "room_edit_rooms_gained_many": "{rooms}; {things}",
+    "room_edit_rooms_lost_one": "{rooms}; {things}",
+    "room_edit_rooms_lost_many": "{rooms}; {things}",
     "miss_actions_hint": "(no placeholders)",
     "miss_creature_generic": "{token} = the word you typed",
     "miss_room_none_yet": "{token} = the word you typed",

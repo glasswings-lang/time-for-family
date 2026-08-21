@@ -118,7 +118,12 @@ class Park:
             # same file and none of them can see a threading.Lock. The
             # sidecar lock is the one thing every player shares.
             with tff_lock.save_lock(self.save_path):
-                reply = P.command(self.save_path, text, who=who)
+                # hosted=True: this server does both of the things that flag
+                # turns off. The nickname pass happens here in two halves,
+                # because the FEED needs the real room names and only this
+                # player's reply gets theirs; and the park's news goes to the
+                # feed on every heartbeat, where everyone sees it.
+                reply = P.command(self.save_path, text, who=who, hosted=True)
             parts = text.strip().split()
             # A pure 'look' is a player reading the room, not a move -- don't
             # broadcast it, or the feed drowns in everyone's looking.
@@ -201,257 +206,18 @@ def _format_arrivals(records):
                      for where, who in by_where.items())
 
 
-def _join_names(names):
-    names = [n for n in names if n]
-    if len(names) <= 1:
-        return names[0] if names else ""
-    if len(names) == 2:
-        return "%s and %s" % (names[0], names[1])
-    return "%s, and %s" % (", ".join(names[:-1]), names[-1])
-
-
-_FEED_NAME_CAP = 4
-
-
-def _cap_names(names):
-    """Names for a feed line, capped and tallied. A line that names all forty
-    is the wall of text the roll-call cap exists to stop, arriving unasked and
-    read aloud."""
-    names = [n for n in names if n]
-    if len(names) <= _FEED_NAME_CAP:
-        return _join_names(names)
-    # Commas only for the named ones -- _join_names would put an 'and' before
-    # the last, and "A, B, C, and D and 2 more" is a sentence nobody can hear.
-    rest = len(names) - _FEED_NAME_CAP
-    return "%s and %d more" % (", ".join(names[:_FEED_NAME_CAP]), rest)
-
-
-def _autobreed_feed_lines(state, conceived, now):
-    """Auto-breeding's own news, as feed lines: which pairs are expecting.
-
-    Auto-breeding was the one pass on the beat whose results were still thrown
-    away. It bred for real -- babies appeared -- and said nothing, so the only
-    way to learn a litter was coming was to count the room. The words for it
-    have been written, registered and documented the whole time
-    (`auto_breed_conceived_one` / `_many`); they had never had a caller.
-
-    ONE line however many pairs caught, the same rule as every other line here:
-    these arrive unasked and are read aloud, so a line per pair is the flood
-    the roll-call cap exists to stop.
-
-    Deliberately NOT the `_offline_*` variants. Those belong to the catch-up
-    pass, which is a different question -- "while you were away" is a claim
-    about the reader's absence, and this beat has no idea whether anyone was
-    watching. Saying it here would be guessing, in the reader's own voice.
-    """
-    if not conceived:
-        return []
-
-    def _litter(rec, room):
-        sp = _species_word(rec.get("species", "cat"))
-        n = len(rec.get("babies") or [])
-        where = (room or {}).get("name", "a room")
-        return "%s in %s%s" % (sp, where, " (%d on the way)" % n if n else "")
-
-    if len(conceived) == 1:
-        room, rec = conceived[0]
-        due = rec.get("due_at")
-        gestation = ""
-        try:
-            if due:
-                gestation = E.format_duration_human(max(0, int(due - now)))
-        except Exception:
-            gestation = ""
-        # No pair number: it is bookkeeping nobody can type, pet or move, and
-        # a number where a name would go reads like a clipboard.
-        return [A.format_announcement(
-            "auto_breed_conceived_one",
-            room_name=(room or {}).get("name", "a room"),
-            litter_label=_litter_word(rec),
-            species_word_plural=_species_word(rec.get("species", "cat")),
-            gestation=gestation)]
-
-    return [A.format_announcement(
-        "auto_breed_conceived_many",
-        summary=_cap_names([_litter(rec, room) for room, rec in conceived]))]
-
-
-def _litter_word(rec):
-    """What this species calls a litter ('litter', 'clutch', 'shimmer'), or
-    the plain word when the species doesn't say."""
-    try:
-        spec = E.SPECIES_DATA.get(rec.get("species", ""), {}).get("spec", {})
-        return spec.get("litter_label") or "litter"
-    except Exception:
-        return "litter"
-
-
-def _meter_feed_lines(state):
-    """Rooms whose care has just slipped into 'getting low', as feed lines.
-
-    Nothing anywhere noticed this. The words (`meter_low_one` / `_many`) and
-    even the sound cue survived the old window's retirement; the watcher that
-    fired them did not, so meters ran down in silence and the first anyone knew
-    was a room that wouldn't breed.
-
-    The threshold is the band the game ALREADY calls low (P._meter_word), not a
-    number of its own. A separate setting could drift from the word, and then
-    the park would announce "getting low" about a meter it describes as fine.
-
-    One-shot per room+meter, remembered on the room itself so a restart doesn't
-    start the nagging again, and re-armed only when the meter genuinely
-    recovers. Without that this fires every five seconds forever."""
-    # The BANDS, not the words for them. _meter_word returns whatever
-    # meters.txt says, and that file is the player's -- comparing against the
-    # English we shipped meant renaming "getting low" silently switched this
-    # whole notice off. Compare the key, print the word.
-    low_bands = ("call a low one", "call an empty one")
-    names, marks = [], 0
-    for room in state.get("rooms", []):
-        noticed = room.get("meters_low_noticed")
-        if not isinstance(noticed, dict):
-            noticed = {}
-        for key, value in (room.get("meters") or {}).items():
-            try:
-                is_low = P._meter_level_key(float(value)) in low_bands
-            except (TypeError, ValueError):
-                continue
-            if is_low and not noticed.get(key):
-                noticed[key] = True
-                marks += 1
-                names.append((P._meter_label(room.get("type", "indoor"), key),
-                              room.get("name", "a room")))
-            elif not is_low and noticed.get(key):
-                noticed.pop(key, None)      # recovered -- may speak again
-                marks += 1
-        if marks:
-            room["meters_low_noticed"] = noticed
-
-    if not names:
-        return []
-    if len(names) == 1:
-        meter, room_name = names[0]
-        return [A.format_announcement("meter_low_one",
-                                      meter=meter, room_name=room_name)]
-    return [A.format_announcement(
-        "meter_low_many",
-        summary=_cap_names(["%s in %s" % (m, r) for m, r in names]))]
-
-
-def _life_feed_lines(pairs, stages, friendships=None):
-    """The park's own life, as feed lines: pairs forming, and creatures
-    crossing into elderhood, retirement, or deciding a room is home.
-
-    Every one of these was already computed on each beat and thrown away. The
-    wording comes from announcements.txt keys that have been registered and
-    unreachable since the old window was retired -- `pair_formed_one` and its
-    five siblings -- so this gives them a way to be said rather than inventing
-    new ones.
-
-    ONE line per kind of event, however many creatures it covers. A line each
-    is what floods a screen reader, and these arrive unasked."""
-    lines = []
-
-    if pairs:
-        if len(pairs) == 1:
-            a, b, room = pairs[0]
-            lines.append(A.format_announcement(
-                "pair_formed_one",
-                cat_a_name=a.get("name", "one"),
-                cat_b_name=b.get("name", "another"),
-                room_name=room))
-        else:
-            lines.append(A.format_announcement(
-                "pair_formed_many",
-                pair_descriptions=_cap_names(
-                    ["%s and %s" % (a.get("name", "one"), b.get("name", "another"))
-                     for a, b, _r in pairs])))
-
-    # Friendship: the quieter thing, and the commoner one. Two creatures who
-    # simply live together, any age, any sex. Computed on every beat since it
-    # was written and never once spoken.
-    if friendships:
-        if len(friendships) == 1:
-            a, b, room = friendships[0]
-            lines.append(A.format_announcement(
-                "friendship_formed_one",
-                cat_a_name=a, cat_b_name=b, room_name=room))
-        else:
-            lines.append(A.format_announcement(
-                "friendship_formed_many",
-                friend_descriptions=_cap_names(
-                    ["%s and %s" % (a, b) for a, b, _r in friendships])))
-
-    if stages and len(stages) == 3:
-        elders, retirees, settled = stages
-        for group, one_key, many_key in (
-            (elders, "creature_became_elder_one", "creature_became_elder_many"),
-            (retirees, "creature_retired_one", "creature_retired_many"),
-            (settled, "creature_settled_one", "creature_settled_many"),
-        ):
-            names = [n for n, _sp in (group or []) if n]
-            if not names:
-                continue
-            if len(names) == 1:
-                lines.append(A.format_announcement(one_key, name=names[0]))
-            else:
-                lines.append(A.format_announcement(
-                    many_key, names=_cap_names(names)))
-    return [l for l in lines if l]
-
-
-def _den_feed_lines(state, result):
-    """Turn a den_homecoming_pass result into warm feed lines using the game's
-    own announcement wording, so what NVDA hears on the console matches what the
-    desktop speaks. Parents commuting home stay silent (same as the desktop);
-    the cozy beat is the young growing up, not the parents' commute."""
-    den_name = state.get("den_name", "the den")
-    village_name = state.get("village_name", "Village")
-    lines = []
-
-    def _introduce(names):
-        """Names -> one introduction per line, so a little one arrives as
-        somebody rather than as a word. The colouring, sex and personality
-        line were all rolled the moment the creature existed; this feed only
-        ever printed the name, which is the least of what it knew."""
-        try:
-            by_name = {c.get("name"): c for c in P._all_creatures(state)}
-        except Exception:
-            return _join_names(names)
-        lines = []
-        for n in names:
-            cat = by_name.get(n)
-            try:
-                lines.append(P._meet_line(cat) if cat else n)
-            except Exception:
-                lines.append(n)
-        if not any(l != n for l, n in zip(lines, names)):
-            return _join_names(names)       # nothing extra known; stay terse
-        # Trailing full stop dropped: each personality line already ends in
-        # one, and the template supplies the sentence break after the list.
-        body = chr(10).join("  - " + l.rstrip() for l in lines)
-        return chr(10) + body.rstrip(".")
-
-    def emit(bucket, one_key, many_key):
-        items = result.get(bucket, [])
-        if not items:
-            return
-        if len(items) == 1:
-            name, species = items[0]
-            s = E.format_announcement(
-                one_key, name=name, species_word=_species_word(species),
-                den_name=den_name, village_name=village_name)
-        else:
-            s = E.format_announcement(
-                many_key, den_name=den_name, village_name=village_name,
-                names=_introduce([n for n, _ in items]))
-        if s:
-            lines.append(s)
-
-    emit("young_ready", "den_young_ready_one", "den_young_ready_many")
-    emit("young_to_wild", "den_young_to_wild_one", "den_young_to_wild_many")
-    emit("young_to_village", "den_young_to_village_one", "den_young_to_village_many")
-    return lines
+# These moved into tff_play on 2026-08-21 so a SOLO park can say the same
+# things a hosted one does -- see the block above _away_report there. The names
+# stay bound here so every call site in this file, and every test that reaches
+# for one, goes on working.
+_join_names = P._join_names
+_FEED_NAME_CAP = P._FEED_NAME_CAP
+_cap_names = P._cap_names
+_autobreed_feed_lines = P._autobreed_feed_lines
+_litter_word = P._litter_word
+_meter_feed_lines = P._meter_feed_lines
+_life_feed_lines = P._life_feed_lines
+_den_feed_lines = P._den_feed_lines
 
 
 def tick_world(state, now, timescale=1.0):

@@ -250,8 +250,8 @@ A room is one actual place built from that template.
 and every room already built from it catches up on the next command: new
 meters arrive **full** (so nobody wakes up to a wall of neglect), a meter the
 type dropped is removed, and anything you'd already run down stays where it
-was — reconciling is not a free refill. `look` at one of the rooms to see it;
-the confirmation only talks about the template.
+was — reconciling is not a free refill. The confirmation names what
+changed, so you can see it happened.
 
 ### Saying who a room is for
 
@@ -310,9 +310,11 @@ A private nickname — only you see it, and it's rewritten to the real room name
 before the game ever sees it, so two people on one park can't collide. Renaming
 a room carries your nicknames with it.
 
-> **Only works when you play on a server.** Solo, the game prints the
-> instructions for it and doesn't act on them. Editing `park_words/rooms.txt`
-> by hand works either way: `the cottage = Indoor 1`.
+A private nickname works whether you play alone or on a shared park, and so
+does `nicknames`, which lists what you've taught it (including any pointing at
+a room that no longer exists — a name you can't list is a name you can't
+audit). Editing `park_words/rooms.txt` by hand does the same job:
+`the cottage = Indoor 1`.
 
 ### Everything else worth knowing
 
@@ -1240,12 +1242,18 @@ command:
 - a type that declares **no** meters leaves rooms alone, so a park whose types
   failed to load isn't blanked.
 
-> **The confirmation doesn't yet name what your rooms gained or lost** — it
-> says "Lovely — changed" about the template and leaves the rooms to catch up
-> quietly. They *do* catch up; you just have to `look` at one to see it. This
-> is worth knowing because the reverse of it once cost a whole morning: before
-> rooms followed their type at all, that same cheerful "Lovely — changed" was
-> followed by a room that went on saying the old thing for hours.
+**And it tells you.** The confirmation names the rooms that gained a meter and
+the ones that lost one, before it asks what else you'd like to change:
+
+```
+the parlour and the snug now look after Warmth too, starting full.
+the parlour and the snug no longer look after Litter.
+Lovely — changed the Indoor's what you look after. Anything else?
+```
+
+This matters because the reverse of it once cost a whole morning: a cheerful
+"Lovely — changed", followed by a room that went on saying the old thing for
+hours.
 
 #### Per-instance allowed species
 
@@ -1429,6 +1437,18 @@ without the `| ok` flag):
   `wild_emigration_many` announcements. They don't come back — the
   wild is a soft permadeath, framed as them living their own life
   out there.
+
+  > **Not currently running, and this section describes the intent rather
+  > than what happens.** The emigration roll was deliberately taken out of
+  > offline catch-up (a day away compounded to a ~71% chance per elder, so
+  > you came back to a park you never got to say goodbye to) and left to
+  > run "during active play" — but the caller for active play was the
+  > desktop window's tick, and it went when the window was retired. So no
+  > animal has left for the wild in either solo or hosted play since. The
+  > call site is still there, commented, in `apply_elapsed_time`. Nobody
+  > has turned it back on because switching it on means animals in an
+  > existing park starting to disappear, which is a decision for the person
+  > whose park it is, not for whoever notices.
 - **Sanctuary retirees** (creatures with a disability that doesn't
   have the `| ok` flag in their species' `disabilities.txt`) never
   emigrate. If they're still in a room when they retire, the
@@ -1436,10 +1456,9 @@ without the `| ok` flag):
   `sanctuary_arrival_one` / `_many`). They stay there permanently —
   the village earns its "sanctuary of the world" framing literally.
 
-Offline catch-up: if the game was closed for hours when the player
-returns, the cumulative emigration probability over the away window
-is rolled in one shot — so retirees keep moving on whether or not
-the player is there.
+Sanctuary moves DO still happen — the pass runs on every turn with the
+emigration chance forced to zero, so a disabled retiree still retires to the
+village. It is only the leaving-for-the-wild half that is dormant.
 
 Tuning levers (Settings):
 
@@ -1537,6 +1556,25 @@ and the game unfolds it when it reads:
 some_event: First line.
 Second line.
 ```
+
+### Turning the park's own news up or down
+
+Some lines arrive without you asking: *"Willow and Pip have become a pair in
+the parlour"*, *"Some have decided this is home"*, *"Meters getting low"*, the
+den's young being ready to be welcomed. They're one-shot — each is said once
+and then goes quiet — and they come from ordinary announcement keys, so they
+are yours like everything else:
+
+- **reword** any of them (`pair_formed_one`, `pair_formed_many`,
+  `friendship_formed_one/_many`, `creature_became_elder_one/_many`,
+  `creature_retired_one/_many`, `creature_settled_one/_many`, `meter_low_one`,
+  `meter_low_many`, `auto_breed_conceived_one/_many`);
+- **silence** one by leaving its template blank — `meter_low_many:` on its own.
+  The event still happens; you just won't be told.
+
+> These reach you whether you play alone or on a shared park. Until 2026-08-21
+> they only reached a shared one — the code that put them into words lived in
+> the server, so a solo park worked all of it out every turn and said nothing.
 
 ### When the game changes its own wording
 
