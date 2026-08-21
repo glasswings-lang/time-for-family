@@ -316,6 +316,66 @@ Until that lands, needs should NOT be shown to the player. Showing a need
 draining with no way to raise it is worse than not showing it — it is a chore
 you can watch and cannot do, which is the opposite of what this game is.
 
+## The missing hook: something HAPPENED here (captured 2026-08-19)
+
+Two separate ideas turned out to want the same missing piece, which usually
+means it is the right piece. Written down before it evaporates; not designed.
+
+**What is true today.** `decay_creature_needs` looks at elapsed time and
+nothing else. Every draining need falls at its own rate for every room
+creature, always. Nothing about a need ever depends on what is happening in
+the room — only on how long it has been.
+
+**What already exists.** Where each player is standing is in the save, per
+player, as `state["_here"]` (that is how two people on one park keep their own
+spot), and `decay_creature_needs` already receives `state`. So presence is not
+missing information. What is missing is a **rule**.
+
+**The two things that want it:**
+
+1. **A need that a visit costs.** Owls are quiet things; being visited is what
+   spends their quiet. Claude drafted this into a species file and described it
+   in a README as though the game did it. **It does not, and the claim was
+   wrong** — the same shape as the `fork the hay` correction above, on the same
+   day. The draft as written is an ordinary need on an ordinary timer.
+2. **Animals looking after each other** (the section above). A room where the
+   creatures tend each other, so a full room partly looks after itself.
+
+Both are "a need moved because of something in the room", not "a need moved
+because time passed."
+
+### The trap in the obvious version
+
+Draining while a keeper is present sounds right and is wrong. **The world's
+clock ticks whether or not anyone is at the keyboard** — the server heartbeat
+runs every five seconds regardless. So "drains while you are in the room"
+really means "drains while `_here` points at that room", and leaving the
+console open in the aviary overnight would flatten the owls without a single
+keystroke. **Standing somewhere is not being there.**
+
+### The shape that dodges it
+
+**Cost it per ACTION in the room, not per second.** Each command run in a room
+nudges the relevant needs, instead of the clock doing it. Three reasons that is
+better rather than merely safer:
+
+- being away from the keyboard cannot punish you, because being away does
+  nothing, by definition;
+- it is closer to what the fiction means. Disturbing an owl is something you
+  *do*, not somewhere you *are*;
+- it needs no new state at all — the turn already knows which room it acted in.
+
+The same hook serves the mutual-care idea from the other direction: a pass that
+already knows "this happened, in this room, with these creatures present" is
+the pass that can also say "and they groomed each other while you were at it."
+
+**Open, and not for a maintainer to settle:** whether a visit should cost
+anything at all (it is the first mechanic proposed here that makes a keeper's
+attention a *cost* rather than a gift, which is worth thinking about twice in a
+game called Time for Family); and whether mutual care should ever reach
+zero-cost, or only slow things down — a room that never needs you is a room you
+stop visiting.
+
 ## Open decisions — Moss's, not a maintainer's
 
 1. **Do a species' needs live on the species, on the room, or both?** A cat
