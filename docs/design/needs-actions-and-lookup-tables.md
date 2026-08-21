@@ -390,6 +390,26 @@ stop visiting.
    self-contained and shareable between modders; a word file matches how every
    other player-facing word in the game works, and is translatable in one
    place. **No recommendation — genuinely torn.**
+
+   **Still open, and narrower than it was (2026-08-21).** Whichever way this
+   goes, the words could not stay where they were: `not started` /
+   `coming along` / `got it` were an if-chain in
+   `tff_engine.creature_status_line`, reachable by nobody. They now live in
+   `park_words/needs_words.txt` alongside the topped-up words, because
+   CLAUDE.md's default for a player-choice word is a `park_words/` file and
+   hard-coding is the exception needing a reason — not because this question
+   was answered. The per-species half is an **addition on top**, not a
+   rewrite: a need already overrides the park-wide word for the topped-up
+   rungs (`when it is full: gleaming`), and the taught rungs would work the
+   same way, with the file as the default underneath. Nothing here forecloses
+   it.
+
+   What is settled by that change is the *number* of rungs: three, at the
+   thresholds the if-chain already used. That was left alone deliberately —
+   moving where a rung begins changes what the park says about animals
+   somebody is already looking after, and `how_close.txt` has five for a bond,
+   so three may well be too coarse for a training track. **That's a design
+   question, still open, and separate from where the words live.**
 3. **Should a need be able to gate something?** e.g. "won't breed below half
    grooming", "can't be adopted until trained". Powerful, and squarely against
    *cozy by default — no debuffs*. **Recommendation: not in v1.**

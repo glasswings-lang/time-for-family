@@ -1059,6 +1059,103 @@ def closeness_words(vocab_dir, seed=True):
 
 
 # --------------------------------------------------------------------------
+# Need words: what the park CALLS how a need is doing. Two kinds, because
+# there are two kinds of need -- the ones you keep topped up, and the ones you
+# teach (a track that only ever goes up; see _NEED_NEVER in tff_engine).
+#
+# A need CAN carry its own words, per species, in its needs.txt ("when it is
+# full: gleaming"). These are what the park says when it doesn't. Until now
+# there was no "when it doesn't" for the taught kind at ALL: the three rungs
+# were an inline if-chain in tff_engine.creature_status_line, so a park could
+# rename every word around them and those three stayed English forever. That
+# is the two-way-words failure in the newest code in the project -- the file
+# says a word and the game won't hear it, with the sides swapped.
+#
+# Where each rung begins is a rule. What it is CALLED is the player's.
+NEED_LEVEL_WORDS = {
+    # taught -- a track that only goes up
+    "call an untaught one": "not started",
+    "call one coming along": "coming along",
+    "call a learned one": "got it",
+    # kept topped up
+    "call a full one": "full",
+    "call a low one": "low on",
+    "call an empty one": "empty",
+}
+
+_NEED_WORDS_CACHE = {"mtime": None, "data": None}
+
+
+def _need_words_seed():
+    L = [
+        "# Need words -- what the park CALLS how a need is doing.",
+        "# Hand-edit / translate freely.",
+        "#",
+        "# Each line is:   the rung = your word for it",
+        "#",
+        "# There are two kinds of need, so there are two sets of words.",
+        "#",
+        "# Something you TEACH them only ever goes up. Its three rungs:",
+        "#   call an untaught one     -- you haven't started",
+        "#   call one coming along    -- they're getting it",
+        "#   call a learned one       -- they know it",
+        "#",
+        "# Something you keep TOPPED UP runs back down again. Its three:",
+        "#   call a full one          -- freshly done",
+        "#   call a low one           -- due soon",
+        "#   call an empty one        -- due now",
+        "#",
+        "#   call a learned one = knows it cold      (change a word)",
+        "#   call an empty one = vide                (or another language)",
+        "#",
+        "# 'look at <one of them>' says these, as 'Grooming: gleaming'.",
+        "#",
+        "# One species can have its OWN words instead, which win over these --",
+        "# write them into that critter's needs.txt:",
+        "#     Grooming",
+        "#     you say: brush",
+        "#     runs out after: 12 hours",
+        "#     when it is full: gleaming",
+        "#",
+        "# You can't add rungs or move where each one begins -- that's a rule.",
+        "# What each one is CALLED is yours.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    for key, word in NEED_LEVEL_WORDS.items():
+        L.append(f"{key} = {word}")
+    L += ["#", ""]
+    return "\n".join(L)
+
+
+def need_words(vocab_dir, seed=True):
+    """{rung key: the word to print} for how a need is doing.
+
+    Same shape as closeness_words: a fixed set of rungs on the LEFT, the
+    player's word on the right, so no line can ever be unreachable. Compare
+    against the rung KEY, print the word -- the bond_tier / bond_word rule.
+    """
+    path = Path(vocab_dir) / "needs_words.txt"
+    if seed:
+        seed_file(path, _need_words_seed())
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return dict(NEED_LEVEL_WORDS)
+    if _NEED_WORDS_CACHE["mtime"] == mtime and _NEED_WORDS_CACHE["data"] is not None:
+        return _NEED_WORDS_CACHE["data"]
+    overrides, _removed = parse_map_file(path)
+    merged = dict(NEED_LEVEL_WORDS)
+    for key, word in overrides.items():
+        if key in NEED_LEVEL_WORDS and word:
+            merged[key] = word
+    _NEED_WORDS_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
+# --------------------------------------------------------------------------
 # Verb notes: the aside printed under a line of `help` -- "with nothing after
 # it, the room you're standing in". The SHAPE of a verb is a rule and stays in
 # tff_grammar; these are the sentences ABOUT the shapes, and they were the last

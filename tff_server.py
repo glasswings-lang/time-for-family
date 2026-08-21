@@ -301,7 +301,11 @@ def _meter_feed_lines(state):
     One-shot per room+meter, remembered on the room itself so a restart doesn't
     start the nagging again, and re-armed only when the meter genuinely
     recovers. Without that this fires every five seconds forever."""
-    low_words = ("getting low", "needs attention")
+    # The BANDS, not the words for them. _meter_word returns whatever
+    # meters.txt says, and that file is the player's -- comparing against the
+    # English we shipped meant renaming "getting low" silently switched this
+    # whole notice off. Compare the key, print the word.
+    low_bands = ("call a low one", "call an empty one")
     names, marks = [], 0
     for room in state.get("rooms", []):
         noticed = room.get("meters_low_noticed")
@@ -309,7 +313,7 @@ def _meter_feed_lines(state):
             noticed = {}
         for key, value in (room.get("meters") or {}).items():
             try:
-                is_low = P._meter_word(float(value)) in low_words
+                is_low = P._meter_level_key(float(value)) in low_bands
             except (TypeError, ValueError):
                 continue
             if is_low and not noticed.get(key):

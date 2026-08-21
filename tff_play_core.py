@@ -109,7 +109,7 @@ __all__ = [
     "_prefer_occupied_pairs", "_read_word_map", "_render_page",
     "_resolve_action_meaning", "_resolve_room", "_resolve_species",
     "_room_types_template", "_say", "_seed_all_word_files",
-    "describing_labels", "meter_level_labels",
+    "describing_labels", "meter_level_labels", "_meter_level_key",
     "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
     "_species_id_only", "_species_word", "_species_word_plural",
@@ -275,15 +275,28 @@ def meter_level_labels():
     return labels
 
 
-def _meter_word(value):
-    labels = meter_level_labels()
+def _meter_level_key(value):
+    """Which band a meter sits in, as a stable key. Never a word.
+
+    Split out from _meter_word because the server was asking "is this meter
+    low?" by comparing the PRINTED word against the English it shipped with
+    ("getting low", "needs attention") -- and that word comes out of
+    meters.txt, the file the player is invited to rewrite. Rename it and the
+    low-meter notice stops firing, in silence, for the one person who made the
+    words their own. Compare the key, print the word: the bond_tier /
+    bond_word rule, and the same one need_level_key follows.
+    """
     if value >= 0.95:
-        return labels["call a full one"]
+        return "call a full one"
     if value >= 0.5:
-        return labels["call a fine one"]
+        return "call a fine one"
     if value >= 0.2:
-        return labels["call a low one"]
-    return labels["call an empty one"]
+        return "call a low one"
+    return "call an empty one"
+
+
+def _meter_word(value):
+    return meter_level_labels()[_meter_level_key(value)]
 
 def _resolve_species(name):
     """Match a species by id or display name (case-insensitive). Returns the
@@ -2052,6 +2065,12 @@ def _seed_all_word_files():
                     tff_vocab.looking_words, tff_vocab.going_phrases,
                     tff_vocab.number_words, tff_vocab.answer_words,
                     tff_vocab.plural_words, tff_vocab.closeness_words,
+                    # needs_words.txt: what the park calls how a need is
+                    # doing. Seeded here with the rest rather than lazily --
+                    # it is only READ on a single animal's page, which may be
+                    # many turns in, and a file that snapshots that late
+                    # records a later shipment as "always been there".
+                    tff_vocab.need_words,
                     tff_vocab.pace_words, tff_vocab.leaving_words,
                     tff_vocab.picking_words, tff_vocab.time_words,
                     # settings.txt used to appear only once you first said

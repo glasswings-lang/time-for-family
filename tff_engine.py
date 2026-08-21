@@ -2212,10 +2212,15 @@ def _parse_needs_text(text):
         label = label.rstrip(":").strip()
         if not label:
             return
+        # No default for low_word / empty_word / full_word on purpose. A need
+        # that doesn't say gets the park-wide word from
+        # park_words/needs_words.txt at PRINT time -- see need_state_word. If
+        # they were stamped in here they'd be baked into the mtime-cached
+        # parse, and editing the park-wide file would do nothing until the
+        # species' own needs.txt happened to be touched.
         need = {"key": re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_"),
                 "label": label, "verb_present": "Tend", "verb_past": "Tended",
-                "low_word": "low on", "empty_word": "empty",
-                "full_word": "full", "decay_seconds": None}
+                "decay_seconds": None}
         if not need["key"]:
             return
         for raw in lines[1:]:
@@ -2281,6 +2286,14 @@ def render_needs_text(needs, species_label="them"):
         "# you write something you teach them, rather than something you keep",
         "# topped up.",
         "#",
+        "# The park has its own words for how a need is doing -- see",
+        "# park_words/needs_words.txt. To give ONE need its own instead, add",
+        "# a line to it:",
+        "#",
+        "#     when it is full: gleaming",
+        "#     when it is low: getting scruffy",
+        "#     when it is empty: badly needs brushing",
+        "#",
         "# Delete a need to remove it. Lines starting with # are ignored.",
         "# Works next turn.",
         "",
@@ -2342,7 +2355,9 @@ def parse_needs_answer(text):
             "key": re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_"),
             "label": label[:1].upper() + label[1:],
             "verb_present": verb, "verb_past": past_tense(verb),
-            "low_word": "low on", "empty_word": "empty", "full_word": "full",
+            # Deliberately no state words -- the park-wide ones in
+            # park_words/needs_words.txt are used unless this species says
+            # otherwise. Same reason as _parse_needs_text.
             "decay_seconds": rate})
     if bad:
         return None, bad[0]
@@ -2471,6 +2486,56 @@ def creature_need_value(cat, need):
         except (TypeError, ValueError):
             pass
     return 0.0 if not need.get("decay_seconds") else 1.0
+
+
+def need_level_key(need, value):
+    """Which rung of a need `value` sits on, as a stable key. Never a word.
+
+    The bond_tier / bond_word split, applied to needs: compare the KEY, print
+    the word. Reading the printed word instead is how the server's low-meter
+    notice quietly stopped firing for anyone who renamed 'getting low' -- and
+    the same trap in reverse is what stranded the taught rungs in code.
+
+    Two ladders, because there are two kinds of need. A need that never runs
+    out is something you TEACH, so "full" would be an odd word for it: it
+    starts at nothing and climbs. One that runs out is kept topped up.
+    """
+    at = max(0.0, min(1.0, float(value or 0.0)))
+    if need.get("decay_seconds"):
+        if at > 0.66:
+            return "call a full one"
+        return "call a low one" if at > 0.25 else "call an empty one"
+    if at <= 0.01:
+        return "call an untaught one"
+    return "call one coming along" if at < 0.66 else "call a learned one"
+
+
+def need_state_word(need, value):
+    """What the park SAYS for where a need stands. The printing half.
+
+    Three layers, narrowest first, the same order as everything else here:
+
+      1. what THIS need says about itself, in its species' own needs.txt
+         ("when it is full: gleaming") -- so a species can be specific;
+      2. the park-wide word for that rung, from park_words/needs_words.txt;
+      3. the shipped word, if the file is missing or unreadable.
+
+    Layer 2 did not exist for the taught rungs at all until now: "not started"
+    / "coming along" / "got it" were an inline if-chain here, so a park could
+    rename every word around them and those three stayed English forever.
+    """
+    key = need_level_key(need, value)
+    own = need.get({"call a full one": "full_word",
+                    "call a low one": "low_word",
+                    "call an empty one": "empty_word"}.get(key, ""))
+    if own:
+        return own
+    try:
+        import tff_vocab
+        return tff_vocab.need_words(TEXT_DIR / "park_words").get(key, key)
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        return tff_vocab.NEED_LEVEL_WORDS.get(key, key)
 
 
 def decay_creature_needs(state, elapsed_seconds):
@@ -5152,15 +5217,9 @@ def _status_line_for(cat):
     # every animal would be the wall the roll-call caps exist to prevent.
     for need in species_needs(cat.get("species", "cat")):
         at = creature_need_value(cat, need)
-        if need.get("decay_seconds"):
-            word = (need.get("full_word") or "full") if at > 0.66 else (
-                (need.get("low_word") or "low on") if at > 0.25
-                else (need.get("empty_word") or "empty"))
-        else:
-            # Training: a track that only goes up, so "full" would be an odd
-            # word for it. Say how far along, in plain thirds.
-            word = ("not started" if at <= 0.01 else
-                    "coming along" if at < 0.66 else "got it")
+        # Which rung is a rule; the word for it is the player's. Both ladders
+        # -- kept-topped-up and taught -- live in need_state_word.
+        word = need_state_word(need, at)
         _p = format_announcement("status_need",
                                  label=need.get("label") or need.get("key"),
                                  state=word)

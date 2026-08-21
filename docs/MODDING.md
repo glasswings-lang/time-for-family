@@ -349,6 +349,14 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   grows up.
 - **`how_close.txt`** — what the game *calls* how well an animal knows you
   (`stranger` → `met` → `warming` → `connected` → `beloved`).
+- **`needs_words.txt`** — what the park *calls* how one of a species' needs
+  is doing. Two sets, because there are two kinds of need: something you
+  **teach** only ever goes up (`call an untaught one` → `call one coming
+  along` → `call a learned one`), and something you keep **topped up** runs
+  back down (`call a full one` / `call a low one` / `call an empty one`).
+  A single animal's page says these, as *Grooming: gleaming*. One species can
+  have its own words instead — put `when it is full: gleaming` in that
+  critter's `needs.txt` and it wins over this file for that one need.
 - **`plurals.txt`** — the words that don't just take an "s" (`leaf = leaves`,
   `fish = fish`). Everything else gets the ordinary rule.
 - **`paging.txt`** — words for "show me more" (`next`, `back`, `all`).
