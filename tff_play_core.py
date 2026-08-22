@@ -67,6 +67,8 @@ import tff_vocab
 # back into tff_play silently brings across nothing. That failed loudly on
 # 39 of the 57 smokes, which is the good version of this mistake.
 __all__ = [
+    "_name_in_phrase",
+    "PARTIAL_MATCH_CAP",
     "_ACTIONS_TEMPLATE", "_ALIASES_PATH_OVERRIDE", "_AREAS_TEMPLATE",
     "_AREA_PHRASINGS_TEMPLATE", "_Ambiguous", "_CREATE_TEMPLATE",
     "_DEFAULT_ADOPT_SYNONYM_FORMS", "_DEFAULT_ANSWER_PADDING",
@@ -437,9 +439,14 @@ class _Ambiguous(Exception):
     kind ('creature' or 'room') and the candidate names; command() catches it
     and turns it into a plain-English question the kin (or human) answers."""
 
-    def __init__(self, kind, options):
+    def __init__(self, kind, options, too_many=0):
         self.kind = kind
         self.options = [o for o in options if o]
+        # How many it ACTUALLY matched, when that is more than anyone can be
+        # asked to choose between. A list of seventeen names is not a question
+        # -- it is a wall, and the honest reply is "give me more of the name".
+        # 0 means the options are the whole set, which is the ordinary case.
+        self.too_many = int(too_many or 0)
         super().__init__("ambiguous %s: %s" % (kind, self.options))
 
 class _DidYouMean(Exception):
@@ -585,22 +592,56 @@ def _disambiguate(cands):
         survivors.append((item, name))
     return survivors
 
+def _name_in_phrase(name, phrase):
+    """True when `name` sits in `phrase` as a whole word, or whole words.
+
+    The point of the substring fallback it guards is a name buried in a longer
+    PHRASE -- 'pet Juna please' finding Juna. Written as a plain `in` test it
+    also finds a name buried in a longer WORD, which is a different thing
+    entirely and nobody asked for it.
+
+    In a real park that meant a creature called Roo made the word 'room'
+    ambiguous, Ser and ver between them ate 'server', and 'look meaters' -- a
+    typo for meters -- came back with a straight-faced description of an AI
+    called Ter. No refusal, no did-you-mean: the park simply answered a
+    question that had not been asked, and it reads exactly like success.
+    """
+    n = (name or "").strip().lower()
+    if not n:
+        return False
+    return re.search(r"(?<!\w)" + re.escape(n) + r"(?!\w)",
+                     (phrase or "").lower()) is not None
+
+
 def _partial_matches(items, key):
     """The other direction from _disambiguate: the typed word is a PARTIAL of
     one or more full names. 'indoor' -> Indoor 1 / Indoor 2 / Indoor 10; 'wis'
     -> Wisker / Wisp. items are (obj, name); returns distinct-by-name matches
     in list order, one per name. No shadow logic here -- these are siblings
     under a common partial, so all of them are equally-valid candidates. A
-    1-char key is ignored (too noisy to be a real reference)."""
+    1-char key is ignored (too noisy to be a real reference).
+
+    Matches at the START of a name WIN outright when there are any. Typing
+    'we' should find Wesley, not the 'we' hiding inside Owen, Gwen and
+    Marlowe -- from a real park, 'where are we' came back offering twelve
+    creatures, none of which anyone had named. Matching mid-name still earns
+    its keep, though ('door' finds Indoor 1), so it stays as the fallback for
+    when nothing starts with what was typed."""
     if len(key) < 2:
         return []
-    out, seen = [], set()
+    starts, inside, seen = [], [], set()
     for obj, name in items:
         low = name.lower()
-        if low and key in low and low not in seen:
-            seen.add(low)
-            out.append((obj, name))
-    return out
+        if not low or low in seen or key not in low:
+            continue
+        seen.add(low)
+        (starts if low.startswith(key) else inside).append((obj, name))
+    return starts or inside
+
+# How many candidates a "which one did you mean?" may offer. Three, matching
+# the cap the room and creature guessers have used all along -- past that a
+# list stops being a choice and becomes something to read out.
+PARTIAL_MATCH_CAP = 3
 
 # Every verb token command() understands (built-ins + standalone tokens). A
 # learned alias is only accepted if it points at one of these.

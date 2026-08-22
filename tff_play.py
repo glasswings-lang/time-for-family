@@ -1171,6 +1171,15 @@ def _simple_target_verbs():
 
 def _ambiguity_reply(verb, amb):
     """Turn an _Ambiguous into the question the kin (or the human) answers."""
+    if getattr(amb, "too_many", 0):
+        # Too many to choose between. Naming a few keeps the reply answerable
+        # (they still resolve if you pick one) without pretending a list of
+        # seventeen was ever a choice anybody could make.
+        return _say("ambiguous_too_many",
+                    "That could be {count} different {kind}s - give me a bit "
+                    "more of the name. Among them: {examples}.",
+                    count=amb.too_many, kind=amb.kind,
+                    examples=_join_or(amb.options))
     reply = ("Which %s did you mean - %s? Say it again naming just one, or "
              "say 'all' for every one."
              % (amb.kind, _join_or(amb.options)))
@@ -4300,20 +4309,21 @@ def _resolve_creature(state, name):
     for c in state.get("den", []):
         if c.get("name", "").lower() == key:
             return c, "den"
-    # Substring fallback: a creature name buried in a longer phrase.
+    # Substring fallback: a creature name buried in a longer PHRASE -- as a
+    # whole word, not as letters inside a longer one. See _name_in_phrase.
     cands = []
     for room in state.get("rooms", []):
         for c in room.get("creatures", []):
             cn = c.get("name", "")
-            if cn and cn.lower() in key:
+            if _name_in_phrase(cn, key):
                 cands.append(((c, room), cn))
     for c in state.get("village", []):
         cn = c.get("name", "")
-        if cn and cn.lower() in key:
+        if _name_in_phrase(cn, key):
             cands.append(((c, "village"), cn))
     for c in state.get("den", []):
         cn = c.get("name", "")
-        if cn and cn.lower() in key:
+        if _name_in_phrase(cn, key):
             cands.append(((c, "den"), cn))
     if cands:
         survivors = _disambiguate(cands)
@@ -4334,7 +4344,14 @@ def _resolve_creature(state, name):
     if len(partial) == 1:
         return partial[0][0]
     if len(partial) >= 2:
-        raise _Ambiguous("creature", [n for _, n in partial])
+        names = [n for _, n in partial]
+        if len(names) > PARTIAL_MATCH_CAP:
+            # Seventeen names is not a question. Offer the first few as
+            # examples and ask for more of the name instead -- answering
+            # either way still works, but the reply stops being a wall.
+            raise _Ambiguous("creature", names[:PARTIAL_MATCH_CAP],
+                             too_many=len(names))
+        raise _Ambiguous("creature", names)
     return None, None
 
 
@@ -6345,12 +6362,19 @@ def _near_creatures(state, phrase):
     names = [c.get("name", "") for c in all_creatures(state) if c.get("name")]
     if not p or not names:
         return []
-    near = [n for n in names if p in n.lower() or n.lower() in p]
+    # Two directions, and only one of them may be loose. A typed fragment
+    # inside a NAME is the point ('mitns' reaching for Mittens). A name inside
+    # the typed PHRASE has to be a whole word, or every ordinary sentence
+    # collects the short names hiding in it: 'rename the server room' offered
+    # ver, Roo and Ser, which are three real creatures spelled out of
+    # 'ser-ver roo-m'.
+    near = [n for n in names
+            if p in n.lower() or _name_in_phrase(n, p)]
     if not near:
         matched = difflib.get_close_matches(
-            p, [n.lower() for n in names], n=3, cutoff=0.6)
+            p, [n.lower() for n in names], n=PARTIAL_MATCH_CAP, cutoff=0.6)
         near = [n for n in names if n.lower() in matched]
-    return list(dict.fromkeys(near))[:3]
+    return list(dict.fromkeys(near))[:PARTIAL_MATCH_CAP]
 
 
 def _is_care_here_word(room):
