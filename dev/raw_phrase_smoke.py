@@ -101,7 +101,16 @@ sys.path.insert(0, str(ROOT / "dev"))
 import _sandbox  # noqa: E402
 _sandbox.install()
 
-TARGET = ROOT / "tff_play.py"
+# The text layer, in every file it lives in. It was `tff_play.py` alone until
+# 2026-08-22, when the authoring walkthroughs were split out into
+# tff_play_authoring.py -- and the count immediately "improved" from 10 to 7,
+# because three guessing verbs had walked out of the only file being read.
+#
+# That is the exact move CLAUDE.md forbids for this ratchet: don't narrow the
+# scan to lower the number. A split is the sneakiest way to narrow one, because
+# nobody edits the smoke and the number falls on its own. Any future split of
+# the text layer must add its new file HERE, in the same commit.
+TARGETS = [ROOT / "tff_play.py", ROOT / "tff_play_authoring.py"]
 
 # Every function that answers the question "what did they mean by this text?".
 # Not just the four obvious ones -- there are thirteen, which is most of why
@@ -156,22 +165,25 @@ def _owners(tree):
 
 def scan():
     """Return {verb: [(line, resolver), ...]} for verbs still guessing."""
-    tree = ast.parse(TARGET.read_text(encoding="utf-8", errors="replace"))
-    own = _owners(tree)
     found = collections.defaultdict(list)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
+    for target in TARGETS:
+        if not target.exists():
             continue
-        fn = node.func
-        name = fn.id if isinstance(fn, ast.Name) else None
-        if name not in RESOLVERS:
-            continue
-        stack = own.get(node.lineno, [])
-        if not stack:
-            continue
-        verb = stack[-1]
-        if verb in VERB_HANDLERS and verb not in CONVERTED:
-            found[verb].append((node.lineno, name))
+        tree = ast.parse(target.read_text(encoding="utf-8", errors="replace"))
+        own = _owners(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.id if isinstance(fn, ast.Name) else None
+            if name not in RESOLVERS:
+                continue
+            stack = own.get(node.lineno, [])
+            if not stack:
+                continue
+            verb = stack[-1]
+            if verb in VERB_HANDLERS and verb not in CONVERTED:
+                found[verb].append((node.lineno, name))
     return found
 
 

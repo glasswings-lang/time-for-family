@@ -52,8 +52,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Every source file that can hold a player-facing word. Adding a new module to
 # the project means adding it here -- an unscanned file is a place the rule
 # stops applying, which is exactly how the last backlog got hidden.
+# ADDING A MODULE TO THE TEXT LAYER? ADD IT HERE, IN THE SAME COMMIT.
+# A file that isn't in this tuple isn't scanned, so every word list in it is
+# invisible and the number falls without anybody lowering it. That is exactly
+# the narrowing this ratchet's own docstring forbids, and a code SPLIT is the
+# sneakiest way to do it -- nobody edits this file and the debt walks out on
+# its own. tff_play_authoring.py was added 2026-08-22 for that reason: the
+# split took six registered lists out of sight in one move.
 SCANNED = (
-    "tff_play.py", "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
+    "tff_play.py", "tff_play_authoring.py",
+    "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
     "tff_species_author.py", "tff_room_author.py", "tff_server.py",
     "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
     "tff_feed.py", "tff_client.py", "tff_lock.py", "tff_sound.py",
@@ -224,8 +232,8 @@ INTERNAL = {
     # as the walkthrough's own control words. Both are lists of internal keys
     # and group names -- the words a player actually says live in
     # critter_fields.txt and session_words.txt, and are edited there.
-    "tff_play.py:_SPECIES_FINE_DETAIL_FIELDS": "question -> field map, not words",
-    "tff_play.py:_WALKTHROUGH_CONTROL_GROUPS": "names of session_words.txt groups",
+    "tff_play_authoring.py:_SPECIES_FINE_DETAIL_FIELDS": "question -> field map, not words",
+    "tff_play_authoring.py:_WALKTHROUGH_CONTROL_GROUPS": "names of session_words.txt groups",
     "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
     "tff_playlog.py:STUCK_MARKERS": "matches the game's own refusal replies",
     # Internal state keys, not words. These are the names apply_elapsed_time
@@ -236,7 +244,7 @@ INTERNAL = {
     # Which walkthrough QUESTION is open, not anything anyone types. These are
     # the questions whose answer is a word of the player's own choosing, where
     # a bare verb is an answer rather than a command.
-    "tff_play.py:_ANSWER_MAY_BE_A_VERB": "walkthrough field keys, not words",
+    "tff_play_authoring.py:_ANSWER_MAY_BE_A_VERB": "walkthrough field keys, not words",
     # Derived from a surfaced list, or a schema for one.
     "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play_core.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
@@ -266,9 +274,9 @@ INTERNAL = {
     # Internal identifiers and storage formats, never typed or printed.
     "tff_play_core.py:_SEX_CANON": "male/female -> the stored 'M'/'F'",
     "tff_play.py:_PLACE_KINDS": "internal place ids; the words live in places.txt",
-    "tff_play.py:_SPECIES_QUESTIONS": "field key + announcement key; wording in announcements.txt",
-    "tff_play.py:_ROOM_QUESTIONS": "field key + announcement key; wording in announcements.txt",
-    "tff_play.py:_SPECIES_ANSWER_KEYS": "field-key aliases, not words",
+    "tff_play_authoring.py:_SPECIES_QUESTIONS": "field key + announcement key; wording in announcements.txt",
+    "tff_play_authoring.py:_ROOM_QUESTIONS": "field key + announcement key; wording in announcements.txt",
+    "tff_play_authoring.py:_SPECIES_ANSWER_KEYS": "field-key aliases, not words",
     "tff_play_core.py:all|next|previous": "the allowed right-hand values of paging.txt, not words",
     "tff_play.py:item|object|treasure": "internal dig-event kinds",
     "tff_play.py:Cc|Cf|Zl": "unicode general-category codes",
