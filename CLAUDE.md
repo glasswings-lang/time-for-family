@@ -22,6 +22,13 @@ Python cozy creature-park sim. Players adopt and care for animals across rooms (
   it while getting that wrong.
 - **`docs/design/what-each-smoke-guards.md`** — the long account behind every
   smoke, moved out of this file on 2026-08-21 when it had grown to 56% of it.
+- **`docs/design/parks-anyone-can-host.md`** — the horizon: a park hosted
+  somewhere, an `.exe` console, https, and the security that has to come first.
+  Sage's decisions, written down 2026-08-21. **Not a plan** — read
+  `the-next-big-pieces.md` for what's actually next. Carries two measurements
+  worth knowing today: the server does not filter commands (the password is
+  the only gate, and `reset` is behind it), and `tff_play.py` has grown back
+  past the size that triggered its own split.
 - **`docs/design/the-next-big-pieces.md`** — what's queued after the vocabulary
   work: navigation, species-as-text, room descriptions, per-species bond words.
   Written before the work, with the reasoning and the two open decisions. Read
