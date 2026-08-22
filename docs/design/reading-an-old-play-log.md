@@ -57,6 +57,29 @@ Three separate measuring mistakes in one session, all the same shape:
 A reply with no refusal in it is not the same as a correct reply. Read the
 replies. The log already contains them; nothing has to be re-run to see them.
 
+## The instruments were wrong more often than the game was
+
+Worth stating on its own, because it was the shape of the whole session. Every
+one of these was caught by running against the old code or by one of the
+project's own ratchets. None was caught by being careful:
+
+- a reply-classifier scored the worst bug in the park as WORKING, because a
+  confident description of the wrong animal contains no refusal words;
+- a sweep script counted a timed-out smoke as a pass, and missed two of the
+  suite's own failure formats;
+- a `grep -c` for failures returned 0 against a run that had two;
+- seventeen new checks asserted only an absence, so they were equally true of
+  silence -- written by somebody who had already caught four of those the same
+  evening and was writing commit messages about it;
+- a reading was taken off a server started before the code it was testing --
+  the trap this very file tells you to check for;
+- and a timing test went red because the machine was busy, which is a real
+  answer to a question nobody asked.
+
+The rule that comes out of it is rule 6 in `CLAUDE.md`: **prove the instrument
+can fail before you believe it passed.** Feed it something broken. A checker
+that has never been seen to report a failure is not a checker.
+
 ## Attribution, until the log carries `who`
 
 `<save>.feed.jsonl` records `who` and the command text (as `> command`), with no
