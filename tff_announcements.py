@@ -138,6 +138,14 @@ DEFAULT_ANNOUNCEMENTS = {
     "friendship_formed_one": "{cat_a_name} and {cat_b_name} have become friends in {room_name}.",
     "friendship_formed_many": "New friendships: {friend_descriptions}.",
     "pair_formed_many": "New pairs formed: {pair_descriptions}.",
+    "emote_with_more": (
+        "I know '{token}' — a bare '{token}' works. I just don't know what to "
+        "do with the rest of '{line}'. If you'd like it to reach them, say: "
+        "teach {phrase} = pet."),
+    "unteachable_word": (
+        "'{token}' is one of the little joining words every command is built "
+        "from, so I can't learn it as a command of its own. I didn't understand "
+        "'{line}'. Say 'help' for what I do know."),
     "ambiguous_count": "({count} match '{word}'.)",
     "away_header": "While you were away:",
     "away_births":
@@ -2623,6 +2631,8 @@ _ANNOUNCEMENT_DOCS = {
     "friendship_formed_many": "{friend_descriptions} = the new friendships, "
                               "already joined into a list and capped",
     "pair_formed_many": "{pair_descriptions}",
+    "emote_with_more": "When an emote has something after it ('purr at Piper'). The park knows the word -- it just cannot aim it -- so this says so and points at the teach that makes it real, instead of claiming not to know a word it just used.",
+    "unteachable_word": "When a line starts with a joining word ('the night sky'). These can never be taught as commands, so this does not offer to -- offering and then refusing is how a park once ended up with 'the' learned as a verb.",
     "ambiguous_count": "Added to a 'which one did you mean?' when more matched than were read out -- so the question stays a question and you also learn the fragment was too short. {count} is how many matched, {word} is what you typed.",
     "away_header": "(no placeholders)",
     "away_births": "{n} = how many; {word} = was/were; {names} = the babies",

@@ -65,8 +65,9 @@ def main():
         # existed), so it is optional here rather than required.
         check(all({"t", "cmd", "reply", "stuck"} <= set(r) for r in rows),
               "each row has t / cmd / reply / stuck")
-        check(all(set(r) <= {"t", "cmd", "reply", "stuck", "park"} for r in rows),
-              "...and nothing unexpected besides park")
+        check(all(set(r) <= {"t", "cmd", "reply", "stuck", "park", "who"}
+                  for r in rows),
+              "...and nothing unexpected besides park and who")
         check("dig 50" in by_cmd and by_cmd["dig 50"]["reply"],
               "a command's full reply is stored, not just the command")
 

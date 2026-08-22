@@ -3155,6 +3155,43 @@ def _set_pending(save_path, pending, who=""):
 
 
 def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
+    # BEFORE blaming this word: does the park already know it? Naming a word
+    # the game demonstrably has is worse than saying nothing, because it sends
+    # the reader to fix the wrong half of the sentence -- and then offers to
+    # teach them a word that already works.
+    #
+    # An EMOTE with anything after it was the clearest case. `purr` purrs;
+    # `purr at Piper` answered "I don't know the word 'purr'" one line later,
+    # because the emote check asks whether the WHOLE remainder is an emote.
+    # The word was never the problem; the rest of the line was.
+    try:
+        _emotes = tff_vocab.emote_words(_vocab_dir())
+    except Exception:
+        _emotes = ()
+    if token in _emotes:
+        # Point at the teach that actually works. The taught phrase is the
+        # emote plus the little word that follows it -- `teach purr at = pet`
+        # -- not the whole line with somebody's name in it.
+        _tail = (rest or "").split()
+        _joiner = _tail[0].lower() if _tail and _tail[0].lower() in _little_words() else ""
+        _phrase = ("%s %s" % (token, _joiner)).strip()
+        return _say("emote_with_more",
+                    "I know '{token}' — a bare '{token}' works. I just don't "
+                    "know what to do with the rest of '{line}'. If you'd like "
+                    "it to reach them, say: teach {phrase} = pet.",
+                    token=token, line=(orig_text or "").strip(),
+                    phrase=_phrase)
+    # A JOINING word can never be taught -- teach() refuses it, and a park once
+    # had 'the' learned as a verb, dormant until its target became a verb
+    # token. Offering `teach the = <a word I know>` is holding that door open,
+    # so the offer is not made rather than made and then declined.
+    if _unteachable(token):
+        return _say("unteachable_word",
+                    "'{token}' is one of the little joining words every "
+                    "command is built from, so I can't learn it as a command "
+                    "of its own. I didn't understand '{line}'. Say 'help' for "
+                    "what I do know.",
+                    token=token, line=(orig_text or "").strip())
     # Never suggest a verb the player turned OFF -- otherwise 'dig = off' then a
     # typed 'dig' would offer "did you mean 'dig'?" and looping 'yes' back onto
     # the word they just disabled (exactly the did-you-mean loop we forbid).
@@ -13318,7 +13355,7 @@ def _command_body(save_path, text, who="", hosted=False):
     # not by their wording -- so rewording a refusal in announcements.txt can't
     # quietly empty the one list we hunt bugs with.
     tff_playlog.record(save_path, text, final, stuck=_turn_was_stuck(final),
-                       park=_park_id_for_log(save_path))
+                       park=_park_id_for_log(save_path), who=who)
     return final
 
 

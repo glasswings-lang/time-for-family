@@ -613,8 +613,24 @@ def _name_in_phrase(name, phrase):
     n = (name or "").strip().lower()
     if not n:
         return False
-    return re.search(r"(?<!\w)" + re.escape(n) + r"(?!\w)",
-                     (phrase or "").lower()) is not None
+    hay = (phrase or "").lower()
+    # Plain string scanning, deliberately, not a regex. This runs once per
+    # creature per lookup -- a park of 1,800 names, several times a turn -- and
+    # the first version built and compiled a fresh pattern each time. It was
+    # correct and it slowed the fuzzer from a couple of minutes to not
+    # finishing. `str.find` is C-speed and misses immediately for almost every
+    # name, which is the case that actually happens.
+    start = 0
+    while True:
+        i = hay.find(n, start)
+        if i < 0:
+            return False
+        before = hay[i - 1] if i else " "
+        j = i + len(n)
+        after = hay[j] if j < len(hay) else " "
+        if not (before.isalnum() or before == "_") and            not (after.isalnum() or after == "_"):
+            return True
+        start = i + 1
 
 
 def _partial_matches(items, key):

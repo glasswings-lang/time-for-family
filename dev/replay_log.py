@@ -277,7 +277,7 @@ def check_log_belongs_to_park(park_path, rows):
 
 
 def run(park_path, who, limit=None, quiet=False, replay_from=None,
-        clock_start=None, snap_dir=None):
+        clock_start=None, snap_dir=None, typed_by=None):
     """Replay the log against a frozen park copy.
 
     `replay_from` takes the command list out of an EARLIER run's --out file
@@ -303,6 +303,32 @@ def run(park_path, who, limit=None, quiet=False, replay_from=None,
         for line in check_log_belongs_to_park(park_path, rows):
             if not quiet:
                 print(line)
+        # Lazily, like everything else here: the engine is not pointed at the
+        # frozen copy until freeze() runs, and importing early binds paths.
+        import tff_playlog
+        # And WHOSE turns are these? A shared park writes everybody into one
+        # file. A kin's leaked tool call reads exactly like a person
+        # struggling with the parser, and a fix aimed at the wrong one of
+        # those helps nobody -- so say who is in here before drawing anything
+        # from it.
+        players = tff_playlog.players_in(rows)
+        unattributed = len(tff_playlog.rows_by(rows, ""))
+        if not quiet and (players or unattributed):
+            if players:
+                counts = ", ".join(
+                    "%s (%d)" % (w, len(tff_playlog.rows_by(rows, w)))
+                    for w in players)
+                print("this log holds turns by: %s" % counts)
+            if unattributed:
+                print("  ...and %d line(s) that do not say who typed them "
+                      "(written before names were recorded, or played solo)"
+                      % unattributed)
+        if typed_by is not None:
+            before = len(rows)
+            rows = tff_playlog.rows_by(rows, typed_by)
+            if not quiet:
+                print("replaying only %s: %d of %d lines"
+                      % (typed_by or "(unattributed)", len(rows), before))
     if limit:
         rows = rows[:limit]
     save, ud = freeze(park_path, snap_dir=snap_dir)
@@ -427,6 +453,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--park", default=str(DEFAULT_PARK))
     ap.add_argument("--who", default="moss")
+    ap.add_argument("--typed-by", default=None, metavar="NAME",
+                    help="replay only the lines this player typed. A shared "
+                         "park writes every tenant into one log; pass an "
+                         "empty string for the lines that do not say.")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("--diff", nargs=2, metavar=("BEFORE", "AFTER"))
@@ -444,7 +474,8 @@ def main():
         diff(args.diff[0], args.diff[1], show=args.show)
         return 0
 
-    out, secs, clock_start = run(args.park, args.who, limit=args.limit,
+    out, secs, clock_start = run(args.park, args.who, typed_by=args.typed_by,
+                                 limit=args.limit,
                                  replay_from=args.replay_from,
                                  snap_dir=args.snapshot)
     summary = summarise(out)
