@@ -146,6 +146,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "'{token}' is one of the little joining words every command is built "
         "from, so I can't learn it as a command of its own. I didn't understand "
         "'{line}'. Say 'help' for what I do know."),
+    "here_entered_with": "You step into {room_name}, where {name} is.",
     "ambiguous_count": "({count} match '{word}'.)",
     "away_header": "While you were away:",
     "away_births":
@@ -2633,6 +2634,7 @@ _ANNOUNCEMENT_DOCS = {
     "pair_formed_many": "{pair_descriptions}",
     "emote_with_more": "When an emote has something after it ('purr at Piper'). The park knows the word -- it just cannot aim it -- so this says so and points at the teach that makes it real, instead of claiming not to know a word it just used.",
     "unteachable_word": "When a line starts with a joining word ('the night sky'). These can never be taught as commands, so this does not offer to -- offering and then refusing is how a park once ended up with 'the' learned as a verb.",
+    "here_entered_with": "When you walk to a CREATURE rather than a room -- 'go to Thatcher'. Names the room you arrived in and who you came for, because you asked for them, not for the room.",
     "ambiguous_count": "Added to a 'which one did you mean?' when more matched than were read out -- so the question stays a question and you also learn the fragment was too short. {count} is how many matched, {word} is what you typed.",
     "away_header": "(no placeholders)",
     "away_births": "{n} = how many; {word} = was/were; {names} = the babies",

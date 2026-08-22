@@ -5856,6 +5856,38 @@ def go_to_room(save_path, target, who=""):
     place = _slot.value("room")
     kind = _slot.value("place") or ("room" if place is not None else None)
     if kind is None:
+        # A CREATURE'S NAME is a place, in the one sense that matters: it is
+        # where they are. `go to Thatcher` used to fall through to the fuzzy
+        # room guess below and answer "did you mean the data center?" -- an
+        # unrelated room, and an answerable one, so saying yes walked you to
+        # entirely the wrong place. Meanwhile `where is Thatcher` knew perfectly
+        # well he was in the owl roost. The park had the answer and refused to
+        # use it.
+        #
+        # Tried BEFORE the fuzzy room hit and AFTER the real room lookup above,
+        # which is the existing precedence: a room somebody NAMED still wins,
+        # and only then does an exact creature beat a fuzzy room.
+        try:
+            _cat, _loc = _resolve_creature(state, phrase)
+        except (_DidYouMean, _Ambiguous):
+            raise                       # answers, not failures -- let them ask
+        except Exception:
+            _cat, _loc = None, None
+        if _cat is not None and _loc is not None:
+            _name = _cat.get("name", phrase)
+            if isinstance(_loc, dict):
+                _set_here(save_path, _loc["id"], who)
+                return (_say("here_entered_with",
+                             "You step into {room_name}, where {name} is.",
+                             room_name=_loc.get("name", "here"), name=_name)
+                        + "\n\n" + _describe_room(_loc))
+            # The village or the den -- same step, that place's own view.
+            _set_here(save_path, _loc, who)
+            return (_say("here_entered_with",
+                         "You step into {room_name}, where {name} is.",
+                         room_name=_here_place_label(state, _loc, None),
+                         name=_name)
+                    + "\n\n" + look(save_path, _loc, who))
         if _near_rooms(state, phrase):
             return _did_you_mean_room(state, phrase)   # raises -> answerable
         return _say("here_go_no_room",
