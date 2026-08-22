@@ -571,6 +571,96 @@ def _parse_litter(answer):
         return max(1, nums[0]), max(1, nums[0])
     lo, hi = max(1, min(nums)), max(1, max(nums))
     return lo, hi
+# A make-a-critter question key -> the edit field whose "right now" value
+# answers it. Internal key-to-key plumbing, not words: every word either side
+# already lives in park_words/critter_fields.txt. Keys that aren't here fall
+# through to _edit_field_current's "not set yet", and the note is then left off
+# entirely -- showing nothing is honest, showing "not set yet" about an animal
+# that plainly has colours is not.
+_SPECIES_QUESTION_CURRENT = {
+    "description": "descriptions", "reactions": "pet_responses",
+    "litter": "litter_size", "care_action": "care_action_label",
+    "name_style": "name_generation", "twins": "twin_chance",
+    "affection_bonus": "affection_litter_bonus",
+}
+
+
+def _species_question(session, step):
+    """The step's question -- plus, when this is a new kind OF something, what
+    that thing already is.
+
+    Moss's design, 2026-08-22: making a species that already exists should
+    "tell you, then walk you through a flow that's the same SHAPE as, say,
+    editing one, except this one doesn't edit. Why that particular shape?
+    Because edit, for rooms at least, tells you what things already are."
+
+    So this borrows edit's "(right now: ...)" half and nothing else. The
+    session still writes a NEW species; the one it is based on is read for its
+    values and never touched.
+    """
+    q = _ask_prompt(_SPECIES_QUESTIONS[step][1])
+    sid = (session or {}).get("based_on")
+    if not sid or sid not in SPECIES_DATA:
+        return q
+    key = _SPECIES_QUESTIONS[step][0]
+    if key == "name":
+        return q          # the new one needs its OWN name; the old one's is no help
+    try:
+        current = _edit_field_current(sid, _SPECIES_QUESTION_CURRENT.get(key, key))
+    except Exception:
+        return q
+    if not current or current in ("not set yet", "nowhere yet"):
+        return q
+    return q + " " + _say("make_species_based_current",
+                          "(For {critter} right now, that's {current}.)",
+                          critter=_species_word(sid), current=current)
+
+
+def _species_already_here(text):
+    """The species id, when a make-trigger names an animal the park already has.
+
+    `make a new kind of cat` answered "I don't know what a 'cat' is yet", and
+    offered to let you add `cat = room` to create.txt -- about an animal the
+    game ships. create.txt's own header promised that phrasing invents a
+    species, so the file a keeper reads described a feature that wasn't there.
+
+    Same shape of leftover as _unknown_creation_noun, deliberately: this runs
+    just before it and answers the case it was getting wrong.
+    """
+    low = re.sub(r"\s+", " ", (text or "").strip().lower())
+    if not low:
+        return None
+    found, rest = _peel_creation_lead(low)
+    if not found or _creation_intent(text) or _is_bare_make(text):
+        return None
+    rest = re.sub(r"\b(?:a|an|the|some|new|another|one|me|kind of|type of|"
+                  r"sort of)\b", " ", rest)
+    rest = " ".join(rest.split()).strip(" .,!?")
+    if not rest or len(rest.split()) > 2:
+        return None
+    for sid in SPECIES_DATA:
+        if rest in (sid.lower(), _species_word(sid).lower(),
+                    _species_word_plural(sid).lower()):
+            return sid
+    return None
+
+
+def _start_species_variant(save_path, sid, who=""):
+    """Begin a make-a-critter walkthrough based on a species you already have."""
+    session = {"answers": {}, "step": 0,
+               "keys": [k for k, _ in _SPECIES_QUESTIONS], "based_on": sid}
+    _set_species_session(save_path, session, who)
+    return (_say("make_species_already_have",
+                 "You already have {plural} -- so this will be a new KIND of "
+                 "animal, and I'll tell you what {critter} is at each step so "
+                 "you only have to say what's different. Nothing about "
+                 "{plural} changes. (If you just wanted more of them, say "
+                 "'cancel' then 'adopt {critter}'.)",
+                 critter=_species_word(sid),
+                 plural=_species_word_plural(sid))
+            + chr(10) * 2 + _species_question(session, 0))
+
+
 def _start_species_session(save_path, trigger_text="", seed=None, who=""):
     """Begin the walkthrough. If the trigger already named the animal ('invent
     an owl'), record it and jump straight to the colours question. `seed` may be
@@ -1517,7 +1607,7 @@ def _advance_species_session(save_path, session, text, who=""):
 
     if _plain in _session_words('review'):
         return (_species_answers_so_far(answers) + "\n\n"
-                + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
+                + _species_question(session, step))
 
     # Looking around is not an answer. A walkthrough captures every line raw,
     # so a kin that sent a bare 'look' to orient itself had that word stored
@@ -1532,7 +1622,7 @@ def _advance_species_session(save_path, session, text, who=""):
         except Exception:
             aside = ""
         nl = chr(10)
-        again = _ask_prompt(_SPECIES_QUESTIONS[step][1])
+        again = _species_question(session, step)
         lead = "(Still making your %s -- that question again:)" % (
             answers.get("name") or "animal")
         return ((aside + nl + nl if aside else "") + lead + nl + again)
@@ -1540,14 +1630,14 @@ def _advance_species_session(save_path, session, text, who=""):
     if _plain in _session_words('back'):
         if step <= 0:
             return ("We're at the very first question, so there's nothing to go "
-                    "back to.\n\n" + _ask_prompt(_SPECIES_QUESTIONS[0][1]))
+                    "back to.\n\n" + _species_question(session, 0))
         step -= 1
         answers.pop(_SPECIES_ANSWER_KEYS.get(_SPECIES_QUESTIONS[step][0], ""), None)
         session["answers"], session["step"] = answers, step
         _set_species_session(save_path, session, who)
         return (_say("walkthrough_step_back",
                      "Alright, one step back -- forget what you said there.")
-                + "\n\n" + _ask_prompt(_SPECIES_QUESTIONS[step][1]))
+                + "\n\n" + _species_question(session, step))
 
     # Re-issuing the make command mid-walkthrough means "let me start over",
     # never "that's my answer".
@@ -1555,7 +1645,7 @@ def _advance_species_session(save_path, session, text, who=""):
         seed = (_creation_intent(answer) or (None, None))[1]
         _set_species_session(save_path, {"answers": {}, "step": 0,
                                  "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
-        again = _ask_prompt(_SPECIES_QUESTIONS[0][1])
+        again = _species_question(session, 0)
         if seed:
             fresh = {"answers": {}, "step": 0}
             reply = _advance_species_session(save_path, fresh, seed, who)
@@ -1723,7 +1813,7 @@ def _advance_species_session(save_path, session, text, who=""):
         _shared = answers.pop("_name_shared_with", None)
         session["answers"], session["step"] = answers, step
         _set_species_session(save_path, session, who)
-        _next = _ask_prompt(_SPECIES_QUESTIONS[step][1])
+        _next = _species_question(session, step)
         if _shared:
             return (_say("make_species_name_shared",
                          "Just so you know: there's already someone here "

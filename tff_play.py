@@ -5137,7 +5137,15 @@ def _rooms_to_types(phrase, state=None):
     built, in which case it becomes that room's kind. Anything else -- a type
     word, a typo, a word we've never seen -- passes through untouched, so the
     ordinary answer (and the ordinary did-you-mean) is unchanged."""
-    parts = [p.strip() for p in re.split(r",|and", phrase or "") if p.strip()]
+    # The word boundaries here are literal backslash-b. They were real
+    # BACKSPACE characters until 2026-08-22 -- someone wrote "\b" in a
+    # non-raw context once and the file has carried 0x08 ever since -- so
+    # this could never split on "and", only on commas. "the owl roost and
+    # the glade" came through as ONE part, matched no room, and passed
+    # through as a single nonsense entry. Exactly the hazard CLAUDE.md
+    # already records for word-stripping regexes, in its invisible form.
+    parts = [p.strip() for p in re.split(r",|\band\b", phrase or "")
+             if p.strip()]
     if not parts:
         return phrase
     if state is None:
@@ -11890,6 +11898,15 @@ def _run_command(save_path, text, who=""):
     # 'make a pond' -- a make-word it knows, a thing-word it doesn't. Name the
     # word that actually missed, and point at the file the player owns rather
     # than offering to learn a word the game already has.
+    # 'make a new kind of cat' -- an animal the park already HAS. Tried before
+    # the unknown-noun reply below, which used to answer "I don't know what a
+    # 'cat' is yet" and invite you to add `cat = room` to create.txt, about an
+    # animal the game ships. Moss's design: tell them, then walk the same
+    # SHAPE as editing one -- which shows what things already are -- except
+    # this one writes a new species and never touches the old.
+    _already = _species_already_here(text)
+    if _already:
+        return _start_species_variant(save_path, _already, who=who)
     _unknown_make = _unknown_creation_noun(text)
     if _unknown_make:
         return _say(

@@ -277,6 +277,7 @@ INTERNAL = {
     "tff_play_authoring.py:_SPECIES_QUESTIONS": "field key + announcement key; wording in announcements.txt",
     "tff_play_authoring.py:_ROOM_QUESTIONS": "field key + announcement key; wording in announcements.txt",
     "tff_play_authoring.py:_SPECIES_ANSWER_KEYS": "field-key aliases, not words",
+    "tff_play_authoring.py:_SPECIES_QUESTION_CURRENT": "question key to edit-field key; the words on both sides live in critter_fields.txt",
     "tff_play_core.py:all|next|previous": "the allowed right-hand values of paging.txt, not words",
     "tff_play.py:item|object|treasure": "internal dig-event kinds",
     "tff_play.py:Cc|Cf|Zl": "unicode general-category codes",
