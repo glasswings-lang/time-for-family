@@ -59,11 +59,66 @@ class LocalBackend:
         return tff_feed.count(self.save_path)
 
 
+DEFAULT_PARK_PORT = "8765"
+
+
+def normalize_server_address(raw, default_port=DEFAULT_PARK_PORT):
+    """Turn whatever someone typed into an address the client can use.
+
+    Joining a park meant typing scheme, colon, two slashes, host, colon, port,
+    in that order, with no mistakes. That is a poor thing to ask of anybody and
+    a worse thing to ask by ear -- "aitch tee tee pee colon slash slash" is six
+    pieces of punctuation before the part that carries any meaning, and getting
+    one wrong fails in a way that looks like the server being down.
+
+    So all of these mean the same thing:
+
+        127.0.0.1              127.0.0.1:8765
+        127.0.0.1:8765         http://127.0.0.1:8765/
+        box:9000               https://box:9000
+
+    Scheme optional (http assumed), port optional (the park's usual one),
+    trailing slash and stray spaces ignored, an https address left alone, and
+    a bracketed IPv6 literal kept in one piece. Empty in, empty out.
+
+    Deliberately does NOT rewrite the host itself. 'localhost' stays
+    'localhost' even though it costs a couple of seconds a turn on a Windows
+    box talking to an IPv4-only server -- silently sending somebody to a
+    different machine than the one they named is a worse bug than a slow one,
+    and that delay belongs to the server's binding, not to this.
+    """
+    raw = (raw or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    scheme = "http"
+    if "://" in raw:
+        scheme, raw = raw.split("://", 1)
+        raw = raw.rstrip("/")
+    raw = raw.split("/", 1)[0]                  # drop any path
+    if not raw:
+        return ""
+    if raw.startswith("["):                     # [::1]:8765 -- bracketed IPv6
+        host, _, rest = raw.partition("]")
+        host += "]"
+        port = rest.lstrip(":") or default_port
+    elif raw.count(":") > 1:                    # bare IPv6, no brackets
+        host, port = "[" + raw + "]", default_port
+    elif ":" in raw:
+        host, _, port = raw.partition(":")
+        port = port or default_port
+    else:
+        host, port = raw, default_port
+    if not host:
+        return ""
+    return "%s://%s:%s" % (scheme, host, port)
+
+
 class ServerBackend:
     kind = "server"
 
     def __init__(self, base_url, password, name):
-        self.base = base_url.rstrip("/")
+        # Forgiving on the way in -- see normalize_server_address.
+        self.base = normalize_server_address(base_url) or base_url.rstrip("/")
         self.password = password or ""
         self.name = name
 
