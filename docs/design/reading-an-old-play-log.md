@@ -64,28 +64,48 @@ timestamp. Match on the command text to find out whose turn it was. Clumsy, and
 the real fix is a `who` field on the log itself — same shape as the `park` fix,
 not yet done.
 
-## What was actually confirmed on 2026-08-21
+## What was confirmed, and what happened to it
 
-Fixed:
-- a creature's name matching inside an ordinary word (`look meaters` → an AI
-  called Ter; `refill meaters` *petting* him and reporting success). Three
-  places had it.
-- ambiguity now always asks, reading out at most three and stating the count.
+**Kept current on purpose.** This file's whole argument is that a stale list
+reads as a bug list, so leaving my own stale list at the bottom of it would be
+a poor joke. If you fix one of these, move it up.
 
-Confirmed and NOT fixed:
-- the game blames the wrong word: `purr` works, `purr at Piper` says it does not
-  know "purr"; `let X live in Y` works, `let grain bin accept mice` says it does
-  not know "let". In both, the real problem is the rest of the sentence.
-- `rename <misspelled room>` never suggests a room; `go <same typo>` does.
-- `go to <creature>` suggests an unrelated room, while `where is <creature>`
-  knows exactly where they are.
-- `needs`, `areas`, `sanctuary` are unknown words. Those are files, not code.
+Fixed 2026-08-21/22:
+- **a creature's name matching inside an ordinary word.** `look meaters` gave a
+  straight-faced description of an AI called Ter; `refill meaters` *petted* him
+  and reported success. Three places had the same one-line test, which is why
+  fixing two of them looked exactly like fixing none.
+- **ambiguity always asks now**, reading out at most three names and saying how
+  many matched. An earlier pass replaced the question with "give me more of the
+  name" past three, which made a perfectly good four-name choice vaguer AND hid
+  one of the four.
+- **the park no longer blames a word it knows -- for emotes and joining words.**
+  `purr at Piper` said it did not know "purr" one line after purring. And `the
+  night sky` offered `teach the = ...`, an offer `teach()` would refuse, and the
+  doorway to a real incident where a park had 'the' learned as a verb.
+- **`go to <creature>`** walks you to where they are, instead of offering an
+  unrelated room that you could say yes to.
+- **the play log records `who` typed each line**, and `park` which world it was.
+
+Confirmed and STILL OPEN:
+- **the wrong word is still blamed when the fault is the sentence shape.** `let
+  X live in Y` works; `let grain bin accept mice` answers "I don't know the word
+  'let'". `let` is neither an emote nor a joining word, so the two fixes above
+  do not reach it. The general form -- "the first word is fine, the rest is what
+  I could not parse" -- is unsolved.
+- **`rename <misspelled room>` never suggests a room**, while `go <same typo>`
+  does. This sits on documented debt: `raw_phrase_smoke` names `rename` as
+  deliberately unconverted, because a room a player NAMED must beat a fuzzy
+  creature hit. Read that before touching it.
 
 Explicitly NOT a bug, recorded so nobody re-opens it:
-- `purr at <someone>` doing nothing. `teach purr at = pet` makes it real
-  affection while the bare `purr` stays a happy noise. Both, at once, which is
-  what was wanted. **Ask what the keeper meant before building a fix — they can
-  teach the game things, and often already have.**
+- `purr at <someone>` doing nothing on its own. `teach purr at = pet` makes it
+  real affection while the bare `purr` stays a happy noise -- both at once,
+  which is what was wanted. **Ask what the keeper meant before building a fix.
+  They can teach the game things, and often already have.**
+- the seventeen-name ambiguity list. It never lied and never acted on the wrong
+  creature: it was correct and unwieldy, which is a different thing from the
+  substring fault it got bundled with.
 
 ## There is no CHANGELOG
 
