@@ -120,8 +120,19 @@ def main():
     r = ask("the owl roost")
     check("in the aviaries" in r, "your area is named", r[:80])
     check("the bird house" in r, "a room sharing it is named", r[:110])
-    check("9 creatures" in r,
-          "...with its count, not a bare 'creatures'", r[:110])
+    # Was `"9 creatures" in r`. Changed 2026-08-22: the reply now names the
+    # SPECIES ("9 tribbles"), because a bare number tells you a room is worth
+    # visiting and not what is in it, and this was the one place in the game
+    # that counted instead of naming (Moss: "you do need to be told what
+    # creatures are in a room, whether it's in an area or not").
+    #
+    # The original intent survives intact and is what is checked here: a
+    # NUMBER has to reach the line. pluralize() returns the word alone, so the
+    # obvious call rendered "the bird house - creatures" -- the bug this check
+    # was written for. Naming the species without the count would slip past a
+    # check that only looked for the word.
+    check("9 " in r and "— creatures" not in r and "- creatures" not in r,
+          "...with a count on it, never a bare 'creatures'", r[:110])
     check("waterside" in r, "another area is named", r[:140])
     check("waterside" in r and "the glimmer pond" not in r,
           "...but that area's ROOMS are not listed - that is the win", r[:140])

@@ -2393,6 +2393,70 @@ def _area_map(state):
 
 
 
+def _area_rooms(state, phrase):
+    """(area name, [rooms in it]) if `phrase` names an area -- else (None, []).
+
+    Added 2026-08-22. Two bugs, one cause: the areas reply names areas
+    ("Other areas: the orchard") and `direction_area_howto_park` says in as
+    many words "say 'go to' any room or area by name" -- and `go to the
+    orchard` answered "There's no room called 'orchard'". The park advertising
+    a word it cannot hear is the dead-end shape this project keeps ruling out,
+    and it is worse than an ordinary unknown word because the game supplied
+    the word itself one line earlier.
+
+    Worse, silently: `park_words/room_types.txt` ships `meadow = glade`, so an
+    area called "the meadow" was read as *a glade room* and walked you into a
+    room that was in no area at all. No refusal anywhere in it -- a confident
+    answer about the wrong place, which is the failure rule 6 in CLAUDE.md is
+    about. Area names are free text, and `meadow` / `pond` / `garden` / `yard`
+    are all natural things to call an area and all collide with kind words.
+
+    **Where an area sits in the precedence.** The rule is room name > place >
+    creature > kind word (CLAUDE.md, the parser conventions). An area goes in
+    between CREATURE and KIND WORD, so:
+
+      * a room's own name still beats an area outright -- the rule the whole
+        every-word-in-a-file arc was built around, unchanged;
+      * a creature's name still wins, so a cat called Meadow is still a cat;
+      * an area beats a kind word, which is the fix.
+
+    Both of those are checked here as EXACT matches rather than through the
+    fuzzy resolvers, deliberately: this runs before the ordinary lookup, and
+    reaching for _resolve_creature here would raise somebody else's
+    did-you-mean out of a branch that is only trying to decide whether to get
+    involved at all. Exact-only means the interception is narrow -- a phrase
+    that is precisely an area name and precisely nothing else -- and every
+    other phrase falls through to the code that handled it before.
+
+    A park with an empty areas.txt gets (None, []) on every call and so is
+    byte-for-byte untouched. That is rule 4.
+    """
+    areas = _area_map(state)
+    if not areas:
+        return None, []
+    key = _name_key(phrase)
+    if not key:
+        return None, []
+    rooms = state.get("rooms", []) or []
+    if any(_name_key(r.get("name", "")) == key for r in rooms):
+        return None, []                       # a room's own name always wins
+    for holder in list(rooms) + [{"creatures": state.get("village", [])},
+                                 {"creatures": state.get("den", [])}]:
+        for c in holder.get("creatures", []) or []:
+            if (c.get("name", "") or "").strip().lower() == key:
+                return None, []               # ...and so does a creature's
+    name = None
+    for a in areas.values():
+        if _name_key(a) == key:
+            name = a
+            break
+    if name is None:
+        return None, []
+    by_id = {r.get("id"): r for r in rooms if r.get("id") is not None}
+    return name, [by_id[rid] for rid, a in areas.items()
+                  if _name_key(a) == key and rid in by_id]
+
+
 def _load_group_words():
     """Read park_words/groups.txt: 'my word = a known group' per line ->
     {phrase_lower: target}. The target is a group word the filter parser already
@@ -5848,6 +5912,48 @@ def go_to_room(save_path, target, who=""):
                     "Go where? Your rooms are: {options} (or 'go to the "
                     "village' / 'go to the den'). Try 'go to {first}'.",
                     options=", ".join(room_names), first=room_names[0])
+    # An AREA is somewhere you can go. Tried before the ordinary lookup
+    # because a kind word would otherwise swallow it (see _area_rooms), and
+    # after nothing at all on a park with no areas.txt.
+    #
+    # Deliberately NOT the "standing in an area, not in a room" state that
+    # docs/design/areas-and-neighbours.md calls the bulk of the gating work.
+    # That is a new place to be, and every command that asks "where am I" has
+    # to answer for it. This is the cheap half the same doc recommends trying
+    # first: the park sorts out which room you meant and walks you there.
+    _area_name, _area_in = _area_rooms(state, phrase)
+    if _area_name and _area_in:
+        # Occupancy ranks the candidates, exactly as it does for a kind word
+        # (the-next-big-pieces.md piece 1): an empty room is not an equally
+        # good answer to "take me to the aviaries". All empty is not a menu,
+        # it is information -- so it gets said, with the rooms named, and
+        # every one of them is still reachable by name.
+        # Not the room you're already standing in. "Go to the cottages" from
+        # inside one of the cottages offering you the cottage you are in is a
+        # choice between staying put and staying put.
+        _from = _here_room(state, who)
+        _here_id = _from.get("id") if isinstance(_from, dict) else None
+        _cands = [r for r in _area_in if r.get("id") != _here_id] or _area_in
+        _occupied = [r for r in _cands if r.get("creatures")]
+        _pick = _occupied or _cands
+        if len(_pick) == 1:
+            _room = _pick[0]
+            _set_here(save_path, _room["id"], who)
+            return (_say("here_entered_area",
+                         "You head over to {area}, and into {room_name}.",
+                         area=_area_name, room_name=_room.get("name", "here"))
+                    + "\n\n" + _describe_room(_room))
+        if _occupied:
+            # Answerable: naming one of them re-runs the command. Same shape
+            # as every other "which room did you mean".
+            raise _Ambiguous("room", [r.get("name", "?") for r in _occupied])
+        return _say("here_area_all_empty",
+                    "{area} is all empty just now — {rooms}. Say 'go to' one "
+                    "of them by name, or 'rooms' to hear the whole park.",
+                    area=_area_name,
+                    rooms=_join_readable([r.get("name", "a room")
+                                          for r in _cands]))
+
     # Declared: go takes a <place> before a <room>, so 'go to the village'
     # means the village. (Converted 2026-08-18.) A compass direction never
     # reaches here -- command() answers those before the verb runs -- but it
@@ -8354,27 +8460,7 @@ def _rooms_overview(save_path, state, who=""):
     for r in rooms:
         cs = r.get("creatures", [])
         cap = int(r.get("slot_count", len(cs)))
-        counts = {}
-        for c in cs:
-            w = _species_word(c.get("species", "creature"))
-            counts[w] = counts.get(w, 0) + 1
-        # Per-species roll-call. Uses _species_word_plural where possible so
-        # 'fish' doesn't become 'fishs' -- the species JSON knows its own
-        # plural. Falls back to naive 'add s' only when the species word
-        # isn't a real species id (defensive; every creature should have one).
-        _bits = []
-        for w, n in counts.items():
-            if n == 1:
-                _bits.append(f"{n} {w}")
-                continue
-            _sid = None
-            for sid in SPECIES_DATA:
-                if _species_word(sid) == w:
-                    _sid = sid
-                    break
-            _plural = _species_word_plural(_sid) if _sid else (w + "s")
-            _bits.append(f"{n} {_plural}")
-        residents = ", ".join(_bits) if _bits else _say(
+        residents = _species_roll_call(cs) or _say(
             "rooms_overview_room_empty", "empty")
         line = _say(
             "rooms_overview_room",
@@ -9560,11 +9646,52 @@ def set_room_area(save_path, room_ref, area, who=""):
                 "{room} is in {area} now.", room=name, area=area)
 
 
+def _species_roll_call(creatures):
+    """'2 brownies, 2 dogs' -- who lives somewhere, by kind, not by count.
+
+    Pulled out of _rooms_overview on 2026-08-22 so the areas reply could say
+    the same thing. It was inline there, and the areas reply grew its own
+    bare-number version instead -- which is how one rule ends up living in two
+    places that drift. Moss, on the areas reply: *"you do need to be told
+    what creatures are in a room, whether it's in an area or not."*
+
+    Uses _species_word_plural where it can, so 'fish' doesn't become 'fishs' --
+    the species JSON knows its own plural. Falls back to naive 'add s' only
+    when the word isn't a real species id (defensive; every creature has one).
+
+    Returns "" for nobody, so the caller picks its own word for empty.
+    """
+    counts = {}
+    for c in creatures or []:
+        w = _species_word(c.get("species", "creature"))
+        counts[w] = counts.get(w, 0) + 1
+    bits = []
+    for w, n in counts.items():
+        if n == 1:
+            bits.append(f"{n} {w}")
+            continue
+        sid = None
+        for s in SPECIES_DATA:
+            if _species_word(s) == w:
+                sid = s
+                break
+        bits.append(f"{n} {_species_word_plural(sid) if sid else w + 's'}")
+    return ", ".join(bits)
+
+
 def _room_with_count(room):
-    """'the bird house — 28 creatures', for a room worth naming as a row."""
-    n = len(room.get("creatures") or [])
-    return "%s — %s %s" % (room.get("name", "a room"), n,
-                           tff_engine.pluralize("creature", n))
+    """'the bird house — 12 owls, 4 finches', for a room worth naming as a row.
+
+    It used to say '28 creatures'. A bare number tells you a room is worth
+    visiting and not what is in it, and this was the ONE place in the game
+    that did that -- `rooms` has always named the species. Changed 2026-08-22
+    on Moss's correction; see docs/design/areas-and-neighbours.md.
+    """
+    who = _species_roll_call(room.get("creatures"))
+    if not who:
+        n = len(room.get("creatures") or [])
+        who = "%s %s" % (n, tff_engine.pluralize("creature", n))
+    return "%s — %s" % (room.get("name", "a room"), who)
 
 
 def _nearby_line(rooms):
