@@ -56,7 +56,7 @@ These come directly from Moss's stated needs and from sessions where ignoring th
 - **Cozy by default — no debuffs.** Creatures live full lives, every animal you adopt thrives, and the game doesn't punish neglect catastrophically. Avoid mechanics that introduce "things go wrong if you don't engage perfectly."
 - **Modder-friendly storage.** All species, room types, and text pools are plain JSON / line-per-entry text files. Modders are first-class users — every UI editor writes back to those files, and players can hand-edit if they prefer.
 - **A word file must work BOTH ways.** Taking your word IN is half a job; the park has to say it BACK. Several files ran one way for a long time and it is the worst failure shape in this project: you make the change, nothing happens, and the reasonable conclusion is that the whole system is broken. When you add a word file, ask what the park PRINTS for that thing, and make that come from the same file. `how_close.txt` and `describing.txt` are the pattern — a fixed set of tiers on the left (a rule), your word on the right. Guarded by `dev/two_way_words_smoke.py`.
-- **Never hard-code a whole SENTENCE either.** The vocabulary guard only looks for bags of words; a prose sentence slips past it and past the announcement registry both. Register a key and say it through `_say`. Guarded by `dev/hardcoded_sentences_smoke.py`, which is a ratchet at 72 and may only go down.
+- **Never hard-code a whole SENTENCE either.** The vocabulary guard only looks for bags of words; a prose sentence slips past it and past the announcement registry both. Register a key and say it through `_say`. Guarded by `dev/hardcoded_sentences_smoke.py`, which is a ratchet at 71 and may only go down.
 - **Words are Moss's; rules are code.** Any word/name/mapping a player might change goes in an editable text file BY DEFAULT — never hard-coded. `park_words/*.txt` is the pattern. Hard-coding vocabulary moves creative direction — the part Moss CAN do — out of reach. See `feedback_vocabulary_belongs_in_text_files` in user memory.
 
 ## Layout
@@ -117,7 +117,7 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/launcher_smoke.py` — `play.pyw` builds and each mode shows only its own fields.
 - `dev/orphan_messages_smoke.py` — messages the game can no longer SAY. RATCHET: `ALLOWED_ORPHANS` is **48** of 642, and may only go DOWN.
 - `dev/announcement_registry_smoke.py` — every `_say` key is shipped and documented, or it never reaches `announcements.txt`. RATCHET: must stay at **0**.
-- `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **72**, and may only go DOWN. Don't narrow the scan to lower it.
+- `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **71**, and may only go DOWN. Don't narrow the scan to lower it.
 - `dev/lonely_absence_smoke.py` — an absence check that travels alone can't tell 'correct' from 'nothing happened'. RATCHET: **0** — a rule now, not a ratchet.
 - `dev/two_way_words_smoke.py` — a word file must work in BOTH directions: taking your word in is half the job, the park has to say it back.
 - `dev/name_beats_species_smoke.py` — a creature answers to their own name, even when it's also a species' name.

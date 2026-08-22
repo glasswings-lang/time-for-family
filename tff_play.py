@@ -1169,11 +1169,35 @@ def _simple_target_verbs():
 
 
 
+def _going_verbs():
+    """Verbs that move YOU somewhere, where 'all' is not an answer.
+
+    Derived from the live verb group, never a hand copy -- see
+    _simple_target_verbs for the same reasoning and the same bug it avoids.
+    """
+    off = _disabled_verbs()
+    return {w for w in tff_vocab.VERB_GROUPS.get("go", ()) if w not in off}
+
+
 def _ambiguity_reply(verb, amb):
     """Turn an _Ambiguous into the question the kin (or the human) answers."""
-    reply = ("Which %s did you mean - %s? Say it again naming just one, or "
-             "say 'all' for every one."
-             % (amb.kind, _join_or(amb.options)))
+    # Two messages, not one sentence, because the second half is not always
+    # TRUE. "Or say 'all' for every one" is good advice for care or breed and
+    # nonsense for go -- you cannot stand in two rooms -- and 'all' answered
+    # after `go to the cottages` replied "there's no list open just now",
+    # which is the park offering a word it then doesn't know. Exactly the
+    # fault the areas fix in this same commit was about, reintroduced by
+    # reusing the standard question for a verb it didn't fit.
+    #
+    # The 'go' words come from the live verb group rather than a hand-written
+    # list, same reasoning as _simple_target_verbs: a copy goes stale the
+    # moment somebody teaches a new word for going somewhere, and then the
+    # advice is wrong again for exactly one verb nobody thought about.
+    reply = _say("ambiguous_which", "Which {kind} did you mean - {options}? "
+                 "Say it again naming just one.",
+                 kind=amb.kind, options=_join_or(amb.options))
+    if verb not in _going_verbs():
+        reply += " " + _say("ambiguous_or_all", "Or say 'all' for every one.")
     if getattr(amb, "too_many", 0):
         # More matched than we read out. Still a question -- naming one still
         # resolves it -- with the size of the pile stated rather than poured
@@ -2437,6 +2461,26 @@ def _area_rooms(state, phrase):
     key = _name_key(phrase)
     if not key:
         return None, []
+    # Is it an area at all? ASKED FIRST, and the order is the whole cost of
+    # this function. The guards below walk every creature in the park, and on
+    # a real park that is 2,273 of them -- in the village alone, 1,557. Asked
+    # in the obvious order (guards, then "and is it an area?") every `go to`
+    # that ISN'T a room name would pay that walk: every typo, every creature,
+    # every kind word, on a park where the answer is almost always no.
+    #
+    # That is the shape of the bonding-timer fault (CLAUDE.md, the world
+    # model): a cost added innocently on a path that runs constantly, correct
+    # in every test and ruinous on the only park that matters. Asking the
+    # cheap question first -- there are a handful of areas -- means the walk
+    # happens only when the phrase really is an area name, which is rare and
+    # is a turn where you are about to be moved anyway.
+    name = None
+    for a in areas.values():
+        if _name_key(a) == key:
+            name = a
+            break
+    if name is None:
+        return None, []
     rooms = state.get("rooms", []) or []
     if any(_name_key(r.get("name", "")) == key for r in rooms):
         return None, []                       # a room's own name always wins
@@ -2445,13 +2489,6 @@ def _area_rooms(state, phrase):
         for c in holder.get("creatures", []) or []:
             if (c.get("name", "") or "").strip().lower() == key:
                 return None, []               # ...and so does a creature's
-    name = None
-    for a in areas.values():
-        if _name_key(a) == key:
-            name = a
-            break
-    if name is None:
-        return None, []
     by_id = {r.get("id"): r for r in rooms if r.get("id") is not None}
     return name, [by_id[rid] for rid, a in areas.items()
                   if _name_key(a) == key and rid in by_id]

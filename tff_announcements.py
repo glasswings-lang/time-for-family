@@ -147,6 +147,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "from, so I can't learn it as a command of its own. I didn't understand "
         "'{line}'. Say 'help' for what I do know."),
     "here_entered_with": "You step into {room_name}, where {name} is.",
+    "ambiguous_which": "Which {kind} did you mean - {options}? Say it again naming just one.",
+    "ambiguous_or_all": "Or say 'all' for every one.",
     "here_entered_area": "You head over to {area}, and into {room_name}.",
     "here_area_all_empty": "{area} is all empty just now — {rooms}. Say 'go to' one of them by name, or 'rooms' to hear the whole park.",
     "ambiguous_count": "({count} match '{word}'.)",
@@ -2637,6 +2639,8 @@ _ANNOUNCEMENT_DOCS = {
     "emote_with_more": "When an emote has something after it ('purr at Piper'). The park knows the word -- it just cannot aim it -- so this says so and points at the teach that makes it real, instead of claiming not to know a word it just used.",
     "unteachable_word": "When a line starts with a joining word ('the night sky'). These can never be taught as commands, so this does not offer to -- offering and then refusing is how a park once ended up with 'the' learned as a verb.",
     "here_entered_with": "When you walk to a CREATURE rather than a room -- 'go to Thatcher'. Names the room you arrived in and who you came for, because you asked for them, not for the room.",
+    "ambiguous_which": "When a name matches more than one thing, so the park asks which. Naming one of them re-runs your command. {kind} = creature or room, {options} = the ones it matched.",
+    "ambiguous_or_all": "Added to the question above ONLY for verbs where acting on every match makes sense. It is left off when you are going somewhere -- you can only stand in one room, and offering 'all' there was a word the park could not then answer.",
     "here_entered_area": "When you walk to an AREA rather than a room -- 'go to the aviaries'. The park picks the room in that area worth arriving in (an occupied one over an empty one) and says which. {area} = the area you asked for, {room_name} = where you ended up.",
     "here_area_all_empty": "You asked for an area whose rooms are all empty. Not a menu and not a refusal -- every room is still named and still reachable, you just weren't walked into one at random. {area} = the area, {rooms} = its rooms.",
     "ambiguous_count": "Added to a 'which one did you mean?' when more matched than were read out -- so the question stays a question and you also learn the fragment was too short. {count} is how many matched, {word} is what you typed.",
