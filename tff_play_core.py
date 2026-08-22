@@ -2652,7 +2652,8 @@ _DEFAULT_CREATION_WORDS = {
     # word -> what it makes ("animal" | "room")
     "critter": "animal", "creature": "animal", "species": "animal",
     "animal": "animal", "beast": "animal", "monster": "animal",
-    "room": "room", "room type": "room", "habitat": "room",
+    "room": "room", "room type": "room", "room kind": "room",
+    "kind of room": "room", "type of room": "room", "habitat": "room",
     "enclosure": "room", "dwelling": "room", "biome": "room",
 }
 

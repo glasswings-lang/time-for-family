@@ -289,7 +289,19 @@ def _extract_creation_seed(text):
     _, low = _peel_creation_lead(text, "build")
     low = re.sub(r"\b(a|an|the|some|new|another|me|kind of|type of|sort of)\b",
                  " ", low)
-    for noun in _creation_words():
+    # LONGEST FIRST, and that is the whole of this function's history.
+    #
+    # `room type = room` has been in the shipped creation words all along, and
+    # `make a room type` still answered "'Type' it is" -- naming the new room
+    # type "Type". Iterating a set, `room` came out first, which left " type"
+    # behind and meant `room type` could no longer match the phrase it was
+    # written for. The word file was right; the reader ate it.
+    #
+    # Same rule as park_words/area_phrasings.txt, sorted longest-first on load
+    # so `belongs in` is tried before `is in` can match inside it. Any list of
+    # phrases where one is a prefix of another needs this, and a keeper who
+    # adds `sea creature = animal` to create.txt would have hit it next.
+    for noun in sorted(_creation_words(), key=len, reverse=True):
         low = re.sub(r"\b" + re.escape(noun) + r"\b", " ", low)
     name = " ".join(low.split()).strip(" .,!?")
     return name if 0 < len(name) <= 30 else ""
