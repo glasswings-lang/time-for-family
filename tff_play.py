@@ -1171,18 +1171,18 @@ def _simple_target_verbs():
 
 def _ambiguity_reply(verb, amb):
     """Turn an _Ambiguous into the question the kin (or the human) answers."""
-    if getattr(amb, "too_many", 0):
-        # Too many to choose between. Naming a few keeps the reply answerable
-        # (they still resolve if you pick one) without pretending a list of
-        # seventeen was ever a choice anybody could make.
-        return _say("ambiguous_too_many",
-                    "That could be {count} different {kind}s - give me a bit "
-                    "more of the name. Among them: {examples}.",
-                    count=amb.too_many, kind=amb.kind,
-                    examples=_join_or(amb.options))
     reply = ("Which %s did you mean - %s? Say it again naming just one, or "
              "say 'all' for every one."
              % (amb.kind, _join_or(amb.options)))
+    if getattr(amb, "too_many", 0):
+        # More matched than we read out. Still a question -- naming one still
+        # resolves it -- with the size of the pile stated rather than poured
+        # out. Seventeen names is not a choice anybody can hold in their head,
+        # but "17 match" tells you the fragment was too short, which is the
+        # thing you actually needed to know.
+        reply += " " + _say("ambiguous_count", "({count} match '{word}'.)",
+                            count=amb.too_many,
+                            word=getattr(amb, "word", "") or "that")
     if verb in _simple_target_verbs() and amb.options:
         reply += " For example: %s %s." % (verb, amb.options[0])
     return reply
@@ -4346,11 +4346,11 @@ def _resolve_creature(state, name):
     if len(partial) >= 2:
         names = [n for _, n in partial]
         if len(names) > PARTIAL_MATCH_CAP:
-            # Seventeen names is not a question. Offer the first few as
-            # examples and ask for more of the name instead -- answering
-            # either way still works, but the reply stops being a wall.
+            # Ask as normal, reading out only the first few, and say how many
+            # there were. A four-name choice stays a four-name choice this way;
+            # only the reading-out is bounded.
             raise _Ambiguous("creature", names[:PARTIAL_MATCH_CAP],
-                             too_many=len(names))
+                             too_many=len(names), word=key)
         raise _Ambiguous("creature", names)
     return None, None
 

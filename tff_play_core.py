@@ -439,14 +439,18 @@ class _Ambiguous(Exception):
     kind ('creature' or 'room') and the candidate names; command() catches it
     and turns it into a plain-English question the kin (or human) answers."""
 
-    def __init__(self, kind, options, too_many=0):
+    def __init__(self, kind, options, too_many=0, word=""):
         self.kind = kind
         self.options = [o for o in options if o]
-        # How many it ACTUALLY matched, when that is more than anyone can be
-        # asked to choose between. A list of seventeen names is not a question
-        # -- it is a wall, and the honest reply is "give me more of the name".
-        # 0 means the options are the whole set, which is the ordinary case.
+        # How many it ACTUALLY matched, when that is more than the handful we
+        # will read out. The question stays a question either way -- a name is
+        # always askable, and swapping "which of these?" for "be more precise"
+        # took a perfectly good four-name choice and made it vaguer while
+        # hiding one of the four. All this does is add "(17 match 'ther'.)"
+        # so the size of the pile is stated instead of being poured out.
+        # 0 means the options ARE the whole set, which is the ordinary case.
         self.too_many = int(too_many or 0)
+        self.word = word or ""
         super().__init__("ambiguous %s: %s" % (kind, self.options))
 
 class _DidYouMean(Exception):

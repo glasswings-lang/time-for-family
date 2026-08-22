@@ -138,9 +138,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "friendship_formed_one": "{cat_a_name} and {cat_b_name} have become friends in {room_name}.",
     "friendship_formed_many": "New friendships: {friend_descriptions}.",
     "pair_formed_many": "New pairs formed: {pair_descriptions}.",
-    "ambiguous_too_many": (
-        "That could be {count} different {kind}s - give me a bit more of "
-        "the name. Among them: {examples}."),
+    "ambiguous_count": "({count} match '{word}'.)",
     "away_header": "While you were away:",
     "away_births":
         "While you were away, {n} {word} born: {names}.",
@@ -2625,7 +2623,7 @@ _ANNOUNCEMENT_DOCS = {
     "friendship_formed_many": "{friend_descriptions} = the new friendships, "
                               "already joined into a list and capped",
     "pair_formed_many": "{pair_descriptions}",
-    "ambiguous_too_many": "When what you typed matches more creatures (or rooms) than anyone could pick from, this asks for more of the name instead of listing them all. {count} is how many it really matched, {kind} is 'creature' or 'room', {examples} is the first few.",
+    "ambiguous_count": "Added to a 'which one did you mean?' when more matched than were read out -- so the question stays a question and you also learn the fragment was too short. {count} is how many matched, {word} is what you typed.",
     "away_header": "(no placeholders)",
     "away_births": "{n} = how many; {word} = was/were; {names} = the babies",
     "away_den_ready":

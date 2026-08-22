@@ -124,7 +124,34 @@ try:
 except _Ambiguous as e:
     raised2 = e
 check(raised2 is not None and raised2.too_many == 0,
-      "a short list is still an ordinary 'which one?', not a 'too many'")
+      "a short list is not marked as having more behind it")
+
+# The shape itself: it ALWAYS asks. An earlier draft replaced the question
+# with "give me a bit more of the name" once past three, which took a
+# perfectly good four-name choice, made it vaguer, AND hid one of the four.
+# Only the reading-out is bounded; the question is never withdrawn.
+def reply_for(n):
+    st = {"rooms": [{"id": "r", "name": "room", "type": "indoor",
+                     "creatures": [creature("Ether%d" % i) for i in range(n)]}],
+          "village": [], "den": []}
+    try:
+        P._resolve_creature(st, "ether")
+    except _Ambiguous as e:
+        return P._ambiguity_reply("pet", e)
+    return ""
+
+r4, r3, r17 = reply_for(4), reply_for(3), reply_for(17)
+check("Which creature did you mean" in r4,
+      "four matches still get asked which one")
+check("Which creature did you mean" in r17,
+      "...and so do seventeen -- the question is never withdrawn")
+check(r4.count("Ether") <= PARTIAL_MATCH_CAP + 1,
+      "...with at most three read out (plus the example)")
+check("(4 match" in r4, "the count says how many there really were")
+check("(17 match" in r17, "...for seventeen too")
+check("match '" not in r3,
+      "a list of three needs no count -- you can see them all")
+check("'ether'" in r4, "the count names the fragment that was too short")
 
 # ── the typo guesser keeps its job, loses its bad habit ───────────────────
 near = P._near_creatures(STATE, "mitns")
