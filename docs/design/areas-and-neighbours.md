@@ -246,6 +246,19 @@ you shouldn't be able to step from any room to any other room as though they
 were all one place. So: **you go to the area first, and the park sorts itself
 out from there.**
 
+**Two reasons, and the first one was never written down here** (Moss,
+2026-08-22): *"Areas as places I travel to is meant to reduce lag, and also
+make the park feel like a place, that, and room descriptions."*
+
+- **Lag.** Not atmosphere — performance. A park where every command can reach
+  every room pays for every room. Bounding what's in reach bounds the work.
+  This makes gating a **performance** change with a design benefit, rather than
+  a design change with a performance cost, and it should be measured that way:
+  time a `look` and a bare `care` on a big park, before and after.
+- **The park as a place.** Paired explicitly with room descriptions (piece 4 of
+  `the-next-big-pieces.md`). They are one thought, not two queue items —
+  somewhere you travel to wants something to read when you arrive.
+
 The second half is what makes it worth building. **Players tend their own
 areas.** Adding a room you built to your own area is one line, nobody has to
 coordinate, and nobody tramples anyone else's work — the shape of the park
@@ -295,6 +308,54 @@ because reaching a distant room in one step is precisely what they turned off.
   a separate feature with its own failure modes, and it is easy to add later and
   hard to remove.
 
+### Care at a distance -- ANSWERED by measuring, 2026-08-22
+
+**This section used to describe an open tension. It is stale, and the game
+settled it without anyone writing it down.** Moss said so from memory --
+*"Care for everyone hasn't touched or reached out across the park for ages
+now"* -- and measured on a scratch park, she is right.
+
+Standing in Indoor 1, with brownies living in BOTH indoor rooms:
+
+| typed | reached |
+|---|---|
+| `care for everyone in Indoor 2` | nothing -- *"They're not here with you. You'll find them in Indoor 2. Go there, then a plain 'pet' reaches everyone."* |
+| `pet all brownie` | the 2 in your room -- *"The others are in Indoor 2 -- go there to reach them."* |
+| `pet everywhere` | your room only |
+| `refill everything` | your room only |
+| `refill water everywhere` | your room only |
+
+So group care is **already scoped to where you are standing**, and it already
+does the thing this project keeps asking for: it says where the rest are
+instead of refusing. The three ways out listed below do not need choosing --
+the game picked the second one (scope to where you are) and softened it with a
+signpost.
+
+**What this means for gating: the hard part is gone.** The reason care-at-a-
+distance was flagged as blocking is that gating movement while care reached
+everywhere would be trivially contradictory. It doesn't, so it isn't.
+
+**How this was measured, because the first two attempts were wrong** -- rule 6
+in `CLAUDE.md`, and this is a worked example of it:
+
+- Attempt one snapshotted the park before and after each command and reported
+  which rooms changed. Every case came back identical, because an old save's
+  first commands do a big catch-up tick and meter decay swamped the signal. It
+  was measuring the clock.
+- Attempt two used `pet everyone in <other room>` as its positive control --
+  and the game REFUSES that, so the control could not tell "the instrument is
+  blind" from "the game already does the right thing". The refusal *was* the
+  answer, and a less careful run would have read a dead control as a dead park.
+- Attempt three's control is: go and stand in the far room, pet, and check the
+  detector NAMES that room. It proves the instrument can see a change anywhere
+  without assuming any cross-room command works. Signals are affection going UP
+  and a meter going UP -- decay only ever goes down, so drift cannot fake either.
+
+The original open question, kept because the reasoning is still the reasoning
+if gating is ever built:
+
+### The tension as it was originally written (now historical)
+
 ### Gating has to decide about care at a distance, and it is not obvious
 
 Found in real play, 2026-07-31, from the play log: standing in the data center,
@@ -334,8 +395,68 @@ then standing-in-an-area if it's still wanted. Play after each.
 
 ---
 
-Still unwritten, and deliberately so until this has been played: the reply's
-shape past "does it read right" — whether `Nearby:` wants the counts at all,
-whether `Other areas:` wants to be its own line, whether an area with one room
-in it should say anything. Those are reactions to hearing it, not decisions to
-make in advance.
+## Played, 2026-08-22 — what the reply should say
+
+This was left open "until it has been played". It had been played, and the
+answer had been given more than once without reaching this file. Recorded now
+so it stops getting re-asked.
+
+**The wording is fine, and the line count is not a problem.** Moss:
+*"I'd previously said that wording was fine. You can ctrl+up and down arrow to
+move around, the lines aren't an issue."* So the questions this section used to
+ask — whether `Other areas:` wants its own line, whether the reply runs long —
+are **answered: leave them.** A screen-reader user moves by line; more lines is
+not more cost. Don't compress this reply to save space, and don't re-open it.
+
+**But it must say WHAT is in a room, not how many.** Moss: *"you do need to
+be told what creatures are in a room, whether it's in an area or not."* This is
+the one thing the areas reply gets wrong, and it is the only place in the game
+that does:
+
+    where can I go  ->  Nearby: Indoor 2 - 4 creatures.
+    rooms           ->  Indoor 2 (indoor) - 4/8: 2 brownies, 2 dogs
+
+`rooms` already names them. The areas reply gives a bare number. It should read
+`Indoor 2 — 2 brownies, 2 dogs`, and the "whether it's in an area or not" half
+means the same goes for the rooms listed under *elsewhere in the park*.
+
+## Three things found by playing it, 2026-08-22
+
+Found by playing a scratch park by hand rather than by a script. All three are
+in the areas feature as shipped.
+
+**1. `go to <an area>` dead-ends.** The reply names areas and then doesn't know
+them:
+
+    > where can I go
+    Other areas: the orchard and elsewhere in the park.
+    > go to the orchard
+    There's no room called 'orchard'. Say 'rooms' to hear them...
+
+The park advertising a word it can't hear is the dead-end shape this project
+keeps ruling out, and it is worse than an ordinary unknown word because the
+game supplied the word itself one line earlier. **This is true today, with no
+gating** — it is not blocked on the gating design. The fix may be as small as
+`go to <area>` walking you to the best room in that area and saying so.
+
+**2. An area named after a room-type word silently means the type.** The worst
+of the three, because there is no refusal anywhere in it:
+
+    > Outdoor 3 is in the meadow      (and Glade 4 is in NO area)
+    > go to the meadow
+    You step into Glade 4.
+
+`park_words/room_types.txt` line 31 is `meadow = glade`, so "the meadow" was
+read as *a glade room* and walked into a room that is in no area at all. Area
+names are free text — `meadow`, `pond`, `garden`, `yard`, `aviary` are all
+natural things to call an area, and all collide with kind words. The precedence
+rule (room name > place > creature > kind word) has no rung for an area.
+Whatever the fix, **an area name must not be able to resolve as a kind word
+without saying so.**
+
+**3. Concurrent area-building still has no lock, and Moss agrees it needs
+one.** *"We need a way to have two or more people building areas at the same
+time not clash, I agree."* The write is temp-file-and-replace, so a crash can't
+leave a half-file, but two players setting an area in the same instant can
+still have one write win silently. Noted above under step 3 as "not done";
+recorded here as **agreed**, not merely observed.
