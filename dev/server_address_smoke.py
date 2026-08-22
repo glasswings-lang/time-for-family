@@ -62,8 +62,8 @@ check(norm("box:9000") == "http://box:9000", "...but a bare host gets http")
 check(norm("[::1]:8765") == "http://[::1]:8765", "a bracketed IPv6 survives")
 check(norm("::1") == "http://[::1]:8765", "...and a bare one gets brackets")
 
-check(norm("") == "", "empty in, empty out")
-check(norm("   ") == "", "...and whitespace counts as empty")
+check(norm("box") == "http://box:8765" and norm("") == "", "empty in, empty out")
+check(norm("box:9000") == "http://box:9000" and norm("   ") == "", "...and whitespace counts as empty")
 
 # The host is data, not something to be helpful about.
 check(norm("localhost:8765") == "http://localhost:8765",

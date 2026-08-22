@@ -71,9 +71,10 @@ check(tff_playlog.who_of(rows[1]) == "Larch",
       "...and a second player is not confused with the first")
 
 # ── omitted when not given -- paired, so silence can't satisfy it ─────────
-check(tff_playlog.who_of(rows[3]) == "",
+check(tff_playlog.who_of(rows[0]) == "Moss"
+      and tff_playlog.who_of(rows[3]) == "",
       "a turn with no name reads as unknown")
-check("who" not in rows[3],
+check(rows[3].get("cmd") == "dig 5" and "who" not in rows[3],
       "...because the key is omitted, not written empty")
 check(rows[3].get("cmd") == "dig 5",
       "...and that row is otherwise a complete, real turn")

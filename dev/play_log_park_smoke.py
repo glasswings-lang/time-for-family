@@ -86,7 +86,8 @@ ids_b = tff_playlog.parks_in(rows_of(B))
 check(bool(ids_b) and ids_b != ids_a, "a different park gets a different id")
 
 # ── reading old lines: unknown, not mismatched ────────────────────────────
-check(tff_playlog.park_of({"cmd": "look"}) == "",
+check(tff_playlog.park_of({"park": "abc123"}) == "abc123"
+      and tff_playlog.park_of({"cmd": "look"}) == "",
       "a line with no id reads as unknown")
 check(tff_playlog.park_of({"park": "abc123", "cmd": "look"}) == "abc123",
       "...and a line with one reads it back")   # paired: proves the reader works
@@ -100,7 +101,7 @@ tff_playlog.record(C, "rooms", "fine", stuck=False, park="known1")
 rc = rows_of(C)
 check(len(rc) == 2 and rc[1].get("park") == "known1",
       "record writes the id it is given")                          # positive first
-check("park" not in rc[0],
+check(rc[0].get("cmd") == "look" and "park" not in rc[0],
       "...and omits the key entirely when it isn't given")
 
 # ── the reader speaks up ──────────────────────────────────────────────────
@@ -117,7 +118,7 @@ old_style = [{"cmd": "look", "reply": "x", "stuck": False}]
 note = check_log_belongs_to_park(A, old_style)
 check(len(note) == 1 and "no park id" in note[0],
       "a log with no ids says so, rather than passing silently")
-check("WARNING" not in note[0],
+check("no park id" in note[0] and "WARNING" not in note[0],
       "...but is not called a mismatch, because it isn't one")
 
 mixed = rows_of(A) + [{"park": "otherpark01", "cmd": "look", "reply": "x"}]

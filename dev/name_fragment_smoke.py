@@ -73,9 +73,11 @@ STATE = {
 # ── the word test itself ──────────────────────────────────────────────────
 check(_name_in_phrase("Juna", "pet Juna please"),
       "a name among the words is found -- the feature this exists for")
-check(not _name_in_phrase("Roo", "the server room"),
+check(_name_in_phrase("Roo", "give Roo a treat")
+      and not _name_in_phrase("Roo", "the server room"),
       "...but a name inside a WORD is not")
-check(not _name_in_phrase("Ter", "look meaters"),
+check(_name_in_phrase("Ter", "pet Ter now")
+      and not _name_in_phrase("Ter", "look meaters"),
       "...'Ter' is not hiding in 'meaters'")
 check(_name_in_phrase("Roo", "give Roo a treat"),
       "...while the same name as a real word still lands")
@@ -87,7 +89,7 @@ cat, where = P._resolve_creature(STATE, "pet Juna please")
 check(cat is not None and cat.get("name") == "Juna",
       "the resolver still digs a name out of a sentence")
 cat2, _ = P._resolve_creature(STATE, "the server room")
-check(cat2 is None, "...and finds nobody inside an ordinary room name")
+check(cat is not None and cat2 is None, "...and finds nobody inside an ordinary room name")
 
 # ── prefix beats mid-name ─────────────────────────────────────────────────
 items = [(1, "Owen"), (2, "Gwen"), (3, "Marlowe"), (4, "Wesley")]
@@ -149,7 +151,7 @@ check(r4.count("Ether") <= PARTIAL_MATCH_CAP + 1,
       "...with at most three read out (plus the example)")
 check("(4 match" in r4, "the count says how many there really were")
 check("(17 match" in r17, "...for seventeen too")
-check("match '" not in r3,
+check("Ether0" in r3 and "match '" not in r3,
       "a list of three needs no count -- you can see them all")
 check("'ether'" in r4, "the count names the fragment that was too short")
 
@@ -157,7 +159,7 @@ check("'ether'" in r4, "the count names the fragment that was too short")
 near = P._near_creatures(STATE, "mitns")
 check("Mittens" in near, "a typo still reaches its creature")
 near2 = P._near_creatures(STATE, "the server room")
-check(not any(n in ("Roo", "Ser", "ver") for n in near2),
+check("Mittens" in near and not any(n in ("Roo", "Ser", "ver") for n in near2),
       "...but an ordinary phrase no longer collects the names inside it")
 
 print()

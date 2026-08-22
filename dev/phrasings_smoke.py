@@ -92,6 +92,28 @@ check(PHRASES.exists(), "the file seeds itself on first use")
 listed = say("who lives in indoor 1")
 check(cat in listed, "a shipped line ('who lives in <room>') fires", listed[:100])
 
+# --- 1b. A shipped line that captures NOTHING fires. ----------------------
+# The area lines are the first shipped rules with no slot at all: a whole
+# phrase rewritten to one word. They exist because areas were reachable ONLY
+# by typing a compass direction -- in a park whose own directions.txt says it
+# has no compass -- while the phrase anybody would type answered "I don't know
+# the word 'where'", one line after a bare `where` had worked fine.
+say("indoor 1 is in the woodland")
+say("outdoor 2 is in the woodland")
+say("go to indoor 1")
+nearby = say("where can i go")
+check("woodland" in nearby,
+      "a slot-free shipped line ('where can i go') fires", nearby[:100])
+check("woodland" in nearby and "don't know the word" not in nearby,
+      "...instead of blaming the first word in it")
+# ...and the short form it rewrites TO still means what it meant.
+check("woodland" in say("north"),
+      "the command it rewrites to is untouched")
+# ...and the bare word is NOT swallowed: 'where' alone is a different question.
+bare = say("where")
+check("Indoor 1" in bare and "woodland" not in bare,
+      "a bare 'where' still answers where you are, not what's nearby")
+
 # --- 2. A line YOU add fires. ---------------------------------------------
 # The control first. 'boop' has to be a word the game does NOT already know,
 # or steps 2 and 3 prove nothing -- the first word tried here was 'cuddle',

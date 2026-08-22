@@ -71,14 +71,14 @@ check("I know 'smile'" in more,
       "an emote with something after it says the park knows the word")
 check("teach smile at = pet" in more,
       "...and points at the teach that actually works")
-check("I don't know the word 'smile'" not in more,
+check("I know 'smile'" in more and "I don't know the word 'smile'" not in more,
       "...and never claims not to know it")     # paired with the two above
 
 # ── a joining word is never offered as teachable ──────────────────────────
 little = say("the night sky")
 check("joining words" in little,
       "a line starting with a joining word says why it can't be a command")
-check("teach the =" not in little,
+check("joining words" in little and "teach the =" not in little,
       "...and does NOT offer to teach it")      # the door stays shut
 check("I didn't understand" in little,
       "...while still saying the line wasn't understood")

@@ -90,6 +90,17 @@ SHIPPED_RULES = [
     ("who can live in <room>", "accepts <room>"),
     ("<animal> live in <room>", "let <animal> live in <room>"),
     ("make <room> bigger", "expand <room>"),
+    # Areas are only visible by typing a COMPASS DIRECTION -- in a park that
+    # has no compass, and says so in its own directions.txt. A direction is
+    # what the park answers with "you're in X, in the woodland; nearby: ...",
+    # which is exactly the question these ask, and nobody would guess to type
+    # 'north' to ask it. `where can i go` answered "I don't know the word
+    # 'where'" while a bare `where` worked perfectly well.
+    ("where can i go", "north"),
+    ("where can we go", "north"),
+    ("where else can i go", "north"),
+    ("what is nearby", "north"),
+    ("what's nearby", "north"),
     # Moss typed this first and got "I couldn't find a room called 'type
     # sunbeam nook'" -- the natural phrasing dead-ended while the shorter one
     # worked, with nothing to say which it wanted. A line, not a branch.

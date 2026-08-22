@@ -74,7 +74,7 @@ check(room_name in went, "going to a creature lands you in their room")
 # be the name in a reply that ISN'T a refusal.
 check(who in went and "no room called" not in went.lower(),
       "...and says whose room you came for")
-check("no room called" not in went.lower(),
+check(room_name in went and "no room called" not in went.lower(),
       "...instead of refusing")                       # paired with both above
 check("You're in %s" % room_name in say("where"),
       "...and you are really standing there afterwards")
