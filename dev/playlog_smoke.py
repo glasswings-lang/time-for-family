@@ -59,8 +59,14 @@ def main():
         for r in rows:                         # keep the LAST reply per command
             by_cmd[r["cmd"]] = r
 
-        check(all(set(r) == {"t", "cmd", "reply", "stuck"} for r in rows),
+        # `park` joined the row on 2026-08-21 -- which world the line was
+        # typed into, so a replay can tell a deleted room from a broken
+        # parser. It is omitted when unknown (every line written before ids
+        # existed), so it is optional here rather than required.
+        check(all({"t", "cmd", "reply", "stuck"} <= set(r) for r in rows),
               "each row has t / cmd / reply / stuck")
+        check(all(set(r) <= {"t", "cmd", "reply", "stuck", "park"} for r in rows),
+              "...and nothing unexpected besides park")
         check("dig 50" in by_cmd and by_cmd["dig 50"]["reply"],
               "a command's full reply is stored, not just the command")
 

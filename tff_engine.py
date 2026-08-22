@@ -2138,6 +2138,39 @@ def has_compatible_room(state, species_id):
     )
 
 
+def park_id(state):
+    """This park's stable id, or "" if it has never been saved since ids
+    existed. Read-only: it never mints one, so asking can't change the answer.
+
+    A play log records what somebody TYPED, and until now nothing recorded
+    which world they typed it into. Replay an old log against a park that has
+    since been rebuilt and half the commands fail because the rooms are gone --
+    which is indistinguishable, in the output, from the parser being broken.
+    That is the worst shape a measurement can take: it looks like a bug list.
+    """
+    return str((state or {}).get("park_id") or "")
+
+
+def ensure_park_id(state):
+    """Mint an id for a park that has none, and return it.
+
+    Called from `save_state` and nowhere else on purpose. Minting on READ
+    would give a park that hasn't saved yet a fresh id every turn, and a log
+    full of different ids for one park is worse than a log with none: it would
+    read as several parks. So the id appears on the first save and never moves.
+    A park saved before this existed gets one the next time it is written, and
+    the handful of lines logged before that simply carry no id -- honest, and
+    what every log written before today looks like anyway.
+    """
+    if not isinstance(state, dict):
+        return ""
+    pid = str(state.get("park_id") or "")
+    if not pid:
+        pid = uuid.uuid4().hex[:12]
+        state["park_id"] = pid
+    return pid
+
+
 def new_state():
     """Returns an *empty* park: no rooms, no village creatures, no
     expecting pairs, no inventory. The first-launch SpeciesDialog
@@ -2152,6 +2185,9 @@ def new_state():
     """
     return {
         "version": 1,
+        # Which park this is. Stamped on every play-log line so a log can say
+        # what world it came from -- see park_id() above.
+        "park_id": uuid.uuid4().hex[:12],
         "last_tick": time.time(),
         # Written down rather than left absent, so a new park SAYS it's off
         # instead of relying on anyone remembering what a missing key means.
@@ -3044,6 +3080,10 @@ def save_state(state):
     # fifths of what writing a save costs. Same bytes, same format, same
     # everything anyone can read; 113ms down to 28ms on a 5,900-creature park.
     # (json.dumps is ASCII by default, so the encode is safe.)
+    # A park that predates ids gets one here, on the way out. Doing it at save
+    # rather than at load means the id is written the moment it exists, so it
+    # can never differ between one turn and the next.
+    ensure_park_id(state)
     tmp = STATE_FILE.with_suffix(".json.tmp")
     with open(tmp, "wb") as f:
         f.write(json.dumps(state).encode("utf-8"))

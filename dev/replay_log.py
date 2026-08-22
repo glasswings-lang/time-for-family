@@ -224,6 +224,58 @@ def load_log(park_path):
     return rows
 
 
+def check_log_belongs_to_park(park_path, rows):
+    """Say out loud when a log was typed into a DIFFERENT park than this one.
+
+    Replaying a log against the wrong park does not fail loudly. It fails
+    beautifully: every command naming a room that no longer exists comes back
+    "There's no room called ...", which is a real sentence the game really
+    says, and the output reads as a tidy list of parser bugs. A whole session
+    can be spent chasing rooms that were simply deleted months ago.
+
+    Nothing is refused here -- replaying an old log against a new park is a
+    legitimate thing to want. The one requirement is that it can never happen
+    by accident and unremarked. Returns a list of warning lines (empty when
+    everything agrees), so a caller can print them or a test can read them.
+    """
+    warnings = []
+    try:
+        park = json.loads(pathlib.Path(park_path).read_text(encoding="utf-8"))
+    except Exception:
+        return warnings                     # unreadable park is someone else's error
+    here = str(park.get("park_id") or "")
+    logged = []
+    for r in rows or ():
+        pid = str((r or {}).get("park") or "") if isinstance(r, dict) else ""
+        if pid and pid not in logged:
+            logged.append(pid)
+    if not logged:
+        # Every line predates park ids. Common and fine -- say so once, so the
+        # absence of a warning never gets mistaken for a positive match.
+        warnings.append(
+            "note: this log carries no park id (written before ids existed), "
+            "so it cannot be checked against %s. Commands naming rooms that no "
+            "longer exist will fail for that reason, not because the parser "
+            "is broken." % pathlib.Path(park_path).name)
+        return warnings
+    if len(logged) > 1:
+        warnings.append(
+            "WARNING: this log covers %d different parks (%s). Lines from the "
+            "others will fail against this one for reasons that are not bugs."
+            % (len(logged), ", ".join(logged)))
+    if here and here not in logged:
+        warnings.append(
+            "WARNING: this log was typed into park %s, but %s is park %s. "
+            "Expect failures that are missing rooms, not parser faults."
+            % (logged[0], pathlib.Path(park_path).name, here))
+    if not here:
+        warnings.append(
+            "note: %s has no park id yet (it gets one on its next save), so "
+            "it cannot be matched against this log."
+            % pathlib.Path(park_path).name)
+    return warnings
+
+
 def run(park_path, who, limit=None, quiet=False, replay_from=None,
         clock_start=None, snap_dir=None):
     """Replay the log against a frozen park copy.
@@ -245,6 +297,12 @@ def run(park_path, who, limit=None, quiet=False, replay_from=None,
             clock_start = prev.get("clock_start")
     else:
         rows = load_log(park_path)
+        # Before a single command runs: does this log even belong to this park?
+        # A mismatch produces a page of real refusals about rooms that were
+        # deleted long ago, and that reads exactly like a bug list.
+        for line in check_log_belongs_to_park(park_path, rows):
+            if not quiet:
+                print(line)
     if limit:
         rows = rows[:limit]
     save, ud = freeze(park_path, snap_dir=snap_dir)

@@ -8,8 +8,14 @@ left no trace anywhere, and we were stuck relying on memory to catch it.
 
 Lives next to the save as <save>.play.jsonl, one JSON object per line:
 
-    {"t": "2026-07-17T16:40:00", "cmd": "Breed.",
+    {"t": "2026-07-17T16:40:00", "park": "9f2c1ab40e77", "cmd": "Breed.",
      "reply": "Breed which room? ...", "stuck": false}
+
+`park` says WHICH park the line was typed into. Without it a log is a list of
+commands with no world attached, and replaying one against a park rebuilt since
+fails on every room that no longer exists -- output shaped exactly like a bug
+list, and read as one. Lines written before ids existed carry no `park` key;
+readers must treat that as "unknown", never as a mismatch.
 
 `stuck` flags a reply that looks like friction (a refusal, an "I couldn't find",
 an "I don't know the word") so the rough turns are one grep away:
@@ -70,7 +76,35 @@ def looks_stuck(reply):
     return any(m in low for m in STUCK_MARKERS)
 
 
-def record(save_path, cmd, reply, stuck=None):
+def park_of(row):
+    """The park id on one log row, or "" if that line predates ids.
+
+    A reader comparing logs treats "" as UNKNOWN and carries on. Every line
+    written before today has no id, and refusing to read the history back would
+    throw away the only record there is of it.
+    """
+    if not isinstance(row, dict):
+        return ""
+    return str(row.get("park") or "")
+
+
+def parks_in(rows):
+    """Every distinct park id across a log, in first-seen order.
+
+    More than one means the file covers more than one world, which happens
+    honestly: a save can be replaced under the same name and the log beside it
+    just keeps appending. A replay treating such a file as one park fails
+    everything from the older world for reasons that are not bugs.
+    """
+    out = []
+    for r in rows or ():
+        pid = park_of(r)
+        if pid and pid not in out:
+            out.append(pid)
+    return out
+
+
+def record(save_path, cmd, reply, stuck=None, park=""):
     """Append one command/reply turn to the play log. Best-effort: any failure
     (including a clock or filesystem hiccup) is swallowed so play never breaks.
 
@@ -81,7 +115,11 @@ def record(save_path, cmd, reply, stuck=None):
     sent rather than by reading their English. Left out, we fall back to
     reading the reply -- right for anything replaying an old log, and wrong the
     moment somebody rewords a refusal, which is the whole reason the caller
-    now decides."""
+    now decides.
+
+    `park` is the id of the world this line was typed into (see park_of). Left
+    empty it is omitted entirely, so a caller that doesn't know stays honest
+    rather than writing down a guess."""
     cmd = (cmd or "").strip()
     if not cmd:
         return
@@ -94,11 +132,14 @@ def record(save_path, cmd, reply, stuck=None):
         stamp = ""
     try:
         with open(log_path(save_path), "a", encoding="utf-8") as f:
-            f.write(json.dumps({
-                "t": stamp,
-                "cmd": cmd,
-                "reply": reply,
-                "stuck": looks_stuck(reply) if stuck is None else bool(stuck),
-            }, ensure_ascii=False) + "\n")
+            row = {"t": stamp}
+            # Only when known. An absent key reads as "we don't know", which is
+            # true; an empty string would read as a park whose id is empty.
+            if park:
+                row["park"] = str(park)
+            row["cmd"] = cmd
+            row["reply"] = reply
+            row["stuck"] = looks_stuck(reply) if stuck is None else bool(stuck)
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:
         pass

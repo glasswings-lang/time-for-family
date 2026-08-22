@@ -13219,6 +13219,19 @@ def _away_report(state, speak=True):
             "While you were away ", "") for ln in lines)
 
 
+def _park_id_for_log(save_path):
+    """This park's id for the play log, or "" if we can't tell.
+
+    Read through the load cache that command() holds open around the turn, so
+    it costs nothing -- and swallowed whole, because a play log that could
+    break a turn is worse than a play log missing a field.
+    """
+    try:
+        return tff_engine.park_id(_load(save_path))
+    except Exception:
+        return ""
+
+
 def _command_body(save_path, text, who="", hosted=False):
     """One command, start to finish. Split out so command() can bound the
     load cache around it without indenting the whole body under a try."""
@@ -13280,7 +13293,8 @@ def _command_body(save_path, text, who="", hosted=False):
     # Which turns FOUGHT the player is decided by the messages the park sent,
     # not by their wording -- so rewording a refusal in announcements.txt can't
     # quietly empty the one list we hunt bugs with.
-    tff_playlog.record(save_path, text, final, stuck=_turn_was_stuck(final))
+    tff_playlog.record(save_path, text, final, stuck=_turn_was_stuck(final),
+                       park=_park_id_for_log(save_path))
     return final
 
 
