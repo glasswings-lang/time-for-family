@@ -24,6 +24,7 @@ import hmac
 import io
 import json
 import sys
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -508,6 +509,57 @@ def make_handler(park, password):
     return Handler
 
 
+class _DualStackServer(ThreadingHTTPServer):
+    """A server reachable at BOTH kinds of address a machine has.
+
+    A computer has two families of address -- IPv4 (127.0.0.1) and IPv6 (::1)
+    -- and "localhost" names both. Windows tries the IPv6 one FIRST. Bound to
+    0.0.0.0 the park only answers on IPv4, so a client typing `localhost` opens
+    a connection to ::1, waits for it to time out, and only then falls back to
+    the address that works.
+
+    Measured on a real park: `localhost` 2013 ms a command, `127.0.0.1` 1 ms.
+    Two thousand times, for one word, with nothing on screen to say why -- and
+    it lands on whoever typed the more natural of the two names. Hearthkin's
+    park settings accept `localhost` quite happily, so a kin could pay that on
+    every single turn forever without anybody knowing where it went.
+
+    Binding IPv6 with V6ONLY switched off accepts both families on one socket.
+    Callers get an IPv4-mapped address for IPv4 clients, which the code above
+    never inspects, so nothing downstream changes.
+    """
+
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        # Off, not merely absent: some systems default this ON, and there the
+        # dual-stack socket would silently answer IPv6 only -- turning a slow
+        # IPv4 client into a broken one, which is a worse trade than the delay
+        # this exists to remove.
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except (AttributeError, OSError):
+            pass
+        super().server_bind()
+
+
+def _make_httpd(host, port, handler):
+    """The listening socket: both address families where that is possible,
+    plain IPv4 where it is not.
+
+    A machine with IPv6 switched off must still be able to run a park, so the
+    fallback is exactly the behaviour this had before -- never an error, never
+    a refusal to start. The worst case is what everybody had yesterday.
+    """
+    wildcard = host in ("", "0.0.0.0", "::", "*")
+    if wildcard and socket.has_ipv6:
+        try:
+            return _DualStackServer(("::", port), handler)
+        except OSError:
+            pass                     # no usable IPv6 here -- fall through
+    return ThreadingHTTPServer((host, port), handler)
+
+
 def build_server(save_path, password, host="127.0.0.1", port=8765,
                  heartbeat_seconds=5.0, timescale=1.0):
     """Construct (but don't start) the server and its heartbeat. Returns
@@ -516,7 +568,7 @@ def build_server(save_path, password, host="127.0.0.1", port=8765,
     heartbeat_seconds <= 0."""
     E.ensure_user_data_dir(); E.load_types(); E.load_text_assets()
     park = Park(save_path)
-    httpd = ThreadingHTTPServer((host, port), make_handler(park, password))
+    httpd = _make_httpd(host, port, make_handler(park, password))
     hb = None
     if heartbeat_seconds and heartbeat_seconds > 0:
         hb = Heartbeat(park, heartbeat_seconds, timescale)
