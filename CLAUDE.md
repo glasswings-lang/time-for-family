@@ -153,7 +153,7 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 **The long account of every one of these — the bug that got through, and why the obvious simplification is the thing that broke it — is in `docs/design/what-each-smoke-guards.md`. Read the entry there before changing or removing a smoke.**
 
 
-**Six rules for the smokes:**
+**Seven rules for the smokes:**
 
 1. **A test that passes on broken code is worse than none.** When you add a smoke for a bug you just fixed, **verify it fails on the OLD code first** — then trust the green. This has bitten multiple times: a smoke that green-lit both the bug and the fix; a 50% threshold that let a UI freeze pass. When in doubt, add a check.
 2. **`dev/split_*.py` are DESTRUCTIVE refactor scripts, not tests.** Running them rewrites the working tree. Only run `dev/*_smoke.py` for verification.
@@ -175,6 +175,40 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
    Same idea as `lonely_absence_smoke`'s own positive control, and as
    `ratchet_numbers_smoke` running itself against the real mistakes — both of
    which exist because a blind check passes forever.
+
+7. **A pass is a light, not a result — and you are the only one who can read
+   it.** Moss, 2026-08-22, on why the scripting was the problem: *"when you
+   script it, you can't see why it failed, or how something passed, right?
+   I've never run a test like that myself; you're the only one who knows what
+   the info means."* That is the whole thing, and it has two halves.
+
+   **A pass says a condition was true. It does not say why.** The two come
+   apart constantly: `look meaters` scored WORKING because a confident
+   description of the wrong animal contains no refusal words. If you cannot
+   say what a green check *proves*, you have not checked anything — you have
+   seen a light. Say what it proves, in the report, in words.
+
+   **And a script does not hide the evidence; it throws it away.** That is its
+   job — collapse a lot of output into a little — and the little is then all
+   you read. Three from one session: a reply-diffing script reduced every
+   command to "which rooms changed", so `care for everyone in Indoor 2`
+   came back **NOBODY** when what the park actually said was *"They're not
+   here with you. You'll find them in Indoor 2. Go there, then a plain 'pet'
+   reaches everyone"* — the right answer, in words, scored as a null. A smoke
+   killed at a timeout printed nothing, and nothing looked like failure. A
+   suite's exit code came from `tail` at the end of a pipe rather than from
+   the suite.
+
+   **Why this is worse here than on most projects:** Moss cannot read the
+   output. There is no second reader to notice. A collapsed reading does not
+   just fool you — it becomes what she is *told*, as fact, in a confident
+   sentence. So: read the actual words the park says, run the smokes directly
+   and read what they print, and never report a number whose provenance you
+   have not looked at. **Every real bug that session was found by reading the
+   code and typing at the park by hand; every wrong answer came from something
+   built to do the looking.** A smoke is a deliverable — she can run it, and
+   it is her only safety net. A scratch script between you and the game is a
+   layer, and it costs her three times: writing it, fixing it, re-running it.
 
 **The `stuck` replay is the highest-yield bug-finding loop — and it is a HISTORICAL document. Read `docs/design/reading-an-old-play-log.md` first.** `user_data/*.play.jsonl` records a `stuck` flag per command. `[r for r in rows if r['stuck']]` from Moss's real park is a ready-made bug list. **Replay every distinct stuck command against current code, each on a fresh copy of the real park**, and classify the reply as works / guides-you (contains "did you mean") / dead end. Start here when hunting bugs. **Careful with the classifier:** an answerable "did you mean" CONTAINS "I couldn't find", so a naive substring check reports working suggestions as failures.
 ## The parser conventions (the text layer)
