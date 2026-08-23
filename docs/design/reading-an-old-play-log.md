@@ -80,6 +80,42 @@ The rule that comes out of it is rule 6 in `CLAUDE.md`: **prove the instrument
 can fail before you believe it passed.** Feed it something broken. A checker
 that has never been seen to report a failure is not a checker.
 
+## This log cannot be replayed faithfully any more (2026-08-22)
+
+The trap at the top of this file, sprung for real the first time anyone tried.
+
+The log spans **more than one park**. Its last lines (20 Aug, 23:57) are in a
+park of one room called `the house` with four cats -- which is what
+`server_park.json` is today. The stuck window worth reading, 15-19 Aug, was
+typed into the big park: the gryphon roost, the data center, the snail jail.
+**That park is not on disk.** `server_park_restored.json` is from 3 August and
+predates half those rooms.
+
+So: replaying 15-19 Aug against today's park fails on every room name, and that
+output reads exactly like parser faults. The `park` id that would have caught
+this landed on 2026-08-21, the day after this log ended -- **not one of its
+7,804 rows carries one, or a `who`.**
+
+What worked instead, and it is the method to reach for whenever the park is
+gone or unknown:
+
+1. **Read the logged replies.** They are already in the file. Fifty distinct
+   stuck commands from 15 Aug on, read by eye. Most faults show in the reply
+   whatever park it was: `build nook` -> "there's no room type called 'nook'"
+   while listing **Chinchilla Nook** is wrong in any park.
+2. **Replay only the park-INDEPENDENT ones**, on a park built to have the right
+   shapes. Anything about parsing rather than about which rooms exist
+   reproduces anywhere. All four of this run's fixes came from that half.
+3. **Leave the park-dependent ones alone** until a log exists whose rows carry
+   a `park` and the matching save survives. True of everything written since
+   2026-08-21, so the next replay can do what this one could not.
+
+One more instrument failure, added to the tally below because it is the same
+shape: the first attempt at reading this log counted `stuck` by truthiness
+after stringifying it, so `'False'` -- a non-empty string -- would have counted
+as stuck. It happened to be a real bool and the number came out right, which is
+the worst kind of near miss: correct answer, broken method, nothing to notice.
+
 ## Attribution, until the log carries `who`
 
 `<save>.feed.jsonl` records `who` and the command text (as `> command`), with no
@@ -92,6 +128,35 @@ not yet done.
 **Kept current on purpose.** This file's whole argument is that a stale list
 reads as a bug list, so leaving my own stale list at the bottom of it would be
 a poor joke. If you fix one of these, move it up.
+
+Fixed 2026-08-22, by the replay this file exists to make safe:
+- **`expand <room> by 7 by treasure` added ONE slot and said so cheerfully.**
+  No refusal in it anywhere, so `stuck` never marked it -- it is in the log
+  twice as a turn that looked fine. 'by' is the amount word and so was
+  deliberately not a paying word; 'by treasure' therefore matched nothing, the
+  trailing-number peel wanted digits at the end and found "treasure" there, and
+  the room matcher is forgiving enough to spot the room inside the junk. Room
+  found, amount lost, default of 1 used. The comment above that code describes
+  the SAME fault being fixed once before for 'with treasure'.
+- **how you say how many is a word file now** (`park_words/amounts.txt`,
+  `by = add` / `to = total`). Moss's call, and it turned up a second
+  hard-coded copy of those two words in the dispatcher -- so a word added to
+  the file would have worked in one phrasing and silently not in the other.
+  Worth knowing: `vocab_surfacing_smoke` could not have found either. It reads
+  lists at the top of a file or in a class body, and inline lists of three or
+  more. That pair was two words inside a function -- through both holes.
+- **`autobreed sky` asks now.** It said "There's no room called 'sky'" and then
+  listed "the night sky" in the same sentence. The one verb that dead-ended
+  where go / move / expand / care all offer you the room.
+- **`needs` is a word.** Needs shipped 2026-08-19 and work; `look <creature>`
+  prints them. Only the ASKING was missing, and `needs` was the last line in
+  this log. Bare `needs` gives what is running low where you stand; `needs
+  <animal>` or `<name>` gives it in full.
+
+Confirmed NOT a fault, checked rather than assumed:
+- `build aviar` does redirect. It was reported as a dead end off one reading
+  taken while standing INSIDE a room, which is a different path. Moss said
+  it had redirected her in real play; she was right.
 
 Fixed 2026-08-21/22:
 - **a creature's name matching inside an ordinary word.** `look meaters` gave a

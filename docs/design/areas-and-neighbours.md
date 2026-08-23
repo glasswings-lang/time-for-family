@@ -169,8 +169,8 @@ store. Small, unrelated, lands before or after this with no interaction.
 2. ~~Filter the `where_can_i_go()` reply to area + other areas.~~ **done —
    and this is the deliberate stop. Play it before step 3.**
 3. ~~The in-game `put X in Y` command and the line-preserving writer.~~ **done**
-4. Re-run the stuck-log replay (piece 2). It is the only measurement that
-   tracks what playing feels like, and it went unrun for a whole session once.
+4. ~~Re-run the stuck-log replay (piece 2).~~ **done 2026-08-22 -- and it
+   found that the log can no longer be replayed faithfully.** See below.
 
 Steps 1 and 2 are usable without 3 — the file can be hand-edited meanwhile.
 
@@ -394,6 +394,45 @@ message with no gate behind it (a hint is useful even ungated), then the gate,
 then standing-in-an-area if it's still wanted. Play after each.
 
 ---
+
+## The stuck-log replay, run 2026-08-22 — and what it cost to run
+
+Step 4 above, done. Four faults found and fixed the same day (`expand` losing
+the amount, `autobreed` refusing to suggest a room it had just listed, `needs`
+not being a word, plus a word file for how you say how many). The details are
+in `reading-an-old-play-log.md`, which is where that list lives.
+
+**What matters HERE is the thing that nearly wasted the whole run: the log can
+no longer be replayed faithfully, and nothing in the file says so.**
+
+`user_data/server_park.json.play.jsonl` spans 2026-07-17 to 2026-08-20 and
+covers **more than one park**. Its last lines (20 Aug, 23:57) are in a park of
+one room called `the house` with four cats -- which is exactly what
+`server_park.json` is today. But the stuck window worth reading, 15-19 Aug, was
+typed into the big park: the gryphon roost, the data center, the snail jail,
+the living room. That park is not on disk. The nearest copy,
+`server_park_restored.json`, is from 3 August and predates half those rooms.
+
+So replaying that window against the park we have fails on every room name, and
+that output reads exactly like a list of parser faults. `reading-an-old-play-log.md`
+opens with this warning; **this is the first time it has actually bitten, and
+the `park` id that would have caught it landed the day after the log ended**, so
+not one of those 7,804 rows carries one. Nor a `who`.
+
+What was done instead, and what to do next time:
+
+- **Read the logged replies.** They are in the file; nothing has to be re-run to
+  see them. Fifty distinct stuck commands from 15 Aug on were read by eye. Most
+  faults are visible in the reply itself regardless of which park it was --
+  `build nook` answering "there's no room type called 'nook'" while listing
+  **Chinchilla Nook** is a fault in any park.
+- **Then replay only the park-INDEPENDENT ones**, on a park built to have the
+  right shapes. Anything about parsing rather than about which rooms exist can
+  be reproduced anywhere. All four fixes came from that half.
+- **Do not replay the park-dependent ones at all** until a log exists whose
+  rows carry a `park` id and the matching save is still around. That is now
+  true of every line written since 2026-08-21, so the NEXT replay will be able
+  to do what this one could not.
 
 ## Played, 2026-08-22 — what the reply should say
 
