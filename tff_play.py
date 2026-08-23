@@ -7682,6 +7682,7 @@ def _tidy_sweep(state):
         "dry": set(),
         "words": {},
         "common": {},
+        "own": {},        # (species, sex) -> the species' own names still free
     }
 
 
@@ -7724,10 +7725,45 @@ def _fresh_name_for(state, cat, taken, sweep=None):
             words[key] = ok
         return ok
 
-    for _ in range(_FRESH_NAME_TRIES):
-        candidate = (tff_engine._mint_creature_name(species, sex) or "").strip()
-        if candidate and free(candidate):
-            return candidate
+    # A species whose names come from a LIST: work out which ones are still
+    # free, once, and take one. It used to guess -- up to 24 random picks from
+    # the list, per animal, checking each -- which is the newborn path
+    # (_mint_creature_name), where one guess is exactly right. `tidy names`
+    # is the one place that runs it hundreds of times in a row, and it
+    # inherited the newborn's habit.
+    #
+    # Two things this fixes, and the second is the one that shows:
+    #   * speed -- once a list is nearly used up, almost all 24 guesses per
+    #     animal are wasted before it gives up;
+    #   * NAMES -- 24 unlucky picks in a row and an animal fell through to the
+    #     plain common names while a perfectly good name for its species sat
+    #     unused. Working out the list finds it every time there is one, so a
+    #     glimmer stays glimmer-ish more often than it used to, not less.
+    #
+    # Shuffled once, then popped, so a big list isn't handed out alphabetically
+    # -- same as the common bag below.
+    _spec = SPECIES_DATA.get(species, {})
+    if (_spec.get("spec", {}).get("name_generation") or "pool").lower() == "pool":
+        _own = sweep.setdefault("own", {}).get((species, sex))
+        if _own is None:
+            _pool = _spec.get("name_pool_f" if sex == "F" else "name_pool_m") or []
+            _own = [n for n in _pool if unclaimed(n)]
+            random.shuffle(_own)
+            sweep["own"][(species, sex)] = _own
+        while _own:
+            # Re-checked on the way out: the list was worked out before the
+            # names handed out since then were taken. Same reason as the bag.
+            _name = _own.pop()
+            if free(_name):
+                return _name
+    else:
+        # Names that are GENERATED rather than picked (markov). There is no
+        # list to work out -- the space is open -- so guessing is the only
+        # way, and it stays exactly as it was.
+        for _ in range(_FRESH_NAME_TRIES):
+            candidate = (tff_engine._mint_creature_name(species, sex) or "").strip()
+            if candidate and free(candidate):
+                return candidate
     # The species' own pool has nothing new left. Widen to the shared common
     # names before giving up -- a real name beats leaving a duplicate standing.
     # The spare ones are gathered once per sweep and drawn from, shuffled so
