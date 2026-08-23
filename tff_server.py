@@ -264,19 +264,19 @@ def tick_world(state, now, timescale=1.0):
             dec = (delta / E.meter_decay_seconds_for(ml.get(meter, {}))
                    * E.room_meter_load(room, meter, counts))
             room["meters"][meter] = max(0.0, room["meters"][meter] - dec)
-    # Affection decays for ROOM creatures too (mirror apply_elapsed_time) --
-    # without this the hosted world's affection was frozen: the heartbeat ate
-    # the elapsed window every few seconds, so a command's own apply_elapsed_time
-    # only ever saw ~0 seconds and nothing moved. Village/den creatures are left
-    # alone (you can't pet them offscreen; decaying would quietly kill breeding).
-    aff_dec = delta / max(1, int(E.SETTINGS.get("affection_decay_seconds", 3600)))
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            c["affection"] = max(0.0, c.get("affection", 0.5) - aff_dec)
-    # And whatever else each species declares it needs. Deliberately the SAME
-    # function apply_elapsed_time calls, not a mirror of it: the meter loop
-    # above is a hand-copy and carries a comment begging it not to drift, which
-    # is a rule a shared call enforces instead of asking for.
+    # Everything each species needs looking after, PETTING INCLUDED.
+    # Deliberately the SAME function apply_elapsed_time calls, not a mirror of
+    # it: the meter loop above is a hand-copy and carries a comment begging it
+    # not to drift, which is a rule a shared call enforces instead of asking
+    # for.
+    #
+    # Affection used to be a hand-copy here too -- a second decay loop written
+    # out beside apply_elapsed_time's, needed because the heartbeat ate the
+    # elapsed window every few seconds and a command's own catch-up then saw
+    # ~0. That reason still holds; what changed is that petting is a need now,
+    # so this one call covers it and the copy is gone. Room creatures only,
+    # unchanged: you cannot pet the village offscreen, and decaying it there
+    # would quietly kill breeding.
     E.decay_creature_needs(state, delta)
     # Captured, not discarded: these are the park's own life and the feed is
     # how anyone hears it. Both passes already computed this on every beat.

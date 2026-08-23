@@ -132,8 +132,14 @@ def main():
           "reads exactly like a broken install", got.get("name_pool_f"))
     check((got.get("spec") or {}).get("description", "").startswith("Soft and"),
           "and its write-up, so 'look moth' says something")
-    check([n["label"] for n in E.species_needs("moth")] == ["Lamplight"],
-          "and its needs.txt came too", [n["label"] for n in E.species_needs("moth")])
+    # declared_needs, not species_needs: the subject here is whether the FILE
+    # arrived with the species. species_needs also carries petting, which is
+    # synthesised from the species JSON and would be present whether or not
+    # the needs.txt ever shipped -- so asking the broad question would pass
+    # this check on a species whose file never came at all.
+    check([n["label"] for n in E.declared_needs("moth")] == ["Lamplight"],
+          "and its needs.txt came too",
+          [n["label"] for n in E.declared_needs("moth")])
 
     print("\na species you deleted stays deleted")
     (ud / "types" / "species" / "rabbit.json").unlink()

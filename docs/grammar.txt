@@ -133,6 +133,11 @@ mute [<your own words>]
     also:
       disable, hush, quiet, shut off, silence, switch off, turn off
 
+needs [<creature or kind of animal>]
+    with nothing after it, only what's running low where you're standing -- not everything
+    also:
+      looking after, wants, what needs doing
+
 nickname <room> as <your own words>
     a name only you see: remember <room> as <name>
     also:

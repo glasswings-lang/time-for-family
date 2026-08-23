@@ -108,6 +108,13 @@ VERBS = {
                          ("in", "room", False)],
                "example": "look",
                "note": "with nothing after it, the room you're standing in"},
+    # Shipped in 43bdc24 without a row here, so the verb worked and the sheet
+    # never mentioned it -- which for a word somebody has to GUESS is most of
+    # the value gone. grammar_sheet_smoke had been red since.
+    "needs":  {"slots": [(None, "creature|animal", False)],
+               "example": "needs",
+               "note": "with nothing after it, only what's running low where "
+                       "you're standing -- not everything"},
     # Place before room, so 'go to the village' is the village and not a hunt
     # for a room by that name. A direction is answered before the verb ever
     # runs, but it stays declared: it is a thing you can say to 'go'.

@@ -160,10 +160,10 @@ def main():
     d.mkdir(parents=True, exist_ok=True)
     (d / "needs.txt").write_text(
         "Grooming\nyou say: brush\nruns out after: 12 hours\n", encoding="utf-8")
-    first = E.species_needs("cat")
+    first = E.declared_needs("cat")
     check(len(first) == 1 and first[0]["key"] == "grooming",
           "a species' needs.txt is found and read", first)
-    check(E.species_needs("nosuchbeast") == [],
+    check(E.declared_needs("nosuchbeast") == [],
           "a species with no needs.txt has no needs, and doesn't blow up")
     import os
     import time
@@ -172,7 +172,7 @@ def main():
         "Grooming\nyou say: brush\nruns out after: 12 hours\n\n\n"
         "Sitting\nyou say: practise\nruns out after: never\n", encoding="utf-8")
     os.utime(d / "needs.txt", (time.time() + 1, time.time() + 1))
-    again = E.species_needs("cat")
+    again = E.declared_needs("cat")
     check(len(again) == 2 and len(first) == 1,
           "editing the file is picked up next turn, no restart", len(again))
 

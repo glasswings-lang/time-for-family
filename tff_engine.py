@@ -2524,8 +2524,72 @@ def parse_needs_answer(text):
     return needs, None
 
 
-def species_needs(species_id):
-    """The needs a species declares, from its needs.txt. [] if it has none.
+AFFECTION_NEED = "affection"
+
+
+def affection_need(species_id):
+    """Petting, expressed in the same shape as everything else a species needs.
+
+    Step 2 of docs/design/needs-actions-and-lookup-tables.md, and the one that
+    document calls the part that decides whether the work succeeded. Petting is
+    the oldest need in the game and was the last one still living in code -- two
+    constants in tff_play and a decay loop written out twice. If it cannot be
+    said in this format then the format is not finished, and shipping it would
+    leave two ways to do everything, one of which silently doesn't work.
+
+    It is SYNTHESISED rather than written into each needs.txt, for two reasons:
+
+    * every species must have it, so a file is the wrong home -- a keeper who
+      deleted the block would lose petting altogether, which is not an edit
+      anybody means to make;
+    * the answer to "where do I change it" is already in the species JSON, as
+      `care_action_label`, and has been all along. Cats are Petted, snails are
+      Misted, birds are Visited, mosslings are Tended, brownies are given
+      gifts. That field is the word, so the word is findable today.
+
+    A species' needs.txt MAY still declare its own `affection` block, and it
+    wins -- same override rule a need already has for the topped-up state
+    words. The default underneath just means nobody has to write one.
+
+    The rate is the park's own `affection_decay_seconds` dial, so a keeper who
+    has already tuned petting keeps exactly the setting they tuned.
+    """
+    # load_types stores each species as {"spec": <the JSON>}, so the fields are
+    # a level down. The `or entry` tail matches the tolerant read at the top of
+    # this module: a caller holding a bare spec dict gets the same answer as
+    # one holding a loaded entry.
+    entry = SPECIES_DATA.get(species_id) or {}
+    spec = entry.get("spec") or entry or {}
+    word = (spec.get("care_action_label") or "Pet").strip() or "Pet"
+    # Its own three words, so every surface that prints a need reads properly.
+    # It cannot fall through to the park-wide rungs in needs_words.txt: those
+    # are STUBS meant to be completed by a label -- "low on water" -- and on
+    # their own produce "Rosey and Smokey are low on." A need without state
+    # words has always had that hole; petting is simply the first one shipped
+    # without any, so it is the first to show it.
+    return {
+        "key": AFFECTION_NEED,
+        "label": format_announcement("need_affection_label", action=word)
+                 or word,
+        "verb_present": word,
+        "full_word": format_announcement("need_affection_full"),
+        "low_word": format_announcement("need_affection_low"),
+        "empty_word": format_announcement("need_affection_empty"),
+        "decay_seconds": max(1, int(SETTINGS.get("affection_decay_seconds",
+                                                 21600))),
+    }
+
+
+def declared_needs(species_id):
+    """Exactly what a species' needs.txt says, and nothing else. [] if it has
+    no file.
+
+    The narrow question, for the layers that are about the FILE: the parser,
+    the top-up, the authoring walkthrough, `edit <critter> what they need`.
+    Those must not be shown petting, because petting is not in the file --
+    offering to edit a block that isn't there, and writing it back as though it
+    had been, is how a keeper ends up with a park that disagrees with its own
+    content.
 
     mtime-cached like every other word file, so editing it works next turn
     without a restart.
@@ -2546,6 +2610,31 @@ def species_needs(species_id):
     return parsed
 
 
+def species_needs(species_id):
+    """Everything a creature of this species needs looking after -- petting
+    first, then whatever its needs.txt declares. Never empty: every species can
+    be petted.
+
+    The broad question, for the layers that are about the GAME: decay, tending,
+    what the detail view lists, which verbs the content declares. Use
+    `declared_needs` instead wherever the file itself is the subject.
+
+    Petting is rebuilt on each call rather than cached with the file, because
+    it is read from the species JSON and the park's settings -- retuning
+    `affection_decay_seconds` has to take effect without anyone touching a
+    needs.txt to invalidate the cache it isn't in.
+    """
+    declared = declared_needs(species_id)
+    # A file that declares its own affection block wins outright -- the same
+    # override rule a need already has for its state words. Otherwise the
+    # synthesised one goes FIRST, because a person scanning a creature for how
+    # to look after them should not have to reach the end to find the oldest
+    # thing they can do for it.
+    if any(n.get("key") == AFFECTION_NEED for n in declared):
+        return list(declared)
+    return [affection_need(species_id)] + list(declared)
+
+
 def tend_creature_need(cat, key, amount=0.34):
     """Raise one creature's need by `amount`, and say where it landed.
 
@@ -2563,10 +2652,18 @@ def tend_creature_need(cat, key, amount=0.34):
     if not needs:
         return None
     need = needs[0]
-    bag = cat.setdefault("needs", {})
     was = creature_need_value(cat, need)
-    bag[key] = min(1.0, was + max(0.0, amount))
-    return bag[key]
+    landed = min(1.0, was + max(0.0, amount))
+    # Petting writes back to the field the rest of the game reads, rather than
+    # into the needs bag -- the other half of the read-through in
+    # creature_need_value. Keeping one home for the value is what lets the
+    # breeding gate and the beloved marker go on working untouched, and what
+    # keeps a pre-existing save honest: there is no second copy to drift.
+    if key == AFFECTION_NEED:
+        cat["affection"] = landed
+        return landed
+    cat.setdefault("needs", {})[key] = landed
+    return landed
 
 
 def data_declared_verbs():
@@ -2639,6 +2736,18 @@ def creature_need_value(cat, need):
     So the same absent value means "fine" for grooming and "not started" for
     sitting, which is what a person would expect of each.
     """
+    # Petting reads THROUGH to the field it has always lived in. The spec is
+    # deliberate that purity costs more than it is worth here: cat["affection"]
+    # is read by the breeding gate (breed_min_care), the mood words, the
+    # settled/beloved threshold and the litter bonus, and every save on disk
+    # already carries it. Reading through means no park migrates and no
+    # consumer changes -- and it means the 0.5 an untouched creature starts on
+    # is preserved, rather than a never-touched need's "starts full".
+    if need.get("key") == AFFECTION_NEED:
+        try:
+            return max(0.0, min(1.0, float(cat.get("affection", 0.5))))
+        except (TypeError, ValueError):
+            return 0.5
     stored = (cat.get("needs") or {}).get(need.get("key"))
     if stored is not None:
         try:
@@ -2726,13 +2835,23 @@ def decay_creature_needs(state, elapsed_seconds):
             needs = by_species[sid]
             if not needs:
                 continue
-            bag = cat.setdefault("needs", {})
             for need in needs:
                 rate = need.get("decay_seconds") or 0
                 if rate <= 0:
                     continue            # never runs out; this is training
                 now_at = creature_need_value(cat, need)
-                bag[need["key"]] = max(0.0, now_at - elapsed_seconds / rate)
+                landed = max(0.0, now_at - elapsed_seconds / rate)
+                if need["key"] == AFFECTION_NEED:
+                    # Petting drains here now, and ONLY here. It used to have
+                    # its own loop in apply_elapsed_time and a hand-written
+                    # mirror of that loop in the server's tick_world; folding
+                    # it in deleted both. Two copies of a decay loop have
+                    # drifted before -- dev/meter_draw_smoke.py exists because
+                    # a previous pair did -- so the fix is one shared function
+                    # rather than a comment asking the copies to agree.
+                    cat["affection"] = landed
+                else:
+                    cat.setdefault("needs", {})[need["key"]] = landed
 
 
 def reconcile_room_meters(room):
@@ -3198,7 +3317,6 @@ def apply_elapsed_time(state):
     # gets applied on the next launch instead of being silently lost.
     # Each pass is wrapped in try/except below for the same reason — one
     # bad pass shouldn't poison the others.
-    affection_decay = elapsed / max(1, int(SETTINGS.get("affection_decay_seconds", 3600)))
     for room in state["rooms"]:
         type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {})
         meter_lookup = {m["key"]: m for m in type_spec.get("meters", [])}
@@ -3211,14 +3329,14 @@ def apply_elapsed_time(state):
                            / meter_decay_seconds_for(meter_lookup.get(meter, {}))
                            * room_meter_load(room, meter, counts))
             room["meters"][meter] = max(0.0, room["meters"][meter] - meter_decay)
-        # Affection decays for room creatures only — pet them or it drifts
-        # toward 0. Village creatures are left alone since you can't pet
-        # them and decaying their affection would steadily kill offscreen
-        # breeding chances.
-        for cat in room["creatures"]:
-            cat["affection"] = max(0.0, cat.get("affection", 0.5) - affection_decay)
-    # Whatever else this species says it needs looking after -- from its own
-    # needs.txt, alongside the affection above rather than instead of it.
+    # Everything a species needs looking after, PETTING INCLUDED. Affection
+    # used to drain in a loop of its own right here, with a hand-written mirror
+    # of that loop in the server's tick_world. It is a need now like any other,
+    # so both of those are gone and this one shared call does the lot.
+    #
+    # The rule they enforced is unchanged and lives in decay_creature_needs:
+    # room creatures only. The village is a sanctuary you cannot pet into, and
+    # decaying affection there would steadily kill offscreen breeding chances.
     decay_creature_needs(state, elapsed)
     # Also age every creature by elapsed real time — village creatures
     # age too, they're living their lives just not in the player's home.

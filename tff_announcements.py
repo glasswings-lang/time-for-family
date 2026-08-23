@@ -76,6 +76,21 @@ DEFAULT_ANNOUNCEMENTS = {
     # matter as much as the change itself.
     "critter_bad_duration": "Try a length of time, like '2 hours' or '3 days'.",
     "status_need": "{label}: {state}.",
+    # The three rungs for PETTING. Every other need writes its own words
+    # in its species' needs.txt; petting is synthesised for every species,
+    # so its words live here where one edit reaches the whole park. The
+    # park-wide fallback in needs_words.txt could not serve: those are
+    # stubs meant to be completed by a label ("low on water"), and read as
+    # a sentence with a hole in it on their own.
+    # Deliberately NOT conjugated. "{action}ting" was the first draft and it
+    # gives "Mistting" for a snail and "Leave giftsting" for a brownie -- the
+    # same trap the past-tense work already fell into and solved with three
+    # layers. The care word on its own reads fine as a label ("Pet: really
+    # wanting a fuss") and needs no grammar, so it does without.
+    "need_affection_label": "{action}",
+    "need_affection_full": "content and well-loved",
+    "need_affection_low": "after a bit of attention",
+    "need_affection_empty": "really wanting a fuss",
     "need_tended": "{done} {who}.",
     "need_nobody": "No one in {room} needs that doing.",
     "need_nowhere":
@@ -2598,6 +2613,16 @@ _ANNOUNCEMENT_DOCS = {
     "status_need":
         "{label} = the need's name from the species' needs.txt; "
         "{state} = the word for where it stands, also from that file",
+    "need_affection_label":
+        "what the petting need is CALLED in a creature's detail view. "
+        "{action} = the species' own care_action_label (Pet, Mist, Visit, "
+        "Tend), so a snail reads 'Misting' and a cat 'Petting'",
+    "need_affection_full":
+        "the word for a creature who has had plenty of fuss",
+    "need_affection_low":
+        "the word for a creature who could do with some fuss",
+    "need_affection_empty":
+        "the word for a creature who has gone a long while unpetted",
     "need_tended": "{done} = the past-tense word from the species' needs.txt "
         "('Brushed'); {who} = who you did it to",
     "need_nobody": "{room} = where you are",

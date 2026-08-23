@@ -6929,11 +6929,14 @@ def care(save_path, room, mode="both", who=""):
     petted = all_creatures if do_pet else []
     before_map = {c.get("id"): c.get("affection", 0.5) for c in petted}
     for c in petted:
-        pet_cat(state, target["id"], c["id"], amount=_MASS_CARE_AFFECTION)
-        # Whatever else this species says it needs. Alongside affection rather
-        # than instead of it -- a bundled `care` was always "everything in this
-        # room", and a need that `care` skipped would be a chore with no bulk
-        # way to do it, which is how you get a room you stop visiting.
+        # Everything this species needs, PETTING INCLUDED -- affection is the
+        # first entry in species_needs now, so this one loop covers it. There
+        # used to be a pet_cat call above this line as well; once petting
+        # became a need that was raising it twice per `care`, which is the
+        # exact hazard the format was meant to remove. A bundled `care` was
+        # always "everything in this room", and a need that `care` skipped
+        # would be a chore with no bulk way to do it, which is how you get a
+        # room you stop visiting.
         for _n in tff_engine.species_needs(c.get("species", "cat")):
             if _n.get("decay_seconds"):      # training is taught, not tended
                 tff_engine.tend_creature_need(c, _n["key"],
@@ -11457,8 +11460,23 @@ def _need_feed_lines(state):
         for cat in room.get("creatures", []):
             sid = cat.get("species", "cat")
             if sid not in by_species:
+                # Petting is excluded from the UNSOLICITED notice, and only
+                # from this one. The park has told you about low affection
+                # since long before needs existed -- 'could use some
+                # attention', at ATTENTION_BELOW, in the room glance and the
+                # rooms overview. Letting it through here says the same thing
+                # twice in two different shapes on the same turn, which is the
+                # NVDA double-announce CLAUDE.md warns about rather than a
+                # second helping of information.
+                #
+                # This is NOT petting going back to being a special case: it
+                # is still a need in the list, still decays through the shared
+                # loop, still tended by the same verb, still shown in the
+                # detail view and still answered by `needs`. What is special
+                # is that it already HAS a notice, and nothing else does.
                 by_species[sid] = [n for n in tff_engine.species_needs(sid)
-                                   if n.get("decay_seconds")]
+                                   if n.get("decay_seconds")
+                                   and n.get("key") != tff_engine.AFFECTION_NEED]
             needs = by_species[sid]
             if not needs:
                 continue

@@ -2,7 +2,7 @@
 
 Python cozy creature-park sim. Players adopt and care for animals across rooms (indoor / outdoor / aquatic / aviary / glade / modder-defined), watch them mature, pair, breed, age into elders, produce items.
 
-**Two front doors:** `tff_play.command(save_path, text)` (the text adventure — Moss's primary interface, driven from the console or over the multiplayer server), and the wxPython window (`time_for_family.pyw`). As of 2026-07-14 Moss is **retiring the wxPython GUI**; new features go text-first. The GUI stays reachable and `ui_smoke` guards it from hard breakage during the transition; don't invest in GUI polish, and favour text/GUI convergence over adding text-only mechanisms.
+**One front door:** `tff_play.command(save_path, text)` — the text adventure, Moss's interface, driven from `tff_console.pyw` or over the multiplayer server. The wxPython GUI was retired on 2026-07-14 and **its modules were deleted in `a341aa3`**; `time_for_family.pyw`, `tff_panels.py`, `tff_editors.py` and `tff_dialogs.py` are not on disk. There is no GUI to converge with and no GUI to keep working — everything goes text-first because text is all there is.
 
 **Where to look for what:**
 
@@ -70,22 +70,37 @@ These come directly from Moss's stated needs and from sessions where ignoring th
 
 ## Layout
 
-The game is **seven modules**. Import direction is strictly one-way and acyclic:
-`time_for_family.pyw` → `tff_panels` / `tff_editors` → `tff_dialogs` → `tff_sound` → `tff_engine` → `tff_announcements`.
+**The wxPython GUI is GONE, not merely deprecated.** `time_for_family.pyw`,
+`tff_panels.py`, `tff_editors.py` and `tff_dialogs.py` were deleted in
+`a341aa3` ("retire the wxPython GUI; keep the console-first paths"). This
+section described them as live for some time afterwards, which is how a
+session can plan a week of work against four files that do not exist —
+**check the file is on disk before believing any layout note, including this
+one.**
 
-Each UI module pulls the names it needs via `import X` + `globals().update({k:v for k,v in vars(X).items() if not k.startswith("__")})`. This copies even the single-underscore helpers a plain star-import skips, and **shared shelves come across as references to the SAME objects**, so an in-place reload anywhere is visible everywhere.
+What survives that imports wx is **892 lines in three files**: `play.pyw`
+(274), `tff_console.pyw` (450), `tff_sound.py` (168). TFF is a MUD with one
+input line and a transcript. `dev/ui_smoke.py` still exists and still passes,
+but it now builds only the launcher — it no longer guards a GUI, because
+there isn't one.
+
+**The shelf pattern survives in exactly two places**, not seven:
+`tff_engine` pulls `tff_announcements` (line ~948), and `tff_play` pulls
+`tff_play_authoring` at the very END of the file (line ~12617, via the
+explicit `_AUTHORING_NAMES` list). The pattern is `import X` +
+`globals().update(...)`, which copies even the single-underscore helpers a
+plain star-import skips, and **shared shelves come across as references to the
+SAME objects**, so an in-place reload anywhere is visible everywhere.
 
 **Never rebind a shelf with `=`; mutate it** (`.clear()`/`.update()`/`[:]=`).
 
-- `tff_engine.py` — the **game brain**: world state, creatures, breeding, aging, rooms, time, save/load, content loading (`load_types`/`load_text_assets`/`ensure_user_data_dir`), text/name helpers, and the **player-action cores** (`rename_creature`, `add_villager`, `set_auto_breeding`, `apply_settings`, `plan_room_retype`/`apply_room_retype`). **No wxPython, no sound, no NVDA** — runs fully headless. This is what a headless AI player drives.
-- `tff_announcements.py` — the **words**: `DEFAULT_ANNOUNCEMENTS` (every player-visible line), `_ANNOUNCEMENT_DOCS`, the live `ANNOUNCEMENTS` shelf, `format_announcement`, load/write helpers. **Zero imports, zero engine dependency** — `load_announcements(text_dir)` takes the text directory as an argument. `ANNOUNCEMENTS` is the same dict object across engine + every UI module.
-- `tff_sound.py` — **sound + NVDA**: chime synthesis (`synthesize`/`ensure_sounds`/`play_sound`) and NVDA controller client (`nvda_speak`). The mute flag (`SOUND_MUTED`) lives here with its only reader; the UI toggles it through `set_muted()`/`is_muted()`.
-- `tff_dialogs.py` — **everyday pop-ups**: the gameplay dialogs plus **shared checklist helpers** used by both everyday dialogs and editors. Depends only on engine + sound.
-- `tff_editors.py` — **modding editors**: heavy content-authoring dialogs (species / room type / announcements) + sub-widgets + pure state helpers (`_slugify_id`, `_purge_*`, `_in_use_count`). Depends on engine, sound, and `tff_dialogs`. MainFrame opens the three top-level ones; editors never reference panels.
-- `tff_panels.py` — the **four notebook pages**: `RoomPanel`, `VillagePanel`, `ParkPanel`, `StatsPanel`. Each opens dialogs from `tff_dialogs`; none reference each other or MainFrame.
-- `time_for_family.pyw` — the **window + entry point**: `MainFrame` and `main()`. Holds MainFrame-only runtime toggles `PAUSED` / `AUTO_BREEDING` / `AMBIENT_ENABLED`.
+**The core three:**
 
-**The text/multiplayer layer (separate from the seven-module core):**
+- `tff_engine.py` — the **game brain**: world state, creatures, breeding, aging, rooms, time, save/load, content loading (`load_types`/`load_text_assets`/`ensure_user_data_dir`), text/name helpers, needs (`declared_needs` / `species_needs` / `decay_creature_needs`), and the **player-action cores** (`rename_creature`, `add_villager`, `set_auto_breeding`, `apply_settings`, `plan_room_retype`/`apply_room_retype`). **No wxPython, no sound, no NVDA** — runs fully headless. This is what a headless AI player drives.
+- `tff_announcements.py` — the **words**: `DEFAULT_ANNOUNCEMENTS` (every player-visible line), `_ANNOUNCEMENT_DOCS`, the live `ANNOUNCEMENTS` shelf, `format_announcement`, load/write helpers. **Zero imports, zero engine dependency** — `load_announcements(text_dir)` takes the text directory as an argument. `ANNOUNCEMENTS` is the same dict object across every module that holds it.
+- `tff_sound.py` — **sound + NVDA**: chime synthesis (`synthesize`/`ensure_sounds`/`play_sound`) and NVDA controller client (`nvda_speak`, a `ctypes` call straight into `nvdaControllerClient64.dll` — note this is a bare Win32 export and owes nothing to wx). The mute flag (`SOUND_MUTED`) lives here with its only reader; front-ends toggle it through `set_muted()`/`is_muted()`.
+
+**The text/multiplayer layer:**
 
 - `tff_play.py` — the **text adventure** over `tff_engine`. Front door: `command(save_path, text)` parses one plain-English line and dispatches to verb functions (`look`/`adopt`/`dig`/`build`/`move`/`care`/`breed`/`rename`/`expand`/`convert`/`autobreed`/`reset`/`reload`/`edit`/`make`/`tidy`, plus catalog verbs `species`/`rooms`/`meters`). Each loads the save, advances time, acts via the engine cores, saves, returns plain English. Forgiving parsing (articles/prepositions stripped, numbers picked out, unknown commands answered with a hint — never an error). Uses `park_words/` files for vocabulary; announcements come from `announcements.txt`.
 - `tff_play_core.py` — the **plumbing `tff_play` stands on**, split out 2026-08-04 when that file reached 12,422 lines: `_say`, the editable word files, word/list shaping, matching a typed word to a real room / animal / species, paging, and the `_DidYouMean` / `_Ambiguous` signals. 149 names that 186 of the 370 remaining ones use. `tff_play` imports it back wholesale, so **no call site changed and none needs to**. **`__all__` is load-bearing** — nearly every name here starts with an underscore, which `import *` skips, and without the list the import silently brings across nothing (it failed on 39 of 57 smokes, which was the good version of that mistake). The direction is one-way: this module never reaches back into `tff_play`. **Loading/saving, the turn machinery and `command` deliberately stayed behind** — they share the mutable `_LOAD_DEPTH` and cannot be separated by moving code, only by changing it. `set_player_state` was the single thread that made every earlier attempt at this cut come out tangled.
@@ -114,7 +129,7 @@ Each UI module pulls the names it needs via `import X` + `globals().update({k:v 
 Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you touched.
 
 - `dev/headless_smoke.py` — the **engine**: content loads, adopt, save/reload, age, breed, build a room and decay it, and the player-action cores. Asserts no wx comes in with it.
-- `dev/ui_smoke.py` — builds the real **windows** headlessly, so a file split can't break construction unnoticed.
+- `dev/ui_smoke.py` — builds `play.pyw`'s launcher headlessly, so a file split can't break construction unnoticed. **It no longer guards a GUI** — the windows it was written for were deleted; it now overlaps `launcher_smoke` and is kept for the wx-import check.
 - `dev/console_smoke.py` — the console survives a **stalled park**. One rule: the UI thread never calls the backend. Threshold 75%.
 - `dev/play_smoke.py` — drives `tff_play.command` end to end, sandboxed. Every new text-layer feature ships coverage here.
 - `dev/species_author_smoke.py` / `dev/room_author_smoke.py` — the text-side authoring flows.
@@ -153,6 +168,7 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/species_needs_format_smoke.py` — what a species needs looking after is a file you can read. Forgiving where a person is careless, strict where being wrong would corrupt a park.
 - `dev/needs_decay_smoke.py` — needs run down, and both clocks (command catch-up and the heartbeat) agree about it. `never` is skipped entirely.
 - `dev/needs_playable_smoke.py` — a need you can see, and a need you can do something about. A bundled `care` tops up draining needs but never TRAINING.
+- `dev/petting_is_a_need_smoke.py` — petting is a need like any other, in the species' own word, read and written THROUGH to `cat["affection"]` so no park migrates. Also pins that it decays ONCE: folding it in deleted a hand-written mirror of the decay loop from the server heartbeat.
 - `dev/needs_words_smoke.py` — what the park CALLS how a need is doing is a word in a file. Compare the rung, print the word.
 - `dev/solo_hears_it_smoke.py` — playing alone hears what playing together hears; the park's own life isn't only in the shared feed.
 - `dev/needs_spoken_smoke.py` — a need running low is SAID, in the species' own words, rather than draining to empty in silence.

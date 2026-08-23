@@ -73,7 +73,7 @@ def main():
     (d / "needs.txt").write_text(
         "Grooming\nyou say: brush\nruns out after: 10 hours\n\n\n"
         "Sitting\nyou say: practise\nruns out after: never\n", encoding="utf-8")
-    needs = {n["key"]: n for n in E.species_needs("cat")}
+    needs = {n["key"]: n for n in E.declared_needs("cat")}
     check(sorted(needs) == ["grooming", "sitting"],
           "the test species declares one draining need and one training one",
           sorted(needs))
@@ -163,7 +163,7 @@ def main():
     if _dogs.exists():
         _dogs.unlink()
     E._NEEDS_CACHE.pop("dog", None)
-    check(not E.species_needs("dog"),
+    check(not E.declared_needs("dog"),
           "the species used as the control genuinely has no needs file")
     st = park()
     st["rooms"][0]["creatures"][0]["species"] = "dog"     # no needs.txt
