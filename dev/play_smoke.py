@@ -2602,7 +2602,25 @@ def main():
     _t0 = time.time()
     r = tff_play.command(_ts, "tidy names", who="T")
     _elapsed = time.time() - _t0
-    check(_elapsed < 8.0,
+    # 15s, not 8. The console gives up at 20, and "well inside that" is the
+    # property worth guarding: you type it and you are not abandoned.
+    #
+    # 8 measured the weather. All on the same 900 creatures, one afternoon
+    # (2026-08-22): 7.3s, then 5.7s after tidy_names stopped guessing at names,
+    # then an hour later 10.1s on unchanged code and 9.5s with that day's work
+    # on top. The machine drifted further than any change did, so a limit that
+    # tight reported how busy the computer was as a code failure -- and it did
+    # it while the code was getting FASTER, which is the worst way for a guard
+    # to be wrong.
+    #
+    # What this gives up: it will no longer notice a change that costs two
+    # seconds here. What it still catches is a blow-up, which is the failure
+    # that has actually happened -- the couple-keyed bonding timers cost 1.2s
+    # per COMMAND on a real park, and at this scale would be minutes, not
+    # seconds. The number is printed either way, so a drift is readable even
+    # when it passes.
+    print(f"         ('tidy names' over 900 took {_elapsed:.1f}s)")
+    check(_elapsed < 15.0,
           "'tidy names' over 900 creatures answers well inside the console's "
           "20s wait", "took %.1fs" % _elapsed)
     # The cat pool genuinely can't yield 400 unique names, so some sharing is
