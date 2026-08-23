@@ -135,6 +135,26 @@ def main():
           and "say it again" not in first.lower(),
           "the reply never asks for the typo to be retyped")
 
+    print("\nEvery verb asks, including the one that used to argue with itself:")
+    # `autobreed sky` answered "There's no room called 'sky'" and then listed
+    # "the night sky" in the same sentence -- the one verb that dead-ended
+    # where go / move / expand / care all offer you the room. Found by
+    # replaying the play log, 2026-08-22. Moss: "The sky stuff should
+    # absolutely ask what you mean there, every other thing does."
+    for _ in range(40):
+        b = t.command(save, "build a glade room called the night sky",
+                      who="moss")
+        if "built" in b.lower():
+            break
+        t.command(save, "dig 400", who="moss")
+    ab = t.command(save, "autobreed sky", who="moss")
+    check("did you mean" in ab.lower() and "night sky" in ab.lower(),
+          "'autobreed <part of a room name>' asks which room")
+    settled = t.command(save, "yes", who="moss").lower()
+    # Paired: "no longer a refusal" is equally true of an empty reply.
+    check("night sky" in settled and "no room called" not in settled,
+          "...and 'yes' actually settles it on that room")
+
     print("\n" + "=" * 56)
     if _failures:
         print(f"FAILED: {len(_failures)} check(s):")

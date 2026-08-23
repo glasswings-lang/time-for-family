@@ -554,6 +554,12 @@ CATALOG_VERB_GROUPS = {
     "species": ("species", "animals", "adoptable"),
     "accepts": ("accepts",),
     "meters": ("meters",),
+    # What wants looking after. The needs themselves shipped and work --
+    # `look <creature>` has printed them since 2026-08-19 -- but the word
+    # people reach for first was not a word the park knew, so `needs`
+    # dead-ended on "I don't know the word 'needs' yet". A feature you
+    # cannot ask for by name is one you have to already know about.
+    "needs": ("needs", "what needs doing", "wants", "looking after"),
     # The park's own dials. A bare word, like 'rooms' and 'species', because
     # "what is this park set to?" is a question you ask, not a place you look.
     "settings": ("settings", "options", "dials", "preferences"),

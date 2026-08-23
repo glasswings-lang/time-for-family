@@ -10014,6 +10014,89 @@ def _autobreed_exceptions_line(state):
                 parts=_join_readable(parts))
 
 
+def needs_report(save_path, phrase="", who=""):
+    """What wants looking after -- for one creature, one species, or here.
+
+    `needs` was a word the park did not know, which is the odd part: needs
+    themselves shipped and work. `look Sage` prints them. There was simply no
+    way to ASK for them by name, so the word people reach for first dead-ended
+    on "I don't know the word 'needs' yet".
+
+    Named target -> that creature's or species' needs in full, which is the
+    single-creature view the engine already builds. Nothing new is written
+    here; a second renderer would drift from the first.
+
+    Bare -> only what is actually RUNNING LOW where you're standing. Not
+    everything. `describe_creature` shows every need on purpose and a room
+    listing that carried every need for every animal is exactly the wall the
+    roll-call caps exist to prevent -- so the bare form answers "what needs
+    doing", which is what the word means when you type it on its own.
+    """
+    state = _load(save_path)
+    phrase = (phrase or "").strip()
+    if phrase:
+        # A creature first, then a species -- the ordinary precedence, and it
+        # keeps a creature called Sage from being answered about as a herb.
+        try:
+            cat, _loc = _resolve_creature(state, phrase)
+        except (_DidYouMean, _Ambiguous):
+            raise
+        except Exception:
+            cat = None
+        if cat is not None:
+            # The creature line PLUS the status line, because the status line
+            # is where needs live -- _describe_creature on its own is the
+            # one-line summary and carries none of them, which made
+            # `needs Thalia` answer everything except what it was asked.
+            # Reused, not re-rendered: `look <creature>` builds its card from
+            # these same two pieces, and a third renderer would drift.
+            return (_describe_creature(cat, tag=False, room=_loc
+                                       if isinstance(_loc, dict) else None)
+                    + "." + tff_engine._status_line_for(cat))
+        sid = _resolve_species(phrase)
+        if sid:
+            needs = tff_engine.species_needs(sid)
+            if not needs:
+                return _say("needs_species_none",
+                            "{critter} don't need anything looking after "
+                            "beyond your company.",
+                            critter=_species_word_plural(sid))
+            return _say("needs_species",
+                        "{critter} need looking after like this: {list}.",
+                        critter=_species_word_plural(sid),
+                        list=_join_readable(
+                            [n.get("label") or n.get("key") for n in needs]))
+        return _did_you_mean_creature(state, phrase)
+
+    here = _here_room(state, who)
+    if here is None:
+        return _say("needs_nowhere",
+                    "Step into a room first -- say 'go to <room>' -- and "
+                    "'needs' will tell you what wants doing in there.")
+    low_bands = ("call a low one", "call an empty one")
+    rows = []
+    by_species = {}
+    for cat in here.get("creatures", []) or []:
+        sid = cat.get("species", "cat")
+        if sid not in by_species:
+            by_species[sid] = tff_engine.species_needs(sid)
+        for need in by_species[sid]:
+            at = tff_engine.creature_need_value(cat, need)
+            if tff_engine.need_level_key(need, at) in low_bands:
+                rows.append("%s - %s %s" % (
+                    cat.get("name", "one"),
+                    (need.get("label") or need.get("key")).lower(),
+                    tff_engine.need_state_word(need, at)))
+    if not rows:
+        return _say("needs_room_none",
+                    "Nothing's wanting in {room} just now.",
+                    room=here.get("name", "here"))
+    return _say("needs_room",
+                "In {room}: {list}.",
+                room=here.get("name", "here"),
+                list=_cap_and_tally(rows, "creature"))
+
+
 def autobreed_status(save_path, room=None):
     """Say which way auto-breeding is set, without changing it. With a room,
     says how that one room is set and whether that's its own answer or the
@@ -12349,6 +12432,8 @@ def _run_command(save_path, text, who=""):
             save_path=save_path, who=who)
     if _g == "meters":
         return list_group(save_path, "meters", who)
+    if _g == "needs":
+        return needs_report(save_path, rest, who)
     if _g == "rooms":
         return _rooms_overview(save_path, _load(save_path), who)
     if _g == "bonds":
@@ -12391,6 +12476,23 @@ def _run_command(save_path, text, who=""):
         # while something slower sits at two pairs for days.
         _room, _verdict = _autobreed_parse(_load(save_path), low)
         if _room == "unknown":
+            # Ask which one they meant, the way everything else does.
+            # `autobreed sky` answered "There's no room called 'sky'" and then
+            # listed "the night sky" in the same sentence -- the park arguing
+            # with itself, and the one verb that dead-ended where `go`, `move`,
+            # `expand` and `care` all offer you the room. Moss, from the play
+            # log: "The sky stuff should absolutely ask what you mean there,
+            # every other thing does."
+            #
+            # _did_you_mean_room RAISES, which is what makes the suggestion
+            # answerable: command() turns it into a question and 'yes' re-runs
+            # the whole line with just that word fixed. Returning the sentence
+            # instead is the thing CLAUDE.md forbids -- a suggestion you cannot
+            # say yes to sent a keeper round the same loop six times in one
+            # session.
+            _st = _load(save_path)
+            if _near_rooms(_st, _verdict):
+                return _did_you_mean_room(_st, _verdict)
             _names = [r.get("name", "") for r in _load(save_path).get("rooms", [])
                       if r.get("name")]
             return _say("autobreed_no_such_room",
