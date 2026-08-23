@@ -1305,6 +1305,36 @@ def _care_mode(verb):
     return "both"
 
 
+def _care_verb_word(mode):
+    """The care word to NAME back when a message has to tell you what to type.
+
+    'Step into a room and a plain {verb} tends just that room' has to say a
+    word, and which word depends on what the player used. This was written out
+    FIVE times, identically, as a nested ternary inside a `_say` call -- one
+    rule in five places, which is the measured disease of this file: a single
+    name-matching fault lived in three copies on 2026-08-22 and fixing two
+    looked exactly like fixing none.
+
+    The three words are literals here, deliberately, and it is worth saying
+    why rather than leaving the next person to wonder:
+
+    * they cannot be sourced from `AFFECTION_CARE_WORDS[0]` /
+      `METER_CARE_WORDS[0]`. The affection tuple does lead with 'pet', but the
+      meter tuple leads with 'fill', and this message has always said
+      'refill'. Reading position 0 would quietly reword a shipped sentence;
+    * and they need no `park_words` file. `actions.txt` says it plainly in its
+      own header -- "editing here only changes words; the core actions always
+      work" -- so a keeper can add `cuddle = pet` but cannot remove `pet`.
+      The word named here is therefore always one the park accepts.
+
+    An earlier pass in this session assumed the opposite, and started writing a
+    smoke pinning that the message follows a keeper who turned `pet = off`.
+    That keeper cannot exist. The check would have been green forever against
+    a promise the game never made.
+    """
+    return {"meters": "refill", "affection": "pet"}.get(mode, "care")
+
+
 def sound_cue_for(command, reply):
     """Name the sound a command's OUTCOME should play (matching a file in
     assets/sounds/), or None for a quiet action. The play layer is headless --
@@ -6694,8 +6724,7 @@ def care(save_path, room, mode="both", who=""):
                 "No need to tend the whole park at once any more. Step into a "
                 "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
                 "room. Or 'look park' to see them all.",
-                verb=("refill" if mode == "meters"
-                      else "pet" if mode == "affection" else "care"))
+                verb=_care_verb_word(mode))
     else:
         # A NAMED place -- 'pet village', 'care for the den' -- tends that
         # place, the same as standing in it, so a place name never mis-fuzzes
@@ -6714,8 +6743,7 @@ def care(save_path, room, mode="both", who=""):
                 "No need to tend the whole park at once any more. Step into a "
                 "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
                 "room. Or 'look park' to see them all.",
-                verb=("refill" if mode == "meters"
-                      else "pet" if mode == "affection" else "care"))
+                verb=_care_verb_word(mode))
     # ONE meter, EVERY room -- 'fill water everywhere', 'fill all water', 'top
     # up water in all rooms'. Before this there was NO phrasing that worked: a
     # bare 'fill water' asked which room and wouldn't take 'all', 'fill all
@@ -6786,8 +6814,7 @@ def care(save_path, room, mode="both", who=""):
                     "No need to tend the whole park at once any more. Step "
                     "into a room -- 'go to <room>' -- and a plain '{verb}' "
                     "tends just that room. Or 'look park' to see them all.",
-                    verb=("refill" if mode == "meters"
-                          else "pet" if mode == "affection" else "care"))
+                    verb=_care_verb_word(mode))
             hits = [(r, _room_meter_aliases(r).get(allword))
                     for r in [_standing]]
             hits = [(r, k) for r, k in hits if k]
@@ -6826,8 +6853,7 @@ def care(save_path, room, mode="both", who=""):
                     "{room_name} is somewhere else -- go there first ('go to "
                     "{room_name}') and a plain '{verb}' tends it.",
                     room_name=mroom.get("name", "that room"),
-                    verb=("refill" if mode == "meters"
-                          else "pet" if mode == "affection" else "care"))
+                    verb=_care_verb_word(mode))
             refill_meter(state, mroom["id"], mkey)
             _save(state)
             label = _meter_label(mroom.get("type", "indoor"), mkey)
@@ -6864,8 +6890,7 @@ def care(save_path, room, mode="both", who=""):
                 "{room_name} is somewhere else -- go there first ('go to "
                 "{room_name}') and a plain '{verb}' tends it.",
                 room_name=target.get("name", "that room"),
-                verb=("refill" if mode == "meters"
-                      else "pet" if mode == "affection" else "care"))
+                verb=_care_verb_word(mode))
     if target is None:
         # Maybe they meant a single creature ("pet Mittens").
         cat, where = picked.value if found_kind == "creature" else (None, None)
