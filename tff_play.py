@@ -7981,21 +7981,61 @@ def tidy_names(save_path):
 
 
 def _parse_count_suffix(text):
-    """Split a trailing 'by N' / 'to N' off a room phrase: 'indoor 1 by 8' ->
+    """Split a trailing amount off a room phrase: 'indoor 1 by 8' ->
     ('indoor 1', 8, None); 'indoor 1 to 16' -> ('indoor 1', 1, 16). No suffix
-    -> (text, 1, None). Only matches a NUMBER after by/to, so it never eats a
-    room name."""
-    m = re.search(r"\s+by\s+(\d+)\s*$", text, re.I)
+    -> (text, 1, None). Only matches a NUMBER after the word, so it never eats
+    a room name.
+
+    The words come from park_words/amounts.txt, not from this pattern. They
+    were 'by' and 'to' written into two regexes here, which is the SECOND place
+    they lived -- expand() had its own pair -- so a keeper who added a word to
+    the file got it working in one phrasing and not the other. One rule, one
+    place to read it from."""
+    amounts = _load_amount_words()
+    m = re.search(r"\s+(%s)\s+(\d+)\s*$"
+                  % "|".join(re.escape(w) for w in amounts), text, re.I)
     if m:
-        return text[:m.start()].strip(), int(m.group(1)), None
-    m = re.search(r"\s+to\s+(\d+)\s*$", text, re.I)
-    if m:
-        return text[:m.start()].strip(), 1, int(m.group(1))
+        n = int(m.group(2))
+        head = text[:m.start()].strip()
+        if amounts.get(m.group(1).lower()) == "total":
+            return head, 1, n
+        return head, n, None
     return text.strip(), 1, None
 
 
 
 
+
+
+def _load_amount_words():
+    """{word: "add"|"total"} for how you say how many, longest phrase first.
+
+    park_words/amounts.txt. 'by 7' adds seven; 'to 40' means forty in total.
+    Longest first for the same reason as the paying words: a two-word phrase
+    has to be tried before a one-word one could match inside it.
+
+    These were ('by', 'to') inside a function until 2026-08-22 -- player
+    vocabulary in code, and invisible to dev/vocab_surfacing_smoke, which reads
+    lists at the top of a file or in a class body and never inside a function.
+    Moss spotted it belonged in a file; the guard could not have told her.
+    """
+    path = _vocab_amounts_path()
+    _seed_file(path, _AMOUNTS_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _AMOUNTS_TEMPLATE
+    out = {}
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, kind = (s.strip().lower() for s in line.split("=", 1))
+        if word and kind in ("add", "total"):
+            out[word] = kind
+    if not out:
+        out = {"by": "add", "to": "total"}
+    return dict(sorted(out.items(), key=lambda kv: -len(kv[0])))
 
 
 def _load_paying_words():
@@ -8244,9 +8284,25 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
     # to say -- 'via', 'by spending' -- needed a Python edit. `teach` cannot
     # help either: it only knows verbs and animals, so 'teach using = with'
     # dead-ends on "I don't know 'with' myself".
+    # 'by' can be a paying word ("expand the nook by treasure") even though it
+    # is ALSO the amount word ("expand the nook by 7"). The two are told apart
+    # by what follows: a number means amount, a thing means payment. That is
+    # how a person tells them apart too, so it is a reading rule, not a guess.
+    #
+    # The guard belongs on the AMOUNT words only, and this is the bit I got
+    # wrong first time: guarding "a payment that is entirely a number" still
+    # let 'by 4 using treasures' match on 'by', swallowing "4 using treasures"
+    # as the payment and breaking a phrasing that had always worked. A paying
+    # word CAN legitimately be followed by a number -- "with 3 treasures" --
+    # so the guard cannot be about numbers in general. Only 'by' and 'to'
+    # collide, because only they mean an amount, and they are named here for
+    # that reason rather than by taste.
+    _amounts = _load_amount_words()
     _m_with = re.search(
         r"^(.*?)\s+(?:%s)\s+(.+)$"
-        % "|".join(re.escape(w) for w in _load_paying_words()),
+        % "|".join(re.escape(w) + (r"(?!\s+\d)" if w.lower() in _amounts
+                                   else "")
+                   for w in _load_paying_words()),
         (room or "").strip(), flags=re.I)
     if pay_with_override is not None:
         pay_with = pay_with_override
@@ -8260,14 +8316,28 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
         # is forgiving. The amount was then silently dropped and exactly one
         # slot was added, which is how 'by 6 with treasure' bought one slot
         # while 'by 100' in commons bought twenty-four.
-        _m_by = re.search(r"^(.*?)\s+(?:by\s+(\d+)|to\s+(\d+))\s*$",
-                          room, flags=re.I)
+        # ANYWHERE in what's left, not just at the end. Anchoring it to the
+        # end was right while 'by' could only mean an amount: the payment had
+        # already been split off, so 'by 6' was the tail. With 'by treasure'
+        # now a payment too you get 'the nook by 7' AND 'by treasure' in the
+        # same line, and either half can be last.
+        #
+        # This is the second time the amount has gone missing here, and both
+        # times it went missing SILENTLY: the room matcher is forgiving enough
+        # to find 'the gryphon roost' inside 'the gryphon roost by 7 by
+        # treasure', so the leftover was swallowed, `by` kept its default of
+        # 1, and the park said "Added 1 slot" as though that was the ask.
+        # Asking for seven and being told cheerfully that one happened is the
+        # confident-wrong-answer shape rule 7 is about.
+        _m_by = re.search(
+            r"(?:^|\s)(%s)\s+(\d+)(?:\s|$)"
+            % "|".join(re.escape(w) for w in _amounts), room, flags=re.I)
         if _m_by:
-            room = _m_by.group(1).strip()
-            if _m_by.group(2):
-                by = int(_m_by.group(2))
+            room = (room[:_m_by.start()] + " " + room[_m_by.end():]).strip()
+            if _amounts.get(_m_by.group(1).lower()) == "total":
+                to = int(_m_by.group(2))
             else:
-                to = int(_m_by.group(3))
+                by = int(_m_by.group(2))
     # 'expand by 30' / 'expand to 16' -- an amount and no room at all. The
     # count parser only peels a TRAILING 'by N', so with nothing in front of it
     # the whole phrase stayed on as the room name and came back "There's no
@@ -8276,13 +8346,14 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
     # are nowhere, and then the ask-which prompt below still catches it.
     # Bare 'expand' deliberately does NOT do this -- it keeps asking which,
     # because no amount and no room is a question, not an instruction.
-    _m_only = re.match(r"^(?:by\s+(\d+)|to\s+(\d+))$", (room or "").strip(),
-                       flags=re.I)
+    _m_only = re.match(r"^(%s)\s+(\d+)$"
+                       % "|".join(re.escape(w) for w in _load_amount_words()),
+                       (room or "").strip(), flags=re.I)
     if _m_only:
-        if _m_only.group(1):
-            by = int(_m_only.group(1))
-        else:
+        if _load_amount_words().get(_m_only.group(1).lower()) == "total":
             to = int(_m_only.group(2))
+        else:
+            by = int(_m_only.group(2))
         here = _here_room(state, who)
         room = here.get("name", "") if here else ""
     # Bare 'expand' with no room -> ask WHICH (with the room list), rather than

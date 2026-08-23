@@ -130,6 +130,7 @@ __all__ = [
     "_load_room_qualifiers",
     "_DEFAULT_LIVING_FRONT", "_DEFAULT_LIVING_MID",
     "_vocab_meters_path", "_vocab_newcomers_path", "_vocab_paging_path",
+    "_vocab_amounts_path", "_AMOUNTS_TEMPLATE",
     "_vocab_paying_path", "_vocab_phrasings_path", "_vocab_places_path",
     "_vocab_politeness_path", "_vocab_questions_path",
     "_vocab_room_types_path", "_vocab_rooms_path", "_vocab_session_path",
@@ -2095,6 +2096,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_area_phrasings_path(),
                 _AREA_PHRASINGS_TEMPLATE)
     _seed_file(_vocab_paying_path(), _PAYING_TEMPLATE)
+    _seed_file(_vocab_amounts_path(), _AMOUNTS_TEMPLATE)
     _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
     _seed_file(_vocab_room_types_path(), _room_types_template())
     _seed_file(_vocab_meters_path(), _meters_template())
@@ -2516,6 +2518,39 @@ def _name_key(name):
     """
     return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
 
+def _vocab_amounts_path():
+    return _vocab_dir() / "amounts.txt"
+
+_AMOUNTS_TEMPLATE = (
+    "# How you say HOW MANY, when you make a room bigger.\n"
+    "#\n"
+    "#   expand the nook BY 7    -- add seven more slots\n"
+    "#   expand the nook TO 40   -- make it forty slots in total\n"
+    "#\n"
+    "# Each line is:  yourword = add     (that many MORE)\n"
+    "#           or:  yourword = total   (that many ALTOGETHER)\n"
+    "#\n"
+    "# These were baked into the parser as ('by', 'to'), so saying it another\n"
+    "# way -- or in another language -- needed a Python edit. The vocabulary\n"
+    "# guard could not see them either: it reads lists written at the TOP of a\n"
+    "# file or in a class, and those two sat inside a function.\n"
+    "#\n"
+    "# One thing the game decides, not this file: a word here that is ALSO a\n"
+    "# paying word (park_words/paying.txt) counts as an amount only when a\n"
+    "# NUMBER follows it. That is what lets 'by 7' mean seven more, and\n"
+    "# 'by treasure' mean pay with a treasure.\n"
+    "#\n"
+    "# Lines starting with # are ignored. Works next turn; no restart.\n"
+    "#\n"
+    "by = add\n"
+    "to = total\n"
+    "#\n"
+    "# --- Your own words go below ---\n"
+    "#   e.g.   plus = add\n"
+    "#          up to = total\n"
+)
+
+
 def _vocab_paying_path():
     return _vocab_dir() / "paying.txt"
 
@@ -2537,6 +2572,10 @@ _PAYING_TEMPLATE = (
     "with\n"
     "using\n"
     "for\n"
+    # 'by' is a paying word, and it is safe here because the parser
+    # only reads one as payment when what follows is NOT a number:
+    # 'expand the nook by 7' is an amount, 'by treasure' is payment.
+    "by\n"
     "by spending\n"
     "paying with\n"
     "in exchange for\n"
