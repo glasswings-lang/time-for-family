@@ -89,6 +89,29 @@ SHIPPED_RULES = [
     ("what is <room> for", "accepts <room>"),
     ("who can live in <room>", "accepts <room>"),
     ("<animal> live in <room>", "let <animal> live in <room>"),
+    # The same sentence from the room's end. `let mice live in the grain bin`
+    # has always worked; `let grain bin accept mice` answered "I don't know the
+    # word 'let'" -- about a word it plainly knows, one line after obeying it.
+    # Found in a real play log, and it is the shape a keeper reaches for when
+    # they are thinking about the ROOM rather than the animal.
+    #
+    # `accepts <room>` (the read-only "what can live here?") is untouched: that
+    # shape is verb-first, and these need a real ROOM in front, which the word
+    # "accepts" is not. The slot check is what keeps them apart.
+    ("let <room> accept <animal>", "let <animal> live in <room>"),
+    ("let <room> accepts <animal>", "let <animal> live in <room>"),
+    # NOT shipped, and this is why: a rule starting with a bare <room> slot has
+    # no literal word anchoring it, so it competes for every line that begins
+    # with something room-shaped. `<room> accepts <animal>` fired inside the
+    # make-a-critter walkthrough and ate the answer to "where do they live",
+    # which broke three checks in play_smoke that had nothing to do with it.
+    #   ("<room> accepts <animal>", "let <animal> live in <room>"),
+    #   ("<room> accept <animal>", "let <animal> live in <room>"),
+    # The `let ...` forms above are safe because the literal 'let' anchors
+    # them. A keeper who wants the bare form can still add it -- it is a line
+    # in their own file -- and they will find out at once, which is not the
+    # same as the game shipping it on by default.
+    ("let <room> take <animal>", "let <animal> live in <room>"),
     ("make <room> bigger", "expand <room>"),
     # Areas are only visible by typing a COMPASS DIRECTION -- in a park that
     # has no compass, and says so in its own directions.txt. A direction is

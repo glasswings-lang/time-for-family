@@ -7603,7 +7603,25 @@ def rename(save_path, creature, new_name):
         # listed creatures and groups alone, so naming a room read as "you
         # spelled it wrong" and sent players hunting for a room that was
         # sitting right there.
+        # A near-miss ROOM first, and answerably. `rename grane bin to the
+        # seed store` listed "the grain bin" in its own reply and would not
+        # offer it, while `go grane bin` asked "did you mean the grain bin?"
+        # one line later -- the same typo, two different games. This is the
+        # same fault as `autobreed sky`, in the verb the play log shows being
+        # retried four times with four spellings.
+        #
+        # Only reached when NOTHING resolved, so it does not touch the
+        # resolution ORDER this verb is careful about (raw_phrase_smoke names
+        # rename as deliberately unconverted, because a room the player NAMED
+        # must beat a fuzzy creature hit). This is about the reply when there
+        # is no winner at all, which is a different question.
+        #
+        # Creature guesses still come first: _did_you_mean_creature is asked
+        # below and wins whenever it has one, because a rename is far more
+        # often about an animal.
         msg = _did_you_mean_creature(state, creature)
+        if "did you mean" not in (msg or "").lower() and _near_rooms(state, creature):
+            return _did_you_mean_room(state, creature)   # raises -> answerable
         if "did you mean" not in (msg or "").lower():
             rooms = ", ".join(r.get("name", "?") for r in state.get("rooms", []))
             msg = ((msg or "").rstrip()

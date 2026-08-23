@@ -677,8 +677,15 @@ def _start_species_session(save_path, trigger_text="", seed=None, who=""):
         _set_species_session(save_path, session, who)
         plural = seed + "s"
         colors_q = _ask_prompt(_SPECIES_QUESTION_BY_KEY["colors"])
-        return (f"A {seed}! Making a new kind of animal. "
-                f"{colors_q.replace('they come', plural + ' come')}")
+        # _an, not a bare "A". `invent an owl` replied "A owl!" -- and it is
+        # the game's own helper, sitting three modules away and unused here.
+        # Also a _say key now rather than an f-string, so the sentence is
+        # rewordable like every other thing the park says; it was one of the
+        # whole sentences nobody could reach.
+        return (_say("make_species_named_lead",
+                     "{a} {name}! Making a new kind of animal.",
+                     a=_an(seed).capitalize(), name=seed)
+                + " " + colors_q.replace("they come", plural + " come"))
     _set_species_session(save_path, {"answers": {}, "step": 0,
                                  "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
     return _ask_prompt(_SPECIES_QUESTIONS[0][1])
