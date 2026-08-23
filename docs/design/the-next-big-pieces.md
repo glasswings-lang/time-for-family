@@ -186,7 +186,19 @@ in-game writes: [areas-and-neighbours.md](areas-and-neighbours.md).
 
 ---
 
-## 4. Room descriptions
+## 4. Room descriptions — WITHDRAWN 2026-08-22
+
+**Superseded by [rooms-that-are-places.md](rooms-that-are-places.md).** Moss,
+asked about it directly: *"My hope was to not tack on room descriptions... it
+was to build them from the ability to keep things, to use them to decorate
+things, to, eventually, build objects. Right now, rooms are concepts."* A
+description written into a field is a label on a concept; what she wants is a
+description that is what the room's CONTENTS add up to. The second cannot be
+reached by improving the first, so this is withdrawn rather than pending.
+
+The original entry, kept because the quote in it is still hers:
+
+## 4. Room descriptions (as originally written)
 
 *"I looked at the park and got no description of the room, then realized we
 could bring rooms to life if we go the text game directionality rout."*

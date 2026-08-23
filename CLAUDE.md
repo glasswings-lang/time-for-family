@@ -22,6 +22,15 @@ Python cozy creature-park sim. Players adopt and care for animals across rooms (
   it while getting that wrong.
 - **`docs/design/what-each-smoke-guards.md`** — the long account behind every
   smoke, moved out of this file on 2026-08-21 when it had grown to 56% of it.
+- **`docs/design/rooms-that-are-places.md`** — why a room is a concept and
+  not a space, and what a house would be. Moss, 2026-08-22: *"there's huge
+  levels of abstraction between this is a room and this is a space."* The one
+  missing brick is that **a room cannot hold anything** — everything else
+  (decorating, a cat post that means something, houses per player) stands on
+  it. Also: a house is not a floorplan, it is an area with an owner, so drop
+  measuring entirely; and permission stopped being the wrong shape once the
+  problem was named as SURPRISE rather than permission. **Withdraws piece 4 of
+  the-next-big-pieces.md.** Nothing built.
 - **`docs/design/parks-anyone-can-host.md`** — the horizon: a park hosted
   somewhere, an `.exe` console, https, and the security that has to come first.
   Sage's decisions, written down 2026-08-21. **Not a plan** — read
