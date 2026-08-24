@@ -63,6 +63,7 @@ import tff_vocab
 # what stayed here and why.
 from tff_play_core import *          # noqa: F401,F403
 import tff_play_core
+import tff_rules
 
 
 # Affection granted per creature by the typed care/pet verbs, split so a
@@ -10054,6 +10055,101 @@ def _autobreed_exceptions_line(state):
                 parts=_join_readable(parts))
 
 
+def check_rules(save_path, phrase="", who=""):
+    """Read every rule file in the park back and say what is wrong with them.
+
+    The one thing step one of the rules work gives a player on the day it
+    lands, and the reason that step is worth shipping on its own.
+
+    **A mistake in a rule file has always been silent.** Write a duration the
+    park cannot read and `_parse_needs_text` drops the need without a word --
+    not a warning, not a note in a log, nothing. The need simply is not in the
+    game. Somebody who cannot see the file has no way to discover that what
+    they wrote never took. Moving rules into files a person edits is worth
+    very little if the files can be wrong in silence, and this is the half
+    that was missing.
+
+    Says the good news too, deliberately. A checker that only ever speaks up
+    when something is broken teaches you to dread running it; one that says
+    "all twenty-one are fine" is one you will actually type.
+    """
+    state = _load(save_path)
+    lines, bad = [], set()
+
+    def _duration_check(field, value):
+        if field != "decay":
+            return None
+        if value.strip().lower() == "never":
+            return None
+        try:
+            tff_engine.parse_duration(value)
+        except (ValueError, TypeError):
+            return _say("check_rules_bad_duration",
+                        "I don't know how long that is.")
+        return None
+
+    # Every species' needs.txt, by name, so a complaint says WHOSE file.
+    fields = tff_engine._need_line_fields()
+    checked = 0
+    for sid in sorted(tff_engine.SPECIES_DATA):
+        path = (tff_engine.TEXT_DIR / "species"
+                / str(sid) / "needs.txt")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        checked += 1
+        # An empty needs.txt is a design choice, not a mistake -- fish ship
+        # one on purpose. Only complain about a file that tried and failed.
+        if not [ln for ln in text.splitlines()
+                if ln.strip() and not ln.strip().startswith("#")]:
+            continue
+        for p in tff_rules.problems(text, fields, required=("decay",),
+                                    check_value=_duration_check, kind="need"):
+            # Counted by FILE, not by complaint. One species with three slips
+            # is one file to go and look at, and "3 of them" about 1 file is
+            # the kind of number that makes somebody think their park is in
+            # far worse shape than it is.
+            bad.add(str(sid))
+            lines.append(_say("check_rules_problem",
+                              "{where}: {what} {fix}",
+                              where=_species_word(sid),
+                              what=p.message, fix=p.suggestion).strip())
+
+    # And the park's own family.txt.
+    fam = _vocab_family_path()
+    if fam.exists():
+        checked += 1
+        fam_fields = _family_field_words()
+
+        def _handle_check(field, value):
+            if value.strip().lower() in FAMILY_HANDLES:
+                return None
+            return _say("check_rules_bad_handle",
+                        "I can't take '{word}' off an animal. Try: {words}.",
+                        word=value.strip(),
+                        words=_join_readable(sorted(FAMILY_HANDLES)))
+
+        for p in tff_rules.problems(fam.read_text(encoding="utf-8"), fam_fields,
+                                    required=("mine", "theirs"),
+                                    check_value=_handle_check,
+                                    kind="relation"):
+            bad.add("family")
+            lines.append(_say("check_rules_problem", "{where}: {what} {fix}",
+                              where=_say("check_rules_family_file", "family"),
+                              what=p.message, fix=p.suggestion).strip())
+
+    _save(state)
+    if not bad:
+        return _say("check_rules_all_well",
+                    "I read {count} of your rule files and they all look "
+                    "right to me.", count=checked)
+    return (_say("check_rules_header",
+                 "I read {count} of your rule files. {bad} of them have "
+                 "something I couldn't use:", count=checked, bad=len(bad))
+            + "\n" + "\n".join("  " + ln for ln in lines))
+
+
 def needs_report(save_path, phrase="", who=""):
     """What wants looking after -- for one creature, one species, or here.
 
@@ -12487,6 +12583,8 @@ def _run_command(save_path, text, who=""):
             save_path=save_path, who=who)
     if _g == "meters":
         return list_group(save_path, "meters", who)
+    if _g == "checkrules":
+        return check_rules(save_path, rest, who)
     if _g == "needs":
         return needs_report(save_path, rest, who)
     if _g == "rooms":

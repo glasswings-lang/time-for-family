@@ -560,6 +560,15 @@ CATALOG_VERB_GROUPS = {
     # dead-ended on "I don't know the word 'needs' yet". A feature you
     # cannot ask for by name is one you have to already know about.
     "needs": ("needs", "what needs doing", "wants", "looking after"),
+    # Read my own rule files back to me and say what is wrong with them.
+    # Until now a mistake in one was SILENT: a duration the park cannot read
+    # makes the need vanish -- _parse_needs_text drops it and says nothing,
+    # anywhere -- and a keeper who cannot see the file has no way to find out
+    # that the thing she wrote is not in the game. The whole point of moving
+    # rules into files a person edits is defeated if the files can be wrong
+    # without saying so.
+    "checkrules": ("check my rules", "check my files", "check rules",
+                   "check my words", "what is wrong"),
     # The park's own dials. A bare word, like 'rooms' and 'species', because
     # "what is this park set to?" is a question you ask, not a place you look.
     "settings": ("settings", "options", "dials", "preferences"),

@@ -76,6 +76,18 @@ DEFAULT_ANNOUNCEMENTS = {
     # matter as much as the change itself.
     "critter_bad_duration": "Try a length of time, like '2 hours' or '3 days'.",
     "status_need": "{label}: {state}.",
+    # `check my rules` -- reading a keeper's own rule files back and
+    # saying what is wrong. Every one of these is rewordable, like
+    # everything else the park says.
+    "check_rules_all_well":
+        "I read {count} of your rule files and they all look right to me.",
+    "check_rules_header":
+        "I read {count} of your rule files. {bad} of them have something I couldn't use:",
+    "check_rules_problem": "{where}: {what} {fix}",
+    "check_rules_bad_duration": "I don't know how long that is.",
+    "check_rules_bad_handle":
+        "I can't take '{word}' off an animal. Try: {words}.",
+    "check_rules_family_file": "family",
     # The three rungs for PETTING. Every other need writes its own words
     # in its species' needs.txt; petting is synthesised for every species,
     # so its words live here where one edit reaches the whole park. The
@@ -2613,6 +2625,21 @@ _ANNOUNCEMENT_DOCS = {
     "status_need":
         "{label} = the need's name from the species' needs.txt; "
         "{state} = the word for where it stands, also from that file",
+    "check_rules_all_well":
+        "{count} = how many rule files were read",
+    "check_rules_header":
+        "{count} = files read; {bad} = how many had a problem",
+    "check_rules_problem":
+        "{where} = whose file; {what} = what is wrong; "
+        "{fix} = what to do about it",
+    "check_rules_bad_duration":
+        "said when a 'runs out after' line cannot be read as a length "
+        "of time",
+    "check_rules_bad_handle":
+        "{word} = what they wrote; {words} = the ones that work",
+    "check_rules_family_file":
+        "what to call park_words/family.txt when naming it in a "
+        "complaint",
     "need_affection_label":
         "what the petting need is CALLED in a creature's detail view. "
         "{action} = the species' own care_action_label (Pet, Mist, Visit, "

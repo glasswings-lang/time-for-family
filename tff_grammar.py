@@ -108,9 +108,16 @@ VERBS = {
                          ("in", "room", False)],
                "example": "look",
                "note": "with nothing after it, the room you're standing in"},
+    # Nothing after it: it reads ALL your rule files. No slots, because
+    # "which one is wrong" is the question it exists to answer for you.
+    "checkrules": {"slots": [], "example": "check my rules",
+                   "note": "reads your own needs and family files back and "
+                           "says what it couldn't use"},
     # Shipped in 43bdc24 without a row here, so the verb worked and the sheet
     # never mentioned it -- which for a word somebody has to GUESS is most of
-    # the value gone. grammar_sheet_smoke had been red since.
+    # the value gone. grammar_sheet_smoke had been red since. It caught the
+    # SAME omission for 'checkrules' two days later, one commit after being
+    # fixed, which is a fair account of how easy this is to forget.
     "needs":  {"slots": [(None, "creature|animal", False)],
                "example": "needs",
                "note": "with nothing after it, only what's running low where "

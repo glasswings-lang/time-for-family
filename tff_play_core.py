@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 import tff_engine
+import tff_rules
 from tff_engine import (
     SPECIES_DATA, ROOM_TYPES, SETTINGS,
     new_state, load_state, save_state, apply_elapsed_time,
@@ -118,6 +119,7 @@ __all__ = [
     # module was first split out.
     "FAMILY_TIERS", "relation_tier", "family_tier_keys",
     "FAMILY_HANDLES", "handle_ids", "family_tiers", "_vocab_family_path",
+    "_family_field_words",
     "_family_template", "_parse_family_text",
     "label_line_keys", "meter_level_labels", "_meter_level_key",
     "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
@@ -1598,54 +1600,29 @@ def _family_field_words():
 def _parse_family_text(text):
     """Read family.txt back into rows shaped like FAMILY_TIERS.
 
-    Forgiving where a person is careless -- comments, odd spacing, any number
-    of blank lines between entries, 'the other one' as well as 'the other'
-    (the file says one thing in its prose and another in its lines, and both
-    should work). Strict where being wrong would quietly rewrite whose family
-    is whose: a handle the park does not know DROPS that entry rather than
+    The SHAPE is read by `tff_rules.read_blocks` -- the same reader needs.txt
+    goes through. What is left here is the part that is genuinely about
+    relations: that both sides must name a handle the park can actually take
+    off a creature.
+
+    Still strict where being wrong would quietly rewrite whose family is
+    whose: a handle the park does not know DROPS that entry rather than
     guessing, because a relation that silently matched the wrong thing would
-    rename people's families with nothing to say why.
-
-    Returns [] if nothing usable came out, and the caller keeps the shipped
-    table -- an unreadable file must never leave a park with no way to say who
-    anyone is.
+    rename people's families with nothing to say why. Returns [] if nothing
+    usable came out, and the caller keeps the shipped table -- an unreadable
+    file must never leave a park with no way to say who anyone is.
     """
-    rows, name, mine, theirs = [], None, None, None
-
-    def flush():
-        if name and mine in FAMILY_HANDLES and theirs in FAMILY_HANDLES:
-            low = name.strip().lower()
-            rows.append((low, mine, theirs,
-                         "call a " + low, "call two or more " + low + "s"))
-
-    for raw in (text or "").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            if not line:
-                flush()
-                name, mine, theirs = None, None, None
+    rows = []
+    for block in tff_rules.read_blocks(text, _family_field_words()):
+        mine = (block.get("mine") or "").strip().lower()
+        theirs = (block.get("theirs") or "").strip().lower()
+        if mine not in FAMILY_HANDLES or theirs not in FAMILY_HANDLES:
             continue
-        if ":" in line:
-            label, _, value = line.partition(":")
-            label = " ".join(label.strip().lower().split())
-            value = value.strip().lower()
-            # The words down the LEFT are the player's too, from
-            # park_words/family_fields.txt via the same helper needs.txt uses.
-            # They were a pair of hard-coded tuples here and
-            # vocab_surfacing_smoke caught them, which is exactly the mistake
-            # that ratchet exists for: the one feature whose whole point is
-            # that nothing is locked in code shipping with its own vocabulary
-            # locked in code. A park in another language turns the English off
-            # and its family.txt reads in that language.
-            field = _family_field_words().get(label)
-            if field == "mine":
-                mine = value
-            elif field == "theirs":
-                theirs = value
+        low = block.name.strip().lower()
+        if not low:
             continue
-        if name is None:
-            name = line
-    flush()
+        rows.append((low, mine, theirs,
+                     "call a " + low, "call two or more " + low + "s"))
     # A shipped row keeps its hand-written line keys, so a park that already
     # reworded 'call two or more children' in describing.txt is not silently
     # moved onto 'call two or more childs'.

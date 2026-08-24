@@ -70,6 +70,12 @@ change <room or kind of animal> [to <kind of room>]
     also:
       changes, switch, switches, turn, turns
 
+checkrules
+    reads your own needs and family files back and says what it couldn't use
+    also:
+      check my files, check my rules, check my words, check rules,
+      what is wrong
+
 convert <room> to <kind of room>
     convert <room> to <kind of room>
     also:

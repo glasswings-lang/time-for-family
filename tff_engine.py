@@ -21,6 +21,12 @@ import math
 import os
 import random
 import re
+
+# The shared rule-file reader. Pure text-in / blocks-out: no filesystem, no
+# park_words lookup, nothing to import back this way. It sits BELOW the
+# engine in the import order, which is what lets both the engine (needs) and
+# the text layer (family) use the one reader.
+import tff_rules
 import shutil
 import struct
 import sys
@@ -2354,44 +2360,36 @@ def past_tense(verb):
 def _parse_needs_text(text):
     """Read a needs.txt into the same shape a room type's meters have.
 
-    Deliberately forgiving in the ways a person is careless and strict in the
-    ways that would corrupt a park: an unknown label is skipped rather than
+    The SHAPE of the file -- comments, blank-line blocks, a name, `label:
+    value` lines under it, labels normalised and looked up -- is read by
+    `tff_rules.read_blocks`, which family.txt uses too. What is left here is
+    the only part that is genuinely about needs: what the values MEAN.
+
+    That split is the whole point of tff_rules. The 70-line hand-written
+    version this replaced was the same parser as the one in tff_play_core,
+    written twice, and four more rule families are queued behind it.
+
+    Still deliberately forgiving where a person is careless and strict where
+    being wrong would corrupt a park: an unknown label is skipped rather than
     guessed at, and a duration it cannot read leaves the need out entirely
     rather than storing junk that would decay at some surprising rate.
     """
     fields = _need_line_fields()
-    needs, block = [], []
-
-    def flush(block):
-        lines = [ln for ln in block if ln.strip()]
-        if not lines:
-            return
-        label = lines[0].strip()
-        # A trailing colon on the name is the commonest slip when the lines
-        # below all have one. Take it off rather than making it part of the name.
-        label = label.rstrip(":").strip()
-        if not label:
-            return
+    needs = []
+    for block in tff_rules.read_blocks(text, fields):
+        key = tff_rules.block_key(block.name)
+        if not key:
+            continue
         # No default for low_word / empty_word / full_word on purpose. A need
         # that doesn't say gets the park-wide word from
         # park_words/needs_words.txt at PRINT time -- see need_state_word. If
         # they were stamped in here they'd be baked into the mtime-cached
         # parse, and editing the park-wide file would do nothing until the
         # species' own needs.txt happened to be touched.
-        need = {"key": re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_"),
-                "label": label, "verb_present": "Tend", "verb_past": "Tended",
+        need = {"key": key, "label": block.name,
+                "verb_present": "Tend", "verb_past": "Tended",
                 "decay_seconds": None}
-        if not need["key"]:
-            return
-        for raw in lines[1:]:
-            if ":" not in raw:
-                continue
-            name, _, value = raw.partition(":")
-            name = " ".join(name.strip().lower().split())
-            value = value.strip()
-            field = fields.get(name)
-            if not field or not value:
-                continue
+        for field, value in block.lines.items():
             if field == "decay":
                 if value.strip().lower() == _NEED_NEVER:
                     need["decay_seconds"] = 0      # a track that only goes up
@@ -2404,20 +2402,10 @@ def _parse_needs_text(text):
                 need[field] = value
         if need["decay_seconds"] is None:
             # No readable "runs out after" -- skip it rather than invent a rate.
-            return
+            continue
         if need["verb_past"] == "Tended" and need["verb_present"] != "Tend":
             need["verb_past"] = past_tense(need["verb_present"])
         needs.append(need)
-
-    for line in (text or "").splitlines():
-        if line.strip().startswith("#"):
-            continue
-        if not line.strip():
-            flush(block)
-            block = []
-        else:
-            block.append(line)
-    flush(block)
     return needs
 
 
