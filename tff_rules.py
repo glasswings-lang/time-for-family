@@ -69,7 +69,7 @@ import difflib
 import re
 
 __all__ = ["Block", "Problem", "read_blocks", "problems", "block_key",
-           "normalise_label"]
+           "normalise_label", "ladder_key"]
 
 
 class Block(object):
@@ -144,9 +144,16 @@ def block_key(name):
     return re.sub(r"[^a-z0-9_]+", "_", (name or "").lower()).strip("_")
 
 
-def read_blocks(text, fields):
+def read_blocks(text, fields=None):
     """Read a rule file into Blocks. `fields` maps a typed label to a field
     name, e.g. {"you say": "verb_present", "runs out after": "decay"}.
+
+    `fields=None` means the labels ARE the data -- kept as typed (normalised
+    for case and spacing) rather than looked up. A ladder file is like that:
+    its lines are `full: 95`, and `full` is a rung name, not a field. Without
+    this the ladder file would need a fixed label map naming every rung of
+    every ladder, which is the special-case-in-a-coat this module exists to
+    avoid.
 
     Forgiving in the ways a person is careless:
 
@@ -182,7 +189,7 @@ def read_blocks(text, fields):
             label, _, value = raw.partition(":")
             label = normalise_label(label)
             value = value.strip()
-            field = fields.get(label)
+            field = label if fields is None else fields.get(label)
             if not field:
                 if label:
                     unknown.append(label)
@@ -269,6 +276,30 @@ def problems(text, fields, required=(), check_value=None, kind="entry"):
                 b.line_no, b.name))
         seen[key] = True
     return found
+
+
+def ladder_key(value, floors, fallback=""):
+    """Which rung `value` sits on. The one comparison behind every ladder.
+
+    `floors` is an ordered sequence of (floor, key, strict), highest first.
+    The first floor reached wins; nothing reaches `fallback`.
+
+    **Strictness is PER RUNG, and that is not over-engineering.** The four
+    ladders in the game disagree with each other AND one disagrees with
+    itself. Meters, bonds and moods ask `>=` throughout. Both need ladders are
+    mostly `>`, except the top of the one you teach, which was written
+    `at < 0.66 else learned` -- i.e. `>=`. A single flag per ladder gets 0.66
+    wrong for exactly that rung, in silence, for every animal somebody has
+    taught something to.
+
+    That was found by comparing all four ladders against their old code at
+    every boundary and 200 points besides -- 844 comparisons, one mismatch. A
+    handful of sample values would have sailed straight past it.
+    """
+    for floor, key, strict in floors:
+        if (value > floor) if strict else (value >= floor):
+            return key
+    return fallback
 
 
 def _or_list(words):

@@ -128,6 +128,16 @@ SURFACED = {
         "are park_words/describing.txt (call a ... = your word)",
     "tff_play_core.py:FAMILY_HANDLES":
         "park_words/family.txt (the words it lists in its own header)",
+    # The five things that have levels, and where each of their words starts.
+    # Both halves are in the file: the block names are what you read at the
+    # top of each block, and the amounts are the lines under them. Said
+    # precisely because this registry is where a half-done job would hide:
+    # what a park CAN change is where a rung BEGINS. What it cannot yet do is
+    # add a rung, because a new rung needs a WORD for it too -- in meters.txt,
+    # needs_words.txt, how_close.txt or describing.txt depending on the
+    # ladder -- and that is a bigger job than moving a number.
+    "tff_engine.py:LADDERS":
+        "park_words/how_much.txt (the ladders, and where each rung starts)",
     "tff_vocab.py:FAMILY_FIELD_WORDS":
         "park_words/family_fields.txt (via the same field_words helper "
         "needs_fields.txt uses)",

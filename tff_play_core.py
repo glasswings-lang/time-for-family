@@ -224,13 +224,14 @@ def _mood_word_for(a, company=False):
     here is 'content' at worst -- your affection is what lifts them ABOVE
     content, not what rescues them from despair."""
     labels = describing_labels()
-    if a >= 0.9:
-        return labels[("mood", "beloved")]
-    if a >= 0.6:
-        return labels[("mood", "happy")]
-    if a >= 0.3:
-        return labels[("mood", "content")]
-    return labels[("mood", "content" if company else "lonely")]
+    # The FLOORS come from park_words/how_much.txt; the company rule stays
+    # here, because it is not a threshold. It is the whole point of this
+    # function -- somebody sitting with their family is not lonely just
+    # because you went to sleep -- and a ladder cannot say that.
+    rung = tff_engine.ladder_rung("affection", a)
+    if rung == "lonely" and company:
+        rung = "content"
+    return labels[("mood", rung)]
 
 def _mood_word(cat, room=None, index=None):
     """The mood word for a creature. Pass `room` (the room dict they're in) so
@@ -299,13 +300,7 @@ def _meter_level_key(value):
     words their own. Compare the key, print the word: the bond_tier /
     bond_word rule, and the same one need_level_key follows.
     """
-    if value >= 0.95:
-        return "call a full one"
-    if value >= 0.5:
-        return "call a fine one"
-    if value >= 0.2:
-        return "call a low one"
-    return "call an empty one"
+    return tff_engine.ladder_rung("room meters", value)
 
 
 def _meter_word(value):
@@ -2388,6 +2383,13 @@ def _seed_all_word_files():
     _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
     _seed_file(_vocab_family_path(), _family_template())
+    # how_much.txt lives at the ENGINE's park_words path, because the
+    # ladders are read from tff_engine (bonds, needs) as well as from here
+    # (meters, moods). Seeded eagerly with the rest for the reason
+    # text_top_up_smoke caught last time: a file that takes its baseline
+    # snapshot on the rare turn something reads it records a later shipment
+    # as 'always been there' and swallows it in silence.
+    _seed_file(tff_engine._ladders_path(), tff_engine.ladder_template())
     _seed_file(_vocab_dir() / "turning_on.txt", tff_vocab._on_words_seed())
     _seed_file(_vocab_dir() / "mute_targets.txt", tff_vocab._mute_targets_seed())
     # Seeded here with the rest, not lazily: 'help' may not be typed for many

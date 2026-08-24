@@ -2745,6 +2745,173 @@ def creature_need_value(cat, need):
     return 0.0 if not need.get("decay_seconds") else 1.0
 
 
+LADDERS = {
+    # name in the file -> the rungs, highest first, and how it compares.
+    #
+    # WHERE A WORD BEGINS is the knob a keeper actually wants: "decide that
+    # 'getting low' starts at 40 rather than 20, so the park worries sooner".
+    # The rung SET stays here, because adding a rung needs a word for it too
+    # (in meters.txt / needs_words.txt / how_close.txt / describing.txt) and
+    # that is a bigger job than moving a number.
+    #
+    # `strict` is per-ladder on purpose and is NOT tidy-uppable. Meters, bonds
+    # and moods ask `>=`; both need ladders ask `>`. One rule for all of them
+    # would move every need's boundary at exactly 0.66, invisibly, for animals
+    # somebody is already looking after.
+    "room meters": {
+        "rungs": (("full", "call a full one", False),
+                  ("fine", "call a fine one", False),
+                  ("low", "call a low one", False)),
+        "floors": {"full": 0.95, "fine": 0.5, "low": 0.2},
+        "rest": "call an empty one",
+    },
+    "bonds": {
+        "rungs": (("beloved", "beloved", False),
+                  ("connected", "connected", False),
+                  ("warming", "warming", False), ("met", "met", False)),
+        "floors": {"beloved": 0.9, "connected": 0.55, "warming": 0.2,
+                   "met": 0.02},
+        "rest": "stranger",
+    },
+    "needs that run out": {
+        "rungs": (("full", "call a full one", True),
+                  ("low", "call a low one", True)),
+        "floors": {"full": 0.66, "low": 0.25},
+        "rest": "call an empty one",
+    },
+    "needs you teach": {
+        # NOT uniform, and this is the one the boundary sweep caught: the
+        # top rung was written `at < 0.66 else learned`, so 0.66 IS learned
+        # (>=), while 'coming along' starts strictly above 0.01. One flag for
+        # the ladder gets that rung wrong in silence.
+        "rungs": (("learned", "call a learned one", False),
+                  ("coming along", "call one coming along", True)),
+        "floors": {"learned": 0.66, "coming along": 0.01},
+        "rest": "call an untaught one",
+    },
+    # Affection, and the reason this one earns its place: 0.9 was written out
+    # THREE separate times -- SETTLED_AFFECTION, is_beloved's default, and the
+    # top of _mood_word_for -- and nothing checked that they agreed. They are
+    # one rung now, named once.
+    "affection": {
+        "rungs": (("beloved", "beloved", False), ("happy", "happy", False),
+                  ("content", "content", False)),
+        "floors": {"beloved": 0.9, "happy": 0.6, "content": 0.3},
+        "rest": "lonely",
+    },
+}
+
+_LADDER_CACHE = {}
+
+
+def _ladders_path():
+    return TEXT_DIR / "park_words" / "how_much.txt"
+
+
+def ladder_template():
+    """Seed body for how_much.txt, written OUT of LADDERS so the file and the
+    code cannot disagree about what the park ships with.
+
+    Amounts are shown out of 100, because "getting low starts at 20" is a
+    sentence a person can hold and "0.2" is not.
+    """
+    out = [
+        "# How much is enough -- where each word starts.",
+        "#",
+        "# The park has words for how full something is: a meter is 'fine' or",
+        "# 'getting low', an animal is 'happy' or 'lonely', a bond is",
+        "# 'warming' or 'beloved'. This file is where each of those words",
+        "# BEGINS. The words themselves live elsewhere -- meters.txt,",
+        "# describing.txt, needs_words.txt, how_close.txt -- and changing a",
+        "# number here doesn't rename anything, it moves the line.",
+        "#",
+        "# Everything is out of 100. Read a line as 'from here upwards'.",
+        "# So under Room meters, `low: 20` means anything from 20 up to the",
+        "# next line is called low; below 20 it is empty. Raise it to 40 and",
+        "# the park starts worrying sooner.",
+        "#",
+        "# Each block is a thing that has levels, then its words highest",
+        "# first. TWO blank lines between blocks. The bottom rung has no line",
+        "# of its own -- it is whatever is left underneath.",
+        "",
+    ]
+    for name in ("room meters", "bonds", "needs that run out",
+                 "needs you teach", "affection"):
+        spec = LADDERS[name]
+        out.append("")
+        out.append(name[:1].upper() + name[1:])
+        for word, _key, _st in spec["rungs"]:
+            out.append("%s: %g" % (word, spec["floors"][word] * 100))
+        out.append("")
+    return "\n".join(out).strip() + "\n"
+
+
+def ladder_floors(name):
+    """(floors, strict, fallback) for one ladder -- the file's numbers over the
+    shipped ones.
+
+    mtime-cached, and that is not politeness. `_meter_level_key` runs for every
+    meter in every room on every heartbeat, five seconds apart, over a park with
+    27 rooms; `need_level_key` runs per creature per need. Re-reading a file per
+    call would be the whole cost of a turn. Compiled once into a flat tuple,
+    highest first, so the lookup is a walk down at most four pairs.
+    """
+    spec = LADDERS.get(name)
+    if not spec:
+        return ((), "")
+    path = _ladders_path()
+    try:
+        stamp = path.stat().st_mtime
+    except OSError:
+        stamp = None
+    hit = _LADDER_CACHE.get(name)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    floors = dict(spec["floors"])
+    if stamp is not None:
+        try:
+            for block in tff_rules.read_blocks(
+                    path.read_text(encoding="utf-8")):
+                if tff_rules.normalise_label(block.name) != name:
+                    continue
+                for word, raw in block.lines.items():
+                    if word not in floors:
+                        continue
+                    try:
+                        # Out of 100 in the file, 0..1 inside. A number the
+                        # park cannot read leaves that rung where it was
+                        # rather than moving it somewhere surprising.
+                        floors[word] = max(0.0, min(1.0, float(raw) / 100.0))
+                    except (TypeError, ValueError):
+                        pass
+        except OSError:
+            pass
+    compiled = (tuple((floors[w], k, st) for w, k, st in spec["rungs"]),
+                spec["rest"])
+    _LADDER_CACHE[name] = (stamp, compiled)
+    return compiled
+
+
+def ladder_rung(name, value):
+    """Which rung `value` sits on, for the ladder called `name`."""
+    floors, rest = ladder_floors(name)
+    return tff_rules.ladder_key(value, floors, fallback=rest)
+
+
+def ladder_floor(name, word):
+    """The amount one named rung starts at, 0..1.
+
+    This is what lets three places that all meant 0.9 stop writing 0.9.
+    """
+    floors, _rest = ladder_floors(name)
+    spec = LADDERS.get(name) or {}
+    want = dict((k, f) for f, k, _s in floors)
+    for w, key, _s in spec.get("rungs", ()):
+        if w == word:
+            return want.get(key, spec.get("floors", {}).get(word, 0.0))
+    return spec.get("floors", {}).get(word, 0.0)
+
+
 def need_level_key(need, value):
     """Which rung of a need `value` sits on, as a stable key. Never a word.
 
@@ -2758,13 +2925,12 @@ def need_level_key(need, value):
     starts at nothing and climbs. One that runs out is kept topped up.
     """
     at = max(0.0, min(1.0, float(value or 0.0)))
-    if need.get("decay_seconds"):
-        if at > 0.66:
-            return "call a full one"
-        return "call a low one" if at > 0.25 else "call an empty one"
-    if at <= 0.01:
-        return "call an untaught one"
-    return "call one coming along" if at < 0.66 else "call a learned one"
+    # Both ladders live in park_words/how_much.txt now, and BOTH are strict --
+    # `> floor`, not `>=`. Meters and bonds are the other way round, and one
+    # rule for all four would move every need's boundary at exactly 0.66 for
+    # animals somebody is already looking after. See tff_rules.ladder_key.
+    return ladder_rung("needs that run out" if need.get("decay_seconds")
+                       else "needs you teach", at)
 
 
 def need_state_word(need, value):
@@ -5225,7 +5391,11 @@ def is_settled(cat):
 # value as is_beloved's 0.9 default — beloved creatures and settled
 # creatures are essentially the same emotional bar, but settled is the
 # one-shot stamp that gates wild-emigration exemption.
-SETTLED_AFFECTION = 0.9
+# The third copy of 0.9, now the same rung as is_beloved and the top of the
+# mood ladder. Kept as a NAME rather than deleted because it reads well at
+# its call sites; what has gone is the literal, and with it the chance of
+# three numbers that must agree quietly drifting apart.
+SETTLED_AFFECTION = ladder_floor("affection", "beloved")
 
 
 def life_stage_transitions_pass(state):
@@ -5338,8 +5508,17 @@ def is_too_old_to_breed(cat):
     return threshold > 0 and cat_age_seconds(cat) >= threshold
 
 
-def is_beloved(cat, threshold=0.9):
-    """High-affection creatures show a beloved tag and get small boosts."""
+def is_beloved(cat, threshold=None):
+    """High-affection creatures show a beloved tag and get small boosts.
+
+    `threshold=None` means the 'beloved' rung of the affection ladder, from
+    park_words/how_much.txt. It used to default to a literal 0.9 -- one of
+    THREE copies of that number (this, SETTLED_AFFECTION, and the top of
+    _mood_word_for), which had to agree by hand and which nothing checked.
+    A caller may still pass its own.
+    """
+    if threshold is None:
+        threshold = ladder_floor("affection", "beloved")
     return cat.get("affection", 0) >= threshold
 
 
@@ -6645,10 +6824,7 @@ def _bond_key(keeper):
 def bond_tier(value):
     """The stable KEY for a bond value ('beloved', 'stranger', ...). Use this
     for comparisons; it never changes when the player rewords the labels."""
-    for floor, key in BOND_TIERS:
-        if value >= floor:
-            return key
-    return BOND_STRANGER
+    return ladder_rung("bonds", value)
 
 
 def bond_word(value):
