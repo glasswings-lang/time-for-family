@@ -116,15 +116,21 @@ SURFACED = {
     # are now derived from this table rather than hand-written beside it, so
     # the two cannot drift.
     #
-    # Said plainly, because this registry is where a half-finished job would
-    # hide: what a park CAN do is rename all six. What it still CANNOT do is
-    # ADD one -- 'grandparent' is one row, but the row goes in Python. Moving
-    # FAMILY_TIERS into a file of its own is the remaining half of item 3 in
-    # docs/design/what-survives-without-a-model.md, and the table shape landed
-    # first because it is what makes that move small and safe.
+    # This entry said "the SET is still code" for exactly one day. It isn't
+    # now: FAMILY_TIERS is the SEED for park_words/family.txt, the file is
+    # generated from it, and family_tiers() reads the file back. Adding a
+    # grandparent is four lines in a text file and takes effect next turn.
+    # Left as a correction rather than a quiet edit, because this registry is
+    # where a half-finished job would hide.
     "tff_play_core.py:FAMILY_TIERS":
-        "park_words/describing.txt (call a ... = your word); the SET is still "
-        "code -- see the note here",
+        "park_words/family.txt (the set, the order, and how each is "
+        "recognised); the words it prints "
+        "are park_words/describing.txt (call a ... = your word)",
+    "tff_play_core.py:FAMILY_HANDLES":
+        "park_words/family.txt (the words it lists in its own header)",
+    "tff_vocab.py:FAMILY_FIELD_WORDS":
+        "park_words/family_fields.txt (via the same field_words helper "
+        "needs_fields.txt uses)",
     "tff_play_core.py:_METER_LEVEL_KEYS":
         "park_words/meters.txt (call a ... = your word)",
     "tff_vocab.py:TIME_LABELS":

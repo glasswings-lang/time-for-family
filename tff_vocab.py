@@ -1810,6 +1810,18 @@ def setting_labels(vocab_dir, seed=True):
 # in it are its, like every other word in the game. Hard-coding them would have
 # locked the ONE feature whose whole point is that nothing is locked in code --
 # caught by vocab_surfacing_smoke on the first run, which is what it is for.
+FAMILY_FIELD_WORDS = {
+    # The two lines under a relation in park_words/family.txt. Surfaced for the
+    # same reason NEED_FIELD_WORDS was: vocab_surfacing_smoke caught these
+    # hard-coded, and the one feature whose whole point is that nothing is
+    # locked in code must not ship with its own vocabulary locked in code. A
+    # park playing in another language turns the English off and adds its own,
+    # and family.txt reads in that language.
+    "mine": ("this one", "this", "this animal"),
+    "theirs": ("the other", "the other one", "other", "the other animal"),
+}
+
+
 NEED_FIELD_WORDS = {
     "verb_present": ("you say", "you call it", "the word for doing it"),
     "verb_past": ("they say", "the park says", "done word"),
@@ -1827,6 +1839,8 @@ _FIELD_SETS = {
              "a room type", "change the pond's slots"),
     "need": ("needs_fields.txt", NEED_FIELD_WORDS,
              "a need", "you say: brush"),
+    "family": ("family_fields.txt", FAMILY_FIELD_WORDS,
+               "a relation", "this one: parents"),
 }
 
 

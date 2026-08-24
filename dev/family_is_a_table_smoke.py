@@ -131,13 +131,13 @@ def main():
         # Grandparent, exactly as it would really be written: a field compare
         # between two creatures in hand, no tree-walking.
         C.FAMILY_TIERS = original[:-1] + (
-            ("grandparent", ("same", "grandparent_pair_id", "pair_id"),
+            ("grandparent", "grandparents", "couple",
              "call a grandparent", "call two or more grandparents"),
         ) + original[-1:]
 
         gran = who(id="gran", name="Gran", pair_id="P0")
         kid2 = who(id="kid2", name="Kid2", parent_pair_id="P1",
-                   grandparent_pair_id="P0")
+                   grandparent_pair_ids=["P0"])
 
         # Paired with the stranger, so "it said grandparent" can't be a
         # function that returns the last thing it looked at.
@@ -204,6 +204,79 @@ def main():
           f"fields per pair ({per_pair:.1f}), not a sweep of the crowd -- and "
           f"it read something, so the counter is live",
           f"{reads['n']} reads over {len(crowd)} pairs")
+
+    print("\nand the table is a file you can open")
+    tff_play.command(str(tmp / "park.json"), "look")   # seeds the word files
+    fam = tmp / "family.txt"
+    shipped = fam.read_text(encoding="utf-8") if fam.exists() else ""
+    check("this one: parents" in shipped and "Parent" in shipped
+          and "grandparents   the couples that had their parents" in shipped,
+          "family.txt is seeded into park_words -- written OUT of the table, "
+          "so file and code cannot disagree, and it LISTS the words you may "
+          "use, so nobody has to guess what is allowed")
+
+    check("Cousin" in shipped and "this one: grandparents" in shipped,
+          "and it carries a worked example of a relation the park does NOT "
+          "ship, so the way to invent one is on the page rather than in "
+          "somebody's head")
+
+    def rewrite(extra):
+        fam.write_text(shipped.replace("\n\nClose to", extra + "\n\n\nClose to"),
+                       encoding="utf-8")
+
+    rewrite("\n\nGrandparent\nthis one: grandparents\nthe other: couple")
+    gp = who(id="gp", name="Gran", pair_id="P0")
+    sprout = who(id="gk", name="Sprout", parent_pair_id="P1",
+                 grandparent_pair_ids=["P0"])
+    check("grandparent" in C.family_tier_keys()
+          and tff_play._relation_tier(sprout, gp) == "grandparent"
+          and tff_play._relation_tier(sprout, stranger) == "close to",
+          "four lines added to family.txt give the park a grandparent on the "
+          "NEXT turn with no restart -- and a stranger still falls through, so "
+          "the row matched the right animal and not everyone",
+          C.family_tier_keys())
+
+    # The one that proves the engine stopped deciding what a relation IS.
+    # Cousin is not a shipped row, has no code anywhere, and is written here
+    # exactly as the file's own example says to write it.
+    rewrite("\n\nCousin\nthis one: grandparents\nthe other: grandparents")
+    one = who(id="c1", parent_pair_id="PA", grandparent_pair_ids=["G1", "G2"])
+    two = who(id="c2", parent_pair_id="PB", grandparent_pair_ids=["G1", "G9"])
+    check(tff_play._relation_tier(one, two) == "cousin"
+          and tff_play._relation_tier(kid, sib) == "sibling"
+          and tff_play._relation_tier(one, stranger) == "close to",
+          "COUSIN -- a relation with no code behind it anywhere -- works from "
+          "the file alone, while real siblings still read as siblings and an "
+          "unrelated animal still falls through",
+          C.family_tier_keys())
+
+    # Strict where being wrong would quietly rewrite whose family is whose.
+    rewrite("\n\nVibes\nthis one: vibes\nthe other: vibes")
+    check("vibes" not in C.family_tier_keys()
+          and "partner" in C.family_tier_keys(),
+          "a word the park cannot actually take off a creature DROPS that "
+          "entry rather than guessing, while the rest of the file still "
+          "loads -- one bad line does not cost you the others",
+          C.family_tier_keys())
+
+    # An unreadable file must never leave a park unable to say who anyone is.
+    fam.write_text("# nothing but a comment\n", encoding="utf-8")
+    check(C.family_tier_keys() == ("partner", "friend", "parent", "child",
+                                   "sibling", "close to")
+          and tff_play._relation_tier(kid, mate) == "partner",
+          "a file with nothing in it falls back to the shipped six and the "
+          "park goes on answering -- proved by resolving one, so this is not "
+          "an empty list read back as a match",
+          C.family_tier_keys())
+
+    print("\na baby is born knowing who its grandparents are")
+    # The ids those rows read have to be STAMPED at birth, or every one of
+    # them is a rule about something nothing carries.
+    src = (ROOT / "tff_engine.py").read_text(encoding="utf-8")
+    check("grandparent_pair_ids" in src and '"parent_pair_id": pair_id' in src,
+          "births stamp grandparent_pair_ids alongside parent_pair_id, so a "
+          "grandparent or a cousin stays a set overlap and is never a walk "
+          "back up the family tree")
 
     print()
     if _failures:

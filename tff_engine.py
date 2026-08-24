@@ -4009,6 +4009,21 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
             "sex": sex,
             "parent_pair_id": pair_id,
             "parent_ids": list(parent_ids),
+            # Both grandparent couples, one behind each parent. Stamped at
+            # birth rather than worked out later, and that is the whole point:
+            # a room in the real park holds 8,210 creatures and the "who is
+            # here with them" line asks who everyone is to everyone, so a
+            # grandparent that had to be FOUND by walking back up the family
+            # would be quadratic in that room -- the bonding-clock mistake
+            # (171,976 timers, a 10.3 MB save). Two ids on the newborn make it
+            # a field compare forever after.
+            #
+            # Nothing shows this yet: `grandparent` is not a shipped row in
+            # park_words/family.txt. Adding those four lines is what turns it
+            # on, and this is what makes adding them work.
+            "grandparent_pair_ids": [
+                p for p in (c.get("parent_pair_id") for c in pair_creatures)
+                if p],
             "description": random_description(pair_species, colors=baby_colors),
         }
         if baby_colors:

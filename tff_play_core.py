@@ -117,6 +117,8 @@ __all__ = [
     # raises NameError -- the failure that hit 39 of 57 smokes when this
     # module was first split out.
     "FAMILY_TIERS", "relation_tier", "family_tier_keys",
+    "FAMILY_HANDLES", "handle_ids", "family_tiers", "_vocab_family_path",
+    "_family_template", "_parse_family_text",
     "label_line_keys", "meter_level_labels", "_meter_level_key",
     "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
@@ -1404,57 +1406,280 @@ _DESCRIBING_KIND = {
 # moment this lands. An explicit line can't do that, and it tops up into an
 # existing park cleanly because "call a baby" is a key that file has never
 # seen.
+FAMILY_HANDLES = ("couple", "parents", "grandparents", "friends",
+                  "themselves", "anyone")
+"""The handful of ids you can take off a creature, by name.
+
+This is the whole vocabulary of relatedness. Everything the park can say about
+who two animals are to each other is one of these on one animal matched
+against one of these on the other -- so `family.txt` never mentions a field
+name, and a park can invent a relation nobody shipped.
+
+An earlier draft had eight fixed SENTENCES here instead ("the other one is in
+the couple that had them"). They read beautifully and they were a menu: you
+could name a relation and could not invent a way of being related, because the
+eight were mine. Moss, 2026-08-24: *"the brauder thinggy was, get as much out
+of code as possible so the engin does minimul shit."* The eight turned out to
+be combinations of three, which is why this list is short and the rule below is
+one line.
+"""
+
+
+def handle_ids(cat, handle):
+    """The ids `handle` names on this creature, as a set.
+
+    Everything is a SET, including the ones that can only ever hold one id.
+    That is what makes the matching rule a single line and what lets
+    `grandparents` -- of which there are two, one behind each parent -- work
+    without a case of its own.
+    """
+    if handle == "couple":
+        return {cat.get("pair_id")} - {None, ""}
+    if handle == "parents":
+        return {cat.get("parent_pair_id")} - {None, ""}
+    if handle == "grandparents":
+        return set(cat.get("grandparent_pair_ids") or ()) - {None, ""}
+    if handle == "friends":
+        return set(cat.get("friends") or ())
+    if handle == "themselves":
+        return {cat.get("id")} - {None, ""}
+    return set()
+
+
 FAMILY_TIERS = (
-    # key          test                                    one                        more than one
-    ("partner",  ("same", "pair_id", "pair_id"),
+    # key          this one        the other       one                      more than one
+    ("partner",      "couple",       "couple",
      "call a partner", "call two or more partners"),
-    ("friend",   ("friends",),
+    ("friend",       "friends",      "themselves",
      "call a friend", "call two or more friends"),
-    ("parent",   ("same", "parent_pair_id", "pair_id"),
+    ("parent",       "parents",      "couple",
      "call a parent", "call two or more parents"),
-    ("child",    ("same", "pair_id", "parent_pair_id"),
+    ("child",        "couple",       "parents",
      "call a child", "call two or more children"),
-    ("sibling",  ("same", "parent_pair_id", "parent_pair_id"),
+    ("sibling",      "parents",      "parents",
      "call a sibling", "call two or more siblings"),
-    ("close to", ("anyone",),
+    ("close to",     "anyone",       "anyone",
      "call anyone else close", "call two or more others close"),
 )
-"""Who someone can BE to someone else -- the set, in one place.
+"""Who someone can BE to someone else -- the set, and the order.
 
-Until now this was six `if`s in `_relation_tier` plus its words in four more
-places here, so a park could rename 'sibling' freely and could never have a
-grandparent. Adding one meant editing five spots in Python, which is the wall
-`docs/design/what-survives-without-a-model.md` names: the words are Moss's,
-the SET was not.
+The seed for `park_words/family.txt`; the file is written out of this and read
+back by `family_tiers()`, so the two cannot disagree.
 
-Read in order, and the order is the rule: your partner is your partner even if
-they are also somehow family.
+Read in order, and the order IS the rule: your partner is your partner even if
+they are also somehow family. `close to` uses `anyone`, which matches
+everybody, so it must stay last.
 
-Three kinds of test, and only three, on purpose:
+**Every row is a set overlap between the two creatures already in hand.** That
+is a constraint, not a style. A room in the real park holds **8,210
+creatures** and `_company_summary` asks who each companion is, so a relation
+that had to go LOOKING -- climbing a family tree to find a grandparent --
+would be quadratic in that room. That is the bonding-clock mistake exactly: a
+timer per couple in a room of 837 gave 171,976 of them and a 10.3 MB save. The
+sets here hold at most two ids, off the two animals being compared.
 
-* `("same", mine, theirs)` -- the field `mine` on me is set, and the field
-  `theirs` on them equals it. All four family tiers are this one shape, which
-  is why a table works at all;
-* `("friends",)` -- they are in my friends list;
-* `("anyone",)` -- the fallback, and it must come last.
-
-**Every test is a field compare between two creatures already in hand.** That
-is a hard constraint rather than a stylistic one. A room in the real park holds
-**8,210 creatures**, and `_company_summary` asks this question once per
-companion, so anything that had to go LOOKING -- walking up a family tree to
-work out a grandparent -- would be quadratic in a room that size. That is the
-mistake the bonding clock already made once: a timer per couple in a room of
-837 produced 171,976 of them and a 10.3 MB save.
-
-So a new relation is affordable exactly when it can be answered from fields the
-two creatures already carry. `grandparent` becomes one row here the moment
-births stamp a grandparent pair id, and costs nothing extra at read time.
+Grandparents and cousins need no code: births stamp `grandparent_pair_ids`, so
+`grandparents ↔ couple` and `grandparents ↔ grandparents` are rows somebody can
+write in the file tonight.
 """
 
 
 def family_tier_keys():
     """Just the keys, in order."""
-    return tuple(row[0] for row in FAMILY_TIERS)
+    return tuple(row[0] for row in family_tiers())
+
+
+def _vocab_family_path():
+    return _vocab_dir() / "family.txt"
+
+
+_FAMILY_EXAMPLE = """\
+# A worked example, because this is the whole idea:
+#
+#     Parent
+#     this one: parents
+#     the other: couple
+#
+# Read it as a question the park asks about two animals stood together:
+#
+#     "Is the couple that had THIS ONE the same couple THE OTHER is in?"
+#
+# If yes, the other one is this one's parent. That is all a parent is.
+#
+# Now change one word:
+#
+#     Sibling
+#     this one: parents
+#     the other: parents
+#
+#     "Were they both had by the same couple?" -- that is a sibling.
+#
+# And one the park does not ship, which you can add today:
+#
+#     Cousin
+#     this one: grandparents
+#     the other: grandparents
+#
+#     "Do they share a grandparent couple?" -- that is a cousin.
+#     Put it AFTER Sibling, or brothers and sisters would match it first.
+"""
+
+
+def _family_template():
+    """Seed body for family.txt, written OUT of FAMILY_TIERS.
+
+    Generated rather than typed, for the same reason describing.txt is: a
+    relation added to the table shows up in a new park's file by itself, and a
+    relation added to the FILE is read back by `family_tiers()`. Both
+    directions, which is the rule a word file lives or dies by.
+    """
+    out = [
+        "# Who someone can be to someone else.",
+        "#",
+        "# When the park says who is in a room with an animal, it works out",
+        "# what each of them is TO that animal -- their partner, their",
+        "# sibling, someone they are simply close to. This file is that list.",
+        "#",
+        "# Two animals are involved, so the lines have to tell them apart:",
+        "#",
+        "#     this one    the animal being described",
+        "#     the other   whoever is stood there with them",
+        "#",
+    ]
+    out += _FAMILY_EXAMPLE.rstrip("\n").splitlines()
+    out += [
+        "#",
+        "# The words you can put on either line:",
+        "#",
+        "#     couple         the pair they are in now",
+        "#     parents        the couple that had them",
+        "#     grandparents   the couples that had their parents (two of them)",
+        "#     friends        everyone on their friends list",
+        "#     themselves     just them",
+        "#     anyone         matches anybody -- only useful as the catch-all",
+        "#",
+        "# The park reads these top to bottom and STOPS at the first that",
+        "# fits, so the order matters. Keep the catch-all last.",
+        "#",
+        "# Each one is a name, then its two lines. TWO blank lines between",
+        "# them. Delete any you do not want. Rewrite any you do.",
+        "#",
+        "# The names here are the park's own; the WORDS it prints for them",
+        "# are in describing.txt.",
+        "",
+    ]
+    for key, mine, theirs, _one, _many in FAMILY_TIERS:
+        out.append("")
+        out.append(key[:1].upper() + key[1:])
+        out.append("this one: " + mine)
+        out.append("the other: " + theirs)
+        out.append("")
+    return "\n".join(out).strip() + "\n"
+
+
+def _family_field_words():
+    """{the words down the left of family.txt: which side they mean}.
+
+    The same generic helper needs.txt uses -- `field_words(dir, "family")` over
+    park_words/family_fields.txt -- rather than a table of its own. Reuse
+    matters here beyond tidiness: a fourth bespoke reader is the thing this
+    whole area is being redesigned to stop.
+    """
+    try:
+        import tff_vocab
+        typed, _labels = tff_vocab.field_words(_vocab_dir(), "family")
+        return typed
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        return {w: k
+                for k, ws in tff_vocab.FAMILY_FIELD_WORDS.items() for w in ws}
+
+
+def _parse_family_text(text):
+    """Read family.txt back into rows shaped like FAMILY_TIERS.
+
+    Forgiving where a person is careless -- comments, odd spacing, any number
+    of blank lines between entries, 'the other one' as well as 'the other'
+    (the file says one thing in its prose and another in its lines, and both
+    should work). Strict where being wrong would quietly rewrite whose family
+    is whose: a handle the park does not know DROPS that entry rather than
+    guessing, because a relation that silently matched the wrong thing would
+    rename people's families with nothing to say why.
+
+    Returns [] if nothing usable came out, and the caller keeps the shipped
+    table -- an unreadable file must never leave a park with no way to say who
+    anyone is.
+    """
+    rows, name, mine, theirs = [], None, None, None
+
+    def flush():
+        if name and mine in FAMILY_HANDLES and theirs in FAMILY_HANDLES:
+            low = name.strip().lower()
+            rows.append((low, mine, theirs,
+                         "call a " + low, "call two or more " + low + "s"))
+
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            if not line:
+                flush()
+                name, mine, theirs = None, None, None
+            continue
+        if ":" in line:
+            label, _, value = line.partition(":")
+            label = " ".join(label.strip().lower().split())
+            value = value.strip().lower()
+            # The words down the LEFT are the player's too, from
+            # park_words/family_fields.txt via the same helper needs.txt uses.
+            # They were a pair of hard-coded tuples here and
+            # vocab_surfacing_smoke caught them, which is exactly the mistake
+            # that ratchet exists for: the one feature whose whole point is
+            # that nothing is locked in code shipping with its own vocabulary
+            # locked in code. A park in another language turns the English off
+            # and its family.txt reads in that language.
+            field = _family_field_words().get(label)
+            if field == "mine":
+                mine = value
+            elif field == "theirs":
+                theirs = value
+            continue
+        if name is None:
+            name = line
+    flush()
+    # A shipped row keeps its hand-written line keys, so a park that already
+    # reworded 'call two or more children' in describing.txt is not silently
+    # moved onto 'call two or more childs'.
+    shipped = {r[0]: r for r in FAMILY_TIERS}
+    return [(r[0], r[1], r[2]) + shipped[r[0]][3:]
+            if r[0] in shipped else r for r in rows]
+
+
+_FAMILY_CACHE = {}
+
+
+def family_tiers():
+    """The relation table -- from family.txt when it is readable, else the
+    shipped FAMILY_TIERS.
+
+    mtime-cached like every other word file, so an edit takes effect next turn
+    with no restart. The cache matters more here than most: 8,210 creatures in
+    one room, and this is asked once per companion.
+    """
+    path = _vocab_family_path()
+    try:
+        stamp = path.stat().st_mtime
+    except OSError:
+        return FAMILY_TIERS
+    hit = _FAMILY_CACHE.get(str(path))
+    if hit and hit[0] == stamp:
+        return hit[1]
+    try:
+        rows = _parse_family_text(path.read_text(encoding="utf-8"))
+    except OSError:
+        rows = []
+    out = tuple(rows) if rows else FAMILY_TIERS
+    _FAMILY_CACHE[str(path)] = (stamp, out)
+    return out
 
 
 def relation_tier(cat, other, friend_ids=None):
@@ -1466,25 +1691,17 @@ def relation_tier(cat, other, friend_ids=None):
     vanish from the 'Here with them:' line -- a rename that deletes people from
     a sentence with nothing to say why.
 
-    `friend_ids` lets a caller that is about to ask about many companions read
-    the friends list once instead of once per companion.
+    **One rule, for every relation there is or ever will be:** take the ids
+    each side names and see whether they overlap. `anyone` overlaps nothing,
+    so it is handled as the catch-all it is.
     """
-    for key, test, _one, _many in FAMILY_TIERS:
-        kind = test[0]
-        if kind == "same":
-            mine = cat.get(test[1])
-            if mine and other.get(test[2]) == mine:
-                return key
-        elif kind == "friends":
-            ids = friend_ids
-            if ids is None:
-                import tff_engine
-                ids = tff_engine.friends_of(cat)
-            if other.get("id") in ids:
-                return key
-        elif kind == "anyone":
+    for key, mine, theirs, _one, _many in family_tiers():
+        if mine == "anyone" or theirs == "anyone":
             return key
-    return FAMILY_TIERS[-1][0]
+        if handle_ids(cat, mine) & handle_ids(other, theirs):
+            return key
+    rows = family_tiers()
+    return rows[-1][0] if rows else "close to"
 
 
 _LABEL_LINE_KEYS = {
@@ -1534,9 +1751,15 @@ def label_line_keys():
     for the line keys without restarting anything.
     """
     keys = dict(_LABEL_LINE_KEYS)
-    for row in FAMILY_TIERS:
-        keys[row[2]] = ("kin", row[0])
-        keys[row[3]] = ("kin_many", row[0])
+    for row in family_tiers():
+        # A row is (key, this-one handle, the-other handle, one, more-than-one)
+        # -- unpacked by name rather than indexed, because indexing is what
+        # went wrong when the handles were added and the two line keys shifted
+        # along by one. The symptom was 'call a grandparent' filling the PLURAL
+        # slot, which reads like a wiring bug and is really an off-by-one.
+        _key, _mine, _theirs, _one, _many = row
+        keys[_one] = ("kin", _key)
+        keys[_many] = ("kin_many", _key)
     return keys
 
 _DEFAULT_LABELS = {
@@ -1567,7 +1790,7 @@ def describing_labels():
     # usable the moment it exists -- it reads 'grandparent' until somebody
     # gives it a nicer word in describing.txt, rather than raising KeyError on
     # the line that lists who is in the room with you.
-    for key, _test, _one, _many in FAMILY_TIERS:
+    for key, _mine, _theirs, _one, _many in family_tiers():
         labels.setdefault(("kin", key), key)
         labels.setdefault(("kin_many", key), key + "s")
     _keys = label_line_keys()
@@ -2187,6 +2410,7 @@ def _seed_all_word_files():
     _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
     _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
     _seed_file(_vocab_describing_path(), _describing_template())
+    _seed_file(_vocab_family_path(), _family_template())
     _seed_file(_vocab_dir() / "turning_on.txt", tff_vocab._on_words_seed())
     _seed_file(_vocab_dir() / "mute_targets.txt", tff_vocab._mute_targets_seed())
     # Seeded here with the rest, not lazily: 'help' may not be typed for many
@@ -2252,7 +2476,15 @@ def _seed_all_word_files():
                     # the verb, and took its top-up snapshot that late too.
                     tff_vocab.setting_words,
                     lambda d: tff_vocab.field_words(d, "critter"),
-                    lambda d: tff_vocab.field_words(d, "room")):
+                    lambda d: tff_vocab.field_words(d, "room"),
+                    # family_fields.txt, for the same reason settings.txt is
+                    # here. It is only read when something parses family.txt,
+                    # which may be many turns in -- and a file that takes its
+                    # top-up snapshot that late records a LATER shipment as
+                    # "always been there" and swallows it in silence. Caught by
+                    # dev/text_top_up_smoke.py the first time this shipped
+                    # lazily, which is exactly what that smoke is for.
+                    lambda d: tff_vocab.field_words(d, "family")):
         try:
             _reader(_vd)
         except Exception:
