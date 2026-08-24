@@ -111,7 +111,13 @@ __all__ = [
     "_prefer_occupied_pairs", "_read_word_map", "_render_page",
     "_resolve_action_meaning", "_resolve_room", "_resolve_species",
     "_room_types_template", "_say", "_seed_all_word_files",
-    "describing_labels", "meter_level_labels", "_meter_level_key",
+    "describing_labels",
+    # The relation SET, its walker, and its keys. Without these three in
+    # __all__ the star-import brings across nothing and _relation_tier
+    # raises NameError -- the failure that hit 39 of 57 smokes when this
+    # module was first split out.
+    "FAMILY_TIERS", "relation_tier", "family_tier_keys",
+    "label_line_keys", "meter_level_labels", "_meter_level_key",
     "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
     "_species_id_only", "_species_word", "_species_word_plural",
@@ -1398,6 +1404,89 @@ _DESCRIBING_KIND = {
 # moment this lands. An explicit line can't do that, and it tops up into an
 # existing park cleanly because "call a baby" is a key that file has never
 # seen.
+FAMILY_TIERS = (
+    # key          test                                    one                        more than one
+    ("partner",  ("same", "pair_id", "pair_id"),
+     "call a partner", "call two or more partners"),
+    ("friend",   ("friends",),
+     "call a friend", "call two or more friends"),
+    ("parent",   ("same", "parent_pair_id", "pair_id"),
+     "call a parent", "call two or more parents"),
+    ("child",    ("same", "pair_id", "parent_pair_id"),
+     "call a child", "call two or more children"),
+    ("sibling",  ("same", "parent_pair_id", "parent_pair_id"),
+     "call a sibling", "call two or more siblings"),
+    ("close to", ("anyone",),
+     "call anyone else close", "call two or more others close"),
+)
+"""Who someone can BE to someone else -- the set, in one place.
+
+Until now this was six `if`s in `_relation_tier` plus its words in four more
+places here, so a park could rename 'sibling' freely and could never have a
+grandparent. Adding one meant editing five spots in Python, which is the wall
+`docs/design/what-survives-without-a-model.md` names: the words are Moss's,
+the SET was not.
+
+Read in order, and the order is the rule: your partner is your partner even if
+they are also somehow family.
+
+Three kinds of test, and only three, on purpose:
+
+* `("same", mine, theirs)` -- the field `mine` on me is set, and the field
+  `theirs` on them equals it. All four family tiers are this one shape, which
+  is why a table works at all;
+* `("friends",)` -- they are in my friends list;
+* `("anyone",)` -- the fallback, and it must come last.
+
+**Every test is a field compare between two creatures already in hand.** That
+is a hard constraint rather than a stylistic one. A room in the real park holds
+**8,210 creatures**, and `_company_summary` asks this question once per
+companion, so anything that had to go LOOKING -- walking up a family tree to
+work out a grandparent -- would be quadratic in a room that size. That is the
+mistake the bonding clock already made once: a timer per couple in a room of
+837 produced 171,976 of them and a 10.3 MB save.
+
+So a new relation is affordable exactly when it can be answered from fields the
+two creatures already carry. `grandparent` becomes one row here the moment
+births stamp a grandparent pair id, and costs nothing extra at read time.
+"""
+
+
+def family_tier_keys():
+    """Just the keys, in order."""
+    return tuple(row[0] for row in FAMILY_TIERS)
+
+
+def relation_tier(cat, other, friend_ids=None):
+    """WHICH relation `other` is to `cat` -- the internal tier, never the word.
+
+    Deliberately separate from the word for it: the caller used to group
+    companions by the WORD and look each group up by the English name of the
+    tier, so renaming 'partner' in describing.txt made every partner silently
+    vanish from the 'Here with them:' line -- a rename that deletes people from
+    a sentence with nothing to say why.
+
+    `friend_ids` lets a caller that is about to ask about many companions read
+    the friends list once instead of once per companion.
+    """
+    for key, test, _one, _many in FAMILY_TIERS:
+        kind = test[0]
+        if kind == "same":
+            mine = cat.get(test[1])
+            if mine and other.get(test[2]) == mine:
+                return key
+        elif kind == "friends":
+            ids = friend_ids
+            if ids is None:
+                import tff_engine
+                ids = tff_engine.friends_of(cat)
+            if other.get("id") in ids:
+                return key
+        elif kind == "anyone":
+            return key
+    return FAMILY_TIERS[-1][0]
+
+
 _LABEL_LINE_KEYS = {
     "call a baby": ("stage", "baby"),
     "call an adult": ("stage", "adult"),
@@ -1409,24 +1498,14 @@ _LABEL_LINE_KEYS = {
     # Who someone is to someone else, and which sex they are. Same story:
     # describing.txt took your words for these going in and answered in its
     # own coming out.
-    "call a partner": ("kin", "partner"),
-    "call a friend": ("kin", "friend"),
-    "call a parent": ("kin", "parent"),
-    "call a child": ("kin", "child"),
-    "call a sibling": ("kin", "sibling"),
-    "call anyone else close": ("kin", "close to"),
+    # The kin lines are GENERATED from FAMILY_TIERS below --
+    # see the update() after this dict.
     "call a male": ("sex", "male"),
     "call a female": ("sex", "female"),
     # And the same six for MORE than one of them. The 'Here with them:' line
     # needs a plural, and until now it carried its own copy of all six words
     # in code -- so renaming a partner in this file moved what one creature
     # was CALLED and left the line listing them saying 'partner' anyway.
-    "call two or more partners": ("kin_many", "partner"),
-    "call two or more friends": ("kin_many", "friend"),
-    "call two or more parents": ("kin_many", "parent"),
-    "call two or more children": ("kin_many", "child"),
-    "call two or more siblings": ("kin_many", "sibling"),
-    "call two or more others close": ("kin_many", "close to"),
     # The words a GROUP is called by when the park says a group back to you:
     # 'all the lonely adult cats', 'all the bonded ones'. The singulars above
     # were already yours; these were the plural and the catch-all nouns, in
@@ -1438,6 +1517,28 @@ _LABEL_LINE_KEYS = {
     "call a bunch of them": ("group", "ones"),
     "call any creature at all": ("group", "creatures"),
 }
+
+
+def label_line_keys():
+    """{the describing.txt line: the slot it fills}, kin rows included.
+
+    Derived ON EVERY CALL rather than stamped into `_LABEL_LINE_KEYS` at
+    import. The kin half comes from FAMILY_TIERS, and generating it once at
+    import would mean a change to that table needed a RESTART to be seen --
+    which is the wrong shape for this project twice over. Every other word file
+    here is mtime-cached and takes effect next turn, and FAMILY_TIERS is headed
+    for a file of its own; wiring it up at import would quietly make that
+    impossible later, in a way whose only symptom is an edit that does nothing.
+
+    Caught by dev/family_is_a_table_smoke.py, which swaps the table and asks
+    for the line keys without restarting anything.
+    """
+    keys = dict(_LABEL_LINE_KEYS)
+    for row in FAMILY_TIERS:
+        keys[row[2]] = ("kin", row[0])
+        keys[row[3]] = ("kin_many", row[0])
+    return keys
+
 _DEFAULT_LABELS = {
     ("stage", "baby"): "baby", ("stage", "adult"): "adult",
     ("stage", "elder"): "elder",
@@ -1461,8 +1562,17 @@ def describing_labels():
     """{(kind, tier): the word to print}, from describing.txt over the
     shipped defaults. Never empty -- an absent or blanked line keeps ours."""
     labels = dict(_DEFAULT_LABELS)
+    # A relation added to FAMILY_TIERS without a shipped word here still has to
+    # PRINT as something. Falling back to the tier's own key means a new row is
+    # usable the moment it exists -- it reads 'grandparent' until somebody
+    # gives it a nicer word in describing.txt, rather than raising KeyError on
+    # the line that lists who is in the room with you.
+    for key, _test, _one, _many in FAMILY_TIERS:
+        labels.setdefault(("kin", key), key)
+        labels.setdefault(("kin_many", key), key + "s")
+    _keys = label_line_keys()
     for word, value in (_read_word_map(_vocab_describing_path()) or []):
-        slot = _LABEL_LINE_KEYS.get(word)
+        slot = _keys.get(word)
         if slot and value:
             labels[slot] = value
     return labels
@@ -1511,7 +1621,7 @@ def _describing_template():
         "#   e.g.   call a baby = wee one",
     ]
     lines += ["%s = %s" % (line_key, _DEFAULT_LABELS[slot])
-              for line_key, slot in _LABEL_LINE_KEYS.items()]
+              for line_key, slot in label_line_keys().items()]
     lines += ["#", "# --- your own words go below ---",
               "#   e.g.   wee ones = baby", ""]
     return "\n".join(lines)

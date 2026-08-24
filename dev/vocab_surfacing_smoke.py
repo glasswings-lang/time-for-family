@@ -111,6 +111,20 @@ SURFACED = {
     # teach it 'wee = baby' and every reply still said "baby".
     "tff_play_core.py:_LABEL_LINE_KEYS":
         "park_words/describing.txt (call a ... = your word)",
+    # The relation SET, and the line keys it generates. Every word in here is
+    # renameable in describing.txt today -- the kin rows of _LABEL_LINE_KEYS
+    # are now derived from this table rather than hand-written beside it, so
+    # the two cannot drift.
+    #
+    # Said plainly, because this registry is where a half-finished job would
+    # hide: what a park CAN do is rename all six. What it still CANNOT do is
+    # ADD one -- 'grandparent' is one row, but the row goes in Python. Moving
+    # FAMILY_TIERS into a file of its own is the remaining half of item 3 in
+    # docs/design/what-survives-without-a-model.md, and the table shape landed
+    # first because it is what makes that move small and safe.
+    "tff_play_core.py:FAMILY_TIERS":
+        "park_words/describing.txt (call a ... = your word); the SET is still "
+        "code -- see the note here",
     "tff_play_core.py:_METER_LEVEL_KEYS":
         "park_words/meters.txt (call a ... = your word)",
     "tff_vocab.py:TIME_LABELS":

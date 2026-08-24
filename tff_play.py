@@ -310,19 +310,13 @@ def _relation_tier(cat, other):
     by the English name of the tier, so renaming 'partner' in describing.txt
     made every partner silently vanish from the 'Here with them:' line -- a
     rename that deletes people from a sentence, with nothing to say why.
+
+    The six tiers used to be six `if`s right here, with their words in four
+    more places in tff_play_core -- so a park could rename 'sibling' freely and
+    could never have a grandparent. The SET lives in
+    `tff_play_core.FAMILY_TIERS` now, read in order, and this walks it.
     """
-    if cat.get("pair_id") and other.get("pair_id") == cat.get("pair_id"):
-        return "partner"
-    if other.get("id") in tff_engine.friends_of(cat):
-        return "friend"
-    mine_parent = cat.get("parent_pair_id")
-    if mine_parent and other.get("pair_id") == mine_parent:
-        return "parent"
-    if cat.get("pair_id") and other.get("parent_pair_id") == cat.get("pair_id"):
-        return "child"
-    if mine_parent and other.get("parent_pair_id") == mine_parent:
-        return "sibling"
-    return "close to"
+    return relation_tier(cat, other)
 
 
 def _relation_to(cat, other):
