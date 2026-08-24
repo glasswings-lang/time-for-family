@@ -60,7 +60,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # its own. tff_play_authoring.py was added 2026-08-22 for that reason: the
 # split took six registered lists out of sight in one move.
 SCANNED = (
-    "tff_play.py", "tff_play_authoring.py",
+    # tff_rules.py was missed when it landed (2026-08-24) and tff_play_turn.py
+    # was missed the same day -- both exactly the "sneakiest way" this
+    # docstring warns about, both caught by the ghost check rather than by
+    # anybody remembering. Two new modules in one day, two omissions.
+    "tff_play.py", "tff_play_authoring.py", "tff_play_turn.py", "tff_rules.py",
     "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
     "tff_species_author.py", "tff_room_author.py", "tff_server.py",
     "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
@@ -270,7 +274,7 @@ INTERNAL = {
     # stashes its catch-up results under, read to tell "the world moved on the
     # way past" from "only the clock did" -- which decides whether a read-only
     # turn may defer its write. Nobody types them and nobody reads them.
-    "tff_play.py:_WORLD_MOVED_KEYS": "save-state keys, not player words",
+    "tff_play_turn.py:_WORLD_MOVED_KEYS": "save-state keys, not player words",
     # Which walkthrough QUESTION is open, not anything anyone types. These are
     # the questions whose answer is a word of the player's own choosing, where
     # a bare verb is an answer rather than a command.

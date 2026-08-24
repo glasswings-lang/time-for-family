@@ -64,6 +64,12 @@ import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
 import tff_play_core
 import tff_rules
+# The park for the length of one turn, and when to write it back.
+# Lives BELOW every verb so nothing has to reach back up for it.
+import tff_play_turn
+from tff_play_turn import (_load, _save, _save_later,
+                           _save_time_later,
+                           _flush_deferred_saves, flush_park)
 
 
 # Affection granted per creature by the typed care/pet verbs, split so a
@@ -86,199 +92,30 @@ _MASS_CARE_AFFECTION = 0.10  # per creature in a room / species / everyone care
 # command() empties this on the way in and on the way out, so no turn can ever
 # see a park older than itself, and a heartbeat's changes land on the next
 # command exactly as they always did.
-_LOADED = {}
-_LOAD_DEPTH = 0
 
 
-def _load(save_path):
-    """Load the save at `save_path`, advancing real time so the world stays
-    alive between turns. Returns the state dict -- the SAME one for the rest of
-    this command.
-
-    This is the hot spot of the whole text layer: it parses the save and walks
-    every creature in it. The six per-player pending-state checks (is this
-    player mid-edit? mid-walkthrough? owed a did-you-mean?) each called it just
-    to read one small field, so an ordinary command loaded the entire park six
-    times. Measured on a real 2,271-creature park: about 92% of the time of a
-    command that did nothing at all, which is why 'where am I' cost the same as
-    tending every cat in the park.
-
-    Sharing one object is also the more correct thing. Six loads meant six
-    separate copies of the world, and any change made to one that didn't
-    happen to be the copy that got saved was quietly dropped.
-
-    Only ever caches INSIDE a command. Called from anywhere else -- a test, a
-    helper reaching in, a caller that isn't taking a turn -- it reads fresh
-    every time, exactly as it always did. A cache with no turn around it has
-    nothing to bound it, and would hand back a park that stopped being true the
-    moment someone else's move landed."""
-    key = str(save_path)
-    if _LOAD_DEPTH > 0:
-        cached = _LOADED.get(key)
-        if cached is not None:
-            return cached
-    _ensure_content()
-    tff_engine.STATE_FILE = Path(save_path)
-    state = load_state()
-    apply_elapsed_time(state)
-    # Did the catch-up actually MOVE anything -- babies born, litters settled,
-    # someone grown into an elder -- or did it only advance the clock?
-    #
-    # This decides whether a turn that changes nothing itself (a `look`) may
-    # defer its write. It has to: the nesting queue is popped by the catch-up,
-    # and with the write deferred and the pending copy dropped below, a solo
-    # park delivered a batch of litters into memory and threw them away, every
-    # turn, forever. The queue sat at 1,082 and never moved.
-    if any(state.get(k) for k in _WORLD_MOVED_KEYS):
-        _WORLD_MOVED.add(key)
-    # Anything still pending for this park is bookkeeping about a copy we have
-    # just replaced. Writing it later would push a stale park over a fresh one
-    # -- including over another process's move, since a shared park is played
-    # by the server AND a kin. Dropping it costs a page marker.
-    _DEFERRED.pop(key, None)
-    _DEFERRED_IDLE.pop(key, None)
-    if _LOAD_DEPTH > 0:
-        _LOADED[key] = state
-    return state
 
 
-def _save(state):
-    path = str(tff_engine.STATE_FILE)
-    _WORLD_MOVED.discard(path)                        # it's on disk now
-    _DEFERRED.pop(path, None)                         # a real save covers it
-    save_state(state)
-    # The park just landed, so the bookkeeping clock starts again from here.
-    _LAST_WRITE[path] = time.monotonic()
-    # Point the cache at what's now on disk, so a later read in the same
-    # command sees the save that just happened. Only inside a command, for the
-    # same reason _load only reads it there.
-    if _LOAD_DEPTH > 0:
-        try:
-            _LOADED[str(tff_engine.STATE_FILE)] = state
-        except Exception:
-            pass
 
 
 # Parks with bookkeeping still to write out, {path: state}.
-_DEFERRED = {}
 
 
-def _save_later(state):
-    """Write this at the END of the turn instead of right now.
-
-    For bookkeeping only: the time that passed on load, and the per-player
-    bookmarks (which page you're on, which walkthrough is open). Every one of
-    those wrote the WHOLE park -- a plain 'look' at a 2,273-creature park wrote
-    1.83 MB three times, and two of those were a page marker: one to drop the
-    stale page, one to record the new one.
-
-    Safe because inside a command the park is a single shared object (see
-    _load), so one write at the end stores exactly what the separate writes
-    stored -- and because a real _save clears the pending mark, a command that
-    genuinely changes something still writes once, when it does it. Outside a
-    command there's no turn to wait for, so it saves straight away as before."""
-    if _LOAD_DEPTH > 0:
-        _DEFERRED[str(tff_engine.STATE_FILE)] = state
-    else:
-        _save(state)
 
 
 # The keys apply_elapsed_time stashes when a catch-up pass actually did
 # something. Any of them truthy means the world moved and the turn owes a real
 # write, however read-only the command itself was.
-_WORLD_MOVED_KEYS = (
-    "_offline_production", "_offline_pairs", "_offline_friends",
-    "_offline_breeding", "_offline_nesting", "_offline_births",
-    "_offline_dep_cleared", "_offline_den_home", "_offline_life_stages",
-    "_offline_sanctuary",
-)
-_WORLD_MOVED = set()
 
 # Parks whose ONLY unwritten change is the clock: a plain `look` advanced time
 # and nothing else happened. Separate from _DEFERRED on purpose -- see below.
-_DEFERRED_IDLE = {}
 # How often a park writes itself out for the clock alone.
-_IDLE_WRITE_SECONDS = 5.0
-_LAST_WRITE = {}
 
 
-def _save_time_later(state):
-    """For a turn that changed NOTHING but the clock.
-
-    `look` was writing the whole park -- on a 5,864-creature park that is two
-    thirds of the cost of the command -- purely to record that time had passed.
-    Nobody is owed that on the exact turn it happens: real time is real time,
-    and the next move (or the next look a few seconds later) writes it.
-
-    Deliberately NOT the same thing as `_save_later`. That one carries the
-    per-player pending state -- an open edit session, a walkthrough, an
-    unanswered "did you mean" -- and every one of those has to be on disk
-    before the player's NEXT line arrives, or their 'yes' answers a question
-    the park has forgotten asking. Rate-limiting those broke `go to` inside
-    five seconds while this change was being measured, which is how the two
-    came to be separate.
-    """
-    path = str(tff_engine.STATE_FILE)
-    # Only the clock may wait. If the catch-up settled litters or brought
-    # babies in on the way past, this turn changed the world and owes a write.
-    #
-    # It goes in the must-land bucket rather than writing on the spot, so it
-    # still coalesces with the page marker a paged `look` records a moment
-    # later. Writing immediately made an ordinary look write the whole park
-    # TWICE, which is the shape of the cost this whole change exists to remove.
-    if _LOAD_DEPTH > 0:
-        (_DEFERRED if path in _WORLD_MOVED else _DEFERRED_IDLE)[path] = state
-    else:
-        _save(state)
 
 
-def _flush_deferred_saves(force=False):
-    """Write anything left pending as the turn ends.
-
-    Pending PLAYER state always lands now. The clock-only parks land at most
-    once every few seconds, unless `force` (a server shutting down, with no
-    later turn to carry it). A failure here must never swallow the reply the
-    player is waiting on -- a lost page marker costs them one 'next'.
-    """
-    if not _DEFERRED and not _DEFERRED_IDLE:
-        return
-    was = tff_engine.STATE_FILE
-    now = time.monotonic()
-
-    def _write(path, state):
-        try:
-            tff_engine.STATE_FILE = Path(path)
-            save_state(state)
-            _LAST_WRITE[path] = now
-            _WORLD_MOVED.discard(path)
-        except Exception:
-            pass
-
-    try:
-        while _DEFERRED:                       # player state -- always
-            path, state = _DEFERRED.popitem()
-            _DEFERRED_IDLE.pop(path, None)     # same object; one write covers it
-            _write(path, state)
-        for path in list(_DEFERRED_IDLE):      # the clock -- when it's due
-            last = _LAST_WRITE.get(path)
-            if not force and last is not None and now - last < _IDLE_WRITE_SECONDS:
-                continue
-            _write(path, _DEFERRED_IDLE.pop(path))
-    finally:
-        tff_engine.STATE_FILE = was
 
 
-def flush_park(save_path=None):
-    """Write out any pending bookkeeping right now.
-
-    For a host that knows when a quiet moment is -- the server calls this when
-    it shuts down, so a park that has only been LOOKED at still lands on disk
-    rather than waiting for a next turn that isn't coming.
-    """
-    key = str(save_path) if save_path is not None else None
-    if key is not None and key not in _DEFERRED and key not in _DEFERRED_IDLE:
-        return
-    _flush_deferred_saves(force=True)
 
 
 
@@ -10421,8 +10258,8 @@ def reset(save_path, confirmed):
     save_state(new_state())
     # This one writes past _save, so the cache would still be holding the park
     # we just wiped -- drop it, or the rest of this turn reads a world that no
-    # longer exists.
-    _LOADED.clear()
+    # longer exists. Asks the turn module rather than reaching into its dict.
+    tff_play_turn.forget_parks()
     if kept:
         return _say(
             "reset_done_kept",
@@ -11351,10 +11188,11 @@ def command(save_path, text, who="", hosted=False):
     because a did-you-mean answer re-runs the original line through here, and an
     inner run must not throw away the outer one's park mid-turn.
     """
-    global _LOAD_DEPTH
-    _LOAD_DEPTH += 1
-    if _LOAD_DEPTH == 1:
-        _LOADED.clear()
+    # The counter lives in tff_play_turn now, so this ASKS rather than pokes.
+    # A global reached across a module boundary is the marble-in-two-buckets
+    # problem the split exists to end.
+    outermost = tff_play_turn.begin_turn()
+    if outermost:
         # ...and the same boundary for what the park has SAID this turn, which
         # is how the sound and the play log tell a refusal from a move without
         # re-reading their own English. Same depth rule and for the same
@@ -11366,16 +11204,16 @@ def command(save_path, text, who="", hosted=False):
         # the nickname pass. Re-running it is harmless (a real room name wins
         # over a nickname, so translate is idempotent) but pointless, and
         # untranslating a reply twice would be neither.
-        if not hosted and _LOAD_DEPTH == 1:
+        if not hosted and outermost:
             return _room_nicknames_around(
                 save_path, text, who,
                 lambda line: _command_body(save_path, line, who, hosted))
         return _command_body(save_path, text, who, hosted)
     finally:
-        _LOAD_DEPTH -= 1
-        if _LOAD_DEPTH == 0:
-            _flush_deferred_saves()
-            _LOADED.clear()
+        # Still in a `finally`, for the same reason it always was: a turn that
+        # raises must still let go of its park, or the next command sees a
+        # stale one.
+        tff_play_turn.end_turn()
 
 
 # --------------------------------------------------------------------------
