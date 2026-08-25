@@ -38,6 +38,13 @@ Python cozy creature-park sim. Players adopt and care for animals across rooms (
   worth knowing today: the server does not filter commands (the password is
   the only gate, and `reset` is behind it), and `tff_play.py` has grown back
   past the size that triggered its own split.
+- **`docs/design/sorting-the-marbles.md`** — **read this before touching
+  `tff_play.py`.** The handoff from 2026-08-24: what the rules work bought (and
+  that it did NOT shrink the code, twice, having been promised it would), why
+  the turn machinery had to come out first, the remaining verb buckets with
+  measured sizes, and the verification method Moss asked for — play the park,
+  measure the noise floor, plant a bug to prove the diff bites. Also corrects
+  three things earlier docs asserted and got wrong.
 - **`docs/design/the-next-big-pieces.md`** — what's queued after the vocabulary
   work: navigation, species-as-text, room descriptions, per-species bond words.
   Written before the work, with the reasoning and the two open decisions. Read
@@ -103,7 +110,9 @@ SAME objects**, so an in-place reload anywhere is visible everywhere.
 **The text/multiplayer layer:**
 
 - `tff_play.py` — the **text adventure** over `tff_engine`. Front door: `command(save_path, text)` parses one plain-English line and dispatches to verb functions (`look`/`adopt`/`dig`/`build`/`move`/`care`/`breed`/`rename`/`expand`/`convert`/`autobreed`/`reset`/`reload`/`edit`/`make`/`tidy`, plus catalog verbs `species`/`rooms`/`meters`). Each loads the save, advances time, acts via the engine cores, saves, returns plain English. Forgiving parsing (articles/prepositions stripped, numbers picked out, unknown commands answered with a hint — never an error). Uses `park_words/` files for vocabulary; announcements come from `announcements.txt`.
-- `tff_play_core.py` — the **plumbing `tff_play` stands on**, split out 2026-08-04 when that file reached 12,422 lines: `_say`, the editable word files, word/list shaping, matching a typed word to a real room / animal / species, paging, and the `_DidYouMean` / `_Ambiguous` signals. 149 names that 186 of the 370 remaining ones use. `tff_play` imports it back wholesale, so **no call site changed and none needs to**. **`__all__` is load-bearing** — nearly every name here starts with an underscore, which `import *` skips, and without the list the import silently brings across nothing (it failed on 39 of 57 smokes, which was the good version of that mistake). The direction is one-way: this module never reaches back into `tff_play`. **Loading/saving, the turn machinery and `command` deliberately stayed behind** — they share the mutable `_LOAD_DEPTH` and cannot be separated by moving code, only by changing it. `set_player_state` was the single thread that made every earlier attempt at this cut come out tangled.
+- `tff_play_core.py` — the **plumbing `tff_play` stands on**, split out 2026-08-04 when that file reached 12,422 lines: `_say`, the editable word files, word/list shaping, matching a typed word to a real room / animal / species, paging, and the `_DidYouMean` / `_Ambiguous` signals. 149 names that 186 of the 370 remaining ones use. `tff_play` imports it back wholesale, so **no call site changed and none needs to**. **`__all__` is load-bearing** — nearly every name here starts with an underscore, which `import *` skips, and without the list the import silently brings across nothing (it failed on 39 of 57 smokes, which was the good version of that mistake). The direction is one-way: this module never reaches back into `tff_play`. **Loading/saving and the turn machinery came out on 2026-08-24** into `tff_play_turn.py` — this file used to say they "cannot be separated by moving code", and that reading was backwards. They do not need separating FROM EACH OTHER; they are one kind of thing and travel together, DOWNWARDS, underneath the verbs. Every earlier attempt lifted verbs out and left these above them, so every verb reached back up. `command` stays here as the front door and now ASKS (`begin_turn`/`end_turn`/`forget_parks`) instead of poking a shared counter across a module boundary.
+- `tff_rules.py` — **one reader for every rule file**, added 2026-08-24. Reads the SHAPE every rule file already uses (comments, blank-line blocks, a name, `label: value` lines) and hands back plain blocks; it knows nothing about needs or relations, because that part genuinely differs. Also `ladder_key` (which rung a number sits on) and `problems()` (what `check my rules` says). **PURE** — no filesystem, no engine import, the field map passed in — so importing it cannot touch anybody's `user_data`. It replaced `_parse_needs_text` and `_parse_family_text`, which were the same parser written twice.
+- `tff_play_turn.py` — **the park for the length of one turn**, and when to write it back. `_load`/`_save`/`_save_later`/`_save_time_later`/`_flush_deferred_saves`/`flush_park` plus the eight module variables they share. Sits BELOW every verb, so nothing reaches back up for it. Reach the engine through the MODULE (`tff_engine.save_state(...)`), never `from tff_engine import save_state` — a bound import takes a private copy and steps out of the door everything else watches through (caught by `play_smoke` within an hour of the module existing).
 - `tff_species_author.py` / `tff_room_author.py` — the text-side content-authoring layer. `build_and_write_species` / `build_and_write_room_type` / `update_species` are the safe editor cores.
 - `tff_console.pyw` — the MUD console (one input line + scrolling transcript, drives `tff_play.command`, speaks replies via NVDA, Up/Down history). Plays local OR remote (`--server URL --password S --name N`).
 - `tff_server.py` + `tff_client.py` + `tff_feed.py` + `tff_aliases.py` + `tff_carer.py` — password-gated multiplayer server, shared feed, per-player room aliases, keeper-carer opportunities.
@@ -174,6 +183,8 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/needs_spoken_smoke.py` — a need running low is SAID, in the species' own words, rather than draining to empty in silence.
 - `dev/needs_not_a_list_smoke.py` — a `needs.txt` is a STRUCTURE, not a list, and the top-up must leave it alone.
 - `dev/new_shipped_species_smoke.py` — a species the game starts shipping reaches a park that already exists.
+- `dev/one_reader_smoke.py` — one reader for every rule file, and it can say what's wrong. Carries the migration evidence (34 real files, 45 needs, 0 differences) because the code that produced it was deleted.
+- `dev/ladders_smoke.py` — where a word starts is a number in `park_words/how_much.txt`. Compares all five ladders against their old if-chains at 515 values; strictness is PER RUNG because one ladder disagreed with itself at exactly 0.66.
 
 **The long account of every one of these — the bug that got through, and why the obvious simplification is the thing that broke it — is in `docs/design/what-each-smoke-guards.md`. Read the entry there before changing or removing a smoke.**
 
@@ -242,6 +253,38 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
    built to do the looking.** A smoke is a deliverable — she can run it, and
    it is her only safety net. A scratch script between you and the game is a
    layer, and it costs her three times: writing it, fixing it, re-running it.
+
+8. **For a REFACTOR, play the park — the smokes are the second opinion, not
+   the first.** Moss, 2026-08-24, and it is an instruction rather than a
+   preference: *"I wouldn't rely on the smokes either because those pass for
+   janky reasons as it is. I just try and load it and try and play it, and
+   don't rely on my log either. Just spin up a scratch park, see what happens...
+   I can't check your work."*
+
+   The method that worked, and every part of it earned its place:
+
+   - **Play a scratch park before AND after**, dozens of commands across every
+     verb plus deliberate misses, and compare the replies word for word. Not
+     "the tests are green" — *"the park said the same thing."*
+   - **Measure the noise floor first: run the OLD code against ITSELF.** The
+     turn extraction reported 41 of 72 replies changed and it was pure dice —
+     the old code differed from itself by the same 41. The cause was the
+     instrument: seeding with `hash(cmd)`, which Python salts per process, so
+     "the same seed" was a different seed each run. Without the noise floor
+     that number would have been reported as a finding.
+   - **Then plant a real bug and confirm the comparison bites** (rule 6, applied
+     to the diff itself). Dropping the park one turn too early did not produce
+     a subtle difference — it hung the session.
+   - **Cover the NESTED turn.** `yes` to a did-you-mean re-runs the original
+     line through the front door, and that is the only thing in normal play
+     that nests. The first session missed it entirely.
+
+   **And do not conclude from this that the smokes are useless.** `play_smoke`
+   caught what 101 identical replies could not: the new module had taken a
+   private copy of `save_state`, so the park saved correctly every time and
+   nothing watching could see it. The words were right; the wiring was not.
+   Playing asks "did it say the right thing"; a smoke can ask "is it still
+   going through the same door". You need both.
 
 **The `stuck` replay is the highest-yield bug-finding loop — and it is a HISTORICAL document. Read `docs/design/reading-an-old-play-log.md` first.** `user_data/*.play.jsonl` records a `stuck` flag per command. `[r for r in rows if r['stuck']]` from Moss's real park is a ready-made bug list. **Replay every distinct stuck command against current code, each on a fresh copy of the real park**, and classify the reply as works / guides-you (contains "did you mean") / dead end. Start here when hunting bugs. **Careful with the classifier:** an answerable "did you mean" CONTAINS "I couldn't find", so a naive substring check reports working suggestions as failures.
 ## The parser conventions (the text layer)
