@@ -79,6 +79,7 @@ STACK = [
     "tff_play_core",     # saying things, the word files, name matching
     "tff_play_turn",     # the park for the length of one turn
     "tff_play_where",    # where you're standing, and what you were mid-way through
+    "tff_play_who",      # working out who -- or what -- you meant
 ]
 TOP = "tff_play"
 
@@ -170,8 +171,16 @@ def main():
                   "%s: %s" % (type(exc).__name__, exc))
             continue
         check(True, "%s imports on its own" % name)
-    check(TOP not in sys.modules,
-          "importing the lower buckets never dragged in %s" % TOP,
+    # Paired on purpose, in ONE expression. "tff_play isn't loaded" is equally
+    # true when nothing loaded at all -- every import above having failed looks
+    # exactly like a clean result. So it has to say both halves: the buckets
+    # really are here, AND the big one didn't ride in with them. Caught by
+    # dev/lonely_absence_smoke.py on this smoke's first full run, which is the
+    # rule doing its job on the very file that was written to enforce another
+    # one. Pairing on the line above would not count, and shouldn't: the
+    # detector can't see it, and neither can the next person reading the check.
+    check(all(n in sys.modules for n in STACK) and TOP not in sys.modules,
+          "the lower buckets all load, and %s never rides in with them" % TOP,
           sorted(m for m in sys.modules if m.startswith("tff_")))
 
     # --- 2. nobody says 'import tff_play' -----------------------------------

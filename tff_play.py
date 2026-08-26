@@ -75,6 +75,12 @@ from tff_play_turn import (_load, _save, _save_later,
 # and `build` all ask it where you are, and it asks them nothing back.
 import tff_play_where
 from tff_play_where import *      # noqa: F401,F403
+# Working out who -- or what -- you meant: a creature, a room, a group, a
+# meter, and the did-you-mean machinery for when none of them match cleanly.
+# One question asked over and over, so it is one bucket, regardless of which
+# verb happens to be asking it.
+import tff_play_who
+from tff_play_who import *        # noqa: F401,F403
 
 
 # Affection granted per creature by the typed care/pet verbs, split so a
@@ -779,11 +785,6 @@ def _content_callout(cared, before_map, room=None):
 
 
 
-def _meter_label(room_type, key):
-    for m in (ROOM_TYPES.get(room_type, {}) or {}).get("meters", []):
-        if m.get("key") == key:
-            return m.get("label", key.title())
-    return key.title()
 
 
 def _room_at_a_glance(room):
@@ -1373,17 +1374,6 @@ def _load_living_frame():
     _LIVING_FRAME_CACHE["mtime"], _LIVING_FRAME_CACHE["data"] = mt, data
     return data
 
-# Named views the game ALREADY talks about in its announcements ('X pairs are
-# expecting', 'In memory ...') plus the catalogs 'look' and 'list' surface --
-# the words that route TO those views were hard-coded in three places
-# (look/list/_resolve_collective) with no way for an operator to add their own
-# ('the fallen', 'up-the-duff'). These SEED park_words/views.txt; the file wins
-# thereafter. Right-side must be one of _VALID_VIEW_TARGETS -- an unresolved
-# line is skipped. See _load_view_words / _views_template.
-_VALID_VIEW_TARGETS = frozenset(
-    ("expecting", "memorial", "species", "rooms", "room_types", "meters",
-     "village", "den"))
-
 
 # Movement phrases whose meaning is now FIXED to navigation, no matter what an
 # older phrasings.txt (seeded back when they meant 'look') still says. The
@@ -1399,256 +1389,33 @@ _MOVE_IN_PHRASES = frozenset(
 _MOVE_OUT_PHRASES = frozenset(
     p for p, t in tff_vocab.GOING_PHRASES.items() if t == "out")
 
-# 'the little ones' / 'little guys' / 'wee ones' are the BABY age-group, not the
-# whole park -- rewritten to the stage word 'babies' so they scope like a group.
-_LITTLE_ONES_RE = re.compile(
-    r"\b(?:little|wee)\s+(?:ones|one|guys|gals|folk|folks|uns)\b", re.I)
 
 
 
 
-# Number words the count prefix understands ('two cats', 'a few hens').
-# 'couple' is deliberately absent -- it's a count only in 'a couple OF ...'
-# (handled in _peel_count); bare 'couple(s)' is a bond word above.
-def _number_words():
-    """Word -> count, from tff_vocab merged with the editable numbers.txt
-    (translate them, add your own, turn one off). Read fresh each call so a
-    hand-edit lands next turn. Plain digits are handled directly by the callers;
-    this is the WORDS for counts."""
-    return tff_vocab.number_words(_vocab_dir())
 
 
-def _little_words():
-    """The little words the parser steps over ('the', 'into', 'my'), merged
-    with the editable park_words/little_words.txt. Read fresh each call so a
-    hand-edit lands next turn, like every other word file."""
-    return tff_vocab.little_words(_vocab_dir())
 
 
-def _joining_words():
-    """The words that join two things in one command ('move X TO Y'), merged
-    with the editable park_words/joining_words.txt."""
-    return tff_vocab.joining_words(_vocab_dir())
 
 
-def _peel_count(tokens):
-    """If `tokens` leads with a count -- a digit ('3'), a number word ('two',
-    'a few') or 'a couple of' -- return (limit, remaining_tokens); else
-    (None, tokens). Leading 'a'/'an'/'the' should already be stripped by the
-    caller (they're group fillers)."""
-    if not tokens:
-        return None, tokens
-    first = tokens[0].lower().strip(".,")
-    if first.isdigit():
-        return max(1, int(first)), tokens[1:]
-    _nums = _number_words()
-    if first in _nums:
-        return _nums[first], tokens[1:]
-    if first == "couple" and len(tokens) > 1 and tokens[1].lower() == "of":
-        return 2, tokens[2:]
-    return None, tokens
 
 
-def _species_sex_words():
-    """Per-species sex labels that differ from the generic male/female --
-    'bucks'/'does' (rabbit), 'roosters'/'hens' (chicken) -- each mapping to
-    (sex, species_id) so 'care for all the does' filters to female rabbits."""
-    out = {}
-    for sid, data in SPECIES_DATA.items():
-        spec = (data or {}).get("spec", {}) or {}
-        for label, sx in ((spec.get("sex_label_female"), "F"),
-                          (spec.get("sex_label_male"), "M")):
-            w = (label or "").strip().lower()
-            if w and w not in ("male", "female"):
-                out[w] = (sx, sid)
-                out[w + "s"] = (sx, sid)
-    return out
 
 
-def _is_group_vocab_token(tok):
-    """True when `tok` is a word the group system understands — a filter
-    (age / sex / mood), a species or a species' own sex label, or filler.
-    A creature's NAME is none of these, which is what lets a bare phrase be
-    told apart from a single creature."""
-    t = tok.lower().strip(".,")
-    return (
-        t in _load_grouping_words()[1] or t in _sexw() or t in _stagew()
-        or t in _moodw() or t in _bondw() or t in _number_words()
-        or t in _species_sex_words()
-        or _as_room_type(t) is not None
-        or _resolve_species(t) is not None
-    )
 
 
-def _group_vocabulary():
-    """Every word the group system understands, as one flat set: the filters
-    (sex / age / mood / bond), 'everyone'-ish words, and each species by name
-    and in the plural. Used only to GUESS at a typo -- resolution stays exact.
-    """
-    vocab = set()
-    for group in (_sexw(), _stagew(), _moodw(), _bondw()):
-        vocab |= {w for w in group if w}
-    vocab |= {"everyone", "everybody", "all"}
-    # Walk SPECIES_DATA, not _loaded_species_list(). That helper returns a
-    # human SENTENCE for error messages -- "cat, dog, brownie, ..." -- so this
-    # loop was iterating a string one CHARACTER at a time, adding 'c', 'a',
-    # 't', ',', ' ', and then dropping every one of them at the len >= 3 filter
-    # below. The result: not a single species name was ever in here, so no
-    # species has ever been forgiven a typo inside a group -- and every new
-    # species a modder adds would have inherited the same silence. The helper
-    # also truncates past _CATALOG_MAX, so even split on commas it would have
-    # quietly lost species once the roster grew.
-    for sid in SPECIES_DATA:
-        vocab.add(str(sid).lower())
-        for fn in (_species_word, _species_word_plural):
-            try:
-                vocab.add(fn(sid).lower())
-            except Exception:
-                pass               # a species with odd words must not break it
-    return {w for w in vocab if len(w) >= 3}
 
 
-def _did_you_mean_group(phrase):
-    """A group phrase that missed by ONE typo'd word -- 'look mail glimmers',
-    'pet the elderr cats', 'list the babys'.
-
-    Names, rooms and meters have all been forgiving of a slip for a while;
-    the GROUP words never were, so 'mail' fell all the way through to the
-    generic miss and (worse) got answered with a guess about rooms. Moss
-    hit this repeatedly -- it's the last big island of "spell it exactly".
-
-    Fires only when correcting that ONE word would make the whole phrase
-    group-shaped, so a creature called Bessie is never reinterpreted as a
-    group. Raises _DidYouMean with the WORD as the miss, so answering 'yes'
-    re-runs the original line with just that word fixed. Returns None when
-    nothing's close, and the caller falls through to its other guesses.
-    """
-    words = [w for w in re.findall(r"[a-z0-9']+", (phrase or "").lower())]
-    if not words or len(words) > 6:
-        return None
-    vocab = _group_vocabulary()
-    unknown = [w for w in words
-               if not _is_group_vocab_token(w) and w not in vocab]
-    if len(unknown) != 1:
-        return None                      # zero typos, or too muddled to guess
-    bad = unknown[0]
-    if len(bad) < 3 or bad in vocab:
-        return None
-    near = difflib.get_close_matches(bad, sorted(vocab), n=3, cutoff=0.75)
-    near = [w for w in near if w != bad]
-    if not near:
-        return None
-    raise _DidYouMean(
-        _say("dym_group",
-             "I couldn't tell what '{token}' means. Did you mean {options}? "
-             "Say yes, or name the one you mean.",
-             token=bad, options=_join_readable(near)),
-        miss=bad, options=near)
 
 
-def _bare_group_scope(raw):
-    """Recognize a determiner-LESS group phrase, the way people (and kins)
-    actually type it: 'elder cats', 'male chickens', 'lonely ones',
-    '3 cats from the village'. Returns the scope string to hand to the
-    group resolver, or None if `raw` isn't a bare group.
 
-    Guardrail: EVERY word in the filter portion (after peeling a leading
-    count and any 'in/from <where>' clause) must be known group vocabulary.
-    So 'elder cats' is a group but 'old Bessie' — a creature — is not,
-    because 'bessie' isn't a filter/species word. This keeps a natural
-    reach ('move the elder cats to the village') from failing as "no
-    creature called 'elder cats'" without ever hijacking a real name."""
-    lead = _strip_lead(raw or "", _load_grouping_words()[1])
-    toks = lead.split()
-    if not toks:
-        return None
-    # Peel a leading count ('3 cats', 'two hens', 'a couple of ...').
-    _, toks = _peel_count(toks)
-    if not toks:
-        return None
-    # Split off a location clause; only the filter portion is validated.
-    lowered = [t.lower() for t in toks]
-    filt = toks
-    for kw in ("in", "from"):
-        if kw in lowered:
-            filt = toks[:lowered.index(kw)]
-            break
-    if not filt:
-        return None
-    if all(_is_group_vocab_token(t) for t in filt):
-        return lead
-    return None
-
-
-def _creature_matches(cat, filters, room=None):
-    """True when `cat` satisfies every attribute in `filters` (a dict with any
-    of 'sex', 'stage', 'mood', 'species')."""
-    if "sex" in filters:
-        sex_val = "F" if cat.get("sex") == "F" else "M"
-        if sex_val != filters["sex"]:
-            return False
-    if "stage" in filters and _stage_word(cat) != filters["stage"]:
-        return False
-    if "mood" in filters and _mood_word(cat, room) != filters["mood"]:
-        return False
-    if "species" in filters and cat.get("species") != filters["species"]:
-        return False
-    if "bond" in filters:
-        paired = bool(cat.get("pair_id"))
-        if filters["bond"] == "paired" and not paired:
-            return False
-        if filters["bond"] == "single" and paired:
-            return False
-    return True
 
 
 # baby/adult/elder plurals now live with every other awkward plural in
 # park_words/plurals.txt -- read through tff_engine.pluralize().
 
 
-def _group_label(filters, location_label):
-    """A readable name for a filtered group: 'all the baby cats', 'all the
-    lonely ones', 'all the adult males in Indoor 1'. The most concrete category
-    present becomes the noun (species > sex > stage); the rest are adjectives so
-    the phrase reads naturally instead of trailing a bare 'ones'."""
-    # Every word in here comes from describing.txt. The filters carry the
-    # internal tier ('baby', 'lonely'), never the word for it -- so a park
-    # that calls a baby a wee one hears 'all the wee ones', not 'all the
-    # babies'. This phrase is echoed back on nearly every bulk command, and
-    # it used to answer in our English however the file had been reworded.
-    labels = describing_labels()
-
-    def _sex_adj(sx):
-        return labels[("sex", "male" if sx == "M" else "female")]
-
-    adjs = []
-    if "mood" in filters:
-        adjs.append(labels.get(("mood", filters["mood"]), filters["mood"]))
-    if "bond" in filters:
-        adjs.append(labels[("bond", "paired" if filters["bond"] == "paired"
-                            else "single")])
-    stage_word = labels.get(("stage", filters.get("stage")),
-                            filters.get("stage"))
-    if "species" in filters:
-        noun = _species_word_plural(filters["species"])
-        if "stage" in filters:
-            adjs.append(stage_word)
-        if "sex" in filters:
-            adjs.append(_sex_adj(filters["sex"]))
-    elif "sex" in filters:
-        if "stage" in filters:
-            adjs.append(stage_word)
-        noun = labels[("sex_many", "male" if filters["sex"] == "M"
-                       else "female")]
-    elif "stage" in filters:
-        noun = tff_engine.pluralize(stage_word, 2)
-    else:
-        noun = labels[("group", "ones")] if ("mood" in filters
-                                             or "bond" in filters)             else labels[("group", "creatures")]
-    label = _say("group_label_all", "all the {what}",
-                 what=" ".join(adjs + [noun]))
-    return (_say("group_label_in", "{label} in {where}", label=label,
-                 where=location_label) if location_label else label)
 
 
 def known_verbs():
@@ -2361,33 +2128,6 @@ def _area_rooms(state, phrase):
                   if _name_key(a) == key and rid in by_id]
 
 
-def _load_group_words():
-    """Read park_words/groups.txt: 'my word = a known group' per line ->
-    {phrase_lower: target}. The target is a group word the filter parser already
-    understands (babies / adults / elders / males / females / lonely / happy /
-    beloved / paired / single). Applied as a text rewrite in
-    _parse_collective_scope, so a player can name any kind of creature in their
-    own words. Read fresh each call; bad lines skipped."""
-    path = _vocab_groups_path()
-    _seed_file(path, _groups_template())
-    out = {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
-        # Store article-stripped ('the oldies' -> 'oldies') so it matches
-        # whether or not a command already peeled a leading 'the' (the care /
-        # look dispatch does), exactly like room nicknames.
-        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
-        target = target.strip().lower()
-        if word and target:
-            out[word] = target
-    return out
 
 
 
@@ -2413,7 +2153,6 @@ def _load_group_words():
 
 
 
-_GROUPING_CACHE = {"mtime": None, "data": None}
 
 
 
@@ -2623,29 +2362,6 @@ def _view_lead_noise():
                if w not in _disabled_verbs()})
 
 
-def _load_grouping_words():
-    """Read grouping.txt (seed on first access) -> (determiners, filler) sets.
-    Falls back to the code defaults if the file is missing or empty."""
-    path = _vocab_grouping_path()
-    _seed_file(path, _GROUPING_TEMPLATE)
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
-    if _GROUPING_CACHE["data"] is not None and _GROUPING_CACHE["mtime"] == mt:
-        return _GROUPING_CACHE["data"]
-    dets, filler = set(), set()
-    for w, v in (_read_word_map(path) or []):
-        if v == "all":
-            dets.add(w)
-        elif v == "ignore":
-            filler.add(w)
-    if not (dets or filler):
-        dets, filler = (set(_DEFAULT_COLLECTIVE_DETERMINERS),
-                        set(_DEFAULT_GROUP_FILLER_WORDS))
-    data = (frozenset(dets), frozenset(filler))
-    _GROUPING_CACHE["mtime"], _GROUPING_CACHE["data"] = mt, data
-    return data
 
 
 
@@ -2898,10 +2614,6 @@ def _known_verb_tokens_now():
 
 
 
-def _is_everyone_word(word):
-    """True if `word` is a collective 'everyone' term (care hits all rooms)."""
-    w = (word or "").strip().lower()
-    return bool(w) and w in _load_everyone_words()
 
 
 def _load_direction_words():
@@ -2918,20 +2630,6 @@ def _load_direction_words():
     return out or set(_DEFAULT_DIRECTION_WORDS)
 
 
-def _load_everywhere_words():
-    """Read everywhere.txt (seed on first access) -> the set of words that mean
-    'in every room'. Falls back to the code defaults if the file can't be read,
-    so the feature never silently dies. Read fresh each call, so an edit lands
-    on the very next command."""
-    path = _vocab_everywhere_path()
-    _seed_file(path, _EVERYWHERE_TEMPLATE)
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return set(_DEFAULT_EVERYWHERE_WORDS)
-    out = {w for w in (l.strip().lower() for l in raw.splitlines())
-           if w and not w.startswith("#")}
-    return out or set(_DEFAULT_EVERYWHERE_WORDS)
 
 
 def _load_living_words():
@@ -3507,41 +3205,6 @@ def _care_species_group(state, sid, who=""):
 
 
 
-def _load_view_words():
-    """Read park_words/views.txt (seed on first access): 'word = view' per line
-    -> {word_lower: view_id}. Right side must be one of _VALID_VIEW_TARGETS;
-    an unresolved line is skipped. Read fresh each call, so an edit lands on
-    the very next command. Falls back to the code defaults if the file can't
-    be read, so the feature never silently dies."""
-    path = _vocab_views_path()
-    _seed_file(path, _views_template())
-    out = {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return dict(_DEFAULT_VIEW_WORDS)
-    off = tff_vocab.off_words(_vocab_dir())
-    removed = set()
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
-        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
-        target = target.strip().lower()
-        if not word:
-            continue
-        # 'overview = off' removes a shipped view word, the way every other
-        # word file works. Before this it was simply an unrecognised target
-        # and got skipped -- so the shipped line stayed and the removal
-        # silently did nothing, which is the worst of both.
-        if target in off:
-            removed.add(word)
-        elif target in _VALID_VIEW_TARGETS:
-            out[word] = target
-    for word in removed:
-        out.pop(word, None)
-    return out or dict(_DEFAULT_VIEW_WORDS)
 
 
 
@@ -3644,720 +3307,30 @@ def _load_phrasing_rewrites():
 
 
 
-def _resolve_room_type(name, synonyms=True):
-    """A KIND of room -- for build / convert. Resolves the exact id or display
-    name first; then, with `synonyms` on, a friendly kind word from the merged,
-    editable table (park_words/room_types.txt layered over the built-ins) -- so
-    'build water' -> aquatic and 'build hutch' works once she teaches it. This is
-    the LOOSE match (a kind word anywhere in the phrase wins), right for a verb
-    that's explicitly asking for a kind.
-
-    `synonyms=False` (group scoping via `_as_room_type`) uses only the player's
-    OWN taught words, matched whole-phrase, so a creature named 'Wild' or 'the
-    wild ones' isn't reinterpreted as a room-type filter by a shipped synonym."""
-    if not name:
-        return None
-    key = name.strip().lower()
-    for tid, spec in ROOM_TYPES.items():
-        if tid.lower() == key or (spec.get("name", "")).lower() == key:
-            return tid
-    if synonyms:
-        return tff_vocab.resolve_kind(name, _kind_words(True), whole_only=False)
-    return tff_vocab.resolve_kind(name, _kind_words(False), whole_only=True)
 
 
-def _parse_collective_scope(phrase):
-    """Decide whether `phrase` names a GROUP and, if so, what it's scoped to.
-
-    Returns:
-      * None                 -- not a collective phrase (caller falls back to
-                                single-target handling: 'Mittens', 'Indoor 1').
-      * ''                   -- the whole park ('everyone', 'all', 'critters').
-      * a scope string       -- what follows the collective word:
-                                'all the cats'      -> 'the cats'
-                                'everyone in Indoor 1' -> 'in Indoor 1'
-                                'every rabbit'      -> 'rabbit'
-
-    So the caller (care / move) only has to resolve the returned scope against
-    a species / room / room-type to know which creatures the group covers."""
-    raw = (phrase or "").strip()
-    # The player's OWN group words first (park_words/groups.txt: 'the oldies =
-    # elders'), longest phrase first, so they can even override a built-in.
-    _gw = _load_group_words()
-    for _ph in sorted(_gw, key=len, reverse=True):
-        raw = re.sub(r"\b" + re.escape(_ph) + r"\b", _gw[_ph], raw, flags=re.I)
-    # 'little ones' / 'wee ones' -> the baby group (not everyone). 'grown ups'
-    # / 'old timers' -> the adult / elder groups (the two-word forms the
-    # single-word stage table can't catch).
-    raw = _LITTLE_ONES_RE.sub("babies", raw)
-    raw = re.sub(r"\bgrown\s+ups?\b", "adults", raw, flags=re.I)
-    raw = re.sub(r"\bold\s+timers?\b", "elders", raw, flags=re.I)
-    low = raw.lower()
-    if not low:
-        return None
-    # 'the park' / 'the whole park' / 'park' == the whole park (it IS the
-    # whole game), so it reads as 'everyone, everywhere'.
-    _bare = _strip_lead(low, ("the", "whole", "my")).strip()
-    if _bare == "park":
-        return ""
-    # 'the village' / 'sanctuary' / 'the den' / 'the nursery' as a WHOLE place
-    # -- reuse the existing 'in <place>' location machinery so 'care for the
-    # village' works just like 'look village' does. The synonyms come from
-    # park_words/views.txt (target 'village' or 'den'), so an operator can add
-    # their own ('the meadow = village', 'the crib = den').
-    _place = _load_view_words().get(_bare)
-    if _place == "village":
-        return "in the village"
-    if _place == "den":
-        return "in the den"
-    # The whole phrase is itself an 'everyone' word -> the entire park.
-    if _is_everyone_word(low):
-        return ""
-    words = low.split()
-    # 'all …' / 'every …' / 'each …' -- a determiner followed by a category.
-    if words[0] in _load_grouping_words()[0]:
-        rest = raw.split(None, 1)
-        tail = rest[1].strip() if len(rest) > 1 else ""
-        # 'all of the cats' -> 'the cats'
-        return _strip_lead(tail, ("of",))
-    # A leading 'everyone'/'critters'/'little ones' word, then a scope
-    # ('everyone in Indoor 1', 'the critters in the barn').
-    everyone_words = _load_everyone_words()
-    for n in (2, 1):  # match a two-word everyone term ('little ones') first
-        if len(words) > n and " ".join(words[:n]) in everyone_words:
-            parts = raw.split(None, n)
-            return parts[n].strip() if len(parts) > n else ""
-    # Determiner-less groups people actually type: 'elder cats',
-    # 'male chickens', '3 cats from the village'. Only fires when the whole
-    # filter portion is known group vocabulary (see _bare_group_scope), so a
-    # creature's name is never mistaken for a group.
-    return _bare_group_scope(raw)
 
 
-def _as_room_type(word):
-    w = word.strip()
-    if w.lower().endswith(" rooms"):
-        w = w[:-6]
-    elif w.lower().endswith(" room"):
-        w = w[:-5]
-    # No loose synonyms here (group scoping) -- exact names + taught words only,
-    # so 'the wild ones' / a creature named 'Home' isn't read as a room type.
-    return _resolve_room_type(w, synonyms=False)
 
 
-def _resolve_group_location(state, loc):
-    """Resolve the 'in <where>' part of a group phrase to the rooms it spans.
-
-    Returns (rooms, include_village, location_label, error). `loc` == '' means
-    the whole park (every room; village folded in by the caller's own
-    include_village flag). Otherwise it's a room, a room-type, or the village.
-    May raise _Ambiguous for a genuinely ambiguous room name."""
-    all_rooms = state.get("rooms", [])
-    if loc == "":
-        return all_rooms, None, "", None
-    s = _strip_lead(loc, ("the", "of"))
-    if (s.lower() in ("village",)
-            or s.lower() == _strip_lead(_village_name(state).lower(), ("the",)).strip()):
-        return [], "only", _village_name(state), None
-    if (s.lower() in ("den",)
-            or s.lower() == _strip_lead(_den_name(state).lower(), ("the",)).strip()):
-        return [], "den", _den_name(state), None
-    room = _resolve_room(state, s)
-    if room is not None:
-        return [room], False, room["name"], None
-    rtid = _as_room_type(s)
-    if rtid is not None:
-        return ([r for r in all_rooms if r.get("type") == rtid], False,
-                f"the {rtid} rooms", None)
-    return None, None, None, (
-        f"I couldn't find a room called '{loc}'. Try a room name, a room type "
-        "like 'indoor', or 'village'.")
 
 
-def _peel_room_name(state, tokens):
-    """Pull a room NAME out of a group's filter words.
-
-    Returns (loc, remaining_tokens). `loc` is '' when no room name is in
-    there. Matches the longest run of tokens at either END of the phrase --
-    'data center elders' (room first) and 'elders data center' (room last)
-    are both natural, and both used to fail.
-
-    Article-agnostic via `_name_key`, so 'the data center' and 'data center'
-    are the same room. Longest match wins, so a park with both 'the meadow'
-    and 'the meadow annex' resolves the longer one rather than stopping at
-    the shorter. Consuming EVERY token is allowed: 'all the data center'
-    means everyone in it.
-    """
-    if not tokens:
-        return "", tokens
-    by_key = {}
-    for r in state.get("rooms", []) or []:
-        nm = r.get("name") or ""
-        if nm:
-            by_key.setdefault(_name_key(nm), nm)
-    # The village and the den are places you can scope a group to, and 'here'
-    # resolves to one of their names when you're standing there -- so 'pet
-    # everyone here' in the village arrives as 'everyone <village name>' and
-    # has to peel the same way a room name does. Their own words come from
-    # park_words/places.txt, so a keeper's name for the village works too.
-    for nm in (_village_name(state), _den_name(state)):
-        if nm:
-            by_key.setdefault(_name_key(nm), nm)
-    for word, target in (_load_place_words() or {}).items():
-        if target == "village":
-            by_key.setdefault(_name_key(word), _village_name(state))
-        elif target == "den":
-            by_key.setdefault(_name_key(word), _den_name(state))
-    if not by_key:
-        return "", tokens
-    for span in range(len(tokens), 0, -1):
-        head = _name_key(" ".join(tokens[:span]))
-        if head in by_key:
-            return by_key[head], tokens[span:]
-        tail = _name_key(" ".join(tokens[len(tokens) - span:]))
-        if tail in by_key:
-            return by_key[tail], tokens[:len(tokens) - span]
-    return "", tokens
 
 
-def _group_filter_did_you_mean(token, state=None):
-    """One mistyped describing word inside a group -- 'all the belovid ones',
-    'look all meeters', 'pet all the baby browniesl'.
-
-    Raises _DidYouMean when something's close, so 'yes' re-runs the line with
-    just that word fixed; returns None when nothing is, and the caller falls
-    through to its plain "I couldn't tell what that means" reply.
-
-    This gap was worth finding the slow way. Read as single commands, the log's
-    'look all meeters' turns look like ordinary typos. Read as EPISODES -- the
-    turns either side -- they're the same wall on four separate nights: type it,
-    get a flat refusal listing filters, mistype the correction, give up and ask
-    a completely different way. _did_you_mean_group already existed and does
-    exactly this job, but it never ran here: once the phrase is group-SHAPED
-    ('all ...'), resolution comes down this path, and this path only ever
-    returned a sentence. A sentence you cannot say yes to is a dead end, which
-    is the whole reason CLAUDE.md's rule is RAISE, never return.
-
-    Meter names are candidates too, because 'look all meeters' is asking to SEE
-    the meters, and the near-miss for it lives in the meter vocabulary rather
-    than the group words.
-    """
-    token = (token or "").strip().lower()
-    if len(token) < 3:
-        return None
-    cands = set(_group_vocabulary())
-    if state is not None:
-        try:
-            cands.update(_near_meters(state, token) or [])
-        except Exception:
-            pass                       # a meter lookup must never break a group
-    # 0.75 is not a fresh guess -- it's the cutoff _did_you_mean_group already
-    # uses, and every typo in the real play log clears it: belovid->beloved
-    # .86, meeters->meters .92, browniesl->brownies .94, mail->male .75.
-    near = [w for w in difflib.get_close_matches(token, sorted(cands), n=3,
-                                                 cutoff=0.75) if w != token]
-    # 'browniesl' matches BOTH 'brownies' and 'brownie', and "did you mean
-    # brownies and brownie?" is two answers to a question with one answer --
-    # exactly the sort of clutter the cog-acc rules exist to keep out of a
-    # reply. difflib hands these back closest-first, so keeping the first of
-    # any singular/plural pair keeps the better one.
-    trimmed = []
-    for w in near:
-        if any(w.startswith(k) or k.startswith(w) for k in trimmed):
-            continue
-        trimmed.append(w)
-    near = trimmed
-    if not near:
-        return None
-    raise _DidYouMean(
-        _say("dym_group_filter",
-             "I couldn't tell what '{token}' means in that group. Did you mean "
-             "{options}? Say yes, or name the one you mean.",
-             token=token, options=_join_readable(near)),
-        miss=token, options=near)
 
 
-def _resolve_group_filters(tokens, state=None):
-    """Turn the descriptive tokens of a group phrase into a filter dict --
-    'young male cats' -> {'stage':'baby','sex':'M','species':'cat'}. Returns
-    (filters, error): error is set when a word isn't a known attribute,
-    species, or filler.
-
-    `state` is optional and only used to offer a near-miss suggestion; without
-    it the behaviour is exactly as before.
-    """
-    filters = {}
-    sex_labels = _species_sex_words()
-    # Read the operator's describing / grouping words once for the whole phrase
-    # rather than per token.
-    _sexd, _staged, _moodd, _bondd = _load_describing_words()
-    _filler = _load_grouping_words()[1]
-    for t in tokens:
-        if t in _filler:
-            continue
-        if t in _sexd:
-            filters["sex"] = _sexd[t]
-        elif t in _staged:
-            filters["stage"] = _staged[t]
-        elif t in _moodd:
-            filters["mood"] = _moodd[t]
-        elif t in _bondd:
-            filters["bond"] = _bondd[t]
-        elif t in sex_labels:
-            sx, sid = sex_labels[t]
-            filters["sex"] = sx
-            filters["species"] = sid
-        else:
-            sid = _resolve_species(t)
-            if sid is not None:
-                filters["species"] = sid
-            else:
-                # Offer the near miss FIRST, as an answerable question. Only if
-                # nothing's close do we fall back to listing what you can say.
-                _group_filter_did_you_mean(t, state)
-                # Was a raw f-string -- a player-visible line with no way to
-                # reword it. It also listed every filter EXCEPT a room name,
-                # which is what the person typing it usually meant.
-                return None, _say(
-                    "group_filter_unknown",
-                    "I couldn't tell what '{token}' means in that group. You "
-                    "can pick by age (baby / adult / elder), sex (male / "
-                    "female), mood (lonely), species (cats / rabbits), or a "
-                    "room's name.", token=t)
-    return filters, None
 
 
-def _explicit_creature_list(state, phrase):
-    """'Piper and Spricket' / 'Ivy, Hoot and Selene' -> [(cat, location), ...].
-
-    Returns None unless the phrase names TWO OR MORE creatures and EVERY part
-    resolves to exactly one. That strictness is the whole safety of it: a
-    creature actually called 'Salt and Pepper' only gets split if both 'Salt'
-    and 'Pepper' are themselves creatures, and anything less than a clean sweep
-    falls back to the ordinary single-name path.
-
-    From the live play log, 13:08 today, four times in ninety seconds:
-
-        > move piper and spricket to the mouse house
-          Which creature did you mean - Piper or Spricket? ... or say 'all'
-        > all
-          Which creature did you mean - Piper or Spricket? ... or say 'all'
-
-    Two things wrong at once. Naming two animals read as ONE ambiguous name --
-    so the game asked her to choose between the two she had just chosen. And
-    the escape it offered in the same breath, 'all', did nothing: that branch
-    re-runs the line with 'everywhere' appended, which is right for "fill water
-    everywhere" and meaningless here, so it asked the identical question again.
-    A suggestion the game makes and then ignores is worse than no suggestion.
-
-    She moved them one at a time in the end. Handling the list means the
-    question never comes up -- for move, and for pet/look/list too, since they
-    all ask the group resolver first.
-    """
-    text = (phrase or "").strip()
-    if not text:
-        return None
-    parts = [p.strip() for p in re.split(r"\s*,\s*|\s+and\s+", text, flags=re.I)
-             if p.strip()]
-    if len(parts) < 2:
-        return None
-    out, seen = [], set()
-    for part in parts:
-        try:
-            cat, loc = _resolve_creature(state, part)
-        except (_Ambiguous, _DidYouMean):
-            return None            # a vague part means this isn't a plain list
-        if not cat:
-            return None
-        cid = cat.get("id")
-        if cid in seen:
-            continue
-        seen.add(cid)
-        out.append((cat, loc))
-    return out if len(out) >= 2 else None
 
 
-def _resolve_collective(state, phrase, *, include_village=False):
-    """Resolve a group phrase to the creatures it covers, for the bulk care /
-    bulk move verbs. Groups can filter by species, age-stage, sex, and mood,
-    and scope to a room / room-type / village -- e.g. 'all the lonely cats',
-    'all the young males in Indoor 1', 'everyone in the outdoor rooms'.
-
-    Returns None when `phrase` isn't a collective phrase at all (so the caller
-    keeps its existing single-target behaviour). Otherwise returns a dict:
-
-        {'label': str,                 # human name for the group
-         'pairs': [(cat, location)],   # location = room dict, or 'village'
-         'rooms': [room, ...],         # rooms the group spans (meter refills)
-         'refill_meters': bool}        # whether care should top up room meters
-
-    or {'error': msg} when the phrase IS a group but a word / room can't be
-    resolved. May raise _Ambiguous (from _resolve_room) when a room name is
-    genuinely ambiguous -- command() catches it and asks which one."""
-    # A plain list of names IS a group -- 'Piper and Spricket'. First, before
-    # anything can raise an ambiguity about the phrase as a whole.
-    _named = _explicit_creature_list(state, phrase)
-    if _named is not None:
-        return {
-            "label": _join_readable([c.get("name", "someone")
-                                     for c, _loc in _named]),
-            "pairs": _named,
-            "rooms": [loc for _c, loc in _named if isinstance(loc, dict)],
-            # Named individuals, not a sweep of a room -- topping up the room's
-            # meters isn't what "pet Piper and Spricket" asks for.
-            "refill_meters": False,
-        }
-
-    # A creature's OWN NAME beats a species word. This is the documented
-    # precedence (room name > place > creature > kind word) and the group path
-    # was quietly ignoring it for a bare single name, because the list check
-    # above deliberately needs two or more.
-    #
-    # From Moss's park, 2026-08-10. A glade held a sprite called Glimmer,
-    # and the room's own line said so -- "A bit of fuss wouldn't go amiss in
-    # here, Glimmer most of all" -- and then:
-    #
-    #     > pet Glimmer
-    #       All the glimmers -- no one to care for there right now.
-    #
-    # The park named someone, was asked for them by that name, and answered
-    # about a species instead. Naming a creature after a species is refused
-    # now, but that guard came later than the creature: a name pool can hand
-    # one out, and a species can be invented after the animal was named.
-    #
-    # Returning None means "not a group phrase", so the caller's ordinary
-    # single-target path takes it -- which is the path that finds them.
-    _bare = (phrase or "").strip().lower()
-    if _bare:
-        _same = [c for c in all_creatures(state)
-                 if (c.get("name") or "").strip().lower() == _bare]
-        if len(_same) == 1:
-            return None
-
-    # 'the expecting' / 'pregnant ones' / 'due' -- the parents from state's
-    # expecting records, returned as a real group so every verb that takes a
-    # group works uniformly: 'pet expecting', 'move expecting to Indoor 1',
-    # 'list expecting'. Play log had 'pet expecting' answered as "I don't
-    # know 'expecting' yet" -- a wall on a word the game USES in its own
-    # announcements. look/list already had hardcoded expecting views that
-    # fire BEFORE this, so their pair-summary output is unchanged. The word
-    # set comes from park_words/views.txt so an operator can add their own
-    # ('up-the-duff = expecting') without touching code.
-    _bare_exp = _strip_lead((phrase or "").strip().lower(),
-                            ("all", "the", "every", "my")).strip()
-    _bare_exp = re.sub(r"\s+ones?$", "", _bare_exp).strip()
-    if _load_view_words().get(_bare_exp) == "expecting":
-        parent_ids = set()
-        for rec in state.get("expecting", []) or []:
-            for pid in rec.get("parent_ids", []) or []:
-                if pid:
-                    parent_ids.add(pid)
-        pairs = []
-        rooms_touched = []
-        for r in state.get("rooms", []):
-            hit = False
-            for c in r.get("creatures", []):
-                if c.get("id") in parent_ids:
-                    pairs.append((c, r))
-                    hit = True
-            if hit:
-                rooms_touched.append(r)
-        for c in state.get("village", []):
-            if c.get("id") in parent_ids:
-                pairs.append((c, "village"))
-        return {"label": "the expecting pairs",
-                "pairs": pairs,
-                "rooms": rooms_touched,
-                # Meter-refill is a ROOM thing; the expecting pairs are a set
-                # of specific creatures scattered across rooms, so a bare
-                # 'care for expecting' should pet them without also topping
-                # up meters in every room they happen to sit in.
-                "refill_meters": False}
-    scope = _parse_collective_scope(phrase)
-    if scope is None:
-        return None
-
-    tokens = scope.split()
-    # Optional leading count ('3 cats', 'two hens', 'a couple of cats' -> at
-    # most that many).
-    limit, tokens = _peel_count(tokens)
-    # Split off a location clause. 'from' is accepted as a synonym for 'in'
-    # ('cats from the village' == 'cats in the village') — people reach for
-    # either. The rest is filters.
-    lowered = [t.lower() for t in tokens]
-    loc_kw = next((k for k in ("in", "from") if k in lowered), None)
-    if loc_kw is not None:
-        cut = lowered.index(loc_kw)
-        filter_tokens = lowered[:cut]
-        loc = " ".join(tokens[cut + 1:]).strip()
-    else:
-        filter_tokens = lowered
-        loc = ""
-    # A room NAME sitting among the filter words ('all the data center elders',
-    # 'all elders data center') is a location too. Without this it reached the
-    # filter reader, which knows about ages and species and nothing else, and
-    # answered "I couldn't tell what 'data' means in that group" -- while
-    # listing the filters you CAN use and never mentioning rooms, so the reply
-    # sent you looking in the wrong place entirely. 'in <room>' worked the
-    # whole time; putting the room first is just as ordinary English.
-    # Names are checked BEFORE type words, the same precedence a bare room
-    # lookup uses: a real name always beats a type word buried inside it.
-    if not loc:
-        loc, filter_tokens = _peel_room_name(state, filter_tokens)
-    # A room-type word in the filter portion ('indoor cats', 'the aquatic
-    # ones') is really a location — pull it out so it scopes to those rooms
-    # rather than failing as an unknown filter word.
-    if not loc:
-        rt = [t for t in filter_tokens if _as_room_type(t)]
-        if rt:
-            loc = rt[0]
-            filter_tokens = [t for t in filter_tokens if t not in rt]
-    # 'the park' is the whole park — treat 'in the park' like the whole-park
-    # scope so the village and den fold in, not just the rooms.
-    if loc and _strip_lead(loc.lower(), ("the", "whole")).strip() == "park":
-        loc = ""
-
-    filters, ferr = _resolve_group_filters(filter_tokens, state)
-    if ferr:
-        return {"error": ferr}
-    src_rooms, village_mode, loc_label, lerr = _resolve_group_location(state, loc)
-    if lerr:
-        return {"error": lerr}
-
-    # Which creatures the group actually covers.
-    pairs = []
-    if village_mode not in ("only", "den"):
-        for room in src_rooms:
-            for c in room.get("creatures", []):
-                if _creature_matches(c, filters, room=room):
-                    pairs.append((c, room))
-    # Village creatures join when the scope is the whole park (and the caller
-    # allows it, e.g. move) or when the village was named explicitly.
-    if village_mode == "only" or (loc == "" and include_village):
-        for c in state.get("village", []):
-            if _creature_matches(c, filters):
-                pairs.append((c, "village"))
-    # Den families join the same way — named explicitly ('care for everyone
-    # in the den') or folded into a whole-park scope.
-    if village_mode == "den" or (loc == "" and include_village):
-        for c in state.get("den", []):
-            if _creature_matches(c, filters):
-                pairs.append((c, "den"))
-
-    # A leading count caps how many the group covers ('3 cats from the
-    # village' moves at most three). Meter refills stay off for a counted
-    # group (it's a targeted subset, not a whole room).
-    if limit is not None:
-        pairs = pairs[:limit]
-
-    if filters:
-        label = _group_label(filters, loc_label)
-    elif loc_label:
-        label = f"everyone in {loc_label}"
-    else:
-        label = "everyone"
-    if limit is not None:
-        base = re.sub(r"^(all the |all |everyone(?: in)? )", "", label).strip()
-        label = f"{limit} of the {base}" if base else f"{limit} creatures"
-
-    return {"label": label, "pairs": pairs, "rooms": list(src_rooms),
-            "refill_meters": not filters and limit is None}
 
 
-def _did_you_mean_creature(state, phrase):
-    """A helpful 'no match' reply instead of a dead end: offer the closest
-    interpretations so a near-miss self-corrects next turn. Suggests a group
-    form when the phrase looks group-shaped, and the nearest creature names.
-    This is the safety net under the parser — most natural phrasings now just
-    work (see _bare_group_scope); this catches the genuine misses."""
-    p = (phrase or "").strip()
-    low = p.lower()
-    parts = []
-    toks = re.findall(r"[a-z0-9']+", low)
-    # One typo'd GROUP word ('mail glimmers', 'the elderr cats') gets a real
-    # correction before anything else -- otherwise it fell through to a guess
-    # about rooms, which reads as the game misunderstanding the whole request.
-    # Raises _DidYouMean when it has a guess; returns None to fall through.
-    _did_you_mean_group(p)
-    # Only suggest a group form when a MEANINGFUL group word is present
-    # (a filter / bond / species / room-type) — not a bare count or filler,
-    # so 'two cats' never suggests 'all the two cats'.
-    def _meaningful(t):
-        return (t in _sexw() or t in _stagew() or t in _moodw()
-                or t in _bondw() or t in _species_sex_words()
-                or _as_room_type(t) is not None
-                or _resolve_species(t) is not None)
-    # 'indoor 8' is a room-type word plus a NUMBER -- that names one specific
-    # room, not a group, so offering 'all the indoor 8' was nonsense the
-    # player couldn't act on. (Straight from the play log: 'rename indoor 8
-    # to Indoor 1' answered with exactly that.) Let it fall through to the
-    # room suggestions the caller adds instead.
-    room_shaped = (any(_as_room_type(t) is not None for t in toks)
-                   and any(t.isdigit() for t in toks))
-    if not room_shaped and any(_meaningful(t) for t in toks):
-        parts.append(f"the group \"all the {p}\"")
-    names = [c.get("name", "") for c in all_creatures(state) if c.get("name")]
-    near = [n for n in names if low and (low in n.lower() or n.lower() in low)]
-    if not near:
-        near = difflib.get_close_matches(p, names, n=3, cutoff=0.6)
-    near = list(dict.fromkeys(near))[:4]
-    if near:
-        # OR, not AND: these are alternatives to choose between, and "did you
-        # mean a creature named Mianie and Lumine? Say yes" reads as though
-        # both are the answer, leaving "say yes" pointing at nothing you can
-        # identify. A bare 'yes' takes the closest, which is only a sensible
-        # offer if the sentence says the names are a choice.
-        parts.append("a creature named " + _join_or(near))
-    if parts:
-        msg = _say("dym_creature", "I couldn't find '{token}'. Did you mean "
-                                   "{options}? Say yes, or name the one you "
-                                   "mean.", token=p, options=" or ".join(parts))
-        # Concrete near-names -> make it answerable: raise so command() remembers
-        # the original line and the player can just type one of the names.
-        if near:
-            raise _DidYouMean(msg, miss=p, options=near)
-        return msg
-    return _say("miss_creature_generic",
-                "I couldn't find '{token}'. Try a creature's name, a group like "
-                "'all the cats', 'the elder ones', or '3 hens from the village', "
-                "or a place like 'the village' or 'the den'.", token=p)
 
 
-def _near_rooms(state, phrase):
-    """The room names closest to `phrase` (substring either way first, then a
-    fuzzy match). Empty when nothing is close -- so a caller can tell a room
-    mistype ('outdor 3') from a genuine non-room word ('bunnies')."""
-    p = (phrase or "").strip().lower()
-    names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
-    if not p or not names:
-        return []
-    near = [n for n in names if p in n.lower() or n.lower() in p]
-    if near:
-        # Substring hits come out unordered; closest first (see below).
-        near.sort(key=lambda n: difflib.SequenceMatcher(
-            None, p, n.lower()).ratio(), reverse=True)
-        return list(dict.fromkeys(near))[:3]
-
-    # A near-miss on a room TYPE ('outdor 3') is a STRONGER signal than a loose
-    # fuzzy hit on a name, so it's tried first. This only bites once rooms are
-    # renamed: with the outdoor room called 'the front yard', nothing resembles
-    # 'outdor 3' by name, so the guess landed on 'Indoor 2' -- confidently, and
-    # a different type entirely.
-    words = re.findall(r"[a-z]+", p)
-    types = {tid.lower() for tid in ROOM_TYPES}
-    want_num = next((w for w in re.findall(r"\d+", p)), None)
-    for w in words:
-        if len(w) < 4:
-            continue
-        hit = difflib.get_close_matches(w, sorted(types), n=1, cutoff=0.8)
-        if not hit:
-            continue
-        rooms = [r.get("name", "") for r in state.get("rooms", [])
-                 if str(r.get("type", "")).lower() == hit[0] and r.get("name")]
-        # 'indor 2' means a particular one -- float any room carrying that
-        # number, so a bare 'yes' (which takes the first) lands on it.
-        if want_num:
-            rooms.sort(key=lambda n: want_num not in n)
-        if rooms:
-            return list(dict.fromkeys(rooms))[:3]
-
-    matched = difflib.get_close_matches(
-        p, [n.lower() for n in names], n=3, cutoff=0.5)
-    # Keep difflib's ORDER -- it ranks by closeness, and rebuilding the list by
-    # walking `names` threw that away and handed back park order instead.
-    # 'Indoor 1' answered "did you mean Indoor 2, Outdoor 3, and Indoor 8?",
-    # burying the obvious near-miss behind two worse ones -- and a bare 'yes'
-    # takes the FIRST, so bad ranking picked the wrong room too.
-    by_lower = {n.lower(): n for n in names}
-    return list(dict.fromkeys(
-        by_lower[m] for m in matched if m in by_lower))[:3]
 
 
-def _did_you_mean_room(state, phrase):
-    """A helpful 'no such room' reply: offer the closest room names instead of
-    a dead end, so a mistype ('breed outdoor 6', 'glaid 4') self-corrects next
-    turn rather than stalling on 'there's no room called ...'."""
-    p = (phrase or "").strip()
-    names = [r.get("name", "") for r in state.get("rooms", []) if r.get("name")]
-    if not names:
-        return _say("miss_room_none_yet",
-                    "There's no room called '{token}' - there aren't any rooms "
-                    "yet. Dig for materials and build one first.", token=p)
-    near = _near_rooms(state, phrase)
-    if near:
-        raise _DidYouMean(
-            _say("dym_room", "There's no room called '{token}'. Did you "
-                             "mean {options}? Say yes, or name the one you "
-                             "mean.", token=p, options=_join_readable(near)),
-            miss=p, options=near)
-    return _say("miss_room_list",
-                "There's no room called '{token}'. Your rooms are: {options}.",
-                token=p, options=", ".join(names))
 
 
-def _resolve_creature(state, name):
-    """Return (cat, location) where location is the room dict or the string
-    'village'; (None, None) if not found. Exact name match first, then a
-    substring fallback ('pet Juna please' -> Juna) -- but only when exactly
-    one distinct creature is named, so an ambiguous phrase doesn't silently
-    act on just one of several."""
-    if not name:
-        return None, None
-    key = name.strip().lower()
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            if c.get("name", "").lower() == key:
-                return c, room
-    for c in state.get("village", []):
-        if c.get("name", "").lower() == key:
-            return c, "village"
-    for c in state.get("den", []):
-        if c.get("name", "").lower() == key:
-            return c, "den"
-    # Substring fallback: a creature name buried in a longer PHRASE -- as a
-    # whole word, not as letters inside a longer one. See _name_in_phrase.
-    cands = []
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            cn = c.get("name", "")
-            if _name_in_phrase(cn, key):
-                cands.append(((c, room), cn))
-    for c in state.get("village", []):
-        cn = c.get("name", "")
-        if _name_in_phrase(cn, key):
-            cands.append(((c, "village"), cn))
-    for c in state.get("den", []):
-        cn = c.get("name", "")
-        if _name_in_phrase(cn, key):
-            cands.append(((c, "den"), cn))
-    if cands:
-        survivors = _disambiguate(cands)
-        if len(survivors) == 1:
-            return survivors[0][0]  # (cat, location)
-        # The phrase named two or more creatures ('pet Juna and Otiscuit') --
-        # ask which one instead of acting on just one.
-        raise _Ambiguous("creature", [n for _, n in survivors])
-    # The typed word is a PARTIAL of one or more creature names ('wis' ->
-    # Wisker / Wisp). One resolves; two or more ask which one.
-    everyone = []
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            everyone.append(((c, room), c.get("name", "")))
-    for c in state.get("village", []):
-        everyone.append(((c, "village"), c.get("name", "")))
-    partial = _partial_matches(everyone, key)
-    if len(partial) == 1:
-        return partial[0][0]
-    if len(partial) >= 2:
-        names = [n for _, n in partial]
-        if len(names) > PARTIAL_MATCH_CAP:
-            # Ask as normal, reading out only the first few, and say how many
-            # there were. A four-name choice stays a four-name choice this way;
-            # only the reading-out is bounded.
-            raise _Ambiguous("creature", names[:PARTIAL_MATCH_CAP],
-                             too_many=len(names), word=key)
-        raise _Ambiguous("creature", names)
-    return None, None
 
 
 def _loaded_species_list():
@@ -6102,197 +5075,20 @@ def _care_group(state, group, mode="both", who=""):
 
 
 
-def _load_meter_words():
-    """Read park_words/meters.txt (seed on first access): 'word = meter' per
-    line -> {word_lower: target_lower}. The target is matched against a room's
-    real meters (by key / label / label's first word) at use time, so a taught
-    word only resolves in rooms that actually have that meter. Read fresh."""
-    path = _vocab_meters_path()
-    _seed_file(path, _meters_template())
-    out = {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
-        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
-        target = target.strip().lower()
-        if word and target:
-            out[word] = target
-    return out
 
 
-def _room_meter_aliases(room):
-    """{alias_lower: meter_key} for a room's meters -- the key, its label, and
-    the label's first word ('water quality' also answers to 'water'), so a
-    player can name a meter however the game printed it. Then the player's OWN
-    taught words (park_words/meters.txt) are overlaid, but only where they match
-    a meter this room actually has."""
-    rtype = room.get("type", "indoor")
-    out = {}
-    meter_targets = {}   # {key: {its matchable words}} for the taught overlay
-    for key in room.get("meters", {}):
-        out[key.lower()] = key
-        label = _meter_label(rtype, key).lower()
-        out[label] = key
-        first = label.split()[0] if label.split() else label
-        out.setdefault(first, key)
-        meter_targets[key] = {key.lower(), label, first}
-    for word, target in _load_meter_words().items():
-        for key, matchable in meter_targets.items():
-            if target in matchable:
-                out[word] = key
-                break
-    return out
 
 
-def _resolve_meter_target(state, phrase, who=""):
-    """Detect a SINGLE-meter request -- 'refill the water in Glade 4', "top up
-    Glade 4's spring", or a bare 'refill the seed' when only one room has it.
-    Returns (room, meter_key), or None when it isn't a single-meter phrase (so
-    group phrases like 'everyone in Indoor 1' and plain room care fall through
-    untouched). May raise _Ambiguous when a bare meter name lives in two rooms."""
-    p = (phrase or "").strip()
-    if not p:
-        return None
-    forms = []
-    m = re.search(r"^(.*?)\s+in\s+(.+)$", p, re.I)      # 'water in Glade 4'
-    if m:
-        forms.append((m.group(1), m.group(2)))
-    m = re.search(r"^(.+?)'s\s+(.+)$", p)               # "Glade 4's spring"
-    if m:
-        forms.append((m.group(2), m.group(1)))
-    for meter_part, room_part in forms:
-        room = _resolve_room(state, room_part.strip())  # may raise _Ambiguous
-        if room is None:
-            continue
-        mp = _strip_lead(meter_part.strip().lower(),
-                         ("the", "a", "an", "its")).strip()
-        mk = _room_meter_aliases(room).get(mp)
-        if mk:
-            return room, mk
-        return None  # room named, but the word isn't a meter -> not a meter req
-    # Bare meter name, no room. If you're STANDING in a room that has that
-    # meter, that's the one you mean -- asking "which room did you mean?" of
-    # someone who is visibly in one is the game forgetting where you are. It
-    # asked that on a bare `fill water` in a 25-room park, listing every room
-    # including the one she was standing in.
-    mp = _strip_lead(p.lower(), ("the", "a", "an")).strip()
-    standing = _here_room(state, who)
-    if standing is not None:
-        mk = _room_meter_aliases(standing).get(mp)
-        if mk:
-            return standing, mk
-    # Otherwise: the one room that has it, or ask when several do.
-    hits = [(r, _room_meter_aliases(r).get(mp)) for r in state.get("rooms", [])]
-    hits = [(r, k) for r, k in hits if k]
-    if len(hits) == 1:
-        return hits[0]
-    if len(hits) >= 2:
-        raise _Ambiguous("room", [r.get("name", "?") for r, _ in hits])
-    return None
 
 
-def _strip_all_scope(phrase):
-    """Peel an 'everywhere' / 'all rooms' scope off a meter phrase. Returns
-    (core, is_all): 'water everywhere' -> ('water', True); 'all water' ->
-    ('water', True); 'water in Glade 4' -> unchanged, False."""
-    p = (phrase or "").strip()
-    low = p.lower()
-    m = re.search(r"^(.*?)\s+in\s+(?:all|every|each)\s+(?:the\s+)?rooms?\s*$", low)
-    if m:
-        return p[:m.end(1)].strip(), True
-    for w in sorted(_load_everywhere_words(), key=len, reverse=True):
-        if low.endswith(" " + w):
-            return p[:len(p) - len(w) - 1].strip(), True
-    m = re.match(r"^(?:all|every|each)\s+(?:the\s+)?(.+)$", low)
-    if m:
-        return p[m.start(1):].strip(), True
-    return p, False
 
 
-def _resolve_all_rooms_meter(state, phrase):
-    """'fill water everywhere' / 'fill all water' / 'top up the water in all
-    rooms' -> the meter WORD to top up in EVERY room that has one by that name;
-    None when this isn't an all-rooms meter phrase.
-
-    Returns the WORD, not a key, on purpose: room types name their meters
-    differently (a glade's 'spring' and an indoor room's 'water' are different
-    keys), so each room resolves the word for itself at use time. Verifying the
-    remainder really names a meter is also what keeps 'all cats' out of here."""
-    core, is_all = _strip_all_scope(phrase)
-    if not is_all or not core:
-        return None
-    word = _strip_lead(core.lower(), ("the", "a", "an", "its")).strip()
-    if not word:
-        return None
-    for r in state.get("rooms", []):
-        if _room_meter_aliases(r).get(word):
-            return word
-    return None
 
 
-def _meter_vocabulary(state):
-    """Every word that names a meter right now -- each room's meter keys and
-    labels (via _room_meter_aliases), plus the generic 'meters'/'meter' the
-    overview answers to. Used to spot a meter-word typo."""
-    words = {"meters", "meter"}
-    for r in state.get("rooms", []):
-        words.update(_room_meter_aliases(r).keys())
-    return words
 
 
-def _near_meters(state, phrase):
-    """Meter words closest to `phrase` (substring either way first, then a fuzzy
-    match). Empty when nothing's close, so a caller can tell a meter typo
-    ('meaters') from an unrelated word ('bunnies'). The generic 'meters' is
-    floated to the front -- a bare 'meaters' means 'all the meters'."""
-    p = _strip_lead((phrase or "").strip().lower(),
-                    ("the", "a", "an", "all", "my")).strip()
-    vocab = _meter_vocabulary(state)
-    if not p or not vocab:
-        return []
-    near = [w for w in vocab if len(p) >= 3 and (p in w or w in p)]
-    if not near:
-        near = difflib.get_close_matches(p, list(vocab), n=3, cutoff=0.7)
-    near = list(dict.fromkeys(near))
-    # NEVER suggest back the exact word they typed. 'look food' used to answer
-    # "I couldn't find a meter called 'food'. Did you mean food?" -- food IS a
-    # meter, so the miss was elsewhere, and echoing the word as the fix is a
-    # dead end you can't act on. Dropping it lets the caller fall through to a
-    # guess that might actually help. (Straight from the play log.)
-    near = [w for w in near if w != p]
-    # 'meter' and 'meters' mean the same thing to the player -- show just the
-    # plural rather than the clunky 'meter and meters'.
-    if "meters" in near and "meter" in near:
-        near.remove("meter")
-    near.sort(key=lambda w: (w not in ("meters", "meter"), w))
-    return near[:3]
 
 
-def _did_you_mean_meter(state, phrase):
-    """A helpful reply for a meter-word typo ('refill the meaters') -- suggest
-    the nearest meter and make it ANSWERABLE (raise _DidYouMean), instead of the
-    confusing 'my animals are ...' list. Raises when it finds a near meter;
-    returns None when nothing's close, so the caller falls through to its other
-    guesses."""
-    p = (phrase or "").strip()
-    near = _near_meters(state, p)
-    if not near:
-        return None
-    raise _DidYouMean(
-        # Verb-neutral on purpose: this fires on a LOOK as well as a fill, and
-        # promising to "top it up" when someone only asked to look at a meter
-        # reads as the game doing something they didn't ask for.
-        _say("dym_meter", "I couldn't find a meter called '{token}'. Did "
-                          "you mean {options}? Say yes, or name the one you "
-                          "mean.",
-             token=p, options=_join_readable(near)),
-        miss=p, options=near)
 
 
 def _meter_hint(state):
@@ -6314,27 +5110,6 @@ def _meter_hint(state):
                 names=_join_readable(names))
 
 
-def _near_creatures(state, phrase):
-    """Creature names closest to `phrase` (substring either way first, then a
-    fuzzy match). Empty when nothing's close -- lets a caller tell a name typo
-    ('mitns' -> Mittens) from an unrelated word."""
-    p = (phrase or "").strip().lower()
-    names = [c.get("name", "") for c in all_creatures(state) if c.get("name")]
-    if not p or not names:
-        return []
-    # Two directions, and only one of them may be loose. A typed fragment
-    # inside a NAME is the point ('mitns' reaching for Mittens). A name inside
-    # the typed PHRASE has to be a whole word, or every ordinary sentence
-    # collects the short names hiding in it: 'rename the server room' offered
-    # ver, Roo and Ser, which are three real creatures spelled out of
-    # 'ser-ver roo-m'.
-    near = [n for n in names
-            if p in n.lower() or _name_in_phrase(n, p)]
-    if not near:
-        matched = difflib.get_close_matches(
-            p, [n.lower() for n in names], n=PARTIAL_MATCH_CAP, cutoff=0.6)
-        near = [n for n in names if n.lower() in matched]
-    return list(dict.fromkeys(near))[:PARTIAL_MATCH_CAP]
 
 
 def _is_care_here_word(room):

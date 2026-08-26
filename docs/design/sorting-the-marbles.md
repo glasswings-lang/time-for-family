@@ -115,6 +115,80 @@ rest.
 
 ---
 
+## PROGRESS, 2026-08-26 — and a correction to the section above
+
+Two more buckets are out. `tff_play.py`: **12,593 → 11,150 lines.**
+
+| bucket | what kind of marble | lines |
+|---|---|---|
+| `tff_play_where.py` | where you're standing, and what you were mid-way through | 307 |
+| `tff_play_who.py` | working out who — or what — you meant | 1,273 |
+
+**The "do care first" recommendation above was WRONG, and it is a useful kind
+of wrong.** It was made on SIZE (care is the biggest bucket, and the most
+touched by feature work). Size is not the ordering. Dependency is. Measured
+before anything moved: `care` reaches up into "where you are" four times, and
+into the resolvers a dozen more. Lifting it first would have left every one of
+those reaches pointing back UP into `tff_play` — which is precisely what both
+earlier splits did, and the reason the file is tangled rather than merely
+large.
+
+The evidence, in one number: before `tff_play_where` came out, the resolver
+group reached back up into `tff_play` **nine** times. Afterwards, **zero**.
+Nothing about the resolvers changed. **Measure the reaches before choosing what
+to cut**, every time; the answer is cheap to get and it was not the obvious one.
+
+### What "sort by type" actually bought, concretely
+
+The meter resolvers (`_near_meters`, `_did_you_mean_meter`,
+`_resolve_meter_target`, `_room_meter_aliases`) lived with `care`, because
+`care` is what asks them. They are not care. "Which meter did you mean" is the
+same question as "which cat did you mean" wearing a different hat, and it now
+lives in one place with every other form of that question. This is the exact
+scattering that once let a single name-matching fault exist in three separate
+copies, where fixing two looked identical to fixing all three.
+
+Same test decided every shared helper: **a word-file reader used only by the
+resolvers travelled WITH them; one wanted by more than one bucket went DOWN to
+`tff_play_core`.** Eight went down. A marble two buckets both need belongs
+underneath both of them, not in whichever one happened to ask first.
+
+### The new guard
+
+`dev/buckets_smoke.py` — *a marble stays in its bucket*. This is what makes the
+sorting STAY sorted, and without it the whole exercise decays: Python resolves
+a function's globals when it RUNS, so a lower module can refer to a name that
+only exists because something above injected it, and it works fine until
+somebody imports it alone. The smoke checks each lower module imports on its
+own, never imports `tff_play`, has every global it touches resolvable at home
+(read off the bytecode, so nested scopes can't produce phantom misses), and
+imports only downwards.
+
+It caught three real things in its first two runs, which is the argument for
+it: `tff_rules` was listed at the TOP of the stack when it is the floor (it
+imports `difflib` and `re` and nothing else in the project); two deliberate
+cycle-dodging imports were passing unremarked and now have to be written down
+with a reason; and `lonely_absence_smoke` caught one of ITS OWN checks that
+silence would have satisfied — "tff_play isn't loaded" is equally true when
+nothing loaded at all.
+
+### What is left
+
+```
+care / needs        ~867 lines   (16 reaches up; 12 of them into tff_play_who,
+                                  which is now below it — so nearly free)
+looking              ~927
+moving / going       ~951
+breeding             ~707
+building rooms       ~688
+naming               ~441
+```
+
+**Care is next, and now it is genuinely next** — the two things it stood on are
+underneath it.
+
+---
+
 ## How to verify it — this is the important half
 
 Moss's instruction, and it is not a preference:

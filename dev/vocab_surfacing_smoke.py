@@ -69,7 +69,7 @@ SCANNED = (
     # ever remembered this list unprompted. The ghost check is the reason that
     # has never cost anything -- do not weaken it.
     "tff_play.py", "tff_play_authoring.py", "tff_play_turn.py", "tff_rules.py",
-    "tff_play_where.py",
+    "tff_play_where.py", "tff_play_who.py",
     "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
     "tff_species_author.py", "tff_room_author.py", "tff_server.py",
     "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
@@ -285,7 +285,7 @@ INTERNAL = {
     # a bare verb is an answer rather than a command.
     "tff_play_authoring.py:_ANSWER_MAY_BE_A_VERB": "walkthrough field keys, not words",
     # Derived from a surfaced list, or a schema for one.
-    "tff_play.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
+    "tff_play_core.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play_core.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
     "tff_vocab.py:TWO_OBJECT_VERBS": "canonical group ids -- a grammar rule, not words",
     "tff_play.py:_HERE_IS_A_DESTINATION": "canonical group ids -- which verbs "
@@ -332,7 +332,7 @@ INTERNAL = {
     "tff_sound.py:SOUND_RECIPES": "sound ids + synthesis numbers",
     # Cache scaffolding that happens to hold two string keys.
     "tff_play_core.py:_DESCRIBING_CACHE": "mtime/data cache dict",
-    "tff_play.py:_GROUPING_CACHE": "mtime/data cache dict",
+    "tff_play_core.py:_GROUPING_CACHE": "mtime/data cache dict",
     "tff_play.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_OFF_WORDS_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_ROOM_WORDINESS_CACHE": "mtime/data cache dict",

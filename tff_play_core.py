@@ -100,6 +100,12 @@ __all__ = [
     "_VOCAB_DIRNAME", "_VOCAB_DIR_OVERRIDE", "_actions_builtin_reference",
     "_aliases_path", "_append_learned_line", "_bondw", "_cap",
     "_cap_and_tally", "_session_key",
+    # The shared word readers, come down from the verbs 2026-08-26 --
+    # each one wanted by more than one bucket, so none could own it.
+    "_load_grouping_words", "_load_view_words", "_number_words",
+    "_little_words", "_joining_words", "_load_everywhere_words",
+    "_is_everyone_word", "_meter_label",
+    "_VALID_VIEW_TARGETS", "_GROUPING_CACHE",
     "_content_loaded", "_creature_file_content", "_den_name",
     "_describing_template", "_disambiguate", "_effective_aliases",
     "_ensure_content", "_first_int", "_groups_template", "_join_or",
@@ -3316,3 +3322,148 @@ def _session_key(who):
     player (MUD rule: the mode lives on the connection, not on the world).
     Blank/solo callers share the "" slot, which is exactly the old behaviour."""
     return (who or "").strip().lower()
+
+
+
+# The two module-level values those readers own. `_GROUPING_CACHE` is a shelf:
+# mutate it in place, never rebind it with `=` (the standing rule of this
+# codebase -- a rebound shelf silently forks and the halves drift apart).
+
+# Named views the game ALREADY talks about in its announcements ('X pairs are
+# expecting', 'In memory ...') plus the catalogs 'look' and 'list' surface --
+# the words that route TO those views were hard-coded in three places
+# (look/list/_resolve_collective) with no way for an operator to add their own
+# ('the fallen', 'up-the-duff'). These SEED park_words/views.txt; the file wins
+# thereafter. Right-side must be one of _VALID_VIEW_TARGETS -- an unresolved
+# line is skipped. See _load_view_words / _views_template.
+_VALID_VIEW_TARGETS = frozenset(
+    ("expecting", "memorial", "species", "rooms", "room_types", "meters",
+     "village", "den"))
+
+_GROUPING_CACHE = {"mtime": None, "data": None}
+
+# ----- shared word readers, come down from the verbs --------------------- #
+# Eight readers that several different buckets all wanted, so none of them
+# could own one. Reading a player's word file is this module's job, and it
+# already holds a dozen of these; these were left upstairs only because the
+# first thing that needed one happened to be a verb.
+#
+# Which ones came down was MEASURED, not judged: a reader used only by the
+# resolvers travelled with them into tff_play_who, and a reader used from more
+# than one bucket came here. `_load_group_words`, `_species_sex_words`,
+# `_peel_count` and `_load_meter_words` are the four that stayed together
+# with the resolvers on that test.
+
+def _meter_label(room_type, key):
+    for m in (ROOM_TYPES.get(room_type, {}) or {}).get("meters", []):
+        if m.get("key") == key:
+            return m.get("label", key.title())
+    return key.title()
+
+
+# Number words the count prefix understands ('two cats', 'a few hens').
+# 'couple' is deliberately absent -- it's a count only in 'a couple OF ...'
+# (handled in _peel_count); bare 'couple(s)' is a bond word above.
+def _number_words():
+    """Word -> count, from tff_vocab merged with the editable numbers.txt
+    (translate them, add your own, turn one off). Read fresh each call so a
+    hand-edit lands next turn. Plain digits are handled directly by the callers;
+    this is the WORDS for counts."""
+    return tff_vocab.number_words(_vocab_dir())
+
+
+def _little_words():
+    """The little words the parser steps over ('the', 'into', 'my'), merged
+    with the editable park_words/little_words.txt. Read fresh each call so a
+    hand-edit lands next turn, like every other word file."""
+    return tff_vocab.little_words(_vocab_dir())
+
+
+def _joining_words():
+    """The words that join two things in one command ('move X TO Y'), merged
+    with the editable park_words/joining_words.txt."""
+    return tff_vocab.joining_words(_vocab_dir())
+
+
+def _load_grouping_words():
+    """Read grouping.txt (seed on first access) -> (determiners, filler) sets.
+    Falls back to the code defaults if the file is missing or empty."""
+    path = _vocab_grouping_path()
+    _seed_file(path, _GROUPING_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _GROUPING_CACHE["data"] is not None and _GROUPING_CACHE["mtime"] == mt:
+        return _GROUPING_CACHE["data"]
+    dets, filler = set(), set()
+    for w, v in (_read_word_map(path) or []):
+        if v == "all":
+            dets.add(w)
+        elif v == "ignore":
+            filler.add(w)
+    if not (dets or filler):
+        dets, filler = (set(_DEFAULT_COLLECTIVE_DETERMINERS),
+                        set(_DEFAULT_GROUP_FILLER_WORDS))
+    data = (frozenset(dets), frozenset(filler))
+    _GROUPING_CACHE["mtime"], _GROUPING_CACHE["data"] = mt, data
+    return data
+
+
+def _is_everyone_word(word):
+    """True if `word` is a collective 'everyone' term (care hits all rooms)."""
+    w = (word or "").strip().lower()
+    return bool(w) and w in _load_everyone_words()
+
+
+def _load_everywhere_words():
+    """Read everywhere.txt (seed on first access) -> the set of words that mean
+    'in every room'. Falls back to the code defaults if the file can't be read,
+    so the feature never silently dies. Read fresh each call, so an edit lands
+    on the very next command."""
+    path = _vocab_everywhere_path()
+    _seed_file(path, _EVERYWHERE_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_EVERYWHERE_WORDS)
+    out = {w for w in (l.strip().lower() for l in raw.splitlines())
+           if w and not w.startswith("#")}
+    return out or set(_DEFAULT_EVERYWHERE_WORDS)
+
+
+def _load_view_words():
+    """Read park_words/views.txt (seed on first access): 'word = view' per line
+    -> {word_lower: view_id}. Right side must be one of _VALID_VIEW_TARGETS;
+    an unresolved line is skipped. Read fresh each call, so an edit lands on
+    the very next command. Falls back to the code defaults if the file can't
+    be read, so the feature never silently dies."""
+    path = _vocab_views_path()
+    _seed_file(path, _views_template())
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return dict(_DEFAULT_VIEW_WORDS)
+    off = tff_vocab.off_words(_vocab_dir())
+    removed = set()
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
+        target = target.strip().lower()
+        if not word:
+            continue
+        # 'overview = off' removes a shipped view word, the way every other
+        # word file works. Before this it was simply an unrecognised target
+        # and got skipped -- so the shipped line stayed and the removal
+        # silently did nothing, which is the worst of both.
+        if target in off:
+            removed.add(word)
+        elif target in _VALID_VIEW_TARGETS:
+            out[word] = target
+    for word in removed:
+        out.pop(word, None)
+    return out or dict(_DEFAULT_VIEW_WORDS)
