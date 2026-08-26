@@ -50,9 +50,12 @@ Depends only on `tff_engine`, `tff_play_core` and `tff_play_turn`. Reaches back
 into nothing.
 """
 
+import difflib
+
 import tff_engine
-from tff_play_core import (_den_name, _resolve_room, _seed_file, _session_key,
-                           _strip_lead, _village_name, _vocab_places_path,
+from tff_play_core import (_den_name, _known_species_names, _resolve_room,
+                           _say, _seed_file, _session_key, _strip_lead,
+                           _village_name, _vocab_places_path,
                            _PLACES_TEMPLATE)
 from tff_play_turn import _load, _save_later
 
@@ -72,6 +75,7 @@ __all__ = [
     "_PLACE_KINDS",
     "get_player_state", "set_player_state", "awaiting_answer",
     "_QUESTION_FIELDS",
+    "_get_pending", "_set_pending", "_ask_learn_species",
 ]
 
 
@@ -305,3 +309,35 @@ def set_player_state(save_path, field, value, who=""):
     else:
         state.pop(field, None)
     _save_later(state)
+
+
+# ----- the question the park is holding for you ------------------------- #
+# Thin named wrappers over the player-state above, plus the one question that
+# more than one verb needs to ask: "I don't know that word -- which animal is
+# it?" `adopt`, `care` and `let live` all ask it, so it belongs under all three
+# rather than inside whichever one you happened to type. And it IS this
+# module's second half: a question the park asked and is waiting on.
+
+def _get_pending(save_path, who=""):
+    return get_player_state(save_path, "_pending_learn", who)
+
+
+def _set_pending(save_path, pending, who=""):
+    set_player_state(save_path, "_pending_learn", pending, who)
+
+
+def _ask_learn_species(save_path, token, orig_text, who=""):
+    names = _known_species_names()
+    guess = difflib.get_close_matches(token, names, n=1, cutoff=0.72)
+    suggest = guess[0] if guess else None
+    _set_pending(save_path, {"kind": "species", "token": token,
+                             "orig": orig_text, "suggest": suggest}, who)
+    if suggest:
+        return _say("dym_species",
+                    "I don't know '{token}' yet -- did you mean '{suggest}'? Say "
+                    "yes (or the right animal) and I'll remember it.",
+                    token=token, suggest=suggest)
+    return _say("dym_species_list",
+                "I don't know '{token}' yet. My animals are: {options}. Tell me "
+                "which one '{token}' is and I'll remember it.",
+                token=token, options=", ".join(names))

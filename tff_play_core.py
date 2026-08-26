@@ -105,6 +105,8 @@ __all__ = [
     "_load_grouping_words", "_load_view_words", "_number_words",
     "_little_words", "_joining_words", "_load_everywhere_words",
     "_is_everyone_word", "_meter_label",
+    "_an",
+    "_AFFECTION_CARE_VERBS", "_METER_CARE_VERBS",
     "_VALID_VIEW_TARGETS", "_GROUPING_CACHE",
     "_content_loaded", "_creature_file_content", "_den_name",
     "_describing_template", "_disambiguate", "_effective_aliases",
@@ -3467,3 +3469,26 @@ def _load_view_words():
     for word in removed:
         out.pop(word, None)
     return out or dict(_DEFAULT_VIEW_WORDS)
+
+
+# ----- one more word-shaper, come down 2026-08-26 ----------------------- #
+# "a" or "an". Six callers, in four different buckets (describing a creature,
+# describing a room, the expecting list, build and convert). By the rule the
+# rest of this refactor has used: a helper more than one bucket wants belongs
+# underneath all of them, not in whichever one asked first.
+
+def _an(word):
+    return "an" if word[:1].lower() in "aeiou" else "a"
+
+
+# ----- which care verbs touch what, come down 2026-08-26 --------------- #
+# Derived from the player's own word files via tff_vocab, and read by BOTH
+# the care bucket and the sound cue that decides which chime a turn earns.
+# Wanted by more than one bucket, so it lives underneath both.
+
+# The care VERB decides WHAT you touch. 'pet'/'hold' = creatures only;
+# 'refill'/'fill'/'top up'/'feed'/'clean'/'water' = meters only; everything else
+# ('care'/'tend') = both. So 'refill all' tops up meters and 'pet everyone'
+# gives affection, each doing just its own side.
+_AFFECTION_CARE_VERBS = frozenset(tff_vocab.AFFECTION_CARE_WORDS)
+_METER_CARE_VERBS = frozenset(tff_vocab.METER_CARE_WORDS)

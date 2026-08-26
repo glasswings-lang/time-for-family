@@ -46,6 +46,8 @@ one included.
 | `tff_play_turn.py` | The park while you take one turn, and when to write it back to disk. |
 | `tff_play_where.py` | Where you're standing, and what the game last asked you. |
 | `tff_play_who.py` | Working out who — or what — you meant, and asking you when it can't. |
+| `tff_play_describe.py` | One sentence about one creature: name, mood, how grown, how fussed over. |
+| `tff_play_care.py` | Looking after them — petting, refilling, and how it feels to be tended. |
 | `tff_play_authoring.py` | The question-and-answer walkthroughs for making a critter or a room type. |
 
 ### Words and shapes
@@ -129,10 +131,11 @@ some point it wants sorting the same way the verbs are being sorted.
 
 ### `tff_play.py` — everything not yet sorted
 
-The remaining verbs, all still in one pile: looking, going places, caring,
-breeding, building, naming, settings, catalogues, the news, and the front door
-that ties them together. This is the file the whole bucket-sorting exercise is
-working through. Three groups have come out so far; roughly six are left.
+The remaining verbs, all still in one pile: looking, going places, breeding,
+building, naming, settings, catalogues, the news, and the front door that ties
+them together. This is the file the whole bucket-sorting exercise is working
+through. It was 12,593 lines on the morning of 2026-08-26 and is under 10,000
+now. Five groups have come out; roughly five are left.
 
 ### `tff_aliases.py` — nicknames, plus a command
 
@@ -184,9 +187,9 @@ reading; if something here is ever disputed, open the file — the file wins.
 `tff_slots`, `tff_phrases`, `tff_rules`, `tff_feed`, `tff_lock`, `tff_carer`,
 `tff_species_author`, `tff_room_author`, `tff_announcements`, `tff_play_turn`,
 `tff_play_where`, `tff_play_who`, `tff_sound`, `tff_grammar`, `tff_vocab`,
-`tff_client`, `tff_parse`.
+`tff_client`, `tff_parse`, `tff_play_describe`, `tff_play_care`.
 
-Seventeen of twenty-seven — four of them added after the accusations above
+Nineteen of twenty-nine — four of them added after the accusations above
 were checked and withdrawn. The genuinely mixed ones are `tff_engine`,
 `tff_play`, `tff_play_core`, and two small strays in `tff_aliases` and
 `tff_playlog`.

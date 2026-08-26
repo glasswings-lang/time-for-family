@@ -83,7 +83,12 @@ EXEMPT = {
                         "into the grammar table's help column when that exists.",
 }
 
-MAX_LEAKS = 2
+# Was 2 until 2026-08-26. Dropped to 1 when `care` moved into tff_play_care --
+# the leak that went with it was `_care_here_word`-shaped code sitting outside
+# the dispatcher and deciding for itself what your verb meant. Nobody set out
+# to fix it; sorting the bucket carried it off. Which is worth noticing: the
+# leaks are a symptom of the pile, not a separate backlog.
+MAX_LEAKS = 1
 
 # Per-verb tables are ratcheted SEPARATELY, and this is the load-bearing half.
 # Counting leaky FUNCTIONS alone would not have caught the patch that prompted

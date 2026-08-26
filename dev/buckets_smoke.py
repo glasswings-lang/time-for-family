@@ -80,6 +80,8 @@ STACK = [
     "tff_play_turn",     # the park for the length of one turn
     "tff_play_where",    # where you're standing, and what you were mid-way through
     "tff_play_who",      # working out who -- or what -- you meant
+    "tff_play_describe", # one sentence about one creature
+    "tff_play_care",     # looking after them
 ]
 TOP = "tff_play"
 

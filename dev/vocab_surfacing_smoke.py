@@ -70,6 +70,7 @@ SCANNED = (
     # has never cost anything -- do not weaken it.
     "tff_play.py", "tff_play_authoring.py", "tff_play_turn.py", "tff_rules.py",
     "tff_play_where.py", "tff_play_who.py",
+    "tff_play_describe.py", "tff_play_care.py",
     "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
     "tff_species_author.py", "tff_room_author.py", "tff_server.py",
     "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
