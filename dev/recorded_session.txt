@@ -1,0 +1,451 @@
+# A recorded session -- what the park says, playing a whole game.
+#
+# This is the only test file in this project that isn't Python.
+# Every '>' line is something typed; everything under it is exactly
+# what the park replied. If a reply here is wrong -- clumsy wording,
+# a word that isn't yours, something the park shouldn't say -- then
+# that is a real bug, whether or not any other test minds.
+#
+# Regenerate with:  python dev/recorded_session_smoke.py --record
+# ...then READ the diff. It is written in the park's own voice.
+
+> look
+Your park is empty and waiting. Start in the park: 'dig 50' to gather materials, then 'build indoor' (or another room type) to make a home ready. Once a room's built you can 'adopt' a pair into it. Species you can welcome: bird, brownie, cat, chicken, dog, fish, hamster, hedgehog, mossling, mouse, rabbit, snail, sprite.
+
+A small, ordinary moment.
+
+> where am i
+You're out in the park. Step into a room with 'go to <room>' -- then a bare 'look' shows just that room.
+
+> help
+Type a command in plain words. <angle brackets> are yours to fill in; [square brackets] can be left out.
+
+  accepts <room>                             - which animals a room will take
+  adopt <kind of animal> [into <room>]       - without a room, the one you're standing in
+  autobreed [<room>] [<on or off>]           - with nothing after it, tells you which way it's set. Name a room to set just that one; add 'follow the park' to hand it back
+  bonds [<room or place>]                    - who is with whom. Out in the park: who is on their own, and where their people are
+  breed [<group or room>]                    - the room you're standing in
+  build <kind of room> [<your own words>]    - out in the park, and you need materials
+  care [<meter everywhere or meter or group or room or creature or kind of animal>]
+      reaches only where you're standing; the meter kinds are skipped for a bare 'pet'
+  change <room or kind of animal> [to <kind of room>]
+      either converts a room, or opens the editor
+  checkrules                                 - reads your own needs and family files back and says what it couldn't use
+  convert <room> to <kind of room>           - convert <room> to <kind of room>
+  dig [<number>]
+  edit <kind of animal or kind of room>      - edit <animal or kind of room>
+  expand <room> [by <number>] [with <thing>]
+      expand <room> by <number>, or expand <room> with <a treasure or object>
+  forget <your own words>                    - forget <word> -- take back one you taught
+  give <thing> to <creature>                 - give <thing> to <creature>
+  go <place or room or direction>
+  help
+  leave                                      - step back out to the park
+  list [<group or room>] [in <room>]
+  look [<creature or group or room or meter or kind of animal>] [in <room>]
+      with nothing after it, the room you're standing in
+  meters
+  move <group or creature> to <place or room>
+  mute [<your own words>]                    - mute sounds, ambient, or others -- ask with a bare 'mute'
+  needs [<creature or kind of animal>]       - with nothing after it, only what's running low where you're standing -- not everything
+  nickname <room> as <your own words>        - a name only you see: remember <room> as <name>
+  reload                                     - re-read your word and species files
+  rename <creature or room> to <your own words>
+      rename <creature or room> to <new name>
+  reset [<your own words>]                   - reset confirm -- starts the park over
+  rooms
+  settings [<your own words>]                - the park's own dials; 'settings all' for every one
+  shrink <room> [to <number>] [by <number>]  - shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.
+  species [<letter>]
+  taught                                     - the words you've taught me, and what they point at
+  teach <your own words> = <word I know>     - your word for something the game already does
+  things
+  tidy [<your own words>]                    - tidy names -- gives anyone sharing a name their own
+  unmute [<your own words>]                  - the other way round
+  words [<your own words>]
+
+  Some things worth knowing about, that aren't their own word:
+      look memorial      everyone who grew up and left for the wild
+      look expecting     pairs who are going to have babies
+      make a new critter invent your own animal (I'll ask a few things)
+      make a new room    invent a kind of room for them to live in
+      let <animal> live in <room>   welcome a species into a room
+
+  Groups: pick by age (baby / adult / elder), sex (male / female),
+  mood (lonely), species, or room -- 'all the lonely adult cats',
+  'everyone in <room>'.
+
+  YOUR WORDS. Teach me one any time:
+      teach <your word> = <a word I know>      (teach fuss = pet)
+  It goes straight into park_words/actions.txt, where you can reword
+  it, delete it, or turn it off. Room nicknames live in rooms.txt
+  and 'make' words in create.txt. Say 'words' to see the files.
+
+  Say 'help <word>' for one thing on its own -- 'help move'.
+
+> what can i do
+I don't know 'can i do' as something I do. Say 'help' on its own for the whole list.
+
+> dig 200
+Dug 100 times and found: 6 acorns, 1 bell on a string, 2 bottle caps, 3 cozy baskets, 5 dewdrops, 1 empty seed packet, 2 fabric scraps, 3 feathers, 1 jar of buttons, 3 leaves, 2 moss, 3 mushroom caps, 2 padded cushions, 8 pebbles, 1 pebble with a hole through it, 9 pinecones, 4 ribbons, 1 rope tassel, 1 scratching post, 6 small bells, 7 sticks, 2 stones, 2 sun-warmed mats, 2 toy mice, 5 twigs, 5 twines, and 1 weathered postcard.
+You found a treasure: empty seed packet — The corner's folded down, like it might be needed again.
+You found a treasure: jar of buttons — Sounds like rain when you tilt it.
+You found a treasure: pebble with a hole through it — The kind you keep, and never quite say why.
+You found a treasure: weathered postcard — The address has faded; the wishes are still there.
+
+> dig 200
+Dug 100 times and found: 4 acorns, 1 bell on a string, 6 bottle caps, 1 ceramic bowl, 1 cozy basket, 5 dewdrops, 5 fabric scraps, 2 feathers, 3 leaves, 7 moss, 7 mushroom caps, 5 pebbles, 1 pebble with a hole through it, 7 pinecones, 4 ribbons, 4 rope tassels, 1 rusted bicycle bell, 2 scratching posts, 4 small bells, 3 small horseshoes, 2 sticks, 4 stones, 2 toy mice, 3 twigs, 4 twines, 1 wind-up key, and 1 wooden bird whistle.
+You found a treasure: pebble with a hole through it — The kind you keep, and never quite say why.
+You found a treasure: rusted bicycle bell — Still rings. Half a ring.
+You found a treasure: wind-up key — There's no clock anywhere near here, and it still turns.
+You found a treasure: wooden bird whistle — Plays one clear note, a little out of tune.
+You found a treasure: small horseshoe — A pony's, not a horse's.
+
+> build an indoor room
+Built Indoor 1 (an indoor room, 4 slots). It can house: brownie, cat, dog, hamster, mouse. Move a creature in with: move <creature> to Indoor 1.
+
+> build an outdoor room called the front yard
+Built the front yard (an outdoor room, 6 slots). It can house: chicken, dog, hedgehog, mossling, mouse, rabbit, sprite. Move a creature in with: move <creature> to the front yard.
+
+> rooms
+Rooms: nobody yet.
+
+  - and 2 empty rooms: Indoor 1, the front yard
+(Say 'list Indoor 1' or 'look at Indoor 1' to see who's inside.)
+
+> look at Indoor 1
+Indoor 1 (an indoor room) - 0 of 4 slots filled:
+  (empty)
+  Care: Food full, Water full, Litter full.
+
+> species
+13 animals you can welcome — say 'adopt <name>', or 'animals c' for just one letter:
+  B: bird, brownie
+  C: cat, chicken
+  D: dog
+  F: fish
+  H: hamster, hedgehog
+  M: mossling, mouse
+  R: rabbit
+  S: snail, sprite
+
+> adopt a cat
+Welcomed Pepper and Toby - a pair of cats - into Indoor 1. They've got a home from the moment they arrived.
+
+> adopt a rabbit
+Welcomed Hazel and Oak - a pair of rabbits - into the front yard. They've got a home from the moment they arrived.
+
+> adopt a chicken
+Welcomed Florence and Beau - a pair of chickens - into the front yard. They've got a home from the moment they arrived.
+
+> what do i have
+I don't know 'do i have' as something I do. Say 'help' on its own for the whole list.
+
+> adopt a dog
+Welcomed Maple and Rusty - a pair of dogs - into Indoor 1. They've got a home from the moment they arrived.
+
+> go to indoor 1
+You step into Indoor 1.
+
+Indoor 1 (an indoor room) - 4 of 4 slots filled:
+  - Pepper - a content baby female cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Toby - a content baby male cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Maple - a content baby female dog (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Rusty - a content baby male dog (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  Care: Food full, Water full, Litter full.
+
+> where am i
+You're in Indoor 1. Say 'leave' to step back out to the park.
+
+> look
+Indoor 1 (an indoor room) - 4 of 4 slots filled:
+  - Pepper - a content baby female cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Toby - a content baby male cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Maple - a content baby female dog (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Rusty - a content baby male dog (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  Care: Food full, Water full, Litter full.
+
+> where can i go
+There's no compass here — the park is places with names. You're in Indoor 1. Say 'leave' to step back out, or 'go to' one of: the front yard, the village, and the den.
+
+> leave
+You step back out to the park, leaving Indoor 1. A bare 'look' now shows the whole park again.
+
+> where am i
+You're out in the park. Step into a room with 'go to <room>' -- then a bare 'look' shows just that room.
+
+> go to the front yard
+You step into the front yard.
+
+the front yard (an outdoor room) - 4 of 6 slots filled:
+  - Hazel - a content baby doe rabbit (newborn), cuddles 50%, can breed in 11 hours 59 minutes
+  - Oak - a content baby buck rabbit (newborn), cuddles 50%, can breed in 11 hours 59 minutes
+  - Florence - a content baby hen chicken (newborn), cuddles 50%, can breed in 17 hours 59 minutes
+  - Beau - a content baby rooster chicken (newborn), cuddles 50%, can breed in 17 hours 59 minutes
+  Care: Food full, Water full, Shelter full.
+
+> look
+the front yard (an outdoor room) - 4 of 6 slots filled:
+  - Hazel - a content baby doe rabbit (newborn), cuddles 50%, can breed in 11 hours 59 minutes
+  - Oak - a content baby buck rabbit (newborn), cuddles 50%, can breed in 11 hours 59 minutes
+  - Florence - a content baby hen chicken (newborn), cuddles 50%, can breed in 17 hours 59 minutes
+  - Beau - a content baby rooster chicken (newborn), cuddles 50%, can breed in 17 hours 59 minutes
+  Care: Food full, Water full, Shelter full.
+
+> go to the village
+You step into the village.
+
+The village is quiet right now — no one's settled here yet. It's a home for those who can't return to the wild, or who'd simply rather stay.
+
+> where am i
+You're in the village. Say 'leave' to step back out to the park.
+
+> look
+The village is quiet right now — no one's settled here yet. It's a home for those who can't return to the wild, or who'd simply rather stay.
+
+> leave
+You step back out to the park, leaving the village. A bare 'look' now shows the whole park again.
+
+> go to the den
+You step into the den.
+
+The den is empty just now — it's the overflow nursery. When a litter is born with no room to spare, the little ones wait here until you make space to keep them.
+
+> leave
+You step back out to the park, leaving the den. A bare 'look' now shows the whole park again.
+
+> visit the front yrd
+There's no room called 'front yrd'. Did you mean the front yard? Say yes, or name the one you mean.
+
+> go nowhere in particular
+There's no room called 'nowhere in particular'. Say 'rooms' to hear them, or 'make a room' to build one.
+
+> look at the cats
+All the cats (2):
+  - Pepper - a content baby female cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes - in Indoor 1
+  - Toby - a content baby male cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes - in Indoor 1
+
+> look at cats
+All the cats (2):
+  - Pepper - a content baby female cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes - in Indoor 1
+  - Toby - a content baby male cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes - in Indoor 1
+
+> look at Rosey
+I couldn't find a room, creature, 'village', or 'den' called 'Rosey'. You can: look, adopt <animal>, care for <room>, move <creature> to <room>. Say 'help' for everything I do, 'help <word>' for one of them, or teach me your own: teach <your word> = <a word I know>.
+
+> who is expecting
+No pairs are expecting right now.
+
+> meters
+Care meters, by kind of room:
+  - Aquatic rooms: Food, Water quality
+  - Aviary rooms: Seed, Water, Nest material
+  - Glade rooms: Forage, Spring, Cover
+  - Indoor rooms: Food, Water, Litter
+  - Outdoor rooms: Food, Water, Shelter
+
+> check my rules
+I read 14 of your rule files and they all look right to me.
+
+> look meaters
+I couldn't find a meter called 'meaters'. Did you mean meters? Say yes, or name the one you mean.
+
+> look at the hamsters
+Hamster
+
+Round, industrious, and mostly nocturnal. A hamster will fill both cheeks with far more than seems possible, rearrange their whole home overnight, and sleep the day away in a nest of their own construction. Warm, soft, and busier than they look.
+
+They live in: indoor.
+Say 'adopt hamster' to welcome a pair, or 'edit hamster' to change how they're written.
+
+> go to indoor 1
+You step into Indoor 1.
+
+Indoor 1 (an indoor room) - 4 of 4 slots filled:
+  - Pepper - a content baby female cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Toby - a content baby male cat (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Maple - a content baby female dog (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  - Rusty - a content baby male dog (newborn), cuddles 50%, can breed in 23 hours 59 minutes
+  Care: Food full, Water full, Litter full.
+
+> pet
+In Indoor 1: Pepper rubs their cheek against your thumb, Toby flicks their tail in greeting, Maple tilts their head, listening to every word, and Rusty wiggles their entire back end with joy.
+
+> pet the cats
+Cared for all the cats: Pepper headbutts your palm and Toby rubs their cheek against your thumb.
+
+> care
+In Indoor 1: refilled all care meters; Pepper blinks slowly at you, Toby headbutts your palm, Maple rests their chin on your knee, and Rusty rolls shamelessly over for belly rubs.
+
+> refill
+Refilled all care in Indoor 1.
+
+> how is everyone doing
+I don't know the word 'how' yet. A few I do: look, move, care, adopt, dig, build. Say 'help' for all of them, 'help <word>' for one -- or teach me yours: teach how = <a word I know>.
+
+> what does everyone need
+I don't know 'does everyone need' as something I do. Say 'help' on its own for the whole list.
+
+> top up the water
+Topped up Water in Indoor 1 — it's full now.
+
+> fill the food
+Topped up Food in Indoor 1 — it's full now.
+
+> clean everything
+Refilled all care in Indoor 1.
+
+> feed everyone
+Refilled all care in Indoor 1.
+
+> pet Rosey
+I couldn't find 'Rosey'. Did you mean a creature named Rusty? Say yes, or name the one you mean.
+
+> pet Rosey
+I couldn't find 'Rosey'. Did you mean a creature named Rusty? Say yes, or name the one you mean.
+
+> leave
+You step back out to the park, leaving Indoor 1. A bare 'look' now shows the whole park again.
+
+> pet all the cats
+They're not here with you. You'll find them in Indoor 1. Go there, then a plain 'pet' reaches everyone.
+
+> care for everyone in the front yard
+They're not here with you. You'll find them in the front yard. Go there, then a plain 'pet' reaches everyone.
+
+> refill the water everywhere
+No need to tend the whole park at once any more. Step into a room -- 'go to <room>' -- and a plain 'refill' tends just that room. Or 'look park' to see them all.
+
+> pet the rabbits
+They're not here with you. You'll find them in the front yard. Go there, then a plain 'pet' reaches everyone.
+
+> pet the dgos
+I couldn't tell what 'dgos' means. Did you mean dogs? Say yes, or name the one you mean.
+
+> care for everyone in indor 1
+I couldn't find a room called 'indor 1'. Try a room name, a room type like 'indoor', or 'village'.
+
+> pet Peppr
+I couldn't find 'Peppr'. Did you mean a creature named Pepper? Say yes, or name the one you mean.
+
+> yes
+Pepper rolls over to expose their belly.
+
+> go to indoor 1
+Pepper has decided this is home.
+
+You step into Indoor 1.
+
+Indoor 1 (an indoor room) - 4 of 4 slots filled:
+  - Pepper - a beloved baby female cat (newborn), cuddles 98%, can breed in 23 hours 59 minutes
+  - Toby - a happy baby male cat (newborn), cuddles 80%, can breed in 23 hours 59 minutes
+  - Maple - a happy baby female dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  - Rusty - a happy baby male dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  Care: Food full, Water full, Litter full.
+
+> rename Rosey to Pepper
+I couldn't find 'Rosey'. Did you mean a creature named Rusty? Say yes, or name the one you mean.
+
+> look at Pepper
+Pepper - a beloved baby female cat (newborn), cuddles 98%. Walks like a small lion through the garden.
+  Lives in: Indoor 1.
+Pet: content and well-loved. Sunning: stretched out and warm. Coming when called: not started. Age: 9 seconds. Still young: can pair or breed in 23 hours 59 minutes. Beloved (high affection).
+  You and Pepper: met.
+
+> pet Pepper
+Pepper stretches and yawns.
+
+> expand indoor 1 by 2
+Added 2 slots to Indoor 1 - it now holds 6.
+
+> breed
+Toby and Pepper are still growing up — about 23 hours 59 minutes until they're old enough to start bonding.
+
+> tidy names
+Everyone already answers to their own name — nothing to tidy.
+
+> leave
+You step back out to the park, leaving Indoor 1. A bare 'look' now shows the whole park again.
+
+> settings
+The park's settings:
+  - how fast life goes: 4x — 4 times SLOWER than the numbers say.
+  - chance an old one leaves for the wild: 5%.
+  - chance a breeding tries succeeds: 60%.
+  - rest between litters: 1 day.
+  - how well kept a room must be to breed: 30%.
+  - how long before two become a pair: 30 minutes.
+  - how long before two become friends: 1 hour 30 minutes.
+  - when a meter counts as low: 50%.
+  - how long a full meter lasts: 6 hours.
+  - how long affection lasts: 6 hours.
+  - how often the park says something: 20 minutes.
+  Say 'settings all' for the rest, or 'change <the one you mean>'.
+
+> my words
+You haven't taught me any new words here yet -- I'm running on my built-in vocabulary.
+
+For a whole batch at once, hand-edit your word-list file (say 'vocab' for its location).
+
+> taught
+You haven't taught me any new words here yet -- I'm running on my built-in vocabulary.
+
+For a whole batch at once, hand-edit your word-list file (say 'vocab' for its location).
+
+> teach fuss = pet
+Got it -- 'fuss' now counts as 'pet'.
+
+> fuss the cats
+They're not here with you. You'll find them in Indoor 1. Go there, then a plain 'pet' reaches everyone.
+
+> forget fuss
+Okay -- I've forgotten 'fuss'. It's just words again now, not a move. (Teach it again any time with: teach fuss = <a verb or animal I know>.)
+
+> remember Indoor 1 as the cat cottage
+Got it -- from now on "the cat cottage" means Indoor 1, just for you.
+
+> go to the cat cottage
+You step into the cat cottage.
+
+the cat cottage (an indoor room) - 4 of 6 slots filled:
+  - Pepper - a beloved baby female cat (newborn), cuddles 100%, can breed in 23 hours 59 minutes
+  - Toby - a happy baby male cat (newborn), cuddles 80%, can breed in 23 hours 59 minutes
+  - Maple - a happy baby female dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  - Rusty - a happy baby male dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  Care: Food full, Water full, Litter full.
+
+> where am i
+You're in the cat cottage. Say 'leave' to step back out to the park.
+
+> leave
+You step back out to the park, leaving the cat cottage. A bare 'look' now shows the whole park again.
+
+> flurble the wibbet
+I don't know the word 'flurble' yet. A few I do: look, move, care, adopt, dig, build. Say 'help' for all of them, 'help <word>' for one -- or teach me yours: teach flurble = <a word I know>.
+
+> 
+Rooms (2):
+  - the cat cottage (indoor) - 4/6: 2 cats, 2 dogs
+  - the front yard (outdoor) - 4/6: 2 rabbits, 2 chickens
+
+(Say 'list the cat cottage' or 'look at the cat cottage' to see who's inside.)
+
+> go
+Go where? Your rooms are: the cat cottage, the front yard (or 'go to the village' / 'go to the den'). Try 'go to the cat cottage'.
+
+> pet the
+No need to tend the whole park at once any more. Step into a room -- 'go to <room>' -- and a plain 'pet' tends just that room. Or 'look park' to see them all.
+
+> care for
+No need to tend the whole park at once any more. Step into a room -- 'go to <room>' -- and a plain 'care' tends just that room. Or 'look park' to see them all.
+
+>    
+Rooms (2):
+  - the cat cottage (indoor) - 4/6: 2 cats, 2 dogs
+  - the front yard (outdoor) - 4/6: 2 rabbits, 2 chickens
+
+(Say 'list the cat cottage' or 'look at the cat cottage' to see who's inside.)
+
+> look at look at look at
+I couldn't find a room, creature, 'village', or 'den' called 'look at look at'. You can: look, adopt <animal>, care for <room>, move <creature> to <room>. Say 'help' for everything I do, 'help <word>' for one of them, or teach me your own: teach <your word> = <a word I know>.
+

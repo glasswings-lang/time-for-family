@@ -56,6 +56,14 @@ import re
 
 import tff_engine
 import tff_vocab
+# Both are PURE -- neither imports anything at all, of ours or otherwise --
+# so they belong at the top rather than hidden inside the functions that use
+# them. They were deferred in the verbs, which reads as dodging a cycle that
+# does not exist. dev/buckets_smoke.py flagged them the moment this code
+# arrived, which is the check earning its place: a deferred import is either
+# a real cycle-dodge with a reason written down, or it wants hoisting.
+import tff_grammar
+import tff_slots
 from tff_play_core import *          # noqa: F401,F403
 import tff_play_core
 from tff_play_turn import _load
@@ -91,7 +99,13 @@ __all__ = [
     "_resolve_creature", "_load_meter_words", "_room_meter_aliases",
     "_resolve_meter_target", "_strip_all_scope",
     "_resolve_all_rooms_meter", "_meter_vocabulary", "_near_meters",
-    "_did_you_mean_meter", "_near_creatures",
+    "_did_you_mean_meter", "_near_creatures", "_LITTLE_ONES_RE",
+    # "the one lookup" -- reading a verb's declared blanks out of a
+    # typed phrase and resolving each one. Same question as the rest of
+    # this file, so it lives here rather than with adopt/care.
+    "_slot_resolve", "_peel_animal_words", "_declared_shape",
+    "_read_one", "_rooms_to_types", "_read_slots",
+    "_load_newcomer_words", "_is_newcomer_word",
 ]
 
 
@@ -1271,3 +1285,198 @@ def _near_creatures(state, phrase):
         near = [n for n in names if n.lower() in matched]
     return list(dict.fromkeys(near))[:PARTIAL_MATCH_CAP]
 
+
+# ----- reading the SLOTS out of a typed line ----------------------------- #
+# "the one lookup": given a verb and the phrase after it, work out which slot
+# is which and resolve each one. It sat up among the verbs because `adopt` and
+# `care` are what call it -- but reading a phrase and turning each piece into a
+# real thing in the park is this bucket's whole job, not theirs. Left behind on
+# the first pass of this cut and folded in straight afterwards, once `care`'s
+# remaining reaches were counted and this was one of them.
+#
+# `_load_newcomer_words` / `_is_newcomer_word` came with it: nothing else in
+# the park uses either, so they belong to whoever does.
+
+def _load_newcomer_words():
+    """Read newcomers.txt (seed on first access) -> a set of objectless 'add
+    someone' phrases that mean 'adopt, ask which animal'. Falls back to the code
+    defaults if the file can't be read, so the feature never silently dies."""
+    path = _vocab_newcomers_path()
+    _seed_file(path, _NEWCOMERS_TEMPLATE)
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = list(_DEFAULT_NEWCOMER_WORDS)
+    out = set()
+    for line in lines:
+        w = line.strip().lower()
+        if not w or w.startswith("#"):
+            continue
+        # Store BOTH the raw phrase and its article-stripped form, because the
+        # dispatcher peels a leading 'a/an/the/some' off the object before adopt
+        # sees it -- so 'a newcomer' in the file must still match the 'newcomer'
+        # that actually arrives. The operator can write it either way.
+        out.add(w)
+        out.add(_strip_lead(w, ("a", "an", "the", "some")).strip())
+    out.discard("")
+    return out
+
+
+def _is_newcomer_word(phrase):
+    """True if `phrase` is an objectless 'add someone new' placeholder (adopt
+    then asks which animal). Article-agnostic on the input side too."""
+    p = (phrase or "").strip().lower().strip(" .!?")
+    if not p:
+        return False
+    words = _load_newcomer_words()
+    return p in words or _strip_lead(p, ("a", "an", "the", "some")).strip() in words
+
+
+def _slot_resolve(state, kind, text, who=""):
+    p = (text or "").strip()
+    if not p:
+        return None
+    if kind == "animal":
+        return _resolve_species(p)
+    if kind == "room":
+        return _resolve_room(state, p)          # may raise _Ambiguous
+    if kind == "roomtype":
+        return _resolve_room_type(p)
+    if kind == "place":
+        # Just a PLACE -- the village, the den, the park -- which is what the
+        # sheet says <place> means. Deliberately not _resolve_place, which
+        # falls through to rooms: a slot kind that quietly also matches the
+        # next kind along makes the declared order a lie.
+        return _place_kind_only(state, p)
+    if kind == "meter":
+        return _resolve_meter_target(state, p, who)
+    if kind == "allmeter":
+        # 'fill water everywhere' -- ONE meter, EVERY room. Its own kind
+        # because it is its own thing: not a meter in a room, a meter across
+        # the park.
+        return _resolve_all_rooms_meter(state, p) or None
+    if kind == "group":
+        return _resolve_collective(state, p, include_village=True)
+    if kind == "creature":
+        cat, where = _resolve_creature(state, p)
+        # (creature, where) or nothing. Handing back a half-pair would make
+        # every caller re-check, which is the habit being removed.
+        return (cat, where) if cat is not None else None
+    if kind == "number":
+        return _first_int(p, default=None)
+    if kind == "text":
+        return p
+    return None
+
+
+def _peel_animal_words(phrase):
+    """The words in front of a KIND of animal that aren't part of its name.
+
+    Lived inside `adopt` until 2026-08-18, which meant every other verb was
+    without it. Two of them, both from the play log:
+
+      * a generic stand-in for "someone new" -- the placeholder a keeper is
+        literally TOLD to type -- used to be handed to the species lookup and
+        come back "I don't know 'someone new' yet";
+      * a sex word in front ('adopt female dog'), answered "I don't know
+        'female dog' yet", i.e. the game claiming not to know what a dog was.
+
+    Adoption welcomes pairs, so a sex word can't be honoured anyway -- but
+    refusing to understand the sentence is a different thing from saying so.
+    Both word lists are the player's (newcomers.txt, describing.txt)."""
+    p = (phrase or "").strip()
+    if _is_newcomer_word(p):
+        return ""
+    first, sep, rest = p.partition(" ")
+    if sep and first.lower() in _load_describing_words()[0] and rest.strip():
+        return rest.strip()
+    return p
+
+
+def _declared_shape(name):
+    """The blanks an action declares. Verbs are on the player's sheet; the
+    handful reached by the SHAPE of a sentence ('let mice live in ...') are in
+    SHAPES, because there is no word for a person to look up."""
+    row = tff_grammar.VERBS.get(name) or tff_grammar.SHAPES.get(name) or {}
+    return row.get("slots") or []
+
+
+def _read_one(verb, index, phrase, state, who=""):
+    """ONE of `verb`'s declared blanks, filled from `phrase`.
+
+    For a verb whose phrase was already cut in two upstream (move's 'X to Y').
+    The kinds and their ORDER still come from the table -- which is the part
+    that matters; splitting a sentence in half is a separate job from deciding
+    what each half means, and only the second one is what drifted."""
+    shape = _declared_shape(verb)
+    if index >= len(shape):
+        return tff_slots.Slots([])
+    kinds = shape[index][1]
+    return tff_slots.read(
+        [(None, kinds, shape[index][2])], phrase,
+        lambda kind, text: _slot_resolve(state, kind, text, who),
+        strip_lead=lambda t: _strip_lead(t, ("a", "an", "the", "some", "my")),
+        normalise=lambda kind, text: (_peel_animal_words(text)
+                                      if kind == "animal" else text))
+
+
+def _rooms_to_types(phrase, state=None):
+    """'aviary, the night sky' -> 'aviary, sky'.
+
+    Each part is left exactly as typed unless it names a ROOM the player
+    built, in which case it becomes that room's kind. Anything else -- a type
+    word, a typo, a word we've never seen -- passes through untouched, so the
+    ordinary answer (and the ordinary did-you-mean) is unchanged."""
+    # The word boundaries here are literal backslash-b. They were real
+    # BACKSPACE characters until 2026-08-22 -- someone wrote "\b" in a
+    # non-raw context once and the file has carried 0x08 ever since -- so
+    # this could never split on "and", only on commas. "the owl roost and
+    # the glade" came through as ONE part, matched no room, and passed
+    # through as a single nonsense entry. Exactly the hazard CLAUDE.md
+    # already records for word-stripping regexes, in its invisible form.
+    parts = [p.strip() for p in re.split(r",|\band\b", phrase or "")
+             if p.strip()]
+    if not parts:
+        return phrase
+    if state is None:
+        try:
+            state = tff_engine.load_state()
+        except Exception:
+            return phrase
+    out = []
+    for part in parts:
+        try:
+            room = _resolve_room(state, part)
+        except (_DidYouMean, _Ambiguous):
+            raise
+        except Exception:
+            room = None
+        out.append(room.get("type") if isinstance(room, dict) and room.get("type")
+                   else part)
+    return ", ".join(out)
+
+
+def _read_slots(verb, phrase, state, who="", kinds=None):
+    """Fill in `verb`'s declared blanks from `phrase`. See tff_slots.
+
+    `kinds` narrows the first blank to a subset of what the table declares,
+    for a verb whose ACCEPTABLE kinds depend on how it was said -- 'pet the
+    water' is nonsense, so the affection verbs don't offer the meter kinds.
+    It can only ever REMOVE kinds, and it never reorders them: the order stays
+    the one declared in tff_grammar, which is the whole point."""
+    shape = _declared_shape(verb)
+    if kinds is not None and shape:
+        keep = [k for k in str(shape[0][1]).split("|") if k in kinds]
+        shape = [(shape[0][0], "|".join(keep), shape[0][2])] + list(shape[1:])
+    # The table names one preposition; a player uses whichever they like, and
+    # those words live in park_words/joining_words.txt like every other word.
+    joins = tuple(_joining_words())
+    syn = {"into": joins, "to": joins, "in": joins, "with": joins,
+           "by": joins, "as": joins}
+    return tff_slots.read(
+        shape, phrase,
+        lambda kind, text: _slot_resolve(state, kind, text, who),
+        synonyms=syn,
+        strip_lead=lambda t: _strip_lead(t, ("a", "an", "the", "some", "my")),
+        normalise=lambda kind, text: (_peel_animal_words(text)
+                                      if kind == "animal" else text))

@@ -86,7 +86,7 @@ TOP = "tff_play"
 # Modules that sit beside or beneath the whole stack: the engine and the
 # word/shape layers. Any bucket may lean on these.
 FOUNDATION = {"tff_engine", "tff_vocab", "tff_parse", "tff_grammar",
-              "tff_playlog", "tff_lock", "tff_announcements"}
+              "tff_slots", "tff_playlog", "tff_lock", "tff_announcements"}
 
 # Imports written INSIDE a function, deferred to call time. This is the
 # recognised way out of a genuine cycle, so it isn't an ordering break -- but
@@ -204,7 +204,57 @@ def main():
         check(not upward, "%s imports only what's below it" % name,
               sorted(upward))
 
-    # --- 5. every deferred import is one somebody wrote down ----------------
+    # --- 5. __all__ says everything, so the star-import carries everything ---
+    #
+    # This one exists because it was MISSED, in the obvious way, on 2026-08-26.
+    # Six functions moved into tff_play_who and the `__all__` edit meant to go
+    # with them silently didn't apply -- a string replace that matched nothing
+    # and wasn't checked. Every check above still passed: the module was
+    # perfectly correct ON ITS OWN, imported clean, reached up for nothing. It
+    # was the star-import back into tff_play that came away short, and the park
+    # answered `NameError: _read_slots` to half the commands in the game.
+    #
+    # `import *` SKIPS every leading-underscore name unless __all__ lists it,
+    # and nearly every name in these modules starts with one. Losing the list
+    # once already broke 39 of 57 smokes when tff_play_core was first split.
+    # So: a lower bucket exports everything it defines. Where that isn't true
+    # it's written down here with a reason, and the reason is always "nothing
+    # outside this file has ever called it".
+    NOT_EXPORTED = {
+        # Seeding helpers, only ever called from _ensure_content next door.
+        ("tff_play_core", "_catalog_questions_seed_pairs"),
+        ("tff_play_core", "_question_lead_lines"),
+        ("tff_play_core", "shipped_phrasings"),
+        # Sentence-shaping used only by problems() in the same file.
+        ("tff_rules", "_a_label_for"),
+        ("tff_rules", "_or_list"),
+    }
+    for name in STACK:
+        tree = ast.parse((ROOT / (name + ".py")).read_text(encoding="utf-8"))
+        exported, bound = set(), set()
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                    getattr(t, "id", None) == "__all__" for t in node.targets):
+                exported = {c.value for c in node.value.elts}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                bound.add(node.name)
+            elif isinstance(node, ast.Assign):
+                bound |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                bound |= {a.asname or a.name.split(".")[0] for a in node.names}
+        defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        held_back = {d for d in defined - exported
+                     if (name, d) not in NOT_EXPORTED}
+        # Paired in one expression: "nothing held back" is equally true of a
+        # module with no functions at all, or one whose __all__ failed to parse.
+        check(bool(exported) and not held_back,
+              "%s exports every function it defines" % name, sorted(held_back))
+        check(bool(exported) and not (exported - bound),
+              "%s exports nothing it hasn't got" % name,
+              sorted(exported - bound))
+
+    # --- 6. every deferred import is one somebody wrote down ----------------
     for name in STACK:
         found = {(name, m)
                  for m in _our_imports(ROOT / (name + ".py"), deferred=True)}
