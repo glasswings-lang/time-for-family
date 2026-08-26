@@ -1,12 +1,24 @@
-"""tff_parse.py -- the scoped parser core (P4). ISOLATED / NOT YET WIRED IN.
+"""tff_parse.py -- the scoped parser core. Reads a line by its SHAPE.
 
 A MUD reads a line by its SHAPE and looks every word up in editable tables:
 verb, then object(s) joined by little words, with a name winning over a type
-word. This module is that reader, built as pure functions so it can be proven in
-isolation (dev/parser_smoke.py) before anything depends on it. When it's wired
-into tff_play.command (a later, careful step -- one referent-type at a time,
-with the existing smokes as the oracle), it replaces the ad-hoc verb-dispatch +
-resolver cascade there.
+word. This module is that reader, built as pure functions so it can be proven
+in isolation (dev/parser_smoke.py).
+
+**WIRED IN, and this header said otherwise for a long time.** It used to open
+"ISOLATED / NOT YET WIRED IN", describing the wiring as a later careful step.
+That stopped being true and nothing said so. It is live in six places today:
+`tff_play` calls `parse()` three times and `resolve_reference()` once, and
+`tff_play_core` calls `resolve_reference()` for the rule that a room's own NAME
+beats a type word buried inside it -- which is why "the front yard" is one room
+and not every outdoor room. Corrected 2026-08-26, found by Moss asking to be
+walked through what every file actually does: reading the file disagreed with
+the file's own first line.
+
+What it has NOT done is replace the verb-dispatch and resolver cascade in
+`tff_play` -- that was the old plan, and those resolvers now live in
+`tff_play_who`. Whether they should fold into this module is an open question,
+not a pending step.
 
 Dependency-light on purpose: imports only tff_vocab, and takes the live world as
 a plain `scope` dict, so it stays headless and testable. See

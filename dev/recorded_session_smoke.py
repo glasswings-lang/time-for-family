@@ -39,6 +39,23 @@ they are her words and it is her game. When a change is deliberate, re-record
 and the git diff shows what changed **in the park's own voice**, which is a
 review she can actually do.
 
+NOTHING IS BLURRED. THE PARK IS HANDED A CLOCK INSTEAD.
+-------------------------------------------------------
+The first version of this file let the park read the real clock and then
+fuzzed the two readings that wobbled -- a sub-hour age, a countdown's minutes
+-- so the comparison would settle. Moss put her finger straight through it:
+
+    "those things seem like they might cause problems, say, if we tweak time
+     later and it's like 'It's fine!' when it isn't"
+
+She is right, and it was the worst possible thing to fuzz. This park's whole
+design is "all time is real time, no game-days"; a countdown quietly losing
+twenty minutes is exactly the sort of change nobody would spot by eye, and the
+fuzz would have waved it through green. So the clock is CONTROLLED instead of
+the answers being squinted at: a fixed starting moment, one second per turn,
+identical on every machine in every year. Every number is now compared exactly,
+and a one-minute change anywhere in the game shows up.
+
 WHAT IT CANNOT DO -- say this out loud rather than let it be discovered
 -----------------------------------------------------------------------
 It cannot tell RIGHT from WRONG. It only says CHANGED. For a refactor, where
@@ -63,7 +80,6 @@ Exit 0 = the park said exactly what it said last time.
 
 import pathlib
 import random
-import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -152,12 +168,53 @@ SESSION = [
 ]
 
 
+# The clock the park sees while this session runs.
+#
+# WHY, and it matters more than it looks. The first version of this file let
+# the park read the REAL clock, and then blurred the two readings that wobbled
+# (a sub-hour age, a countdown's minutes) so the comparison would settle. That
+# worked, and Moss put her finger straight through it:
+#
+#     "those things seem like they might cause problems, say, if we tweak time
+#      later and it's like 'It's fine!' when it isn't"
+#
+# Exactly right. Blurring a number means never noticing when that number
+# changes. A countdown shortening by twenty minutes, or a re-worded short age,
+# would have sailed through green -- and TIME IS THE THING this park is built
+# on ("all time is real time, no game-days"). Blurring it is the last thing
+# that should be blurred.
+#
+# So: hand the park a clock instead of squinting at the answers. It starts at a
+# fixed moment and moves one second per turn, the same on every machine, in
+# every year. Nothing is blurred any more. Every number is compared exactly,
+# and a change of one minute anywhere in the game now shows up.
+#
+# Every module reads the clock through `time.time()` -- 29 call sites, no
+# single helper to swap -- so the module's own function is replaced for the
+# length of the run and put back afterwards. Contained to this process; the
+# sandbox already keeps it away from any real park.
+CLOCK_START = 1750000000.0        # a fixed moment, chosen once, meaning nothing
+CLOCK_STEP = 1.0                  # one second per turn
+
+
 def play():
     """Run the whole session against a brand-new park; yield (command, reply)."""
+    import time
+    real_time = time.time
+    clock = {"now": CLOCK_START}
+    time.time = lambda: clock["now"]
+    try:
+        yield from _play_on(clock)
+    finally:
+        time.time = real_time
+
+
+def _play_on(clock):
     import tff_play
     save = _sandbox.save_path("recorded_session.json")
     for index, cmd in enumerate(SESSION):
         random.seed(SEED + index)
+        clock["now"] = CLOCK_START + index * CLOCK_STEP
         try:
             reply = tff_play.command(save, cmd, who="tester")
         except Exception as exc:                        # noqa: BLE001
@@ -167,53 +224,6 @@ def play():
             # full rather than the run dying at the first bad turn.
             reply = "!! RAISED %s: %s" % (type(exc).__name__, exc)
         yield cmd, reply
-
-
-# The clock, and the only two things in 87 turns that a re-run can legitimately
-# change. MEASURED, not assumed: the session was recorded and replayed five
-# times against unchanged code, and 1-2 replies differed each time. Every one
-# of them was the same shape.
-#
-#   "Age: 3 seconds"  ->  "Age: 2 seconds"
-#       How long the TEST took, printed as a creature's age. Pure machine speed.
-#
-#   "in 23 hours 59 minutes"
-#       A countdown, stamped at adopt time. Stable in all five runs, but it sits
-#       one second away from a minute boundary and will eventually tick on a
-#       loaded machine. Blurred pre-emptively rather than left as a flake that
-#       fires in six months and looks exactly like a real change.
-#
-# WHAT THIS COSTS, EXACTLY -- so it isn't discovered later:
-#   * a sub-minute age changing by a few seconds is invisible. That is the
-#     quantity that isn't stable in the first place;
-#   * the MINUTES of a countdown are invisible; the HOURS are not. A species'
-#     breeding age going 24h -> 12h still shows. A change of under an hour
-#     doesn't.
-# Everything else -- every word, every name, every number that isn't one of
-# these two -- is compared exactly. The raw text stays in the transcript, so
-# what Moss READS is what the park really said; only the COMPARISON blurs.
-#
-# If a very slow run ever flags the HOURS, the answer is to run it again, not
-# to re-record. Re-recording a flake bakes the flake in.
-_BLUR = (
-    # Any age under an hour, in every form the duration formatter can produce
-    # ("40 seconds", "1 minute 5 seconds", "2 minutes"). The first version of
-    # this matched only seconds, which would have sailed straight past a run
-    # slow enough to cross a minute -- a flake that surfaces months later and
-    # looks exactly like a real change. An "age" in this session is never a
-    # game quantity; it is only ever how long the test took. An age in HOURS or
-    # DAYS is a real quantity and is still compared exactly.
-    (re.compile(r"\bAge: (?:\d+ minutes? )?\d+ seconds?|\bAge: \d+ minutes?"),
-     "Age: <under an hour>"),
-    (re.compile(r"\b(\d+ hours) \d+ minutes\b"), r"\1 <and minutes>"),
-)
-
-
-def settle(text):
-    """Blur only the two clock readings above; leave every other word alone."""
-    for pattern, repl in _BLUR:
-        text = pattern.sub(repl, text)
-    return text
 
 
 def render(pairs):
@@ -277,7 +287,7 @@ def main():
 
     changed = []
     for (cmd, old), (_c, new) in zip(want, got):
-        if settle(old.strip()) != settle(new.strip()):
+        if old.strip() != new.strip():
             changed.append((cmd, old, new))
 
     print("Recorded session -- %d turns replayed against a brand-new park.\n"

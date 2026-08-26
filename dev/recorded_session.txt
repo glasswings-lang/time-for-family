@@ -349,7 +349,7 @@ I couldn't find 'Rosey'. Did you mean a creature named Rusty? Say yes, or name t
 > look at Pepper
 Pepper - a beloved baby female cat (newborn), cuddles 98%. Walks like a small lion through the garden.
   Lives in: Indoor 1.
-Pet: content and well-loved. Sunning: stretched out and warm. Coming when called: not started. Age: 9 seconds. Still young: can pair or breed in 23 hours 59 minutes. Beloved (high affection).
+Pet: content and well-loved. Sunning: stretched out and warm. Coming when called: not started. Age: 53 seconds. Still young: can pair or breed in 23 hours 59 minutes. Beloved (high affection).
   You and Pepper: met.
 
 > pet Pepper
@@ -408,10 +408,10 @@ Got it -- from now on "the cat cottage" means Indoor 1, just for you.
 You step into the cat cottage.
 
 the cat cottage (an indoor room) - 4 of 6 slots filled:
-  - Pepper - a beloved baby female cat (newborn), cuddles 100%, can breed in 23 hours 59 minutes
-  - Toby - a happy baby male cat (newborn), cuddles 80%, can breed in 23 hours 59 minutes
-  - Maple - a happy baby female dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
-  - Rusty - a happy baby male dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  - Pepper - a beloved baby female cat (1 minute old), cuddles 100%, can breed in 23 hours 58 minutes
+  - Toby - a happy baby male cat (1 minute old), cuddles 80%, can breed in 23 hours 58 minutes
+  - Maple - a happy baby female dog (1 minute old), cuddles 70%, can breed in 23 hours 58 minutes
+  - Rusty - a happy baby male dog (1 minute old), cuddles 70%, can breed in 23 hours 58 minutes
   Care: Food full, Water full, Litter full.
 
 > where am i
