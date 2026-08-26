@@ -1,0 +1,245 @@
+"""A marble stays in its bucket -- the lower modules never reach back up.
+
+WHAT THIS IS FOR
+----------------
+Moss, 2026-08-24, describing why `tff_play.py` is hard to work in:
+
+    "instead of having marbles of a specific type sorted into each bucket so
+     that they're easier to find, and then we can just pull from whatever
+     bucket, they're all just kinda mixed up in one, and it's a mess."
+
+The sorting only works if it stays sorted, and there is exactly one rule that
+makes it stay sorted: **the buckets are STACKED, and a lower one never reaches
+up into a higher one.** Break that and you do not get an error -- you get the
+tangle back, quietly, one convenient call at a time. That is how the file got
+this way; both earlier splits lifted verbs OUT and left their plumbing ABOVE
+them, so every verb reached back up and nothing was really separated.
+
+Python will not tell you. A module's functions look up their globals when they
+RUN, not when they are defined, so a lower module can happily refer to a name
+that only exists because something higher up injected it -- and it works, right
+up until somebody imports that module on its own and it explodes, or worse,
+until two copies of a shared shelf drift apart in silence.
+
+WHAT IT CHECKS
+--------------
+1. Each lower module imports **on its own**, with `tff_play` never loaded.
+2. None of them says `import tff_play` in any form.
+3. Every global name any of their functions actually LOADS resolves inside that
+   module -- read off the bytecode (LOAD_GLOBAL), not guessed from the syntax
+   tree, so nested scopes and comprehensions can't produce phantom misses.
+4. The stack has an ORDER, and imports only ever point downwards.
+
+`tff_play_authoring` is deliberately NOT in the list. It genuinely cannot be
+imported alone -- its names arrive by injection from `tff_play` at the bottom
+of that file, on purpose, because answering a walkthrough question can end the
+session and run an ordinary command. That is a real cycle, documented in its
+own header. It is the exception, and it is the only one.
+
+Every check proves itself against a planted violation first (CLAUDE.md rule 6:
+a checker that has never been seen to report a failure is not a checker).
+
+Run from project root:   python dev/buckets_smoke.py     Exit 0 = clean.
+"""
+
+import ast
+import builtins
+import dis
+import importlib
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox                                        # noqa: E402
+_sandbox.install()
+
+_failures = []
+
+
+def check(cond, label, sample=""):
+    if cond:
+        print("  PASS  " + label)
+    else:
+        print("  FAIL  " + label + (("  (got: %r)" % (sample,)) if sample else ""))
+        _failures.append(label)
+
+
+# Bottom first. A module may import anything EARLIER in this list (earlier =
+# lower = more fundamental), and nothing later.
+#
+# `tff_rules` really is the floor: it imports `difflib` and `re` and nothing
+# else in the whole project -- no engine, no filesystem, the field map handed
+# in. It was listed LAST here when this smoke was first written, on the lazy
+# assumption that newest = highest, and the ordering check caught it on the
+# first run. That is the check working, not a false alarm.
+STACK = [
+    "tff_rules",         # one reader for every rule file (pure; imports none of ours)
+    "tff_play_core",     # saying things, the word files, name matching
+    "tff_play_turn",     # the park for the length of one turn
+    "tff_play_where",    # where you're standing, and what you were mid-way through
+]
+TOP = "tff_play"
+
+# Modules that sit beside or beneath the whole stack: the engine and the
+# word/shape layers. Any bucket may lean on these.
+FOUNDATION = {"tff_engine", "tff_vocab", "tff_parse", "tff_grammar",
+              "tff_playlog", "tff_lock", "tff_announcements"}
+
+# Imports written INSIDE a function, deferred to call time. This is the
+# recognised way out of a genuine cycle, so it isn't an ordering break -- but
+# it isn't free either, and an unlisted one must not slip through unremarked.
+# Each entry has to earn its line.
+DEFERRED_OK = {
+    # _ensure_content seeds the starter pools a brand-new critter / room type
+    # begins from. Both author modules import tff_engine and would drag the
+    # content layer in at import time; deferring keeps tff_play_core importable
+    # on its own, which check 1 above depends on.
+    ("tff_play_core", "tff_species_author"),
+    ("tff_play_core", "tff_room_author"),
+}
+
+
+def _globals_loaded(code):
+    """Every name this code object (and everything nested in it) touches as a
+    global, straight off the bytecode.
+
+    Read from bytecode rather than the syntax tree on purpose: a name can be
+    local to a comprehension, shadowed by an inner def, or an argument of a
+    nested closure, and a syntax-tree walk reports all three as reaching out
+    when they are not. LOAD_GLOBAL is the compiler's own answer to the only
+    question being asked -- 'does this look outside the function?'"""
+    out = set()
+    for ins in dis.get_instructions(code):
+        if ins.opname in ("LOAD_GLOBAL", "STORE_GLOBAL", "DELETE_GLOBAL"):
+            out.add(ins.argval)
+    for const in code.co_consts:
+        if hasattr(const, "co_names"):
+            out |= _globals_loaded(const)
+    return out
+
+
+def _unresolved(mod):
+    """Global names `mod`'s own code touches that its namespace can't supply."""
+    have = set(vars(mod)) | set(dir(builtins))
+    src = pathlib.Path(mod.__file__).read_text(encoding="utf-8")
+    return {n for n in _globals_loaded(compile(src, mod.__file__, "exec"))
+            if n not in have}
+
+
+def _our_imports(path, deferred=False):
+    """Which of OUR modules a file imports, by reading its source.
+
+    `deferred=False` returns only the imports written at MODULE level -- the
+    ones that fire the moment anybody touches the file, and so the ones the
+    stacking rule is about. `deferred=True` returns the ones written inside a
+    function instead, which fire at call time and are the recognised way round
+    a real cycle. Lumping the two together reads a deliberate escape hatch as
+    a layering break; ignoring the second set lets one through unnoticed. So
+    they are counted separately and both are checked."""
+    tree = ast.parse(pathlib.Path(path).read_text(encoding="utf-8"))
+    top, inner = set(), set()
+    for node in tree.body:                     # module level only
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                top.add(a.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            top.add(node.module.split(".")[0])
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                inner.add(a.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            inner.add(node.module.split(".")[0])
+    inner -= top
+    picked = inner if deferred else top
+    return {m for m in picked if m.startswith("tff_")}
+
+
+def main():
+    print("Buckets smoke -- a marble stays in its bucket\n")
+
+    # --- 1. each lower module imports on its own, tff_play never loaded ------
+    mods = {}
+    for name in STACK:
+        try:
+            mods[name] = importlib.import_module(name)
+        except Exception as exc:                        # noqa: BLE001
+            check(False, "%s imports on its own" % name,
+                  "%s: %s" % (type(exc).__name__, exc))
+            continue
+        check(True, "%s imports on its own" % name)
+    check(TOP not in sys.modules,
+          "importing the lower buckets never dragged in %s" % TOP,
+          sorted(m for m in sys.modules if m.startswith("tff_")))
+
+    # --- 2. nobody says 'import tff_play' -----------------------------------
+    for name in STACK:
+        imports = _our_imports(ROOT / (name + ".py"))
+        check(TOP not in imports and (TOP + "_authoring") not in imports,
+              "%s never imports %s" % (name, TOP), sorted(imports))
+
+    # --- 3. every global they touch resolves at home ------------------------
+    for name in STACK:
+        mod = mods.get(name)
+        if mod is None:
+            continue
+        missing = _unresolved(mod)
+        check(not missing, "%s reaches up for nothing" % name, sorted(missing))
+
+    # --- 4. imports point downwards only ------------------------------------
+    for i, name in enumerate(STACK):
+        allowed = set(STACK[:i]) | FOUNDATION
+        upward = _our_imports(ROOT / (name + ".py")) - allowed - {name}
+        check(not upward, "%s imports only what's below it" % name,
+              sorted(upward))
+
+    # --- 5. every deferred import is one somebody wrote down ----------------
+    for name in STACK:
+        found = {(name, m)
+                 for m in _our_imports(ROOT / (name + ".py"), deferred=True)}
+        check(found <= DEFERRED_OK,
+              "%s defers only imports that are written down" % name,
+              sorted(m for _n, m in found - DEFERRED_OK))
+
+    # --- the positive controls: prove each check can actually report --------
+    print("\n  -- proving the checks bite --")
+    planted_path = ROOT / "dev" / "_buckets_planted_tmp.py"
+    try:
+        planted_path.write_text(
+            "import tff_play\n"
+            "def go():\n"
+            "    return _a_name_from_upstairs()\n",
+            encoding="utf-8")
+        check(TOP in _our_imports(planted_path),
+              "an 'import tff_play' in a lower module is spotted")
+        planted = importlib.import_module("_buckets_planted_tmp")
+        check("_a_name_from_upstairs" in _unresolved(planted),
+              "a name that only exists upstairs is spotted",
+              sorted(_unresolved(planted)))
+    finally:
+        sys.modules.pop("_buckets_planted_tmp", None)
+        sys.modules.pop(TOP, None)
+        planted_path.unlink(missing_ok=True)
+
+    # And that the resolver isn't simply blind: a module with nothing wrong
+    # must come back EMPTY, or "reaches up for nothing" would pass forever on
+    # a check that can only ever say yes. Same idea as the positive control in
+    # lonely_absence_smoke.
+    clean = mods.get("tff_rules")
+    check(clean is not None and _unresolved(clean) == set(),
+          "a clean module reports nothing, so the check isn't stuck at empty")
+
+    print()
+    if _failures:
+        print("FAILED: %d check(s)" % len(_failures))
+        for f in _failures:
+            print("  - " + f)
+        return 1
+    print("ALL PASS -- every bucket stands on the ones below it, and only those.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

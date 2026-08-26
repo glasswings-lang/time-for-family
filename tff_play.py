@@ -70,6 +70,11 @@ import tff_play_turn
 from tff_play_turn import (_load, _save, _save_later,
                            _save_time_later,
                            _flush_deferred_saves, flush_park)
+# Where you're standing, and what the game last asked you -- the player's own
+# state, as opposed to the park's. Also below every verb: `care`, `look`, `go`
+# and `build` all ask it where you are, and it asks them nothing back.
+import tff_play_where
+from tff_play_where import *      # noqa: F401,F403
 
 
 # Affection granted per creature by the typed care/pet verbs, split so a
@@ -5660,143 +5665,16 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
 
 # ===== 'You are here' -- per-player location =====
 
-def _here_from_state(state, who=""):
-    """The room id this player is standing in, read straight from the state
-    dict we already hold (no extra load). Per-player, like every other pending
-    interaction, so two people on a shared park keep their own spot."""
-    pending = state.get("_here")
-    if isinstance(pending, dict) and "_by_player" in pending:
-        return (pending.get("_by_player") or {}).get(_session_key(who))
-    return pending
-
-
-def _here_room(state, who=""):
-    """The room dict this player is standing in, or None (they're 'in the park',
-    or their room was deleted since -- either way, no current room)."""
-    rid = _here_from_state(state, who)
-    if not rid:
-        return None
-    return find_room(state, rid)
-
-
-def _set_here(save_path, where, who=""):
-    """Move this player's standing spot to `where` -- a room id, or the string
-    'village' / 'den', or None to step out to the park. Persists per-player."""
-    set_player_state(save_path, "_here", where, who)
-
-
-# Place words -- what the player calls the village, the den, and the park --
-# are SURFACED, not hard-coded, exactly like room nicknames: they live in
-# park_words/places.txt so a non-coder can add their own ("the safe place =
-# village") without opening a .py file. An earlier version of this block called
-# these "core, not modder content" and froze them in sets -- that WAS the bug.
-# Player-facing words belong in a file. dev/vocab_surfacing_smoke.py now guards
-# against re-freezing them.
-_PLACE_KINDS = ("village", "den", "park")
-
-
-
-
-def _load_place_words():
-    """Read park_words/places.txt: 'word = place' per line -> {word_lower: kind}
-    where kind is village / den / park. Seeded on first access; the file wins;
-    read fresh each call; blank/comment/unknown-kind lines skipped. On a read
-    error, falls back to the built-in words so play never breaks."""
-    path = _vocab_places_path()
-    _seed_file(path, _PLACES_TEMPLATE)
-    out = {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return {"village": "village", "sanctuary": "village", "den": "den",
-                "nursery": "den", "park": "park", "grounds": "park",
-                "outside": "park"}
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, kind = line.split("=", 1)
-        word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
-        kind = kind.strip().lower()
-        if word and kind in _PLACE_KINDS:
-            out[word] = kind
-    return out
-
-
-def _here_kind(state, who=""):
-    """Where this player is standing, as (kind, place):
-      ('room', room_dict)          -- in a room
-      ('village', None) / ('den', None) -- in the village / the den
-      ('park', None)               -- out in the park (or their room is gone).
-    The park is never None here: 'not in a chosen room' IS a place (the park),
-    and a since-deleted room drops you back to it. Callers switch on the kind
-    string; nothing should read the park as 'nowhere'."""
-    ref = _here_from_state(state, who)
-    if ref in ("village", "den"):
-        return ref, None
-    if ref:
-        room = find_room(state, ref)
-        if room is not None:
-            return "room", room
-    return "park", None
 
 
 
 
 
 
-def _cap(s):
-    """Capitalise just the first character (leaves the rest as the player typed
-    it, so 'the elders' home' -> 'The elders' home' and 'Elders Home' stays)."""
-    s = s or ""
-    return s[:1].upper() + s[1:]
 
 
-def _here_place_label(state, kind, place):
-    """A plain-English name for where you're standing, for a message."""
-    if kind == "room":
-        return place["name"]
-    if kind == "village":
-        return _village_name(state)
-    if kind == "den":
-        return _den_name(state)
-    return "the park"
 
 
-def _resolve_place(state, phrase):
-    """Resolve a 'go' target to a place: ('room', room) | ('village', None) |
-    ('den', None) | ('park', None) | (None, None). The village / den match their
-    built-in words OR the player's custom name (the built-in words never stop
-    working, so you can't lock yourself out); 'the park' / 'grounds' / 'outside'
-    resolve to the park; otherwise it's a room (via _resolve_room, which may
-    raise _Ambiguous). (None, None) means genuinely-not-found."""
-    kind = _place_kind_only(state, phrase)
-    if kind:
-        return kind, None
-    room = _resolve_room(state, phrase)   # may raise _Ambiguous
-    if room is not None:
-        return "room", room
-    return None, None
-
-
-def _place_kind_only(state, phrase):
-    """The place a phrase names -- 'village' / 'den' / 'park' -- via the surfaced
-    place words (park_words/places.txt) or a custom place name, WITHOUT resolving
-    rooms. None if it isn't a place word. Callers that must not trip room
-    did-you-mean (care(), so 'pet <typo-room>' still asks about the room) use
-    this instead of the full _resolve_place."""
-    low = _strip_lead((phrase or "").strip().lower(), ("the", "a", "an")).strip()
-
-    def _named(name):
-        return _strip_lead((name or "").strip().lower(), ("the", "a", "an")).strip()
-    kind = _load_place_words().get(low)
-    if kind == "village" or low == _named(_village_name(state)):
-        return "village"
-    if kind == "den" or low == _named(_den_name(state)):
-        return "den"
-    if kind == "park":
-        return "park"
-    return None
 
 
 def go_to_room(save_path, target, who=""):
@@ -9385,27 +9263,6 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
     return " ".join(out)
 
 
-def _here_place_name(state, who=""):
-    """What 'here' NAMES for this player -- a room's name, or the village's or
-    den's, or '' when they're out in the park.
-
-    The village and the den are places you can stand in ('go to the village'
-    works and says so), but they aren't rows in state['rooms'], so the room
-    lookup came back empty for them. The result was a park that agreed you
-    were in the village when you asked plainly, and denied it the moment you
-    said 'here': a bare 'here' listed the village, while 'look here' and 'pet
-    everyone here' both answered "you're out in the park, so 'here' isn't
-    anywhere yet." Two different ideas of where you were standing.
-    """
-    rid = _here_from_state(state, who)
-    if not rid:
-        return ""
-    if rid == "village":
-        return _village_name(state)
-    if rid == "den":
-        return _den_name(state)
-    room = find_room(state, rid)
-    return room.get("name", "") if room else ""
 
 
 def _means_a_direction(save_path, phrase):
@@ -10523,81 +10380,6 @@ def _pluralize_word(word):
 
 
 
-def get_player_state(save_path, field, who=""):
-    """Read THIS player's half-finished interaction stored under `field`.
-
-    Every one of these -- the editor, both authoring walkthroughs, the
-    did-you-mean retry -- used to be a single value on the SAVE, so on a
-    shared park whoever spoke next answered whatever question was open. A
-    kin's cron `> care for everyone` could answer "what should the name be?",
-    and another player's unrelated "yes" could confirm someone else's
-    did-you-mean and teach the game a wrong word permanently.
-
-    Old saves hold a bare value from before this was per-player; it's handed
-    to whoever asks next rather than stranded."""
-    try:
-        pending = _load(save_path).get(field)
-    except Exception:
-        return None
-    if not pending:
-        return None
-    if isinstance(pending, dict) and "_by_player" in pending:
-        return (pending.get("_by_player") or {}).get(_session_key(who))
-    return pending
-
-
-# The pending states that mean "the game asked this player something and is
-# waiting for the answer". `_pending_page` is deliberately NOT one of them: it
-# is a bookmark saying which page of a long list you last read, not a question.
-# Counting it would make every paged `look` look like an open form, and the
-# thing this exists to inform -- a kin's per-turn move ceiling -- would stop
-# applying to anyone who had ever read a second page.
-_QUESTION_FIELDS = ("_pending_species", "_pending_room", "_pending_edit",
-                    "_pending_room_offer", "_pending_learn")
-
-
-def awaiting_answer(save_path, who=""):
-    """Is the game holding an open question for this player?
-
-    A kin part-way through the twelve-question make-a-creature walkthrough is
-    not wandering around the park -- it is filling in a form the game asked it
-    to fill in. The harness that limits how many moves a kin may take per turn
-    had no way to tell those apart, so a species could never be finished in one
-    turn: the allowance ran out halfway, every time, and the half-made animal
-    was lost when the kin was prompted back in and started over.
-
-    Per-player, so one player's open question never makes another player's turn
-    look like an answer. Best-effort: an unreadable save answers False, because
-    the cost of guessing wrong here is a kin that never stops, and the cost of
-    guessing wrong the other way is only the ceiling it already had."""
-    try:
-        return any(get_player_state(save_path, f, who=who)
-                   for f in _QUESTION_FIELDS)
-    except Exception:
-        return False
-
-
-def set_player_state(save_path, field, value, who=""):
-    """Open/close THIS player's interaction under `field`, leaving everyone
-    else's untouched."""
-    state = _load(save_path)
-    pending = state.get(field)
-    if not (isinstance(pending, dict) and "_by_player" in pending):
-        by = {}
-        if pending:
-            by[""] = pending          # migrate a pre-per-player value
-        pending = {"_by_player": by}
-    by = pending.setdefault("_by_player", {})
-    key = _session_key(who)
-    if value:
-        by[key] = value
-    else:
-        by.pop(key, None)
-    if by:
-        state[field] = pending
-    else:
-        state.pop(field, None)
-    _save_later(state)
 
 
 

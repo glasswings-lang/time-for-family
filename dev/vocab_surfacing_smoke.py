@@ -64,7 +64,12 @@ SCANNED = (
     # was missed the same day -- both exactly the "sneakiest way" this
     # docstring warns about, both caught by the ghost check rather than by
     # anybody remembering. Two new modules in one day, two omissions.
+    # tff_play_where.py made three (2026-08-26), caught the same way: it left
+    # with two registered lists and the scan could not see either. Nobody has
+    # ever remembered this list unprompted. The ghost check is the reason that
+    # has never cost anything -- do not weaken it.
     "tff_play.py", "tff_play_authoring.py", "tff_play_turn.py", "tff_rules.py",
+    "tff_play_where.py",
     "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
     "tff_species_author.py", "tff_room_author.py", "tff_server.py",
     "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
@@ -307,7 +312,7 @@ INTERNAL = {
                                 "player hears are in park_words/how_close.txt",
     # Internal identifiers and storage formats, never typed or printed.
     "tff_play_core.py:_SEX_CANON": "male/female -> the stored 'M'/'F'",
-    "tff_play.py:_PLACE_KINDS": "internal place ids; the words live in places.txt",
+    "tff_play_where.py:_PLACE_KINDS": "internal place ids; the words live in places.txt",
     "tff_play_authoring.py:_SPECIES_QUESTIONS": "field key + announcement key; wording in announcements.txt",
     "tff_play_authoring.py:_ROOM_QUESTIONS": "field key + announcement key; wording in announcements.txt",
     "tff_play_authoring.py:_SPECIES_ANSWER_KEYS": "field-key aliases, not words",
@@ -344,7 +349,7 @@ INTERNAL = {
     "tff_vocab.py:_SETTING_CACHE": "mtime/data cache dict",
     # Save-file field names, never spoken and never typed. Which kinds of
     # pending state count as "the game asked you something".
-    "tff_play.py:_QUESTION_FIELDS": "save-state field names, not words",
+    "tff_play_where.py:_QUESTION_FIELDS": "save-state field names, not words",
     "tff_play.py:_LIFE_STAGE_KEYS": "spec field names, not words",
     "tff_play.py:_LIFE_STAGE_LABELS": "how each stage reads inside one sentence -- the words you EDIT with are in critter_fields.txt",
     # The bracket PAIRS are a rule, not a word: which characters count as

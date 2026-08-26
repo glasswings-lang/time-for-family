@@ -98,7 +98,8 @@ __all__ = [
     "DEFAULT_CATALOG_QUESTIONS", "_ROLL_CALL_MAX",
     "_ROOMS_TEMPLATE", "_ROOM_QUALIFIERS", "_SEX_CANON", "_TOPPED_UP",
     "_VOCAB_DIRNAME", "_VOCAB_DIR_OVERRIDE", "_actions_builtin_reference",
-    "_aliases_path", "_append_learned_line", "_bondw", "_cap_and_tally",
+    "_aliases_path", "_append_learned_line", "_bondw", "_cap",
+    "_cap_and_tally", "_session_key",
     "_content_loaded", "_creature_file_content", "_den_name",
     "_describing_template", "_disambiguate", "_effective_aliases",
     "_ensure_content", "_first_int", "_groups_template", "_join_or",
@@ -3293,3 +3294,25 @@ _DEFAULT_WALKTHROUGH_BREAKOUT = frozenset((
     "look", "where", "where am i", "help",
     "rooms", "park", "home", "out",
 ))
+
+
+# ----- two that came down from higher buckets --------------------------- #
+# Both are plumbing that had ended up living with the things that USED them.
+# `_cap` is word-shaping, which is this module's job, and had four callers
+# across three different buckets. `_session_key` -- "whose turn is this" --
+# was defined in `tff_play_authoring`, a module of walkthroughs, and reached
+# from `tff_play` only because the injection at the bottom of that file
+# happens to hand it back up. Player identity is not a walkthrough.
+
+def _cap(s):
+    """Capitalise just the first character (leaves the rest as the player typed
+    it, so 'the elders' home' -> 'The elders' home' and 'Elders Home' stays)."""
+    s = s or ""
+    return s[:1].upper() + s[1:]
+
+
+def _session_key(who):
+    """Whose session this is. Every half-finished interaction is keyed per
+    player (MUD rule: the mode lives on the connection, not on the world).
+    Blank/solo callers share the "" slot, which is exactly the old behaviour."""
+    return (who or "").strip().lower()

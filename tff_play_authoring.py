@@ -16,15 +16,25 @@ whole of a rule at once.
 
 WHAT DID NOT MOVE, AND WHY
 --------------------------
-`set_player_state` / `get_player_state`, `_paginate`, `_normalize_input`,
-`mute`, `_load` / `_save` and the turn machinery all stayed in `tff_play`,
-even though several sit in the middle of the region this was cut from.
-CLAUDE.md names `set_player_state` as "the single thread that made every
-earlier attempt at this cut come out tangled", and it is right: it is where a
-walkthrough's pending question meets the ordinary turn, so it belongs to the
-turn, not to the walkthrough. Selecting by SUBJECT rather than by line range
-is what kept it out -- a line-range cut would have dragged it across without
-anyone noticing.
+`_paginate`, `_normalize_input`, `mute`, `_load` / `_save` and the turn
+machinery all stayed out of this module, even though several sit in the middle
+of the region it was cut from. Selecting by SUBJECT rather than by line range
+is what kept them out -- a line-range cut would have dragged them across
+without anyone noticing.
+
+**Corrected 2026-08-26.** This paragraph used to name `set_player_state` /
+`get_player_state` as having "stayed in `tff_play`", quoting CLAUDE.md calling
+`set_player_state` "the single thread that made every earlier attempt at this
+cut come out tangled". The observation was right and the conclusion was half
+of one: they belong to the TURN rather than to the walkthrough, and the turn
+is now a place -- so they went DOWN, into `tff_play_where`, along with where
+you're standing. Both are per-player state read at the start of a turn and
+written at the end of it. Nothing here changed; they still arrive by injection.
+
+`_session_key` went down with them, into `tff_play_core`. It was defined here,
+which was always the wrong bucket -- "whose turn is this" is not a walkthrough
+question -- and `tff_play` could only reach it because the injection at the
+bottom of that file hands it back up.
 
 HOW THIS MODULE GETS ITS NAMES  (read this before editing)
 ----------------------------------------------------------
@@ -717,11 +727,8 @@ def _edit_field_labels():
 def _room_edit_field_labels():
     _, labels = _room_field_words()
     return [(lbl, key) for key, lbl in labels.items()]
-def _session_key(who):
-    """Whose session this is. Every half-finished interaction is keyed per
-    player (MUD rule: the mode lives on the connection, not on the world).
-    Blank/solo callers share the "" slot, which is exactly the old behaviour."""
-    return (who or "").strip().lower()
+# _session_key now lives in tff_play_core -- see the note at the end of that
+# file. It arrives here by injection, like every other shared name.
 def _get_edit_session(save_path, who=""):
     return get_player_state(save_path, "_pending_edit", who)
 def _set_edit_session(save_path, session, who=""):
