@@ -57,7 +57,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 # Never touch the real player's user_data -- see dev/_sandbox.py.
 sys.path.insert(0, str(ROOT / "dev"))
-import _sandbox  # noqa: E402
+import _sandbox
+import _sources  # noqa: E402  -- one place that knows which files to read  # noqa: E402
 _sandbox.install()
 
 import tff_announcements as A  # noqa: E402
@@ -77,9 +78,7 @@ import tff_announcements as A  # noqa: E402
 # because the code they counted had walked into files they did not name.
 # `tff_play*.py` catches every bucket, including ones nobody has thought of
 # yet. Nothing to remember, nothing to forget.
-SPEAKING = tuple(sorted(
-    [p.name for p in ROOT.glob("tff_play*.py")]
-    + ["tff_server.py", "tff_carer.py", "tff_aliases.py", "tff_client.py"]))
+SPEAKING = tuple(p.name for p in _sources.speaking())
 
 # Measured 2026-08-09, the day the hole was found; re-measured 2026-08-10
 # with a truer ruler (see the note below the scan). Only ever lower this.

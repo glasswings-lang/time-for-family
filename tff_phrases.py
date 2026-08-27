@@ -134,13 +134,23 @@ SHIPPED_RULES = [
     # to?" There is -- park_words/phrasings.txt, and `areas = north` works --
     # but nobody should have to learn that the target is `north`.
     #
-    # `my areas` is deliberately NOT here. It was written, tested, and did not
-    # fire -- something upstream claims a leading `my` before the phrasings get
-    # a look at the line. Four of the five worked, and it would have been easy
-    # to ship all five and assume. A rule that silently does nothing is worse
-    # than no rule, because in the file it reads as a promise. Worth chasing
-    # separately; not worth shipping broken.
+    # `my areas` is here, and a comment saying it was broken was here first.
+    # It said the rule "was written, tested, and did not fire -- something
+    # upstream claims a leading `my`". None of that was true. The rule always
+    # worked. What happened was that the reply is 314 characters long and opens
+    # with the while-you-were-away news, and the scratch script being used to
+    # replay it truncated at 400 while the grep only read the front. The answer
+    # was in the reply the whole time, below the fold.
+    #
+    # Kept in full because it is the fifth measuring error of that same shape in
+    # one session, and the only one that was ACTED on -- a working rule was
+    # deleted on the strength of it. dev/recorded_session_smoke.py prints whole
+    # replies, never fragments, for exactly this reason; a scratch instrument
+    # written an hour later reintroduced the bug the smoke exists to avoid.
+    # Restored when the keeper read the claim and said: "Why? go look, that's
+    # weird."
     ("areas", "north"),
+    ("my areas", "north"),
     ("list areas", "north"),
     ("what areas do i have", "north"),
     ("what areas are there", "north"),

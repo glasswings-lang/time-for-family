@@ -48,6 +48,9 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "dev"))
+import _sources  # noqa: E402 -- the one place that knows which
+#                                files a source-reading smoke reads
 
 # Every source file that can hold a player-facing word. Adding a new module to
 # the project means adding it here -- an unscanned file is a place the rule
@@ -65,8 +68,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Nobody ever remembered it unprompted. So it stopped being something to
 # remember: every tff_*.py and tff_*.pyw in the project, whatever it is called,
 # including modules that do not exist yet.
-SCANNED = tuple(sorted(p.name for p in ROOT.glob("tff_*.py"))
-                + sorted(p.name for p in ROOT.glob("tff_*.pyw")))
+SCANNED = tuple(p.name for p in _sources.all_modules())
 
 # --- the registry -------------------------------------------------------------
 # Every entry is "file.py:NAME" for a named list, or "file.py:w1|w2|w3" (the

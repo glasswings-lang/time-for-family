@@ -32,6 +32,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "dev"))
+import _sources  # noqa: E402 -- the one place that knows which
+#                                files a source-reading smoke reads
 _failures = []
 
 
@@ -62,7 +65,7 @@ def dict_keys(text, name):
 # because the code they counted had walked into files they did not name.
 # `tff_play*.py` catches every bucket, including ones nobody has thought of
 # yet. Nothing to remember, nothing to forget.
-SPEAKING = tuple(sorted(p.name for p in ROOT.glob("tff_play*.py")))
+SPEAKING = tuple(p.name for p in _sources.text_layer())
 
 
 def main():

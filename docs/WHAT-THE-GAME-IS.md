@@ -261,8 +261,8 @@ the night sky in the upstairs` does what it says, and `where can i go` answers
 park."* But asking by the obvious noun got *"I don't know the word 'areas'."*
 It had been typed twice and refused twice.
 
-Now `areas`, `list areas`, `what areas do i have` and `what areas are there`
-all work. It was four lines in a list, not a code change.
+Now `areas`, `my areas`, `list areas`, `what areas do i have` and `what areas
+are there` all work. It was five lines in a list, not a code change.
 
 **And the answer to "could I have fixed that myself?" is yes** —
 `park_words/phrasings.txt`, one line: `areas = north`. That works today. It

@@ -50,6 +50,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "dev"))
+import _sources  # noqa: E402 -- the one place that knows which
+#                                files a source-reading smoke reads
 DEV = ROOT / "dev"
 _failures = []
 
@@ -120,8 +123,19 @@ def claude_entries():
     written for: it caught three of the four, and the one it missed was the
     one with two entries.)
     """
+    # CLAUDE.md AND every doc under docs/, found by GLOB.
+    #
+    # It was CLAUDE.md alone until 2026-08-26, the day that file was cut from
+    # 447 lines to 198 and the whole test section -- every ratchet number in
+    # it -- moved to docs/TESTING.md. Left as it was, this smoke would have
+    # found nothing to check and passed, silently, on an empty set. That is the
+    # exact blindness three OTHER smokes suffered the same day when six modules
+    # moved out from under their hand-written file lists. Glob, so a document
+    # moving cannot make a checker go quiet.
     out = {}
-    lines = (ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines()
+    lines = []
+    for doc in _sources.docs():
+        lines += doc.read_text(encoding="utf-8", errors="replace").splitlines()
     for i, line in enumerate(lines):
         for m in re.finditer(r"dev/([a-z0-9_]+_smoke)\.py", line):
             name = m.group(1) + ".py"

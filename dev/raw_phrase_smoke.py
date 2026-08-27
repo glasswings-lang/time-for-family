@@ -98,7 +98,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev"))
-import _sandbox  # noqa: E402
+import _sandbox
+import _sources  # noqa: E402  -- one place that knows which files to read  # noqa: E402
 _sandbox.install()
 
 # The text layer, in every file it lives in. It was `tff_play.py` alone until
@@ -123,7 +124,7 @@ _sandbox.install()
 # because the code they counted had walked into files they did not name.
 # `tff_play*.py` catches every bucket, including ones nobody has thought of
 # yet. Nothing to remember, nothing to forget.
-TARGETS = sorted(ROOT.glob("tff_play*.py"))
+TARGETS = _sources.text_layer()
 
 # Every function that answers the question "what did they mean by this text?".
 # Not just the four obvious ones -- there are thirteen, which is most of why
