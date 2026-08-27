@@ -9,7 +9,7 @@ knew to go looking. Nobody knew. A made critter silently kept the defaults.
 
 This matters most for a KIN, which has no other way in at all. The first fix
 proposed was a short walkthrough with an optional "finer details" half, and
-Moss rejected it in one line: a kin that hears "that's everything I need"
+The keeper rejected it in one line: a kin that hears "that's everything I need"
 takes it literally and stops. So all 24 are asked straight through, and the
 check below is the structural one --
 
@@ -164,7 +164,7 @@ def main():
               + ("" if not wrong else f" -- wrong: {wrong}"))
 
     # Needs don't live in the JSON -- they go to the species' own needs.txt,
-    # in the block format Moss chose. So the check goes to the file, and
+    # in the block format the keeper chose. So the check goes to the file, and
     # goes through the PARSER rather than reading the text: what matters is
     # that the game can read back what the walkthrough just wrote.
     needs_path = E.TEXT_DIR / "species" / "glimmerfox" / "needs.txt"

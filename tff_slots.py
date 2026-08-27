@@ -1,11 +1,11 @@
 """tff_slots.py -- the dumb reader that fills in an action's blanks.
 
-Moss, 2026-08-18, having gone and looked at Hearthkeep beside this:
+The keeper, 2026-08-18, having gone and looked at Hearthkeep beside this:
 
     "I feel like the engine is trying to do way too much of the decision
      making here."
 
-She's right, and this is the first piece of doing something about it.
+They're right, and this is the first piece of doing something about it.
 
 THE DIFFERENCE, IN ONE PARAGRAPH
 --------------------------------

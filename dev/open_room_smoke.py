@@ -1,11 +1,11 @@
 """A room type nobody claims yet is OPEN, not a cat room.
 
 Guards the fix for the bug that ate the kin-authored Threshold (see
-docs/kin-authored-threshold-room.md). Larch invented a room type without naming
+docs/kin-authored-threshold-room.md). A kin invented a room type without naming
 which animals live there -- which you must be able to do, because that is how
 adoption works: build the home, then adopt into it. The engine's reconcile step
-had no way to say "open", so it fell back to `["cat"]`, silently turning her
-room into a cat room. She had designed it for the dogs.
+had no way to say "open", so it fell back to `["cat"]`, silently turning their
+room into a cat room. They had designed it for the dogs.
 
 Worse, the two enforcement paths disagreed: `move` consulted the room's
 `allowed_species` (the ["cat"] the fallback had written) while `let X live in`
@@ -52,7 +52,7 @@ def check(cond, label, sample=""):
 
 print("\nA room type nobody claims yet\n")
 
-# --- Author a room type with NO species named, exactly as Larch did. ---
+# --- Author a room type with NO species named, exactly as that kin did. ---
 rid, err = tff_room_author.build_and_write_room_type({
     "name": "threshold",
     "description": "A threshold - a home you made yourself.",
@@ -92,7 +92,7 @@ for sid in ("dog", "cat", "bird"):
         check(tff_engine.room_allows_species(room, sid),
               f"an open room accepts {sid}")
 check(tff_engine.room_allows_species(room, "dog"),
-      "the dogs Larch designed it for can get in")
+      "the dogs that kin designed it for can get in")
 
 # --- A room with allowed_species absent entirely resolves the same way. ---
 state2 = tff_engine.new_state()

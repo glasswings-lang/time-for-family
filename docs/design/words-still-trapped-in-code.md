@@ -1,12 +1,12 @@
 # Words still trapped in code
 
-An audit, 2026-08-10, of player-visible text in the text layer that Moss
+An audit, 2026-08-10, of player-visible text in the text layer that the keeper
 **cannot** reword by editing a file. Read by hand, file by file — no script,
 because a regex can't tell a sentence the player hears from a key the parser
 passes to itself, and that distinction is the whole audit.
 
 This is a Claude-written note for the next Claude. The decisions in it are
-Moss's; the findings and the recommendations are mine.
+The keeper's; the findings and the recommendations are mine.
 
 ---
 
@@ -21,7 +21,7 @@ Looks the key up in the live `ANNOUNCEMENTS` shelf; falls back to the code-side
 `default` only if the file hasn't loaded. An **emptied** line means silence and
 is checked first, so blanking a message turns it off rather than reverting it.
 
-- 939 keys registered in `DEFAULT_ANNOUNCEMENTS`; 854 lines in Moss's live
+- 939 keys registered in `DEFAULT_ANNOUNCEMENTS`; 854 lines in the keeper's live
   `user_data/text/announcements.txt`.
 - 353 `_say` call sites in `tff_play.py`.
 - `dev/announcement_registry_smoke.py` ratchets this at **0** — every `_say`
@@ -498,7 +498,7 @@ others…"*, *"Play in a park someone else is hosting…"*).
 ### 2j. `tff_grammar.py` — the entire help text
 
 `help` is the command a stuck player reaches for, and **every word of its
-output is in code**. The docstring says *"The WORDS stay Moss's"* — the verb
+output is in code**. The docstring says *"The WORDS stay the keeper's"* — the verb
 *synonyms* are, from `actions.txt`. The English around them is not.
 
 The sheet's own frame, [tff_grammar.py:219](tff_grammar.py:219):
@@ -602,9 +602,9 @@ Claude. Nothing here argues for trimming them.
 
 Three notes:
 
-1. **[tff_grammar.py:41](tff_grammar.py:41)** — *"The WORDS stay Moss's --
+1. **[tff_grammar.py:41](tff_grammar.py:41)** — *"The WORDS stay the keeper's --
    verb synonyms live in park_words/actions.txt … and the sheet shows whatever
-   she has set."* True of the synonyms, and read as a general claim it is
+   they have set."* True of the synonyms, and read as a general claim it is
    wrong: the notes, the slot meanings and the sheet's own headings are all in
    code. Worth narrowing so nobody trusts it.
 
@@ -647,7 +647,7 @@ vocabulary in code and `groups.txt` is where they belong.
    should not block items 1–6.
 
 Nothing above is a bug. Every one of these lines works. They are simply the
-lines Moss cannot reach, in a game whose stated rule is that she can reach
+lines the keeper cannot reach, in a game whose stated rule is that they can reach
 all of them.
 
 ---
@@ -690,7 +690,7 @@ is at **67**, down from 87.
 ### Next, in the order I'd take them
 
 1. **`next` with no list open** answers "I don't know the word 'next' yet".
-   Larch hit this. A paging word with nothing to page should say so kindly.
+   A kin hit this. A paging word with nothing to page should say so kindly.
 2. **~~The creature and room lines~~** — done 2026-08-11. `creature_line`,
    `creature_age_old`, `breed_tag_soon`, `breed_tag_too_old`, `room_heading`,
    `room_empty`, `room_care`. The `{a}` in both frames is worked out from the
@@ -716,7 +716,7 @@ is at **67**, down from 87.
    **Part 2c — done 2026-08-11.** The relationship SINGULARS turned out to be
    done already (`_relation_to` reads `describing_labels()[("kin", …)]`); what
    was still in code was the plural of each, in a second table inside
-   `_company_summary`. Moss's call: they belong in describing.txt beside the
+   `_company_summary`. The keeper's call: they belong in describing.txt beside the
    singulars, not in announcements.txt -- they are words, not sentences. Six
    new lines, `call two or more partners = partners` and so on.
 
@@ -760,7 +760,7 @@ is at **67**, down from 87.
    `help_your_words` / `help_one_word`; blanking one turns that section off.
    **The 28 per-verb notes in `tff_grammar.VERBS` are still in code** — they
    are most of what `help` actually prints. Not done here because *where they
-   should live* is a real decision and Moss's, not mine: an announcement key
+   should live* is a real decision and the keeper's, not mine: an announcement key
    each (`help_note_move`), or a `park_words/` file shaped like the two-way
    ones (`move = what it does`), which would sit beside actions.txt where the
    verb's own words already live. The second is more in keeping; it is also
@@ -771,14 +771,14 @@ is at **67**, down from 87.
    player never saw it, because the shipped line is what actually prints.
    `miss_actions_hint` is the sharp one — a long comment above it explains why
    the old seven-verb list was replaced, and the replacement went into a string
-   nothing prints, so the wall Moss hit was still there. Fixed both ways, and
+   nothing prints, so the wall the keeper hit was still there. Fixed both ways, and
    `announcement_registry_smoke` now compares the two copies so they can't part
    again.
 
 ### The one process rule worth keeping
 
 **Check for a stranded twin BEFORE freeing a sentence.** Three commits went by
-before Moss spotted that this work and the orphan pile were the same job —
+before the keeper spotted that this work and the orphan pile were the same job —
 by then nine new keys duplicated a stranded message for the same event, which
 is the exact confusion the orphan pile IS. Every batch since has cleared both
 at once.
@@ -798,7 +798,7 @@ Grouped by where they sit, largest first:
    `_edit_field_current`. Roughly 40. The hints when an answer doesn't parse
    ("I couldn't make a name out of that -- try letters, like 'owl' or 'sea
    dragon'"), the collision refusals, the recap. **Take these next.** It is
-   where a kin and a non-coder actually spend their time, it is the flow Larch
+   where a kin and a non-coder actually spend their time, it is the flow a kin
    was in when the park went quiet on it, and a walkthrough that answers in
    words you cannot change is a conversation you cannot have in your own
    language.
@@ -812,8 +812,8 @@ Grouped by where they sit, largest first:
 5. The tail: the away report, paging internals, `_setting_value_words`'
    explanation of what a dial's value means, and the top-up notices.
 
-Nothing here is a bug. Every one of them works. They are the lines Moss
-cannot reach, in a game whose stated rule is that she can reach all of them.
+Nothing here is a bug. Every one of them works. They are the lines the keeper
+cannot reach, in a game whose stated rule is that they can reach all of them.
 
 ---
 
@@ -872,7 +872,7 @@ walkthrough asides, and `_edit_field_current`. None of it is read often.
 
 `orphan_messages_smoke` is at **65** and has not moved today — that pile wants
 a different kind of pass (deciding which stranded GUI messages to RETIRE, which
-is Moss's call, not a mechanical sweep).
+is the keeper's call, not a mechanical sweep).
 
 ### If you take one thing from this document
 

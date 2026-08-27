@@ -7,7 +7,7 @@ as the two hand-written parsers did.
 Boring is the point. Two rule families have moved out of code and each arrived
 with its own private reader -- `_parse_needs_text` (70 lines, tff_engine) and
 `_parse_family_text` (59 lines, tff_play_core). They are the same parser. Four
-more families are queued, so on the old habit that is four more copies. Moss,
+more families are queued, so on the old habit that is four more copies. The keeper,
 2026-08-24, having slept on it:
 
     "if I can't completely non-code-ify this thing, that's *fine*... But at the
@@ -21,7 +21,7 @@ gone.** Before either hand-written parser was deleted, every real needs.txt was
 parsed by BOTH and compared field for field:
 
     13 shipped species        18 needs      0 differences
-    21 of Moss's own        27 needs      0 differences
+    21 of the keeper's own        27 needs      0 differences
     the shipped family.txt     6 relations  0 differences
 
 A test that only asked "does the new one work" would have passed on a reader
@@ -92,7 +92,7 @@ def main():
           len(files))
 
     # THE MIGRATION CHECK RAN ONCE, AT THE MERGE, AND IS RECORDED IN THE
-    # DOCSTRING ABOVE: every shipped species and every one of Moss's own were
+    # DOCSTRING ABOVE: every shipped species and every one of the keeper's own were
     # parsed by the legacy parser and by the shared reader and compared field
     # for field. 34 files, 45 needs, zero differences. The legacy parsers were
     # deleted immediately afterwards -- keeping two dead parsers forever to

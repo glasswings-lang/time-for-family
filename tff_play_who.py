@@ -42,7 +42,7 @@ THE RULE THIS FILE LIVES BY
 ---------------------------
 A did-you-mean **raises `_DidYouMean`**; it never returns the sentence. That is
 not a style preference. Returning a suggestion as prose turns it into a
-question the player cannot answer -- Moss followed one such reply literally
+question the player cannot answer -- the keeper followed one such reply literally
 and looped six times in a single session. `command()` catches the signal and
 turns it into something `yes` resolves. Never swallow `_DidYouMean` or
 `_Ambiguous` in a bare `except Exception`: they are answers, not failures.
@@ -193,7 +193,7 @@ def _did_you_mean_group(phrase):
 
     Names, rooms and meters have all been forgiving of a slip for a while;
     the GROUP words never were, so 'mail' fell all the way through to the
-    generic miss and (worse) got answered with a guess about rooms. Moss
+    generic miss and (worse) got answered with a guess about rooms. The keeper
     hit this repeatedly -- it's the last big island of "spell it exactly".
 
     Fires only when correcting that ONE word would make the whole phrase
@@ -359,7 +359,7 @@ def _resolve_room_type(name, synonyms=True):
     """A KIND of room -- for build / convert. Resolves the exact id or display
     name first; then, with `synonyms` on, a friendly kind word from the merged,
     editable table (park_words/room_types.txt layered over the built-ins) -- so
-    'build water' -> aquatic and 'build hutch' works once she teaches it. This is
+    'build water' -> aquatic and 'build hutch' works once they teach it. This is
     the LOOSE match (a kind word anywhere in the phrase wins), right for a verb
     that's explicitly asking for a kind.
 
@@ -655,13 +655,13 @@ def _explicit_creature_list(state, phrase):
           Which creature did you mean - Piper or Spricket? ... or say 'all'
 
     Two things wrong at once. Naming two animals read as ONE ambiguous name --
-    so the game asked her to choose between the two she had just chosen. And
+    so the game asked them to choose between the two they had just chosen. And
     the escape it offered in the same breath, 'all', did nothing: that branch
     re-runs the line with 'everywhere' appended, which is right for "fill water
     everywhere" and meaningless here, so it asked the identical question again.
     A suggestion the game makes and then ignores is worse than no suggestion.
 
-    She moved them one at a time in the end. Handling the list means the
+    They moved them one at a time in the end. Handling the list means the
     question never comes up -- for move, and for pet/look/list too, since they
     all ask the group resolver first.
     """
@@ -724,7 +724,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
     # was quietly ignoring it for a bare single name, because the list check
     # above deliberately needs two or more.
     #
-    # From Moss's park, 2026-08-10. A glade held a sprite called Glimmer,
+    # From the keeper's park, 2026-08-10. A glade held a sprite called Glimmer,
     # and the room's own line said so -- "A bit of fuss wouldn't go amiss in
     # here, Glimmer most of all" -- and then:
     #
@@ -1149,7 +1149,7 @@ def _resolve_meter_target(state, phrase, who=""):
     # meter, that's the one you mean -- asking "which room did you mean?" of
     # someone who is visibly in one is the game forgetting where you are. It
     # asked that on a bare `fill water` in a 25-room park, listing every room
-    # including the one she was standing in.
+    # including the one they were standing in.
     mp = _strip_lead(p.lower(), ("the", "a", "an")).strip()
     standing = _here_room(state, who)
     if standing is not None:

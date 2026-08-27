@@ -5,7 +5,7 @@ smoke calls `_sandbox.install()` before it touches the engine, so running the
 suite can never reach into the keeper's live `user_data/`. It has been broken
 before, expensively -- a run consumed the one-time creation of the `_shipped/`
 top-up baseline, which permanently swallowed five word files' worth of shipped
-entries. They still worked; she just could no longer see them or turn them off.
+entries. They still worked; they just could no longer see them or turn them off.
 
 The trouble is that a smoke which forgets is SILENT. It passes. The damage
 lands somewhere the tests never look. So the rule was true when it was written

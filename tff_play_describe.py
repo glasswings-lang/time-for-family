@@ -54,7 +54,7 @@ def _breed_tag(cat):
 def _fuss_phrase(pct):
     """How the ebbing attention number is said out loud.
 
-    It used to read "care 0%", and that is a sentence about the KEEPER. Moss
+    It used to read "care 0%", and that is a sentence about the KEEPER. The keeper
     read it exactly as written -- "it says care is 0 percent for them, but
     that's not true, I care about them a lot, I pet them and stuff" -- and it
     is hard to think of a crueller thing for a park to say to someone who

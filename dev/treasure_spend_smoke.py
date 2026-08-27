@@ -9,7 +9,7 @@ single use (giving one to a creature) and an object to none at all.
     "there were more uses for treasures, and they could be used for more than
      just giving, in the old gui game"
 
-She was right, and the loss was smaller than it looked: consume_treasure and
+They were right, and the loss was smaller than it looked: consume_treasure and
 consume_object were never removed from the engine, and all three replies
 (slot_added_commons / _treasure / _object) were still sitting registered in
 tff_announcements the whole time. Only the way in was missing. This pins the

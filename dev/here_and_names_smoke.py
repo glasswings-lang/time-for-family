@@ -1,14 +1,14 @@
 """here_and_names_smoke - naming two animals, and 'here' meaning here.
 
-Both from the LIVE play log, 2026-08-02 13:08-13:09, while Moss was trying to
-get her mice into the room she had just built for them: "I had to fight so hard
+Both from the LIVE play log, 2026-08-02 13:08-13:09, while the keeper was trying to
+get their mice into the room they had just built for them: "I had to fight so hard
 to get all the mice where they're supposed to go even when I was right there!"
 
     > move piper and spricket to the mouse house
       Which creature did you mean - Piper or Spricket? ... or say 'all'
     > all
       Which creature did you mean - Piper or Spricket? ... or say 'all'
-    (twice more, then she moved them one at a time)
+    (twice more, then they moved them one at a time)
 
     [standing in the mouse house]
     > adopt mice here
@@ -16,8 +16,8 @@ to get all the mice where they're supposed to go even when I was right there!"
 
 Three faults:
 
-  1. Two names joined by 'and' read as ONE ambiguous name, so the game asked her
-     to choose between the two she had just chosen.
+  1. Two names joined by 'and' read as ONE ambiguous name, so the game asked their
+     to choose between the two they had just chosen.
   2. The escape it offered in the same breath -- 'all' -- did nothing, because
      that branch re-runs the line with 'everywhere' appended (right for "fill
      water everywhere", meaningless here). A suggestion the game makes and then
@@ -149,7 +149,7 @@ def main():
     #    creature match ("Which creature did you mean - Etheren, Etherelle...?").
     #    And `move` wasn't a destination verb at all, so `move X here` produced
     #    "Move X Indoor 1 to which room?" -- a reply that isn't a command, on
-    #    the most natural phrasing of the thing she was fighting.
+    #    the most natural phrasing of the thing they were fighting.
     tff_play.command(save, "leave", who=WHO)
     tff_play.command(save, f"go to {first}", who=WHO)
     st = tff_play._load(save)

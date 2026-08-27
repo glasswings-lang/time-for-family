@@ -1,9 +1,9 @@
 """A RATCHET on whole sentences the park says that nobody can reword.
 
-The rule this defends is Moss's, and it is the one the whole park_words and
-announcements design exists for: every player-visible word is hers to change,
-in plain text, without opening a .py file. She is a non-coder. Wording is the
-part of this project she CAN direct, and hard-coding it takes that away.
+The rule this defends is the keeper's, and it is the one the whole park_words and
+announcements design exists for: every player-visible word is theirs to change,
+in plain text, without opening a .py file. They are a non-coder. Wording is the
+part of this project they CAN direct, and hard-coding it takes that away.
 
 Two guards already stand near this one, and between them they left a door open
 the width of a barn:
@@ -16,7 +16,7 @@ the width of a barn:
     so it is invisible to that one too.
 
 Which means a plain `return f"Topped up {label} in {where}."` sails past both,
-forever, and the park says it to her every day of her life with nowhere to go
+forever, and the park says it to their every day of their life with nowhere to go
 and change it. When this check was first written there were 131 of them:
 
     "Topped up water in the cat house."
@@ -36,7 +36,7 @@ nothing can end up empty. Then lower MAX_HARDCODED by one. Same shape as the
 vocabulary backlog, which went 50 -> 0 the same way.
 
 THE NUMBER MAY ONLY GO DOWN. Never raise it to make a run pass -- raising it
-is the act of taking one more sentence out of her hands.
+is the act of taking one more sentence out of their hands.
 
 This counts sentences, not perfection. A string that is punctuation, a format
 fragment, a debug line or a docstring is skipped; anything shaped like a thing
@@ -101,8 +101,8 @@ MAX_HARDCODED = 71
 # there and the ruler was short. Same lesson as vocab_surfacing_smoke, whose
 # real backlog turned out to be 50 when it had been reporting 4: DO NOT narrow
 # the scan to bring the number down.
-# WIDENED AGAIN 2026-08-10, after Moss asked the right question: were these
-# found by reading, or by a script? By a script, and she is right that scripts
+# WIDENED AGAIN 2026-08-10, after the keeper asked the right question: were these
+# found by reading, or by a script? By a script, and they are right that scripts
 # and prose are a poor match. So the list this produces was read by hand, all
 # 106 of what a deliberately over-wide net caught beyond it, and three more
 # blind spots turned up:
@@ -113,8 +113,8 @@ MAX_HARDCODED = 71
 #     hand.{beat}" -- same;
 #   * every HEADING. "Animals in your park:", "Expecting babies soon:",
 #     "Care meters, by kind of room:", "Kinds of room you can build:". Those
-#     are words on her screen as much as any sentence is, and all eighteen
-#     descriptions of her own word files were among them.
+#     are words on their screen as much as any sentence is, and all eighteen
+#     descriptions of their own word files were among them.
 #
 # The net is now over-inclusive on purpose: it also catches the tail-half of a
 # sentence built by joining strings, and counts it separately from its head.
@@ -255,7 +255,7 @@ def main():
     if total > MAX_HARDCODED:
         new = total - MAX_HARDCODED
         check(False, f"{new} NEW hard-coded sentence(s) -- {total} > {MAX_HARDCODED}")
-        print("\n        A sentence in the code is a sentence Moss cannot")
+        print("\n        A sentence in the code is a sentence the keeper cannot")
         print("        reword. Give it a key in DEFAULT_ANNOUNCEMENTS and say")
         print("        it through _say(key, \"<same wording>\"). Do not raise")
         print("        MAX_HARDCODED to make this pass.")

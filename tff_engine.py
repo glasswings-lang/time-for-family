@@ -59,7 +59,7 @@ ASSETS_TYPES_DIR = PROJECT_DIR / "assets" / "types"
 # smoke that has to start a REAL server as a child process, and a child process
 # can't inherit an in-process redirect -- it works this out from its own
 # __file__ and finds the keeper's live park, which is how a test suite that
-# looked sandboxed reached in and rewrote 158 of her files. An environment
+# looked sandboxed reached in and rewrote 158 of their files. An environment
 # variable is the one redirect a child does inherit. (It also means a second
 # park can be run side by side, if anyone ever wants one.)
 USER_DATA_DIR = Path(os.environ.get("TFF_USER_DATA")
@@ -587,7 +587,7 @@ def random_creature_name(species_id, sex, avoid=()):
         #
         # In "markov" mode _mint_creature_name always returns a blend if it can
         # make one, so the pool was only ever a fallback that never came up:
-        # 0 of 500 AI names were one of the 108 Moss wrote, and Larch would
+        # 0 of 500 AI names were one of the 108 the keeper wrote, and a kin would
         # never have met a Vesper or a Syzygy among its own Stellar-Owls. The
         # names people write are the good ones -- blending exists to carry on
         # AFTER them, not instead of them.
@@ -926,9 +926,9 @@ def _fill_name(template, cat_name):
 
     Accepts [name] as well as {name}. The files say {name} and every shipped
     pool uses it, but square brackets are what a person reaches for when
-    they're writing a fill-in-the-blank by hand -- Moss wrote a whole set of
+    they're writing a fill-in-the-blank by hand -- the keeper wrote a whole set of
     star responses as "[name] pulses a little brighter", and every one of them
-    would have printed those five characters at her, forever, with nothing to
+    would have printed those five characters at them, forever, with nothing to
     say why. Nothing else in these pools uses square brackets, so accepting
     both costs nothing and saves a silent disappointment.
     """
@@ -1274,7 +1274,7 @@ def hand_over_new_shipped_content():
     subtrees and stops there: `user_data/types/species` exists, so it skips it
     and never looks inside. A species added to assets/ therefore reached
     nobody who had ever played -- not its spec, not its names, not the animal
-    at all -- and the only route in was somebody copying files by hand. Moss
+    at all -- and the only route in was somebody copying files by hand. The keeper
     asked for the obvious thing: take whatever is in the folder.
 
     **Why the obvious thing needs a memory.** Deleting a species removes it
@@ -1469,7 +1469,7 @@ def _backfill_recipe_commons():
 # A player's text file is THEIRS. The game seeds it once and never writes over
 # it, because overwriting would eat their edits. The price of that rule is that
 # a park made a year ago never hears about a word, a treasure or a name the
-# game has started shipping since: Moss's park had ten treasures while the
+# game has started shipping since: the keeper's park had ten treasures while the
 # game shipped twenty-four, and there was no way to find that out from inside
 # the game.
 #
@@ -2054,7 +2054,7 @@ def find_room_for_pair(state, species_id):
     `allowed_species` means OPEN (see `room_allows_species`) -- which is right,
     and which made the first such room a black hole: it matched every species
     on the way past, so one custom room type nobody had claimed yet swallowed
-    every adoption in the park. From Moss's log, in one sitting: a Sunbeam
+    every adoption in the park. From the keeper's log, in one sitting: a Sunbeam
     Nook built for glimmers took the fish, and then the ais, while the aquatic
     room and the server room built for them sat empty two lines further down
     the list. The room even said "It can house: no species yet" as it did it.
@@ -2078,14 +2078,14 @@ def find_empty_room_of_suitable_type(state, species_id, prefer_type=None,
     """An EMPTY room whose TYPE suits `species_id`, for young who would
     otherwise be sent to the den. Returns the room dict, or None.
 
-    Why this exists, in Moss's words: "i really, really hate that it spills
+    Why this exists, in the keeper's words: "i really, really hate that it spills
     creatures into the den as the first thing, when you could have them go into
     empty rooms that take them".
 
-    She was right, and the reason is subtle. A room's `allowed_species` is fixed
+    They were right, and the reason is subtle. A room's `allowed_species` is fixed
     when the room is BUILT and can only ever shrink afterwards (see the
     reconciliation in load_state, which intersects). So a species invented later
-    is invisible to every room that already existed. Measured on her park: owls
+    is invisible to every room that already existed. Measured on their park: owls
     were listed by exactly ONE room, the owl roost, which was 100/100 full --
     while two aviaries sat completely empty with 200 free perches between them,
     saying `bird` only because owls did not exist when they were raised. Every
@@ -2104,12 +2104,12 @@ def find_empty_room_of_suitable_type(state, species_id, prefer_type=None,
 
     `prefer_type` is the room type the babies were BORN into, and it is tried
     first. Without it this picked whichever suitable room came first in the
-    save, which on Moss's park sent owlets to "the front yard" -- an empty
+    save, which on the keeper's park sent owlets to "the front yard" -- an empty
     outdoor room -- because owls list outdoor among the places they can live,
     and the front yard happened to sit earlier in the file than two empty
     aviaries. Technically allowed, and quite wrong: a family should move into a
     room like the one they were born in, not the first door that opens. It also
-    would have quietly claimed a yard she may have wanted for the dogs.
+    would have quietly claimed a yard they may have wanted for the dogs.
     """
     def used(r):
         if sim_used is not None:
@@ -2254,7 +2254,7 @@ def state_is_fresh(state):
 # What a species needs looking after -- the first rule that stopped being an
 # if-chain in Python and became a file a person can open.
 #
-# The shape is Moss's, chosen by looking at both options side by side. A
+# The shape is the keeper's, chosen by looking at both options side by side. A
 # sentence-per-need was a quarter of the navigation, and it turned it down:
 # reading English back means a sentence typed slightly differently might not
 # work, and duller-and-safer won. So: three labelled lines per need, blocks
@@ -2414,7 +2414,7 @@ def render_needs_text(needs, species_label="them"):
     _parse_needs_text -- kept beside it so the round trip can be tested, and so
     a change to one is obviously a change to the other.
 
-    TWO blank lines between blocks. Moss's instruction, and the reason is
+    TWO blank lines between blocks. The keeper's instruction, and the reason is
     NVDA: single-spaced blocks get run together when it reads them out. The
     parser takes one or more, so a hand-edit that uses a single gap still
     works; what we WRITE follows the rule.
@@ -2459,7 +2459,7 @@ def render_needs_text(needs, species_label="them"):
         if want and want != past_tense(need.get("verb_present") or ""):
             lines.insert(2, "they say: %s" % want)
         blocks.append("\n".join(lines))
-    # THREE newlines between blocks is TWO blank lines. Moss's instruction,
+    # THREE newlines between blocks is TWO blank lines. The keeper's instruction,
     # and it is easy to be off by one here: "\n\n" looks like a gap in the
     # source and renders as a single blank line, which is exactly the spacing
     # NVDA runs together. The smoke counts the blank lines rather than trusting
@@ -3012,7 +3012,7 @@ def reconcile_room_meters(room):
     """Make a room's meters match the meters its TYPE declares. Returns the
     (added, removed) meter keys, so a caller can SAY what happened.
 
-    Moss, 2026-08-19: edited the Sunbeam Nook type from a meter called
+    The keeper, 2026-08-19: edited the Sunbeam Nook type from a meter called
     "Glimmers" to Light / Warmth / Reflectivity, was told "Lovely -- changed",
     and `glimmer depths` went on saying `Care: Glimmers full.` for the rest of
     the morning. `reload` didn't help, because nothing was stale: the type on

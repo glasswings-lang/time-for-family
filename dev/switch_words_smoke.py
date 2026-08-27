@@ -6,7 +6,7 @@ FIRST: `command()` split the typed line on the first space and took word one as
 the verb. Full stop. So a verb of more than one word could never fire -- not a
 taught one, and not the ones the game already SHIPPED ("what i have", "what
 i've got" have been sitting in the verb table unreachable). `teach` had no idea:
-it accepted the word, wrote the line, and said "Got it". From Moss's play log,
+it accepted the word, wrote the line, and said "Got it". From the keeper's play log,
 2026-08-18, the whole shape of it in four lines:
 
     > teach turn off = mute
@@ -14,7 +14,7 @@ it accepted the word, wrote the line, and said "Got it". From Moss's play log,
     > turn off ambient
       I couldn't find a critter, a room or a park setting called 'off ambient'.
 
-Her read of it was exactly right: "everything else can be taught but not used."
+Their read of it was exactly right: "everything else can be taught but not used."
 
 SECOND: the noise switches could only be reached by one sentence. `mute ambient`
 worked. `ambient off`, `turn ambient off`, `turn off ambient`, `disable ambient`

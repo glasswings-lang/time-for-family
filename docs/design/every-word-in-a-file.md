@@ -1,8 +1,8 @@
 # Every word in a file — the scoped parser rebuild (B)
 
 Design note, started 2026-07-25. **Written by Claude, for the next Claude** -- not a
-document Moss authored, and not to be handed back to her as hers. The
-decisions in it are hers; the prose and the recommendations are Claude's.
+document the keeper authored, and not to be handed back to them as theirs. The
+decisions in it are theirs; the prose and the recommendations are Claude's.
 Plain-language on purpose.
 
 This is the "do it right" version chosen over patching. It sits under
@@ -18,7 +18,7 @@ its own large piece: the **resolver + vocabulary rebuild**.
 
 ## Why (the front yard, and the real disease)
 
-Moss could not get into **the front yard** — a room's real, public name.
+The keeper could not get into **the front yard** — a room's real, public name.
 `go to the front yard` looped forever asking "which room did you mean?", and it
 had been reduced to using commands that shouldn't exist to reach the animals it
 couldn't visit.
@@ -40,16 +40,16 @@ parser no words for it. Built-in types get a secret Python vocabulary; your type
 get only their exact name. That asymmetry is the smell.
 
 This breaks the same rooms across the whole class the moment ≥2 rooms of a type
-exist. In Moss's live park today: **the front yard** ("yard"→outdoor), **the
+exist. In the keeper's live park today: **the front yard** ("yard"→outdoor), **the
 mouse house** / **the bird house** ("house"→indoor), **the glimmer pond**
 ("pond"→aquatic).
 
 The spine doc calls MUD-move #2 ("every word looked up in a hand-editable
 table") "TFF's strength." It is half-true. This rebuild makes it true.
 
-## The principle (Moss's, non-negotiable)
+## The principle (the keeper's, non-negotiable)
 
-- **Words are Moss's; rules are code.** A *word* (which sounds mean which thing)
+- **Words are the keeper's; rules are code.** A *word* (which sounds mean which thing)
   belongs in an editable file, seeded from code once, file-is-truth after. A
   *rule* (a real room name beats a bare type word; a type word only counts when
   it is the whole phrase) stays in code — because that's a rule, not a word.
@@ -181,7 +181,7 @@ each new smoke fails on the pre-phase code first.
 - Every did-you-mean **raises** `_DidYouMean` (never returns a sentence) and is
   answerable with "yes"; the miss is the WORD, spliced into the original line.
 - Every change ships `dev/*_smoke.py` coverage, **verified to fail on the old
-  code first**. The smokes are Moss's only safety net.
+  code first**. The smokes are the keeper's only safety net.
 - Exercise the named-player path the console actually uses (always `--name`), not
   just the no-name path. Pending state is per-player.
 - Group scoping fires only when EVERY word in the filter is known group
@@ -272,11 +272,11 @@ When a guard reports a number, check what it looked at before trusting it.
   `critter_fields.txt` / `room_fields.txt`) took it 46 → 42. Both ship a smoke
   verified failing on the old code. All 29 smokes green.
   **Also fixed, and more important than either:** fifteen of the smokes ran
-  against the REAL `user_data/` — running the suite reached into Moss's live
+  against the REAL `user_data/` — running the suite reached into the keeper's live
   park and consumed the one-time creation of the `_shipped/` baseline, leaving
   five word files permanently short of entries the game ships. Repaired by
   blanking those five baselines and letting the top-up re-deliver (verified:
-  gaps closed, her own lines kept, no duplicates). All smokes now call
+  gaps closed, their own lines kept, no duplicates). All smokes now call
   `dev/_sandbox.install()`; proof is a `user_data` mtime diff across the whole
   suite coming back byte-identical. `console_smoke` also stopped stealing the
   desktop focus mid-run.
@@ -353,8 +353,8 @@ When a guard reports a number, check what it looked at before trusting it.
   smokes, retiring each heuristic resolver only when dead. This is the careful
   part; each step must leave every smoke green. Everything P1–P4a is committed
   locally, nothing pushed, suite green (incl. new `dev/parser_smoke.py`).
-- 2026-07-25: P0 + P1 done, whole suite green. Note for Moss's live park: the running server
-  needs a `tff_server.py … --port 8765` RESTART to load this Python. Her existing
+- 2026-07-25: P0 + P1 done, whole suite green. Note for the keeper's live park: the running server
+  needs a `tff_server.py … --port 8765` RESTART to load this Python. Their existing
   `user_data/text/park_words/room_types.txt` is the old comment-only seed — the
   fix works regardless (it's the precedence rule), but to SEE the built-ins as
   editable lines that file must be regenerated (delete it → it reseeds in the new

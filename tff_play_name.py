@@ -210,7 +210,7 @@ def rename(save_path, creature, new_name):
             # so the park answers "there's no room called 'Indoor 1'" about a
             # command nobody typed. That sat unnoticed from the day rooms
             # became renameable, because the play log records the line AFTER
-            # rewriting -- the evidence said she'd typed it.
+            # rewriting -- the evidence said they'd typed it.
             try:
                 tff_aliases.rename_room(save_path, old, new_name)
             except Exception:

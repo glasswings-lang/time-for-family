@@ -1,13 +1,13 @@
 """Guard: a near-miss gets a guess you can act on -- whatever kind of word it is.
 
 Names, rooms and meters have been forgiving of a slip for a while. GROUP words
-never were, so the last island of "spell it exactly" was the vocabulary Moss
+never were, so the last island of "spell it exactly" was the vocabulary the keeper
 uses most: 'see all mail glimmers' fell all the way through to the generic
 miss, and 'look mail glimmers' was answered with a guess about ROOMS (because
-'glimmers' resembles her room 'the glimmer pond') -- which reads as the game
+'glimmers' resembles their room 'the glimmer pond') -- which reads as the game
 losing the thread completely.
 
-Four things pinned here, all from her real play log:
+Four things pinned here, all from their real play log:
 
   1. one mistyped GROUP word is corrected, and answering 'yes' re-runs the
      original line with just that word fixed
@@ -60,7 +60,7 @@ def build(save):
     t.command(save, "build outdoor")
     t.command(save, "adopt cat")
     # Rename the outdoor room so NOTHING resembles 'outdor 3' by name -- that's
-    # the state her park was in, and where the type guess has to carry it.
+    # the state their park was in, and where the type guess has to carry it.
     state = json.loads(pathlib.Path(save).read_text(encoding="utf-8"))
     for r in state["rooms"]:
         if r.get("type") == "outdoor":
@@ -72,7 +72,7 @@ def main():
     tmp = pathlib.Path(tempfile.mkdtemp())
     save = str(tmp / "park.json")
     build(save)
-    W = "moss"
+    W = "keeper"
 
     print("A mistyped group word is corrected, and 'yes' runs it:")
     for cmd, want in (("look mail cats", "male"),

@@ -1,25 +1,25 @@
 """A name you invented must never shadow a room the park actually has.
 
-Moss, 2026-08-19, about two in the morning: "I'm locked out of the house."
+The keeper, 2026-08-19, about two in the morning: "I'm locked out of the house."
 
-The park had a room called `the house`. She typed `go to the house` and was
-told there was no room called **'Indoor 1'** -- a name she had not typed, for a
-room that had not existed since she renamed it.
+The park had a room called `the house`. They typed `go to the house` and was
+told there was no room called **'Indoor 1'** -- a name they had not typed, for a
+room that had not existed since they renamed it.
 
 The chain, and every link is worth keeping:
 
-  1. She had a private nickname from before rooms could be renamed:
+  1. They had a private nickname from before rooms could be renamed:
      "the cat house" -> Indoor 1.
   2. Indoor 1 was renamed to "the house". The nickname was left pointing at a
      room that no longer existed.
   3. `translate` matches a nickname on a FRAGMENT for 'go'-shaped commands, so
      somebody whose room answers to 'the browny place' can type 'go browny'.
      "the house" is a fragment of "the cat house".
-  4. So her line was rewritten to `go Indoor 1` before the game ever saw it,
+  4. So their line was rewritten to `go Indoor 1` before the game ever saw it,
      and the game answered honestly about a room that was gone.
 
 And the reason it hid for months: **the play log records the line AFTER
-rewriting.** The evidence said she had typed `go Indoor 1`. Three times. She
+rewriting.** The evidence said they had typed `go Indoor 1`. Three times. They
 hadn't typed it once. An instrument that reports your own words back to you
 wrongly is the worst kind of quiet, because every investigation starts there.
 

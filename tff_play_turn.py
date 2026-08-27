@@ -1,6 +1,6 @@
 """The park, for the length of one turn -- and when to write it back.
 
-The container-first cut. Moss, 2026-08-24, describing the problem better than
+The container-first cut. The keeper, 2026-08-24, describing the problem better than
 any of the design notes had:
 
     "I feel like right now, we're dealing with a bunch of marble buckets. And

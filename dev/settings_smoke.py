@@ -53,7 +53,7 @@ SAVE = str(_tmp / "park.json")
 
 
 def C(text):
-    return P.command(SAVE, text, who="Moss")
+    return P.command(SAVE, text, who="the keeper")
 
 
 def saved(key):

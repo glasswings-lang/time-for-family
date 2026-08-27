@@ -1,6 +1,6 @@
 """Where you are standing, and what you were in the middle of.
 
-The second bucket, after `tff_play_turn`. Moss's picture of the problem, and
+The second bucket, after `tff_play_turn`. The keeper's picture of the problem, and
 the one this whole refactor answers:
 
     "instead of having marbles of a specific type sorted into each bucket so

@@ -1,6 +1,6 @@
 """group_typo_smoke - a mistyped word inside a group must ASK, not wall.
 
-Guards the fix for a wall Moss hit on four separate nights. From the play log,
+Guards the fix for a wall the keeper hit on four separate nights. From the play log,
 read as episodes rather than single commands:
 
     > look meaters   "I couldn't find a meter called 'meaters'. Did you mean

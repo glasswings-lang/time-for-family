@@ -185,9 +185,9 @@ def main():
     check("couldn't find" in r.lower(),
           "'move Nobody to Cozy Room' -> not found", r[:80])
 
-    # Tending a room now requires standing in it (Moss, 2026-08-02:
+    # Tending a room now requires standing in it (the keeper, 2026-08-02:
     # "everything in rooms stays in those rooms" -- caring from across the
-    # park told her she was somewhere she was not). These checks are about
+    # park told their they were somewhere they were not). These checks are about
     # typo-mending and meter phrasing, not distance, so step in first and
     # keep testing what they were written to test.
     do("go to Cozy Room")
@@ -319,7 +319,7 @@ def main():
 
     # 'move X into Y' -- move only knew ' to ' as a destination separator,
     # so 'move all from den into aviary' fell off a cliff into the syntax
-    # help. Play log had Moss bouncing off that wall four times.
+    # help. Play log had the keeper bouncing off that wall four times.
     do("expand Cozy Room by 2")   # make sure the move has a slot to land in
     _st_move = tff_engine.load_state()
     _st_move.setdefault("den", []).append({
@@ -464,7 +464,7 @@ def main():
     import tff_aliases as _al, tempfile as _tf, pathlib as _pl
     _store = str(_pl.Path(_tf.mkdtemp()) / "aliases.json")
     _rm_ab = tff_engine.load_state()["rooms"][0]["name"]
-    r = _al.handle_remember(save, _store, "Moss",
+    r = _al.handle_remember(save, _store, "the keeper",
                             "remember %s as the snug" % _rm_ab)
     check("the snug it is, just for you." == r,
           "...and the room nickname the server saves for you", str(r)[:60])
@@ -475,7 +475,7 @@ def main():
             _A_ab.ANNOUNCEMENTS[_k] = _v
 
     # Teaching a word, and refusing a name. The park negotiating vocabulary
-    # with you, in wording that was fixed -- and Larch spent three turns in it
+    # with you, in wording that was fixed -- and a kin spent three turns in it
     # today trying to teach 'skip', reasoning against sentences neither of us
     # could soften.
     import tff_announcements as _A_tw
@@ -588,7 +588,7 @@ def main():
         else:
             _A_wt.ANNOUNCEMENTS[_k] = _v
 
-    # A name given in quote marks. Tamsin, helping Larch name a room:
+    # A name given in quote marks. Tamsin, helping a kin name a room:
     # `> make a new room called "roost"`. It worked, and the room was called
     # '"roost"' -- quote marks and all, in every line the park ever printed
     # about it. Quoting is what a person does to mark where a name starts and
@@ -598,7 +598,7 @@ def main():
           "a room named in quote marks loses the quote marks", r[:70])
     do("cancel")
     do("make a new room")
-    r = do("Larch's nook")
+    r = do("a kin's nook")
     # The positive is that it MOVED ON -- the reply is the next question, not
     # an echo of the name -- which is what "the name was accepted" looks like
     # from outside.
@@ -607,7 +607,7 @@ def main():
     do("cancel")
 
     # A question that sends you somewhere must not cost you the answer.
-    # Larch, making a roost (2026-08-12): asked what it takes to build one, it
+    # A kin, making a roost (2026-08-12): asked what it takes to build one, it
     # said 'stone 5, wood 3'; the park answered "I don't know of 'wood' to
     # build with. Say 'items' to see what there is to dig up." It said
     # 'items' -- and the park threw the half-made room away. The next line was
@@ -878,7 +878,7 @@ def main():
     # collision check is article-blind on purpose (so 'cat house' finds 'the
     # cat house'), which meant it matched the room against ITSELF and refused:
     # 'rename living room to the living room' -> "There's already a room
-    # called living room." From Moss's play log, 2026-08-12.
+    # called living room." From the keeper's play log, 2026-08-12.
     _st_self = tff_engine.load_state()
     _rm_self = _st_self["rooms"][0]["name"]
     r = do("rename %s to the %s" % (_rm_self, _rm_self))
@@ -1102,13 +1102,13 @@ def main():
     do("where they live"); do("indoor")
     do("twins");           do("25")
     do("disabilities");    do("moves a little slower, three-legged")
-    do("boy/girl words");  do("she, he")
+    do("boy/girl words");  do("they, he")
     _s3 = tff_engine.SPECIES_DATA["cat"]["spec"]
     _d3 = tff_engine.SPECIES_DATA["cat"]
     check("indoor" in (_s3.get("compatible_room_types") or [])
           and abs(_s3.get("twin_chance", 0) - 0.25) < 0.001
           and len(_d3.get("disabilities") or []) >= 1
-          and _s3.get("sex_label_female") == "she",
+          and _s3.get("sex_label_female") == "they",
           "where-they-live, twins, disabilities & sex words are text-editable",
           f"rooms={_s3.get('compatible_room_types')} twin={_s3.get('twin_chance')} "
           f"dis={len(_d3.get('disabilities') or [])} fem={_s3.get('sex_label_female')}")
@@ -1384,10 +1384,10 @@ def main():
     ali_store = str(pathlib.Path(tempfile.gettempdir()) / "tff_smoke_perplayer.json")
     if pathlib.Path(ali_store).exists():
         pathlib.Path(ali_store).unlink()
-    tff_aliases.handle_remember(save, ali_store, "Moss",
+    tff_aliases.handle_remember(save, ali_store, "the keeper",
                                 "remember Cozy Room as the cat cottage")
     canonical_reply = do("look at Cozy Room")
-    mine = tff_aliases.untranslate(ali_store, "Moss", canonical_reply)
+    mine = tff_aliases.untranslate(ali_store, "the keeper", canonical_reply)
     theirs = tff_aliases.untranslate(ali_store, "Friend", canonical_reply)
     check("the cat cottage" in mine.lower() and "cozy room" not in mine.lower(),
           "untranslate -> the actor sees their own room nickname", mine[:90])
@@ -1395,7 +1395,7 @@ def main():
           "untranslate -> a friend still sees the real room name", theirs[:90])
 
     # article-agnostic nickname: 'the cat cottage' also matches 'cat cottage'
-    check(tff_aliases.translate(ali_store, "Moss", "care for cat cottage")
+    check(tff_aliases.translate(ali_store, "the keeper", "care for cat cottage")
           == "care for Cozy Room",
           "nickname resolves without the leading 'the'")
 
@@ -1523,7 +1523,7 @@ def main():
     # Isolated on its OWN save so the extra rooms + 'you are here' can't disturb
     # the shared park the later checks read (pagination / bare-look scoping).
     fy_save = str(pathlib.Path(tempfile.mkdtemp()) / "fy_state.json")
-    tff_play.command(fy_save, "look", who="Wren")   # init the save
+    tff_play.command(fy_save, "look", who="Willow")   # init the save
     _st = tff_play._load(fy_save)
     _st.setdefault("rooms", []).extend([
         {"id": "fy_smoke", "name": "the front yard", "type": "outdoor",
@@ -1545,7 +1545,7 @@ def main():
     tff_play._save(_st)
 
     def fy(cmd):
-        return tff_play.command(fy_save, cmd, who="Wren")
+        return tff_play.command(fy_save, cmd, who="Willow")
 
     r = fy("go to the front yard")
     check("front yard" in r.lower() and "which room did you mean" not in r.lower(),
@@ -1667,7 +1667,7 @@ def main():
         # affection decaying overnight.
         _cat = next(c for rm in tff_play._load(fy_save)["rooms"]
                     for c in rm["creatures"] if c["name"] == "Pal1")
-        check(any(g.get("from") == "Wren"
+        check(any(g.get("from") == "Willow"
                   for g in tff_engine.gifts_of(_cat)),
               "the gift permanently records who gave it")
         r = fy("give a spaceship to Pal1")
@@ -1684,9 +1684,9 @@ def main():
         # wall of neglect; a bond can never be lost that way.
         _cat = next(c for rm in tff_play._load(fy_save)["rooms"]
                     for c in rm["creatures"] if c["name"] == "Pal1")
-        _b_before = tff_engine.bond_with(_cat, "Wren")
+        _b_before = tff_engine.bond_with(_cat, "Willow")
         check(_b_before > 0, "giving a gift builds the giver's bond")
-        check(tff_engine.bond_with(_cat, "Larch") == 0,
+        check(tff_engine.bond_with(_cat, "Kestrel") == 0,
               "...and only THEIR bond -- another keeper is still a stranger")
         r = fy("look at Pal1")
         _bond_line = next((l for l in r.splitlines()
@@ -1698,14 +1698,14 @@ def main():
         _c = next(c for rm in _st["rooms"] for c in rm["creatures"]
                   if c["name"] == "Pal1")
         _c["affection"] = 1.0
-        _bond_snapshot = tff_engine.bond_with(_c, "Wren")
+        _bond_snapshot = tff_engine.bond_with(_c, "Willow")
         _st["last_tick"] = time.time() - 24 * 3600      # a day away
         tff_play._save(_st)
         _st2 = tff_play._load(fy_save)
         _c2 = next(c for rm in _st2["rooms"] for c in rm["creatures"]
                    if c["name"] == "Pal1")
         check(_c2.get("affection", 1.0) < 1.0, "care ebbs while you're away")
-        check(tff_engine.bond_with(_c2, "Wren") >= _bond_snapshot,
+        check(tff_engine.bond_with(_c2, "Willow") >= _bond_snapshot,
               "the bond does NOT ebb -- nothing you love ever un-loves you")
         check(tff_engine.gifts_of(_c2),
               "and the gift is still theirs after the absence")
@@ -1719,7 +1719,7 @@ def main():
         _gone = next(c for c in _room3["creatures"] if c["name"] == "Pal1")
         _entry = tff_engine.memorial_entry(_gone, 0, reason="grown",
                                            room=_room3)
-        check(_entry.get("gifts") and _entry["gifts"][0].get("from") == "Wren",
+        check(_entry.get("gifts") and _entry["gifts"][0].get("from") == "Willow",
               "a memorial entry records the gift and who gave it")
         check(_entry.get("bonds"),
               "...and which keepers had a bond with them")
@@ -2463,7 +2463,7 @@ def main():
 
     # Making something. 'make' is handled BEFORE the verb parse, so it was in
     # no list of verbs -- and a caller filtering a kin's marked line on those
-    # lists dropped every making command in silence. Larch, told in its own
+    # lists dropped every making command in silence. A kin, told in its own
     # park instructions it could say '> make a new animal', sent
     # '> make room roost' and got nothing back.
     for _w in ("make", "create", "invent"):
@@ -2862,7 +2862,7 @@ def main():
 
     # --- the ebbing number is never worded as how much YOU care ------------
     # It read "care 0%", which is a sentence about the keeper, not the animal.
-    # Moss read it exactly as written: "it says care is 0 percent for them,
+    # The keeper read it exactly as written: "it says care is 0 percent for them,
     # but that's not true, I care about them a lot, I pet them and stuff."
     _gst = tff_play._load(_gs)
     for _gc in _gst["rooms"][0]["creatures"]:
@@ -2894,7 +2894,7 @@ def main():
     # --- a look reads the park once and writes it once ---------------------
     # A plain 'look' wrote the whole save THREE times: once for the time that
     # passed on load, then twice more for the page marker -- one write to drop
-    # the stale page, one to record the new one. On Moss's 1.83 MB park that
+    # the stale page, one to record the new one. On the keeper's 1.83 MB park that
     # was most of what looking cost. Counted rather than timed, so the check
     # says what it means and doesn't wobble with the machine.
     _kd = pathlib.Path(tempfile.mkdtemp(prefix="tff_look_smoke_"))

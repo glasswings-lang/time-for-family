@@ -14,13 +14,13 @@ little words to ignore. Six different orders across eight verbs is why
 describe the whole room and drop the filter.
 
 So: one table, and -- because the only person who needs to check this game
-cannot read code -- it prints as a plain sheet anyone can read. Moss:
+cannot read code -- it prints as a plain sheet anyone can read. The keeper:
 
     "The counter also lets through patches. It doesn't check *how* we got here.
      it checks *if we got there*."
 
 A sheet you can read is the answer to that. Change how a verb works and a line
-she can read changes with it.
+they can read changes with it.
 
 WHAT IT IS AND ISN'T, TODAY
 ---------------------------
@@ -38,15 +38,15 @@ Neither proves a slot's TYPE is right. That arrives with the refactor, when the
 verbs start reading their slots from here instead of parsing for themselves.
 When that lands, this docstring should lose this section.
 
-The WORDS stay Moss's -- verb synonyms live in park_words/actions.txt, room
+The WORDS stay the keeper's -- verb synonyms live in park_words/actions.txt, room
 words in room_types.txt, and the NOTE under each verb in what_each_does.txt.
-The sheet shows whatever she has set. The SHAPE is a rule, so it lives here: a
+The sheet shows whatever they have set. The SHAPE is a rule, so it lives here: a
 typo in a word file gives you a funny synonym, a typo in a shape breaks a verb.
 
 Read narrowly. The headings on the sheet, the slot meanings in SLOT_TYPES and
 the wording of this table's shapes are still English in code -- an earlier
 version of this paragraph read as a general claim that everything here was
-hers, and it wasn't. What is hers: the verb synonyms, and the notes.
+theirs, and it wasn't. What is theirs: the verb synonyms, and the notes.
 """
 
 # What a slot can hold. The refactor turns these into the resolvers themselves,
@@ -363,7 +363,7 @@ def render_help(verb_words=None, topic="", width=76, intro=None, notes=None):
 
     Hand-maintained help drifts. The block this replaced still advertised
     "breed all - every room at once" hours after that was deliberately retired,
-    and listed fifteen verbs when the game had twenty-eight. Moss, on the
+    and listed fifteen verbs when the game had twenty-eight. The keeper, on the
     short list the game offers when it doesn't know a word: "Surely it should
     point you to help, the commands list is huge".
 

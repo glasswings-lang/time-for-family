@@ -1,6 +1,6 @@
 """vocab_surfacing_smoke - the guard that stops player words getting trapped in code.
 
-The rule (Moss's, non-negotiable): every word a player TYPES, and every word
+The rule (the keeper's, non-negotiable): every word a player TYPES, and every word
 the game PRINTS BACK, lives in an editable text file -- not a frozenset in the
 source -- because the person adapting the game (for a dyslexic five-year-old,
 say, or into another language) is a non-coder and must be able to reword it

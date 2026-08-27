@@ -1,6 +1,6 @@
 """A room's meters follow the type it was built from.
 
-Moss, the morning of 2026-08-19. It edited the Sunbeam Nook room type from a
+The keeper, the morning of 2026-08-19. It edited the Sunbeam Nook room type from a
 meter called "Glimmers" (which a wrong answer to an earlier question had put
 there) to Light / Warmth / Reflectivity. The game said:
 

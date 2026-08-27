@@ -1,8 +1,8 @@
 # The park is a place too (Tier 1 of location-absolute)
 
 Design note, 2026-07-25. **Written by Claude, for the next Claude** -- not a
-document Moss authored, and not to be handed back to her as hers. The
-decisions in it are hers; the prose and the recommendations are Claude's.
+document the keeper authored, and not to be handed back to them as theirs. The
+decisions in it are theirs; the prose and the recommendations are Claude's.
 Plain-language on purpose. This
 sits **under** `muds-and-the-you-are-here-spine.md` — it's the first, safe half
 of that note's queued "location-absolute" item (#2). Read the spine note first.
@@ -25,7 +25,7 @@ launch blocker** (see the end).
 
 ## The insight
 
-Two things Moss named, which turn out to be the same fix:
+Two things the keeper named, which turn out to be the same fix:
 
 1. **You should always be *somewhere*.** Right now `_here == None` *behaves* like
    "in the park," but it reads as *nowhere* — you can't `go to the park`,
@@ -77,7 +77,7 @@ Behaviour:
 - Standing in a room / village / den, `dig` or `build` gives a gentle redirect:
   *"Digging happens out in the park — 'go to the park' first, then dig."* /
   *"Rooms are built out in the park — 'go to the park' first."*
-- Optional nicety (Moss's call): after a successful `build`, auto-step the
+- Optional nicety (the keeper's call): after a successful `build`, auto-step the
   player **into** the new room (`_set_here(save_path, new_room_id, who)`), so
   build → you're standing in what you made → `adopt` flows without a `go`.
 
@@ -88,7 +88,7 @@ Implementation touch-points:
 - At the top of each, `_here_kind(state, who)`; if kind != `"park"`, return the
   redirect `_say(...)`.
 - Register both redirect strings in `DEFAULT_ANNOUNCEMENTS` + `_ANNOUNCEMENT_DOCS`
-  and serve via `_say` (Moss's rule: every player-visible string is editable).
+  and serve via `_say` (the keeper's rule: every player-visible string is editable).
 
 ---
 
@@ -107,7 +107,7 @@ Implementation touch-points:
 
 ---
 
-## Rules this must keep (Moss's, non-negotiable — from the spine note)
+## Rules this must keep (the keeper's, non-negotiable — from the spine note)
 
 - Every new player-typed word (`park`, `grounds`, `outside`) lives in a
   frozenset/`park_words` seed the same way village/den words do — never a bare
@@ -130,7 +130,7 @@ disruptive and can ship after launch.
 
 **Capture for whoever builds Tier 2:** the `fill water everywhere` /
 `_resolve_all_rooms_meter` path looks like it protects a real need (the play log
-shows a request retyped five times), but Moss confirms that was a *meter-naming*
+shows a request retyped five times), but the keeper confirms that was a *meter-naming*
 fight — aquatic-vs-other meter words — and those bugs are since fixed. It was
 never about reaching many rooms at once. So retiring the whole-park meter reach
 in Tier 2 costs nothing; don't preserve it out of caution.

@@ -1,6 +1,6 @@
 """play_episodes - read the play log in EPISODES, not single commands.
 
-Moss, asked whether we were reading around the rough turns or just grabbing
+The keeper, asked whether we were reading around the rough turns or just grabbing
 bits: "are you looking at the bits after and before the stuck and hard parts to
 see what I was actually trying to do, or just kinda... grabbing at bits out of
 context". We were grabbing bits. This is the fix.
@@ -45,9 +45,9 @@ def _dt(row):
 def episodes(rows, pad=6):
     """Runs of commands around each rough turn, merged when they overlap.
 
-    `pad` is deliberately generous. Moss: "You'll see where I try like 3 or
+    `pad` is deliberately generous. The keeper: "You'll see where I try like 3 or
     sometimes even 5 different things too." A two-command window cuts the middle
-    out of a five-try run, which is exactly the part that shows what she was
+    out of a five-try run, which is exactly the part that shows what they were
     reaching for. Time is the real boundary, not a count -- the walk stops at a
     pause longer than GAP, so a genuine sitting stays whole however long it ran.
     """
@@ -88,9 +88,9 @@ def main():
 
     rows = replay_log.load_log(args.park)
 
-    # The log is HISTORY -- Moss: "that log's out of date, some of the bugs
+    # The log is HISTORY -- the keeper: "that log's out of date, some of the bugs
     # were already fixed". Reading it alone would send us hunting things that
-    # are already mended (58 commands that fought her in July answer fine now).
+    # are already mended (58 commands that fought them in July answer fine now).
     # So each turn is annotated with what TODAY's code says: 'ok now' means the
     # rough turn is already healed and we should not spend a day on it.
     now = {}

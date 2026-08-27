@@ -1,6 +1,6 @@
 # Parks anyone can host
 
-**The end-state, as Sage described it on 2026-08-21.** Their words, my writing —
+**The end-state, as the keeper described it on 2026-08-21.** Their words, my writing —
 the decisions here are theirs, the prose and the ordering are not, and none of
 it is started or scheduled.
 
@@ -12,7 +12,7 @@ the console exists as an `.exe` so joining does not require a Python install;
 and the address is `https://`, because a thing on the open internet that asks
 for a password over plain HTTP is not something to hand to other people.
 
-Sage was explicit that the game is **not in a state for this yet**, and that
+The keeper was explicit that the game is **not in a state for this yet**, and that
 other environmental work comes first. This file exists so the shape is written
 down, not so it gets built.
 
@@ -55,7 +55,7 @@ it is the long pole and not the TLS.
 
 ## Before any of it: the files got big
 
-Sage's own suspicion, and it checks out. Measured the same day:
+The keeper's own suspicion, and it checks out. Measured the same day:
 
     tff_play.py        13,927 lines
     tff_engine.py       7,063
@@ -82,7 +82,7 @@ strangers can reach is no longer a private disappointment.
 
 ## What this file is not
 
-It is not a plan, a schedule, or a promise. Sage said the game is not ready and
+It is not a plan, a schedule, or a promise. The keeper said the game is not ready and
 listed other work first. If you are reading this looking for the next thing to
 build, `docs/design/the-next-big-pieces.md` is that file, and this one is the
 horizon behind it.

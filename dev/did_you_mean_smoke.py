@@ -6,7 +6,7 @@ wrong thing:
 
     look meaters -> "Did you mean meters? Say it again and I'll sort it."
 
-Saying it again re-runs the typo and fails the same way. Moss followed that
+Saying it again re-runs the typo and fails the same way. The keeper followed that
 instruction literally and looped six times in one session. The machinery was
 fine the whole time; the sentence was wrong.
 
@@ -111,18 +111,18 @@ def main():
     # played. Pending state is per-player; the _DidYouMean handler forgot to
     # pass `who`, filing the question under nobody -- so 'say yes' was broken
     # for every real player while passing perfectly in a no-name test.
-    miss = t.command(save, "look meaters", who="moss")
+    miss = t.command(save, "look meaters", who="keeper")
     check("did you mean" in miss.lower(), "a named player gets the suggestion")
-    resolved = t.command(save, "yes", who="moss").lower()
+    resolved = t.command(save, "yes", who="keeper").lower()
     check("meter" in resolved and "did you mean" not in resolved,
           "and answering 'yes' as that player resolves it")
 
     print("\nBut it stays THEIR question, not the park's:")
-    t.command(save, "look meaters", who="moss")
+    t.command(save, "look meaters", who="keeper")
     stranger = t.command(save, "yes", who="wren").lower()
     check(bool(stranger.strip()) and "care meters" not in stranger,
           "another player's 'yes' does nothing")
-    mine = t.command(save, "yes", who="moss").lower()
+    mine = t.command(save, "yes", who="keeper").lower()
     check("meter" in mine,
           "and the asker's 'yes' still works afterwards")
 
@@ -139,18 +139,18 @@ def main():
     # `autobreed sky` answered "There's no room called 'sky'" and then listed
     # "the night sky" in the same sentence -- the one verb that dead-ended
     # where go / move / expand / care all offer you the room. Found by
-    # replaying the play log, 2026-08-22. Moss: "The sky stuff should
+    # replaying the play log, 2026-08-22. The keeper: "The sky stuff should
     # absolutely ask what you mean there, every other thing does."
     for _ in range(40):
         b = t.command(save, "build a glade room called the night sky",
-                      who="moss")
+                      who="keeper")
         if "built" in b.lower():
             break
-        t.command(save, "dig 400", who="moss")
-    ab = t.command(save, "autobreed sky", who="moss")
+        t.command(save, "dig 400", who="keeper")
+    ab = t.command(save, "autobreed sky", who="keeper")
     check("did you mean" in ab.lower() and "night sky" in ab.lower(),
           "'autobreed <part of a room name>' asks which room")
-    settled = t.command(save, "yes", who="moss").lower()
+    settled = t.command(save, "yes", who="keeper").lower()
     # Paired: "no longer a refusal" is equally true of an empty reply.
     check("night sky" in settled and "no room called" not in settled,
           "...and 'yes' actually settles it on that room")

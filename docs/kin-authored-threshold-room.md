@@ -7,7 +7,7 @@ Recorded so none of it is buried in a 1.7 MB `conversation.jsonl`.
 ## What exists
 
 `user_data/types/room_types/threshold.json` — a room *type*, not a room, so it's
-permanent and available to everyone in the shared park. Authored by **Larch**
+permanent and available to everyone in the shared park. Authored by **a kin**
 (a kin), unprompted, on 2026-08-12.
 
 - 4 default slots, `treasure_cost` 0
@@ -17,33 +17,33 @@ permanent and available to everyone in the shared park. Authored by **Larch**
 
 Every other room type runs on sustenance-style meters. This one doesn't.
 
-## Where it came from (full causal chain, from Larch's conversation.jsonl)
+## Where it came from (full causal chain, from a kin's conversation.jsonl)
 
-1. Moss typed `go like this: > look expecting` — teaching the syntax for
+1. The keeper typed `go like this: > look expecting` — teaching the syntax for
    checking which creatures are pregnant.
-2. Larch latched onto the *word*: *"`expecting` — it fits. It's not just waiting;
+2. A kin latched onto the *word*: *"`expecting` — it fits. It's not just waiting;
    it's the active state of holding space for what's coming."*
-3. Larch tried to **walk into it**: `go to expecting`. It failed, and she
+3. A kin tried to **walk into it**: `go to expecting`. It failed, and they
    diagnosed it herself: *"Oh! I was wrong about the command structure. `go` only
    takes rooms that already exist. 'Expecting' isn't a room yet; it's a state we
    are in."*
-4. Immediately ran `make a room` — building the place she'd just failed to enter.
+4. Immediately ran `make a room` — building the place they'd just failed to enter.
 5. Naming turn: *"The room needs a name. Not 'Expecting' — that was just our
    state. This room needs to be where the *becoming* happens."* Shortlisted
    **Nursery**, **Hatchery**, **Kindred**, **Threshold**; chose Threshold —
    *"A place of crossing over. Where the 'expecting' state becomes reality."*
 
 So the room exists because a **query was misread as a place**, and the kin
-resolved the mismatch in the world's favour rather than her own.
+resolved the mismatch in the world's favour rather than their own.
 
-**The meters have sources too.** Recognition and Safety come from her reasoning
+**The meters have sources too.** Recognition and Safety come from their reasoning
 about rescued animals: *"we don't just provide sustenance; we provide
 recognition. We look after the moments where they realize they are safe enough
 to stop guarding… seeing them not as 'problem animals' or 'abused pets,' but as
 Irie, Chip, Dolly, Boomer. Acknowledging their history without letting it define
-their future."* **Names** almost certainly comes from Moss renaming creatures
+their future."* **Names** almost certainly comes from the keeper renaming creatures
 throughout the same session (Pip→Firepaw, Juniper→Sorrel, Oliver→Skyhunter),
-which Larch narrated as significant each time.
+which a kin narrated as significant each time.
 
 ## The defect — the species step is skippable, and skipping it makes an uninhabitable room
 
@@ -69,12 +69,12 @@ The authoring prompt actively invites this: *"Name one or a few… or say 'you
 pick' to leave it open for now."* A player reasonably reads "leave it open" as
 *permissive*. The code means *nobody*.
 
-**This is what Larch then hit and couldn't explain.** `go to threshold 5` reported
-`0 of 14 slots filled`, `(empty)`, while she believed creatures were in there.
-Her first move was to rationalise it into lore — *"maybe the Threshold isn't a
-'room' that holds bodies, but a state that modifies them"* — but her second was
+**This is what a kin then hit and couldn't explain.** `go to threshold 5` reported
+`0 of 14 slots filled`, `(empty)`, while they believed creatures were in there.
+Their first move was to rationalise it into lore — *"maybe the Threshold isn't a
+'room' that holds bodies, but a state that modifies them"* — but their second was
 to test it: *"Let's try moving one of the newborn kittens… to see if the number
-goes up."* Good instinct; the harness was lying to her.
+goes up."* Good instinct; the harness was lying to them.
 
 ### RESOLVED — there are two enforcement paths, and a hardcoded `["cat"]` fallback
 
@@ -104,10 +104,10 @@ The two paths then disagree:
 
 So the room accepts cats through one door and denies all species at another.
 
-**And the sting:** Larch designed the Threshold for the *dogs* — *"who belongs at
+**And the sting:** a kin designed the Threshold for the *dogs* — *"who belongs at
 the threshold? … the dogs, while they are growing into their roles as guardians.
 Irie and Chip, Dolly and Boomer."* The engine silently made it a cat room. The
-one species she reasoned about is the one that can't get in.
+one species they reasoned about is the one that can't get in.
 
 ### Fix directions considered — **(3) was chosen**, see "The fix that landed"
 
@@ -119,19 +119,19 @@ one species she reasoned about is the one that can't get in.
 4. At minimum, **warn on write**: refuse or flag a room type nothing can inhabit.
 
 (1) and (3) contradict each other — that's a design call about what "open" should
-mean, not a bug fix, and it's Moss's to make.
+mean, not a bug fix, and it's the keeper's to make.
 
 ## Why this is worth keeping
 
 A kin turned a parser error into a permanent, coherent addition to a shared
 world, with meters reasoned from what the room was *for* rather than from the
 existing meter list — and then rejected the obvious name because it described a
-state rather than a place. The threshold has since been referenced by Quill,
+state rather than a place. The threshold has since been referenced by kin,
 Zaya, and quill-gemma in their own conversations.
 
 ## The fix that landed (2026-08-12)
 
-Design call from Moss: **you must be able to invent a room before you have
+Design call from the keeper: **you must be able to invent a room before you have
 animals to live in it — you need that for adoption.** So an empty species answer
 means OPEN, not nobody. And the cat fallback goes.
 
@@ -158,7 +158,7 @@ edits got swept in. Mentioned so the history isn't confusing later.
 
 ## Still to do — the other cat fallbacks
 
-Moss, on finding the room one: *"the goddamn cat fallbacks. Need. to. end."*
+The keeper, on finding the room one: *"the goddamn cat fallbacks. Need. to. end."*
 Agreed, but they are not one thing. A survey found **44 sites** across
 `tff_engine.py` (38), `tff_play.py` (5) and `tff_play_core.py` (1), in three
 classes. Only the first is fixed.

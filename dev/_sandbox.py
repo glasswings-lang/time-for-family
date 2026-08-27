@@ -3,14 +3,14 @@
 Not a test. A helper every smoke should call before it touches the engine.
 
 WHY THIS EXISTS (2026-07-28): fifteen of the twenty-eight smokes ran against the
-REAL `user_data/`. Running the suite therefore reached into Moss's live park:
-it seeded and topped-up her word files, and -- because `user_data/text/_shipped/`
+REAL `user_data/`. Running the suite therefore reached into the keeper's live park:
+it seeded and topped-up their word files, and -- because `user_data/text/_shipped/`
 did not exist yet -- it consumed the ONE-TIME creation of the top-up baseline.
 The baseline's cautious branch records what's shipped and delivers nothing, so
-five of her word files were left permanently missing entries the game ships
+five of their word files were left permanently missing entries the game ships
 (`give`/`gift`, the creation leads, the going phrases, the answer padding, and
 the village/den view words). They still WORKED -- the code defaults merge with
-the file -- but she could no longer see or turn them off, which is the exact
+the file -- but they could no longer see or turn them off, which is the exact
 harm the whole park_words design exists to prevent.
 
 Nothing about that was a fluke. A smoke that forgets to redirect is silent: it

@@ -1,6 +1,6 @@
 """A name of several words pluralises the RIGHT word.
 
-From Moss's dig report, a hundred digs at a time, for months:
+From the keeper's dig report, a hundred digs at a time, for months:
 
     Dug 100 times and found: ... 3 bell on a strings, ... 3 toy mouses, ...
 

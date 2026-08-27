@@ -11,7 +11,7 @@ then suggested doing the thing that had just failed:
       I couldn't tell which room that is. Try a room type like 'indoor',
       or the name of one you made.
 
-Larch, pointing owls at a room called 'the night sky', read that and concluded
+One kin, pointing owls at a room called 'the night sky', read that and concluded
 that sky was not a room type at all -- and started designing around the
 limitation, proposing either to invent a `sky` type or to rewrite the owls'
 description to stop mentioning the sky. Both unnecessary: `sky` was already a

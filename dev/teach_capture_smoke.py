@@ -61,9 +61,9 @@ def learned():
 
     This used to read aliases.json alone, and that stopped being where lessons
     go: teaching writes into park_words/actions.txt now, under a marked
-    section, so a word the game learned is one Moss can SEE, reword, and turn
+    section, so a word the game learned is one the keeper can SEE, reword, and turn
     off -- which is the whole point of the word files, and was the thing the
-    JSON quietly took away from her.
+    JSON quietly took away from them.
 
     Reading the old file made the two "deliberate teaching still works" checks
     fail, which is how this was noticed. The far worse half was silent: every

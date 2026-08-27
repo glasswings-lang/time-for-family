@@ -3,11 +3,11 @@
 Every player in a shared park (a console, a kin loop, a hand-driver) appends a
 one-line record of what they just did, tagged with WHO did it. A console tails
 the feed and shows everyone else's moves -- in their own words -- so co-op reads
-like a MUD room ("Wren pets Bisker. Bisker rubs their cheek against your thumb.")
+like a MUD room ("a kin pets Bisker. Bisker rubs their cheek against your thumb.")
 instead of a vague "someone tended the park."
 
 The feed lives next to the save as <save>.feed.jsonl, one JSON object per line:
-    {"who": "Wren", "text": "..."}
+    {"who": "Willow", "text": "..."}
 
 It's append-only and tiny; readers track how many lines they've already shown.
 """

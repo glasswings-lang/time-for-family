@@ -10,7 +10,7 @@ Changing a single setting called update_species(), which took the animal's
 text pools from the RUNNING GAME'S in-memory copy and handed all six to the
 writer. Every pool file was rewritten from that snapshot -- so any edit made to
 those files since the game started was silently reverted. The operator was told
-"you must have edited that file"; she hadn't. The editor had.
+"you must have edited that file"; they hadn't. The editor had.
 
 The fix: update_species records which pools an edit actually touched and the
 writer leaves the rest alone on disk. This test proves it by doing the exact
@@ -92,7 +92,7 @@ def main():
         before_names = names_f.read_text(encoding="utf-8")
         before_colors = colors.read_text(encoding="utf-8")
 
-        # Now do EXACTLY what she did: change one setting, nothing else.
+        # Now do EXACTLY what they did: change one setting, nothing else.
         sid2, err2 = tff_species_author.update_species(
             sid, {"name_generation": "markov"})
         check(sid2 is not None and err2 is None,

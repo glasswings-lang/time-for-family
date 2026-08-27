@@ -1424,7 +1424,7 @@ name, and a park can invent a relation nobody shipped.
 An earlier draft had eight fixed SENTENCES here instead ("the other one is in
 the couple that had them"). They read beautifully and they were a menu: you
 could name a relation and could not invent a way of being related, because the
-eight were mine. Moss, 2026-08-24: *"the brauder thinggy was, get as much out
+eight were mine. The keeper, 2026-08-24: *"the brauder thinggy was, get as much out
 of code as possible so the engin does minimul shit."* The eight turned out to
 be combinations of three, which is why this list is short and the rule below is
 one line.
@@ -2329,8 +2329,8 @@ def _migrate_learned_to_files():
     """Copy anything already in aliases.json into the word files, once.
 
     Without this, the words a park learned BEFORE teaching started writing to
-    files stay invisible forever -- on Moss's park that's `pett`, `tity`,
-    `convirt`, `audobreed`, `browny` and `trible`, six words she taught and
+    files stay invisible forever -- on the keeper's park that's `pett`, `tity`,
+    `convirt`, `audobreed`, `browny` and `trible`, six words they taught and
     could not see or turn off. Copy, don't move: the JSON stays exactly as it
     was, so nothing stops working if this is ever rolled back, and
     _append_learned_line skips a line that's already present so running it
@@ -2573,7 +2573,7 @@ def _resolve_room(state, name):
     #     only one aquatic room exists, 'aviary' when only one aviary exists). If
     #     a single room of that type exists, resolve to it; if several, ask
     #     which. Symmetric with how the game announces a room's type back to the
-    #     player -- the word the game emits should be a word she can type back.
+    #     player -- the word the game emits should be a word they can type back.
     #     whole_only: a bare 'yard'/'outdoor' means the kind, but 'the front
     #     yard' (already matched as a real name at step 1) never lands here.
     type_id = tff_vocab.resolve_kind(key, _kind_words(True), whole_only=True)
@@ -3016,7 +3016,7 @@ _DEFAULT_SPECIES_ABORT_WORDS = frozenset((
 # rooms.txt -- so 'make a critter', 'create a species', 'invent an animal',
 # 'make a new room', 'design a habitat' all land, and a player can add their own
 # noun in park_words/create.txt ('pond = room'). RULES (a make-verb or a
-# 'new / kind of' marker + a creation noun) stay in code; the WORDS are hers.
+# 'new / kind of' marker + a creation noun) stay in code; the WORDS are theirs.
 _DEFAULT_CREATION_WORDS = {
     # word -> what it makes ("animal" | "room")
     "critter": "animal", "creature": "animal", "species": "animal",
@@ -3276,7 +3276,7 @@ def _spellings_template():
 # (cancel/stop/quit/exit/back out) give a gentle "dropped, nothing saved"
 # message -- but they only help a player who KNOWS them. The other instinct is
 # to reach for a real command to break out, and that got silently swallowed:
-# Moss typed 'look' inside make-a-room to get their bearings and it became the
+# The keeper typed 'look' inside make-a-room to get their bearings and it became the
 # room's NAME, marching the flow on to the next question.
 #
 # Matched only when the WHOLE line is one of these bare words -- deliberately

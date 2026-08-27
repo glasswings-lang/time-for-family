@@ -6,7 +6,7 @@ asking for". A park could always rename `sibling`; it could never HAVE a
 grandparent, because the set of relations was six `if`s in `_relation_tier`
 with its words hand-written in four more places in tff_play_core. Adding one
 meant editing five spots in Python -- which is exactly the line that document
-is about: the words are Moss's, the set was not.
+is about: the words are the keeper's, the set was not.
 
 What is pinned here:
 

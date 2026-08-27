@@ -2,11 +2,11 @@
 
 > **Who wrote this.** Claude wrote it, for the next Claude, after finding the
 > problem while taking the last hardcoded word list out of the code on
-> 2026-08-09. Moss asked for it to be written down rather than built that
+> 2026-08-09. The keeper asked for it to be written down rather than built that
 > day. Nothing here is decided. Being written down is not evidence that it is
 > right.
 >
-> **BUILT 2026-08-09**, on Moss's say-so, in the shape sketched below. What
+> **BUILT 2026-08-09**, on the keeper's say-so, in the shape sketched below. What
 > landed is at the bottom, under "What was actually done" — including the two
 > places where the built thing differs from this sketch, and the one thing
 > found by the sweep that was left alone.

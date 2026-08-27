@@ -244,7 +244,7 @@ def _unknown_creation_noun(text):
     park_words/create.txt and reaches every park through the top-up. The word it
     didn't recognise was 'pond'. So the reply pointed at the wrong word AND
     invited the player to teach the game a word it already had, which would have
-    written a pointless line into her own vocabulary file.
+    written a pointless line into their own vocabulary file.
 
     Returns the unknown noun, or None when this isn't that situation: no
     creation lead at all, a bare 'make' (handled by _is_bare_make), or a noun
@@ -338,7 +338,7 @@ def _extract_seed_name(text):
 # already knew to go looking, which is nobody.
 #
 # Straight through, every one, rather than a short path with an optional
-# "finer details" half. That was the first shape proposed and Moss rejected
+# "finer details" half. That was the first shape proposed and the keeper rejected
 # it for the reason that matters here: a kin hearing "that's everything I need"
 # takes it literally and stops, and its critters keep the defaults forever.
 # `skip` and 'you pick' work on every step, so a person can still move fast --
@@ -556,7 +556,7 @@ def _is_skip(answer):
 def _unquote(answer):
     """Take the quote marks off a walkthrough answer someone put in quotes.
 
-    Tamsin, helping Larch name a room: `> make a new room called "roost"`. It
+    Tamsin, helping a kin name a room: `> make a new room called "roost"`. It
     worked -- and the room was called '"roost"', quote marks and all, in every
     line the park would ever print about it. Quoting the thing you're naming
     is what a person does when they're being careful to mark where the name
@@ -564,7 +564,7 @@ def _unquote(answer):
     nobody wanted.
 
     Only a MATCHED pair around the whole answer, so an apostrophe inside a
-    name ("Larch's roost") is left alone."""
+    name ("a kin's roost") is left alone."""
     a = (answer or "").strip()
     for q in ('"', "'", "“”", "‘’"):
         lo, hi = (q, q) if len(q) == 1 else (q[0], q[1])
@@ -599,7 +599,7 @@ def _species_question(session, step):
     """The step's question -- plus, when this is a new kind OF something, what
     that thing already is.
 
-    Moss's design, 2026-08-22: making a species that already exists should
+    The keeper's design, 2026-08-22: making a species that already exists should
     "tell you, then walk you through a flow that's the same SHAPE as, say,
     editing one, except this one doesn't edit. Why that particular shape?
     Because edit, for rooms at least, tells you what things already are."
@@ -1032,7 +1032,7 @@ def _edit_values_for(field_key, value):
         # room TYPES, and until 2026-08-19 it would only take a type word -- so
         # naming an actual room of yours was refused, by a message that then
         # suggested "or the name of one you made". Which is what had just been
-        # typed. Larch, pointing owls at a room called 'the night sky':
+        # typed. A kin, pointing owls at a room called 'the night sky':
         #
         #   > the night sky
         #     I couldn't tell which room that is. Try a room type like
@@ -1273,7 +1273,7 @@ def _rooms_caught_up(save_path, rid):
 
     The rooms have caught up by themselves since 2026-08-19 -- a room carries
     its own copy of its meters, and reconcile_room_meters brings them back in
-    line every load. What was still missing was SAYING so. Moss edited the
+    line every load. What was still missing was SAYING so. The keeper edited the
     Sunbeam Nook, was told "Lovely -- changed", and spent a morning on a room
     that appeared to be ignoring it; that half is fixed, and answering only
     about the invisible template is the same silence with a smaller radius.
@@ -1957,7 +1957,7 @@ def _walkthrough_escape(text):
     A bare one-word verb already leaves a walkthrough. A verb with something
     after it did not -- so 'go to the house', typed mid-edit, was read as the
     name of a field to change, and answered with a wall of twenty field names
-    that never mentioned you were in a walkthrough or how to leave. Moss, at
+    that never mentioned you were in a walkthrough or how to leave. The keeper, at
     two in the morning: "I'm locked out of the house."
 
     Only consulted once the line has already FAILED to be an answer, so a real

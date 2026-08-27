@@ -2,7 +2,7 @@
 
 Each player teaches the game their OWN names for rooms, and those names are
 private to them, so two players never collide over what a room is "really"
-called (Moss's "the cat cottage" and a friend's "kitty room" both point at
+called (the keeper's "the cat cottage" and a friend's "kitty room" both point at
 Indoor 1, each only for the player who taught it). Stored next to the park as
 <park>.aliases.json:
 
@@ -141,8 +141,8 @@ def translate(store_path, player, text, save_path=None):
         rewritten to `go Indoor 1` -- a room that had been renamed months
         earlier -- and the park truthfully answered "there's no room called
         'Indoor 1'" about a command the player never typed. Worse, the play log
-        records the line AFTER rewriting, so the evidence said she'd typed
-        something she hadn't.
+        records the line AFTER rewriting, so the evidence said they'd typed
+        something they hadn't.
       * A nickname pointing at a room that no longer exists is DEAD and is
         skipped. Renaming a room used to strand every nickname for it, and a
         dead nickname doesn't merely stop working -- it actively eats the
@@ -301,7 +301,7 @@ def rename_room(save_path, old_name, new_name):
 def my_nicknames(save_path, store_path, player):
     """'the cottage -> Indoor 1' for this player, as a plain readable line.
 
-    Moss asked for it: "it would be nice to have a way to see the connection
+    The keeper asked for it: "it would be nice to have a way to see the connection
     between a nickname and the room it's talking about -- for administrative
     purposes and also just to get oriented if it's been six months."
 

@@ -1,31 +1,31 @@
 """taught_words_smoke - words you teach land in YOUR files, and 'make' tells
 the truth about which word it didn't know.
 
-Three things Moss found in one conversation, all about the game keeping words
-away from her.
+Three things the keeper found in one conversation, all about the game keeping words
+away from them.
 
 1. TEACHING WROTE TO JSON.  "Shouldn't teaching the game write words to the
    file already?"  It should, and it didn't -- every word taught in play went
-   into user_data/aliases.json. A word in there is one she cannot see in
+   into user_data/aliases.json. A word in there is one they cannot see in
    park_words/, cannot reword, and -- the part that matters -- cannot turn off,
-   because `word = off` only works in the text files. Six words she had taught
-   (pett, tity, convirt, audobreed, browny, trible) were words she could not
-   un-teach without someone editing JSON for her, which is the exact situation
+   because `word = off` only works in the text files. Six words they had taught
+   (pett, tity, convirt, audobreed, browny, trible) were words they could not
+   un-teach without someone editing JSON for them, which is the exact situation
    park_words exists to prevent.
 
 2. VERBS GOT EATEN BY THE WALKTHROUGH.  The escape list in session_words.txt is
    eight words, so `look` got out of the make-a-room questions and `breed`
    became the room's NAME. Listing every verb in the file would work and is the
-   wrong shape -- she'd have to name pet, adopt, move, care, refill, make, and
+   wrong shape -- they'd have to name pet, adopt, move, care, refill, make, and
    remember every new one forever. The words are already in actions.txt; what
    belongs in code is the RULE: a word the game accepts as a command is a
    command, not an answer.
 
 3. 'make a pond' BLAMED THE WRONG WORD.  It answered "I don't know the word
-   'make' yet ... teach make = ...". `make` is shipped, in her create.txt, and
-   reached her park through the top-up. The word it didn't know was 'pond'. So
-   it pointed at the wrong word and invited her to teach the game a word it
-   already had -- writing a pointless line into her own vocabulary file.
+   'make' yet ... teach make = ...". `make` is shipped, in their create.txt, and
+   reached their park through the top-up. The word it didn't know was 'pond'. So
+   it pointed at the wrong word and invited them to teach the game a word it
+   already had -- writing a pointless line into their own vocabulary file.
 """
 
 import json
@@ -148,7 +148,7 @@ def main():
     # word 'teach' yet ... or say 'teach teach = ...'", which loops forever.
     # From the live play log the night it was found, a kin trying to name what
     # it wanted to do: 22:16 "teach fuss = pet", 23:20 "teach fuss = care",
-    # both walled. Moss: "the game directs you to use that".
+    # both walled. The keeper: "the game directs you to use that".
     tff_play.command(save, "cancel", who=WHO)
     reply = tff_play.command(save, "teach zzfuss = pet", who=WHO)
     if "don't know the word" in reply.lower():

@@ -1,7 +1,7 @@
 # Areas — giving the park a shape
 
 > **Who wrote this.** Claude wrote it, for the next Claude, out of a planning
-> conversation on 2026-07-28. Moss made the decisions marked **decided**;
+> conversation on 2026-07-28. The keeper made the decisions marked **decided**;
 > everything else is Claude's suggestion and is arguable. Being written down
 > is not evidence that it is right.
 
@@ -109,7 +109,7 @@ building one.
 
 ---
 
-## Setting an area from inside the game — *decided, Moss asked for it*
+## Setting an area from inside the game — *decided, the keeper asked for it*
 
 Alt-tabbing to a text editor mid-play is not playing. All three accepted:
 
@@ -130,7 +130,7 @@ guard will flag them and be right to.
 
 **Never rewrite `areas.txt` from parsed data.** Read all the lines, replace the
 line for that room if there is one, otherwise append. Comments, blank lines,
-the keeper's own ordering, and anything the parser did not understand all
+The keeper's own ordering, and anything the parser did not understand all
 survive untouched.
 
 This is the same principle as "keep unknown keys" in the species-text plan, and
@@ -238,7 +238,7 @@ what makes shared play likely.
 
 ## Optional gating — areas as places you travel to
 
-*Moss's, 2026-07-31. **Designed, not built.** The reasoning is here so the
+*the keeper's, 2026-07-31. **Designed, not built.** The reasoning is here so the
 next session doesn't re-litigate it.*
 
 The park is huge, and the reason to give it a shape is not display — it's that
@@ -246,7 +246,7 @@ you shouldn't be able to step from any room to any other room as though they
 were all one place. So: **you go to the area first, and the park sorts itself
 out from there.**
 
-**Two reasons, and the first one was never written down here** (Moss,
+**Two reasons, and the first one was never written down here** (the keeper,
 2026-08-22): *"Areas as places I travel to is meant to reduce lag, and also
 make the park feel like a place, that, and room descriptions."*
 
@@ -311,9 +311,9 @@ because reaching a distant room in one step is precisely what they turned off.
 ### Care at a distance -- ANSWERED by measuring, 2026-08-22
 
 **This section used to describe an open tension. It is stale, and the game
-settled it without anyone writing it down.** Moss said so from memory --
+settled it without anyone writing it down.** The keeper said so from memory --
 *"Care for everyone hasn't touched or reached out across the park for ages
-now"* -- and measured on a scratch park, she is right.
+now"* -- and measured on a scratch park, they are right.
 
 Standing in Indoor 1, with brownies living in BOTH indoor rooms:
 
@@ -440,14 +440,14 @@ This was left open "until it has been played". It had been played, and the
 answer had been given more than once without reaching this file. Recorded now
 so it stops getting re-asked.
 
-**The wording is fine, and the line count is not a problem.** Moss:
+**The wording is fine, and the line count is not a problem.** The keeper:
 *"I'd previously said that wording was fine. You can ctrl+up and down arrow to
 move around, the lines aren't an issue."* So the questions this section used to
 ask — whether `Other areas:` wants its own line, whether the reply runs long —
 are **answered: leave them.** A screen-reader user moves by line; more lines is
 not more cost. Don't compress this reply to save space, and don't re-open it.
 
-**But it must say WHAT is in a room, not how many.** Moss: *"you do need to
+**But it must say WHAT is in a room, not how many.** The keeper: *"you do need to
 be told what creatures are in a room, whether it's in an area or not."* This is
 the one thing the areas reply gets wrong, and it is the only place in the game
 that does:
@@ -493,7 +493,7 @@ rule (room name > place > creature > kind word) has no rung for an area.
 Whatever the fix, **an area name must not be able to resolve as a kind word
 without saying so.**
 
-**3. Concurrent area-building still has no lock, and Moss agrees it needs
+**3. Concurrent area-building still has no lock, and the keeper agrees it needs
 one.** *"We need a way to have two or more people building areas at the same
 time not clash, I agree."* The write is temp-file-and-replace, so a crash can't
 leave a half-file, but two players setting an area in the same instant can

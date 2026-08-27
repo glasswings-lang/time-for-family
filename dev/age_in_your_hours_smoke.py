@@ -1,6 +1,6 @@
 """A creature's age is printed in the hours the PLAYER lives in.
 
-The bug this pins, from Moss's park: cats adopted yesterday, waited a real
+The bug this pins, from the keeper's park: cats adopted yesterday, waited a real
 day, and the park said "6 hours old". Nothing was broken -- `age_seconds` runs
 on the creature's own clock, which `lifecycle_pace` (shipped at 4) divides down,
 so a real day banks six hours of it. That scaled number is the right one to

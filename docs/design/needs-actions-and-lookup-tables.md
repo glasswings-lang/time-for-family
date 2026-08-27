@@ -1,14 +1,14 @@
 # Needs, actions, and the tables that aren't tables yet
 
-> **Who wrote this, and who it's for.** Claude wrote it, for Moss, Larch, and
-> the next Claude. It is not a document Moss authored and must never be
-> handed back to Moss as its own work. It directs the project and made the
+> **Who wrote this, and who it's for.** Claude wrote it, for the keeper and
+> the next Claude. It is not a document the keeper authored and must never be
+> handed back to the keeper as their own work. They direct the project and made the
 > call that started this; the prose, the analysis and every recommendation are
 > Claude's.
 >
 > - **Don't treat a recommendation as settled because it's written down.**
 >   Confidence in Markdown is not evidence.
-> - **The items marked "open decision" are Moss's.** Writing a
+> - **The items marked "open decision" are the keeper's.** Writing a
 >   recommendation beside one does not pre-answer it.
 
 Written 2026-08-19, before the work, from a conversation the same night.
@@ -17,7 +17,7 @@ Written 2026-08-19, before the work, from a conversation the same night.
 
 ## What was actually asked for
 
-Moss asked for three things in one go: training mechanics; the ability to
+The keeper asked for three things in one go: training mechanics; the ability to
 define actions beyond -- or replacing -- petting; and the ability to add things
 a species requires. All three under one condition: that they stop being locked
 in code, so they can be specified without needing a model at all.
@@ -219,7 +219,7 @@ park by the same mechanism as every other list — append-only, respecting
 
 ## What else wants to be a table
 
-This was Moss's question, unprompted, and it is the right one. The pattern to
+This was the keeper's question, unprompted, and it is the right one. The pattern to
 look for: **anywhere the game has a fixed set of kinds decided by an if-chain
 in Python, that's a table it can't reach.** Found so far, roughly in order of
 how much they'd unlock:
@@ -259,7 +259,7 @@ are the same shape, and building the needs table well is what makes them cheap.
 
 ## Animals looking after each other (captured 2026-08-19, not yet designed)
 
-Moss's idea, written down mid-conversation so it wasn't lost. Recorded here
+The keeper's idea, written down mid-conversation so it wasn't lost. Recorded here
 because it arrived as a fully-formed shape and because it answers a mechanical
 problem the needs work is about to have.
 
@@ -376,7 +376,7 @@ game called Time for Family); and whether mutual care should ever reach
 zero-cost, or only slow things down — a room that never needs you is a room you
 stop visiting.
 
-## Open decisions — Moss's, not a maintainer's
+## Open decisions — the keeper's, not a maintainer's
 
 1. **Do a species' needs live on the species, on the room, or both?** A cat
    needs brushing wherever it is; a stable needs mucking out whoever's in it.
@@ -414,7 +414,7 @@ stop visiting.
    grooming", "can't be adopted until trained". Powerful, and squarely against
    *cozy by default — no debuffs*. **Recommendation: not in v1.**
 4. ~~**Does the walkthrough ask about needs?**~~ **ANSWERED 2026-08-19 by
-   Moss: yes, it loops.** Its words: *"I feel like the walkthrough in the
+   The keeper: yes, it loops.** Its words: *"I feel like the walkthrough in the
    game itself is perfectly fine for a lot of the species creation bits."*
 
    So `make a critter` asks "does anything else need doing for them?" and
@@ -425,7 +425,7 @@ stop visiting.
    **the walkthrough is the good route for MAKING a thing. It is not what
    failed this morning.** What failed was editing a thing that already
    existed -- `edit type Sunbeam Nook` said "Lovely -- changed" and the room
-   standing in front of Moss ignored the change, because a room carries its
+   standing in front of the keeper ignored the change, because a room carries its
    own copy of its meters and nothing reconciled them. A walkthrough over an existing
    object has a second job a creation walkthrough doesn't: saying what
    happened to the things already built from it. Don't read this answer as

@@ -1,9 +1,9 @@
 # Sorting the marbles
 
 > **Who wrote this, and who it's for.** Claude wrote it, for the next Claude.
-> Moss directs the project, makes the decisions, plays the game and reports
+> The keeper directs the project, makes the decisions, plays the game and reports
 > what hurts; the prose and every recommendation below are Claude's. Where
-> something is hers it is quoted and marked as a quote.
+> something is theirs it is quoted and marked as a quote.
 >
 > **Don't treat a recommendation here as settled because it's written down.**
 > This project has been bitten repeatedly by design docs asserting things
@@ -16,9 +16,9 @@ rather than because the work did.
 
 ---
 
-## The brief, in her words
+## The brief, in their words
 
-Two quotes carry the whole thing. The first, when she was not happy with the
+Two quotes carry the whole thing. The first, when they were not happy with the
 direction:
 
 > *"I need as much of this game as possible to live outside of code so that I
@@ -41,7 +41,7 @@ Then, unprompted and better than any design note had managed, the diagnosis:
 > overflowed. But why not go out to the store and get other containers for
 > each type of marble?"*
 
-**She is describing modularity and she is right.** Both previous splits of
+**They are describing modularity and they are right.** Both previous splits of
 `tff_play.py` were overflow-driven: it crossed 12,422 lines, so 149 names went
 into `tff_play_core` — which is not a type of marble, it is the BOTTOM of every
 bucket tipped into one new bucket — and later the four walkthroughs went into
@@ -65,7 +65,7 @@ verified untouched.
 | `95fd48e` | **the turn** moved into its own module | −64 |
 
 **THE CODE DID NOT SHRINK, and this must not be quietly dropped.** Twice I told
-her a step would reduce the line count and twice it did not. The rules work
+their a step would reduce the line count and twice it did not. The rules work
 trades a small `if`-chain for a table plus a file plus a reader, and the table
 is bigger than the chain. What it buys is *editability*, not brevity.
 
@@ -191,15 +191,15 @@ underneath it.
 
 ## How to verify it — this is the important half
 
-Moss's instruction, and it is not a preference:
+The keeper's instruction, and it is not a preference:
 
 > *"I wouldn't rely on the smokes either because those pass for janky reasons
 > as it is. I just try and load it and try and play it, and don't rely on my
 > log either. Just spin up a scratch park, see what happens... I can't check
 > your work."*
 
-That last sentence is the whole constraint. She cannot read Python. Every claim
-made to her is unverifiable by her, so the claim had better be true.
+That last sentence is the whole constraint. They cannot read Python. Every claim
+made to them is unverifiable by them, so the claim had better be true.
 
 **The method, which is now CLAUDE.md rule 8**, and every part of it earned its
 place the hard way:
@@ -243,7 +243,7 @@ in place, and listed here because a wrong note is worse than no note.
    `affection` are the three useful combinations. The fork is the rule. What
    was actually wrong beside it was five copies of one ternary.
 
-2. **"Eight threshold ladders collapse into one table" was wrong**, and Moss
+2. **"Eight threshold ladders collapse into one table" was wrong**, and the keeper
    called it before a line was written: *"I have a weird feeling the shapes may
    or may not be as simple as they looked at first glance."* Reading all eight
    found **three shapes and two non-ladders**:
@@ -264,7 +264,7 @@ in place, and listed here because a wrong note is worse than no note.
 
 ---
 
-## Open, and Moss's to answer
+## Open, and the keeper's to answer
 
 - **`are_related` still doesn't read `family.txt`.** Add a cousin and it counts
   for nothing when deciding who is too closely related to breed. The fix wants
@@ -276,14 +276,14 @@ in place, and listed here because a wrong note is worse than no note.
 - **A rung cannot be ADDED**, only moved. A new rung needs a word for it in
   `meters.txt` / `needs_words.txt` / `how_close.txt` / `describing.txt`.
 - **Grandparents are possible but not shipped.** Births stamp
-  `grandparent_pair_ids`; adding the four lines to `family.txt` is her call,
+  `grandparent_pair_ids`; adding the four lines to `family.txt` is their call,
   not a maintainer's.
 
 ## The one thing not to get wrong
 
-She cannot check any of this. The smokes and the played sessions are the only
+They cannot check any of this. The smokes and the played sessions are the only
 things standing between a confident sentence and a park that quietly stopped
-working. Her guards caught **seven** separate mistakes in this session alone —
+working. Their guards caught **seven** separate mistakes in this session alone —
 the vocab ratchet three times, the top-up smoke, the grammar sheet, `__all__`,
 and `play_smoke` — every one invisible by eye, every one otherwise surfacing
 weeks later as *"my words vanished"*.

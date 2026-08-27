@@ -3,12 +3,12 @@ which verb the player used.
 
 THE NUMBER THIS GUARDS IS 2, AND IT MAY ONLY EVER GO DOWN.
 
-Why this exists, in Moss's words, about the other ratchet:
+Why this exists, in the keeper's words, about the other ratchet:
 
     "The counter also lets through patches. It doesn't check *how* we got here.
      it checks *if we got there*."
 
-She was exactly right, and it was proved within the hour. dev/raw_phrase_smoke.py
+They were exactly right, and it was proved within the hour. dev/raw_phrase_smoke.py
 counts 41 places where a verb resolves raw text itself -- an OUTCOME. A patch
 landed the same day that kept that number at 41 while making the design worse:
 a second per-verb table (_HERE_IS_A_DESTINATION) rewriting the word "here" into

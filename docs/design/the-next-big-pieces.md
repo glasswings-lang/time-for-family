@@ -1,10 +1,10 @@
 # The next big pieces
 
 > **Who wrote this, and who it's for.** Claude wrote it, for the next Claude.
-> It is not a document Moss authored, and it should never be handed back to
-> her as if it were. She directs the project, makes the decisions, plays the
+> It is not a document the keeper authored, and it should never be handed back to
+> them as if it were. They direct the project, makes the decisions, plays the
 > game and reports what hurts; the prose, the analysis and every
-> recommendation below are Claude's. Where something is hers it is quoted and
+> recommendation below are Claude's. Where something is theirs it is quoted and
 > marked as a quote.
 >
 > Two consequences, both load-bearing:
@@ -12,7 +12,7 @@
 > - **Don't treat the recommendations as settled just because they're written
 >   down.** A previous Claude being confident in Markdown is not evidence. The
 >   numbers are evidence; the reasoning is arguable; the opinions are opinions.
-> - **The items marked "open decision" are Moss's to answer.** Writing a
+> - **The items marked "open decision" are the keeper's to answer.** Writing a
 >   recommendation next to one does not pre-answer it, and neither does
 >   inheriting this file.
 
@@ -176,10 +176,10 @@ and it's most of the way there.
 - Compass or left/right can layer on later as optional names for each link.
   Must not be load-bearing.
 
-**ANSWERED 2026-07-28 — and the answer changed the design.** Moss chose
+**ANSWERED 2026-07-28 — and the answer changed the design.** The keeper chose
 **areas** over pairwise neighbours: one word per room, rooms in an area are near
 each other, every area reaches every other. Cheaper to author (eleven real rooms,
-not twenty-seven) and it avoids a half-drawn map behaving two ways. She also asked
+not twenty-seven) and it avoids a half-drawn map behaving two ways. They also asked
 to be able to set a room's area from inside the game rather than alt-tabbing to an
 editor. Full spec, including the four rules and the never-flatten-the-file rule for
 in-game writes: [areas-and-neighbours.md](areas-and-neighbours.md).
@@ -188,15 +188,15 @@ in-game writes: [areas-and-neighbours.md](areas-and-neighbours.md).
 
 ## 4. Room descriptions — WITHDRAWN 2026-08-22
 
-**Superseded by [rooms-that-are-places.md](rooms-that-are-places.md).** Moss,
+**Superseded by [rooms-that-are-places.md](rooms-that-are-places.md).** The keeper,
 asked about it directly: *"My hope was to not tack on room descriptions... it
 was to build them from the ability to keep things, to use them to decorate
 things, to, eventually, build objects. Right now, rooms are concepts."* A
-description written into a field is a label on a concept; what she wants is a
+description written into a field is a label on a concept; what they want is a
 description that is what the room's CONTENTS add up to. The second cannot be
 reached by improving the first, so this is withdrawn rather than pending.
 
-The original entry, kept because the quote in it is still hers:
+The original entry, kept because the quote in it is still theirs:
 
 ## 4. Room descriptions (as originally written)
 
@@ -306,7 +306,7 @@ weeks later as animals ageing wrong.
    **Answered** — areas, not neighbours. See
    [areas-and-neighbours.md](areas-and-neighbours.md).
 2. **Species text format:** go ahead, in the four steps above?  *(still open)*
-3. **The growth question below has still not been put to her.**  *(still open)*
+3. **The growth question below has still not been put to them.**  *(still open)*
 
 ---
 
@@ -356,7 +356,7 @@ talking to itself, and what other keepers do. It is deliberately about NOISE.
 A muted feed still writes everything into the transcript, because dropping
 something silently is the failure this park is built to not have.
 
-**Moss wants the other one too, and it is a separate feature:** being able to
+**The keeper wants the other one too, and it is a separate feature:** being able to
 stop another keeper's moves -- more generally, another PLAYER's moves --
 appearing in your feed at all. Same for ambient announcements. Not "don't say
 it", but "don't show it to me".
@@ -368,11 +368,11 @@ Three reasons it is not just another row in `MUTABLE`:
    not, and that difference has to be a deliberate choice rather than a side
    effect of a switch that sounds similar.
 2. **A blanket switch comes FIRST; per-player is a refinement on top of it, and
-   must never be the only route.** "Quiet Quill but not Larch" is a useful
+   must never be the only route.** "Quiet one kin but not another" is a useful
    thing to be able to say, but if hiding six players means six separate acts
    then it is not a feature, it is a chore -- and it is the same barrier as
    drawing an automation envelope one point at a time: the work is in the
-   assembling, not the reaching. Moss, on the first draft of this note:
+   assembling, not the reaching. The keeper, on the first draft of this note:
    *"It's not gonna be scalable per player... if that's going to exist like
    that, then we need a global mute. Or a way of turning off all that."*
    So: `hide others` as one act, first, and naming an individual only ever as
@@ -382,7 +382,7 @@ Three reasons it is not just another row in `MUTABLE`:
    ask "what did I miss" -- or it becomes exactly the silent drop above.
 
 **Explicitly deferred until the hardcoding is done** (see
-`words-still-trapped-in-code.md`). Her call: the words being reachable comes
+`words-still-trapped-in-code.md`). Their call: the words being reachable comes
 first.
 
 ---
@@ -390,7 +390,7 @@ first.
 ## When two keepers want the same creature in different rooms (2026-08-13)
 
 Raised while writing the note above. In a shared park people will move the same
-animal back and forth -- Moss: *"you know damn well people are gonna be
+animal back and forth -- the keeper: *"you know damn well people are gonna be
 yanking creatures back and forth... which... ugh"*.
 
 **Per-player muting does not solve this.** It stops you watching the

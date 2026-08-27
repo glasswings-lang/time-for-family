@@ -9,11 +9,11 @@ hand-written if-chains now read `park_words/how_much.txt`:
     needs you teach    learned / coming along / untaught
     affection          beloved / happy / content / lonely
 
-Moss asked for this the plain way: *"Anything to safely reduce this goddamn
+The keeper asked for this the plain way: *"Anything to safely reduce this goddamn
 sprawl."* SAFELY is the operative word, and it is why the first check below is
 a sweep rather than a handful of samples.
 
-**THE SHAPES WERE NOT AS SIMPLE AS THEY LOOKED, and she called it before a
+**THE SHAPES WERE NOT AS SIMPLE AS THEY LOOKED, and they called it before a
 line was written:** *"I have a weird feeling the shapes may or may not be as
 simple as they looked at first glance."* Reading all eight so-called ladders
 found three different shapes and two things that are not ladders at all:

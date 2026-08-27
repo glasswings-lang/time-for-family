@@ -1,13 +1,13 @@
 """tff_phrases.py -- what you can SAY, as lines in a file.
 
-Moss, 2026-08-18, after an evening of the game refusing sentences it had
-just printed at her:
+The keeper, 2026-08-18, after an evening of the game refusing sentences it had
+just printed at them:
 
     "There are infinite ways of saying things. There are a finite number of
      things the game can do. [...] just telling the game consult this file to
      see if this phrasing works is a hell of a better alternative."
 
-She's right, and this is that file's reader.
+They're right, and this is that file's reader.
 
 HOW IT WORKS
 ------------
@@ -124,7 +124,7 @@ SHIPPED_RULES = [
     ("where else can i go", "north"),
     ("what is nearby", "north"),
     ("what's nearby", "north"),
-    # Moss typed this first and got "I couldn't find a room called 'type
+    # The keeper typed this first and got "I couldn't find a room called 'type
     # sunbeam nook'" -- the natural phrasing dead-ended while the shorter one
     # worked, with nothing to say which it wanted. A line, not a branch.
     ("edit room type <roomtype>", "edit type <roomtype>"),

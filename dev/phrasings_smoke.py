@@ -1,6 +1,6 @@
 """What you can SAY is a line in a file you can open.
 
-Moss, 2026-08-18:
+The keeper, 2026-08-18:
 
     "There are infinite ways of saying things. There are a finite number of
      things the game can do. [...] just telling the game consult this file to

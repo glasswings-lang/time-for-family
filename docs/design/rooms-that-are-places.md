@@ -1,7 +1,7 @@
 # Rooms that are places, and houses that are yours
 
 > **Who wrote this.** Claude wrote it, out of a conversation on 2026-08-22.
-> The dissatisfaction and the decisions are Moss's and are quoted; the prose,
+> The dissatisfaction and the decisions are the keeper's and are quoted; the prose,
 > the structure and every recommendation are Claude's. Being written down is
 > not evidence that it is right.
 >
@@ -12,7 +12,7 @@
 
 ## The complaint, which is the useful part
 
-Moss, on being offered "room descriptions" as a queue item:
+The keeper, on being offered "room descriptions" as a queue item:
 
 > "My hope was to not tack on room descriptions, tbh. It was to build them
 > from the ability to keep things, to use them to decorate things, to,
@@ -34,7 +34,7 @@ slots. So materials already go IN. What happens is they dissolve into an
 integer. That is the abstraction gap, precisely located: the park has digging,
 materials, recipes and spending, and **no memory of what you made.**
 
-A description written into a field would be a label on a concept. What Moss
+A description written into a field would be a label on a concept. What the keeper
 asked for is the opposite direction: **the description is what the contents add
 up to.** Those are not one feature at two sizes; the second cannot be reached
 by improving the first.
@@ -50,7 +50,7 @@ by improving the first.
   as things instead of becoming an integer;
 - *a description you can read* is generated from what is in there.
 
-The order Moss gave, and it is the right one: **keep, then decorate, then
+The order the keeper gave, and it is the right one: **keep, then decorate, then
 build objects.** The first brick is somewhere for a thing to live that is not
 your pockets.
 
@@ -66,7 +66,7 @@ That is what makes furnishing matter *without anything having to decay*. No
 chores, no upkeep, no debuff. You put the sunbeam in and the cat is warm. It
 fits the cozy rule instead of fighting it.
 
-### The tension to watch, which is Moss's own rule
+### The tension to watch, which is the keeper's own rule
 
 A room full of objects is a wall of text for NVDA, and "furnish every room" is
 exactly the completionist pull `CLAUDE.md` warns about. Not fatal -- the
@@ -84,14 +84,14 @@ The block was spatial:
 > caught up in that and not seeing past it, or missing some other solution."
 
 **Recommendation: drop measuring entirely.** It is the part that would make
-this clunky, inaccessible, and the very thing Moss said she does not want to
+this clunky, inaccessible, and the very thing the keeper said they do not want to
 impose on people ("I don't wanna impose spatial challenges on people"). MUDs
 have had houses for forty years with no coordinates. A house is not a shape. It
 is *a set of rooms that belong together, and belong to someone.*
 
 **Which is an area with an owner** -- and areas already exist, already group
 rooms, and can already be set from inside the game.
-[areas-and-neighbours.md](areas-and-neighbours.md) records, in Moss's own
+[areas-and-neighbours.md](areas-and-neighbours.md) records, in the keeper's own
 words from July, that players would tend their own areas and that the shape of
 the park becomes the boundary between people's projects. That was houses all
 along. The open question sitting in that file -- *"How does an area get an
@@ -108,7 +108,7 @@ scaffolding is built; it was not known to be scaffolding.
 a rules system with a punishment in it, in a game whose whole premise is that
 nothing punishes you. A permission error is a told-off."*
 
-That still holds, and Moss dissolved it anyway:
+That still holds, and the keeper dissolved it anyway:
 
 > "It feels like there should be a player-controlled list of who's allowed to
 > move shit around, who's allowed in, even. That can be gated to like, approval
@@ -138,7 +138,7 @@ and the house is what makes the abstract version concrete enough to want.
 
 ### Where the gate can actually live -- the honest complication
 
-Not in `tff_play`. Moss is right, and that file has only just come back under
+Not in `tff_play`. The keeper is right, and that file has only just come back under
 its own split trigger.
 
 But it probably cannot sit *in front of* a command either. You cannot tell what

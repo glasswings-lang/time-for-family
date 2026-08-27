@@ -15,7 +15,7 @@ Paired, it is fine and it is the normal way to write these:
 The first one proves the park spoke. The second then means what it looks like.
 Alone, an absence check is a hole with a green tick over it.
 
-Found 2026-08-12 by Moss, twice in one session, asking the same question
+Found 2026-08-12 by the keeper, twice in one session, asking the same question
 both times: "what were the ones that didn't fail on the old code, and were
 they meant to pass?" Three of seven new checks turned out to pass on code
 where the feature did not exist at all -- not because they were wrong, but
@@ -42,7 +42,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV = ROOT / "dev"
 
-# Measured 2026-08-12 at 133 and never once lowered, until Moss looked at
+# Measured 2026-08-12 at 133 and never once lowered, until the keeper looked at
 # the number on 2026-08-21 and said it didn't look as good. It was right: a
 # ratchet only stops a pile GROWING, and everyone had been reading "holding at
 # 133" as good news for nine days. It was a backlog nobody had touched.

@@ -8,7 +8,7 @@ left no trace anywhere, and we were stuck relying on memory to catch it.
 
 Lives next to the save as <save>.play.jsonl, one JSON object per line:
 
-    {"t": "2026-07-17T16:40:00", "park": "9f2c1ab40e77", "who": "Moss",
+    {"t": "2026-07-17T16:40:00", "park": "9f2c1ab40e77", "who": "the keeper",
      "cmd": "Breed.", "reply": "Breed which room? ...", "stuck": false}
 
 `who` says who typed it. A park can have several people and kin in it -- one

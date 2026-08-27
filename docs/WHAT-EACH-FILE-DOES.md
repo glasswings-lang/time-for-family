@@ -1,6 +1,6 @@
 # What each file does
 
-**Who this is for:** Moss, and anyone else who can't read the code but needs
+**Who this is for:** the keeper, and anyone else who can't read the code but needs
 to know what's in it. Plain words. No jargon. What a file *does*, not how.
 
 Written 2026-08-26, because of this:
@@ -206,7 +206,7 @@ were checked and withdrawn. The genuinely mixed ones are `tff_engine`,
 Nothing here is broken. A thing living in the wrong file still works.
 
 What it costs is **being able to find things** — and that has a real, measured
-consequence in this project. Moss's own diagnosis of it, 2026-08-26:
+consequence in this project. The keeper's own diagnosis of it, 2026-08-26:
 
 > *"The buckets got huge. So of course you have to grep through. And when you
 > grep through, you lose context, and so you build stuff that's already there.

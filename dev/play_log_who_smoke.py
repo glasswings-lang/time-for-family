@@ -3,7 +3,7 @@
 Run: python dev/play_log_who_smoke.py
 
 A park can hold several people and kin at once, and one real park has held
-seven -- Moss, Larch, Quill, Writer, Claude, Wren, Sage. All of them wrote
+seven -- the keeper and six kin. All of them wrote
 into one play log, and the log recorded no name, though `command()` is handed
 one on every turn.
 
@@ -56,22 +56,22 @@ def rows_of(save):
 tmp = pathlib.Path(_sandbox.save_path("x.json")).parent
 SAVE = str(tmp / "shared.json")
 
-tff_play.command(SAVE, "look", who="Moss")
-tff_play.command(SAVE, "rooms", who="Larch")
-tff_play.command(SAVE, "help", who="Moss")
+tff_play.command(SAVE, "look", who="the keeper")
+tff_play.command(SAVE, "rooms", who="Kestrel")
+tff_play.command(SAVE, "help", who="the keeper")
 tff_play.command(SAVE, "dig 5")                 # solo turn, no name offered
 
 rows = rows_of(SAVE)
 check(len(rows) == 4, "the log recorded every turn")
 
 # ── written down when given ───────────────────────────────────────────────
-check(tff_playlog.who_of(rows[0]) == "Moss",
+check(tff_playlog.who_of(rows[0]) == "the keeper",
       "the name given is the name written down")
-check(tff_playlog.who_of(rows[1]) == "Larch",
+check(tff_playlog.who_of(rows[1]) == "Kestrel",
       "...and a second player is not confused with the first")
 
 # ── omitted when not given -- paired, so silence can't satisfy it ─────────
-check(tff_playlog.who_of(rows[0]) == "Moss"
+check(tff_playlog.who_of(rows[0]) == "the keeper"
       and tff_playlog.who_of(rows[3]) == "",
       "a turn with no name reads as unknown")
 check(rows[3].get("cmd") == "dig 5" and "who" not in rows[3],
@@ -80,11 +80,11 @@ check(rows[3].get("cmd") == "dig 5",
       "...and that row is otherwise a complete, real turn")
 
 # ── the readers ───────────────────────────────────────────────────────────
-check(tff_playlog.players_in(rows) == ["Moss", "Larch"],
+check(tff_playlog.players_in(rows) == ["the keeper", "Kestrel"],
       "players_in names everyone, in the order they first appear")
-mine = [r["cmd"] for r in tff_playlog.rows_by(rows, "Moss")]
+mine = [r["cmd"] for r in tff_playlog.rows_by(rows, "the keeper")]
 check(mine == ["look", "help"], "rows_by pulls out one player's turns")
-check([r["cmd"] for r in tff_playlog.rows_by(rows, "moss")] == mine,
+check([r["cmd"] for r in tff_playlog.rows_by(rows, "THE KEEPER")] == mine,
       "...and does not care how the name was capitalised")
 check([r["cmd"] for r in tff_playlog.rows_by(rows, "")] == ["dig 5"],
       "...and \"\" asks a real question: which lines don't say?")

@@ -1,8 +1,8 @@
 """replay_log - run a real play log back through the game, on a frozen copy.
 
-NOT a smoke test. A measuring instrument. It exists because Moss cannot read
+NOT a smoke test. A measuring instrument. It exists because the keeper cannot read
 the code, so the only honest way to show that a refactor changed nothing it
-shouldn't is to replay every command she has ever typed and diff the ENGLISH.
+shouldn't is to replay every command they have ever typed and diff the ENGLISH.
 
     python dev/replay_log.py --out before.json
     ...change the code...
@@ -17,7 +17,7 @@ files, announcements). Every load, save, and play-log append during the replay
 lands in that copy. The server can stay up; we never take its file.
 
 We deliberately do NOT use dev/_sandbox.install(), which points at factory
-assets/. This park runs on Moss's OWN species -- glimmers, tribbles,
+assets/. This park runs on the keeper's OWN species -- glimmers, tribbles,
 chinchillas, ai -- so replaying against shipped content would fail thousands of
 commands for a reason that has nothing to do with the thing under test.
 
@@ -111,8 +111,8 @@ def _copy_content(park_path, ud):
     # the words the player has TAUGHT the park (tity->tidy, pett->pet,
     # convirt->convert, browny->brownie). Replaying with those stripped made the
     # park answer "I don't know the word 'tity' yet" and the replay reported it
-    # as a bug in the game. It was a bug in the measurement: we had deleted her
-    # vocabulary and then complained the park couldn't understand her.
+    # as a bug in the game. It was a bug in the measurement: we had deleted their
+    # vocabulary and then complained the park couldn't understand them.
     # `<park>.aliases.json` (personal room nicknames -- "the cat house") matters
     # the same way, or half the room references in the log stop resolving.
     keep = {park_path.name, "aliases.json", park_path.name + ".aliases.json"}
@@ -452,7 +452,7 @@ def diff(before_path, after_path, show=40):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--park", default=str(DEFAULT_PARK))
-    ap.add_argument("--who", default="moss")
+    ap.add_argument("--who", default="keeper")
     ap.add_argument("--typed-by", default=None, metavar="NAME",
                     help="replay only the lines this player typed. A shared "
                          "park writes every tenant into one log; pass an "

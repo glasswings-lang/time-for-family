@@ -3,8 +3,8 @@
 Needs shipped 2026-08-19 and work: they run down, they get spoken when they go
 low, `look <creature>` prints them. But `needs` was not a word the park knew,
 so the word a person reaches for FIRST dead-ended on "I don't know the word
-'needs' yet". Found in Moss's play log, 2026-08-20, as the very last line
-she typed. A feature you cannot ask for by name is one you have to already
+'needs' yet". Found in the keeper's play log, 2026-08-20, as the very last line
+they typed. A feature you cannot ask for by name is one you have to already
 know about.
 
 Two shapes, and the difference between them is the point:

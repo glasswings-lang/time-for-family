@@ -109,7 +109,7 @@ Everything it needed already existed: `tff_client.ServerBackend` has
 `command`, `read_new` and `ping`. There was just no way to run it, so remote
 play meant "open the GUI".
 
-Moss, 2026-08-02: *"even if you can't connect, it'd be a good thing to have
+The keeper, 2026-08-02: *"even if you can't connect, it'd be a good thing to have
 written down somewhere -- how would one connect from a terminal."* Writing it
 down turned up the gap.
 

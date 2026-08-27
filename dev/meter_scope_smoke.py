@@ -75,7 +75,7 @@ def main():
 
         # 1. one meter, every room -- every phrasing from the log.
         #
-        # MOSS RETIRED THIS BEHAVIOUR, 2026-08-02: "everything in rooms stays
+        # THE KEEPER RETIRED THIS BEHAVIOUR, 2026-08-02: "everything in rooms stays
         # in those rooms. Bulk care needs to *go*." So these phrasings no longer
         # top up every room -- but the bug this file exists to prevent was never
         # "sweeping doesn't work", it was that the same request retyped FIVE
@@ -176,7 +176,7 @@ def main():
                   "standing with them, the same command works")
             t.command(p, "leave")
 
-        # The split between contact and chores is RETIRED (Moss, 2026-08-02:
+        # The split between contact and chores is RETIRED (the keeper, 2026-08-02:
         # "So is water-ing; that's care and the same things apply"). Chores are
         # care, and care happens where you are. What remains is the invariant
         # that outlives any particular rule here: the park never answers a

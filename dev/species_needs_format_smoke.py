@@ -5,7 +5,7 @@ declare twenty-seven things about being born, named, sexed, grown up and bred,
 and exactly one thing about being cared for: a LABEL for petting, the single
 hard-coded action there was.
 
-The shape is Moss's, picked by looking at two mock-ups side by side. A
+The shape is the keeper's, picked by looking at two mock-ups side by side. A
 sentence per need would have been a quarter of the arrow-keying, and it turned
 that down: reading English back means a sentence typed slightly differently
 might silently not work. Duller and safer won.
@@ -69,7 +69,7 @@ def main():
     def parse(text):
         return {n["key"]: n for n in E._parse_needs_text(text)}
 
-    print("the shape Moss chose")
+    print("the shape the keeper chose")
     got = parse("Grooming\nyou say: brush\nruns out after: 12 hours\n\n\n"
                 "Sitting\nyou say: practise\nruns out after: never\n")
     check(sorted(got) == ["grooming", "sitting"],

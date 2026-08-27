@@ -2,7 +2,7 @@
 
     "breedin the AI stuff especially *lagged* like a bitch"
 
-One `breed` in her data center -- 3,044 creatures, 828 pairs -- took **152
+One `breed` in their data center -- 3,044 creatures, 828 pairs -- took **152
 seconds**. Not a stall, not the disk, not the screen reader: the command itself,
 with the park answering nobody for two and a half minutes.
 

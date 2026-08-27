@@ -123,7 +123,7 @@ def main():
     # Was `"9 creatures" in r`. Changed 2026-08-22: the reply now names the
     # SPECIES ("9 tribbles"), because a bare number tells you a room is worth
     # visiting and not what is in it, and this was the one place in the game
-    # that counted instead of naming (Moss: "you do need to be told what
+    # that counted instead of naming (the keeper: "you do need to be told what
     # creatures are in a room, whether it's in an area or not").
     #
     # The original intent survives intact and is what is checked here: a

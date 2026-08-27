@@ -1,6 +1,6 @@
 """den_overflow_smoke - babies take an empty suitable room before the den.
 
-Moss: "i really, really hate that it spills creatures into the den as the
+The keeper: "i really, really hate that it spills creatures into the den as the
 first thing, when you could have them go into empty rooms that take them!" and,
 when told the code already searches other rooms, "it doesn't matter how many
 rooms we got, it spills them right out of the parents' room to the den no
@@ -9,7 +9,7 @@ matter what".
 Both true, and the reason is worth pinning. A room's `allowed_species` is fixed
 when the room is BUILT and can only shrink after (load_state intersects it with
 the type's compatible list). So a species invented LATER is invisible to every
-room that already existed. On her real park: owls were listed by exactly one
+room that already existed. On their real park: owls were listed by exactly one
 room -- the owl roost, 100/100 full -- while two aviaries sat empty with 200
 free perches, saying `bird` only, because owls did not exist when they were
 raised. Every owlet went to the den, forever, and building more rooms felt like
@@ -60,7 +60,7 @@ def _park(rooms):
 def main():
     fails = []
     # Pick the cast DELIBERATELY, from shipped content only, so this never
-    # depends on Moss's own critters:
+    # depends on the keeper's own critters:
     #   newcomer -- a species that lives in TWO room types (shipped: dog and
     #               mouse are indoor+outdoor), so the same-type preference has
     #               something to get wrong;
@@ -190,7 +190,7 @@ def main():
                      "the ordinary search owns that case")
 
     # 5. a room of the SAME type wins over an equally-suitable room of another
-    #    type sitting earlier in the save. Found the hard way: on Moss's park
+    #    type sitting earlier in the save. Found the hard way: on the keeper's park
     #    the first version sent owlets to "the front yard", an empty OUTDOOR
     #    room, because owls list outdoor as somewhere they can live and the
     #    yard came earlier in the file than two empty aviaries. Allowed, and

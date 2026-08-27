@@ -3,8 +3,8 @@
 `expand the nook by 7` / `to 40`. Those two words were ('by', 'to') inside a
 function in tff_play, which is player vocabulary in code -- and invisible to
 dev/vocab_surfacing_smoke, which reads lists written at the TOP of a file or in
-a class body and never inside a function. Moss spotted that it belonged in a
-file; the guard could not have told her, and still can't.
+a class body and never inside a function. The keeper spotted that it belonged in a
+file; the guard could not have told them, and still can't.
 
 Also pinned here, because the two words only work together: 'by' is BOTH an
 amount word and a paying word (`expand the nook by treasure`), told apart by

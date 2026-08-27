@@ -238,7 +238,7 @@ def _as_lines(value, prose=False):
         "{name} brushes your face so gently, and chimes"
 
     Splitting those leaves you with "small" and "quick to dart...", which is
-    two wrong entries instead of one right one. Moss, on being told commas
+    two wrong entries instead of one right one. The keeper, on being told commas
     were the fallback separator: "I'm sad commas don't get registered, that's
     a problem." It was. A comma only separates things in a pool of NAMES or
     COLOURS, where an entry is a word or two and never a clause.
@@ -254,7 +254,7 @@ def _as_lines(value, prose=False):
         if ";" in text:
             sep = ";"
         elif prose:
-            sep = None                    # newlines only; commas are hers
+            sep = None                    # newlines only; commas are theirs
         else:
             sep = ","
         items = []

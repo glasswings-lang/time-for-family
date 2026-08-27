@@ -374,7 +374,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     print("\n5) Several entries at once, from a console that takes one line:\n")
     # The console hands the game ONE line, so newlines aren't available for
     # separating a pool's entries -- and commas can't do it either, because a
-    # pet response is a sentence with commas IN it. Moss reached for ';' and
+    # pet response is a sentence with commas IN it. The keeper reached for ';' and
     # the whole lot went in as a single entry.
     import tff_species_author as A
     got = A._as_lines("purrs softly; brushes your face, and chimes; sings a note")
@@ -386,7 +386,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
 
     # A comma only separates things in a pool of NAMES or COLOURS. Inside a
     # SENTENCE it's punctuation, and splitting on it leaves two wrong entries
-    # where there was one right one. Moss: "I'm sad commas don't get
+    # where there was one right one. The keeper: "I'm sad commas don't get
     # registered, that's a problem."
     prose = A._as_lines("small, quick to dart at the approach of daylight",
                         prose=True)
@@ -440,7 +440,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     # And the name placeholder is forgiving. The files say {name}; square
     # brackets are what a person writing a fill-in-the-blank by hand reaches
     # for, and a whole set of star responses written as "[name] pulses" would
-    # otherwise have printed those five characters at her forever.
+    # otherwise have printed those five characters at their forever.
     import tff_engine as _E
     check(_E._fill_name("{name} purrs", "Wisp") == "Wisp purrs",
           "{name} is filled in")

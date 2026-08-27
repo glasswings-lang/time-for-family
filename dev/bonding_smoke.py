@@ -3,12 +3,12 @@
     "We have a problem, a lag problem. Like seriously. Muds don't have this
      issue and they're probably a lot bigger."
 
-She was right, and this was most of it. The park kept a bonding timer for every
-couple who could theoretically form. Six cats in a room meant nine timers; her
-data center holds 828, and her save was carrying 96,156 of them -- 4.1 MB, well
+They were right, and this was most of it. The park kept a bonding timer for every
+couple who could theoretically form. Six cats in a room meant nine timers; their
+data center holds 828, and their save was carrying 96,156 of them -- 4.1 MB, well
 over half the file -- rebuilt from scratch on every command and every heartbeat.
 A plain `look` cost about a second and a half, and the heartbeat spent the same
-again every five seconds while holding the lock her commands were queued behind.
+again every five seconds while holding the lock their commands were queued behind.
 
 The thing that made it safe to change: every one of those timers held the SAME
 number. A couple's clock started when both halves became eligible and advanced
@@ -208,7 +208,7 @@ def main():
           "and still none after five more ticks", "%d" % bookkeeping(st))
 
     # An outsider joins that litter -- now the girls have somebody.
-    outsider = cat("out", "Wren", "M", parent="p2")
+    outsider = cat("out", "Willow", "M", parent="p2")
     st["rooms"][0]["creatures"].append(outsider)
     formed = E.progress_pairing(st, 5000.0)
     check(len(formed) == 1, "one unrelated newcomer pairs with one of them",

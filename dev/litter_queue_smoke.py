@@ -2,7 +2,7 @@
 
     "It's not just breeding, I'm noticing lag when I even pet them as well."
 
-Breeding her data center -- 828 ready pairs -- was 152 seconds of the park
+Breeding their data center -- 828 ready pairs -- was 152 seconds of the park
 answering nobody. Making it linear got that to about 7, which is twenty times
 better and still a wait you sit through.
 

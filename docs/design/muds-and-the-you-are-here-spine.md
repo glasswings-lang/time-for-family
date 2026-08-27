@@ -1,8 +1,8 @@
 # How MUDs parse, and the two bricks that follow ("you are here")
 
 Design note, 2026-07-24. **Written by Claude, for the next Claude** -- not a
-document Moss authored, and not to be handed back to her as hers. The
-decisions in it are hers; the prose and the recommendations are Claude's.
+document the keeper authored, and not to be handed back to them as theirs. The
+decisions in it are theirs; the prose and the recommendations are Claude's.
 Plain-language on purpose. This is
 the plan we agreed on — read it, steer it. It sits above
 `let-species-live-here.md` (that note is Brick 1 below).
@@ -10,7 +10,7 @@ the plan we agreed on — read it, steer it. It sits above
 > **2026-07-25 — the parser rebuild has its own note now.** MUD-move #2 below
 > ("every word in a hand-editable table") is called "TFF's strength," but the
 > front-yard bug proved it's only half-true: room-type words and the verb tables
-> are still hard-coded in Python. Moss chose to fix that properly ("B"), not
+> are still hard-coded in Python. The keeper chose to fix that properly ("B"), not
 > patch it. That work — the scoped resolver + surfacing all vocabulary to files —
 > lives in **`every-word-in-a-file.md`**, which carries a resume ledger. Read
 > that note's ledger first if you're continuing the parser work.
@@ -21,7 +21,7 @@ is built and tested: per-player location, `go`/`enter`/`visit`/`leave`/`where am
 I`, a bare `look` that shows the room you're standing in, and `let mice live
 here`.
 
-**The "care for everyone" arc (decided with Moss, 2026-07-24).** The insight:
+**The "care for everyone" arc (decided with the keeper, 2026-07-24).** The insight:
 the whole-park bulk actions (`care for all`, `refill all`) were *scaffolding* for
 the old flat layout — with no way to *be* anywhere, reaching everywhere at once
 was the only way to tend or survey. Now that you can stand somewhere, that
@@ -65,7 +65,7 @@ built-in words never stop resolving); **the den countdown** (`_den_countdown`:
 each den row shows "about <time> to give them a room", drops the redundant
 breed tag).
 
-**Queued, in the order Moss wants them:**
+**Queued, in the order the keeper wants them:**
 
 1. **Brick 4b — PRIVATE per-player names.** `remember the village as <name>`
    → your name for it, nobody else's. Cleanest design: a per-player pass at the
@@ -78,7 +78,7 @@ breed tag).
    in a place. Big. Honest caveat logged: the perf hope is unlikely to pay off
    because the heartbeat ticks the whole world regardless of command scope —
    measure before claiming.
-3. **The village/den → role-rooms refactor.** Moss's chosen architecture
+3. **The village/den → role-rooms refactor.** The keeper's chosen architecture
    ("we're making a proper MUD anyway"): village/den become rooms in
    `state["rooms"]` with a `role` + flags (no decay, no breed, not adopt-
    targetable), a load-state migration for old saves, and every decay/breed/
@@ -89,7 +89,7 @@ breed tag).
    already shipped WITHOUT this (the fields existed), so the refactor is now
    decoupled from the rename — it's for the MUD/location-absolute direction.
 
-Survey display decision (Moss's): even once village/den are rooms, they stay
+Survey display decision (the keeper's): even once village/den are rooms, they stay
 in the survey **footer**, not the main room list — they're special.
 
 ## The starting point
@@ -131,7 +131,7 @@ three of them:
 So the two gaps line up exactly with the two MUD pieces TFF is missing — #1 and
 #4. Nothing here fights the design; it extends the text-file pattern already in
 use. Keeping the "little words" in a text file is the through-line that keeps the
-whole thing language-swappable later (Moss's multi-language goal).
+whole thing language-swappable later (the keeper's multi-language goal).
 
 ## The plan, as small bricks (in order)
 
@@ -166,7 +166,7 @@ Build **Brick 0 + Brick 1 together** as the first real unit — it's the design
 note's feature, standalone and useful today, no location needed. Then plan
 **Brick 2 (location)** as its own conversation.
 
-## Rules this plan must keep (Moss's, non-negotiable)
+## Rules this plan must keep (the keeper's, non-negotiable)
 
 - Every new player-typed word lives in a `park_words/*.txt` file with a
   `_DEFAULT_*` seed — never hard-coded. Follows the surfaced-word pattern so it's

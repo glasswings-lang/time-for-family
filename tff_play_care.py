@@ -56,7 +56,7 @@ group was named.
 Gating only the affection-only mode left the loudest case wide open once:
 standing in Indoor 2, `care for everyone in the owl roost` cuddled 187 owls on
 the far side of the park, while `pet everyone in the owl roost` correctly said
-"go there first". Moss, on finding it: *"that's disorienting. It makes you
+"go there first". The keeper, on finding it: *"that's disorienting. It makes you
 think you're there when you're not."* Which is the real cost -- not the reach,
 the way the reply reads as though you had walked over. `care`/`tend` is BOTH,
 so it is gated exactly like `pet`.
@@ -488,13 +488,13 @@ def _care_group(state, group, mode="both", who=""):
     # gated exactly like 'pet'. Gating only the affection-only mode left the
     # loudest case wide open: standing in Indoor 2, `care for everyone in the
     # owl roost` cuddled 187 owls on the far side of the park while `pet
-    # everyone in the owl roost` correctly said "go there first". Moss, on
+    # everyone in the owl roost` correctly said "go there first". The keeper, on
     # finding that: "that's disorienting. It makes you think you're there when
     # you're not." Which is the real cost -- not the reach, the way the reply
     # reads as though you had walked over.
     if mode in ("affection", "both"):
         # WHERE YOU ARE, including the village and the den -- not just a room.
-        # Moss: "if I'm in a room, you can only reach the babies in the room".
+        # The keeper: "if I'm in a room, you can only reach the babies in the room".
         # It nearly did. Rooms you are not in were already excluded, but village
         # and den residents counted as with-you from ANYWHERE, on the reasoning
         # (written into this file) that they "are not rooms you stand in". That
@@ -507,7 +507,7 @@ def _care_group(state, group, mode="both", who=""):
         # "Cared for all the owls", which is the failure that looks like
         # success.
         #
-        # Now one rule, the one she asked for: you reach what is where you are.
+        # Now one rule, the one they asked for: you reach what is where you are.
         # A room, the village, or the den. Out in the park you are with nobody,
         # so the reply below tells you where they all are instead of quietly
         # doing a fraction of what you asked.
@@ -746,16 +746,16 @@ def care(save_path, room, mode="both", who=""):
         allword = picked.value
         if allword:
             # Standing somewhere means THIS room's water, not all 25 rooms'.
-            # Moss, on the chores: "I mean to refill in that room. If you
+            # The keeper, on the chores: "I mean to refill in that room. If you
             # look at where I am when I refill, I'm usually in a room and, up
             # til now, thought I was just refilling from that room. Though I
             # thought it was a little odd that the meeters were full..."
             #
-            # She was right about the plain forms -- across 43 refills in the
+            # They were right about the plain forms -- across 43 refills in the
             # play log, every one typed from inside a room touched only that
             # room. But NAMING a meter escaped it: `fill all water` from inside
             # Indoor 2 topped up all 25 rooms, and the only symptom was meters
-            # being full when she hadn't filled them. A command that quietly
+            # being full when they hadn't filled them. A command that quietly
             # does twenty-five times what you asked is the same failure as one
             # that quietly does a fraction of it.
             #
@@ -763,11 +763,11 @@ def care(save_path, room, mode="both", who=""):
             # watering can is a real thing to want, and dev/meter_scope_smoke.py
             # exists because five phrasings for it used to dead-end. That smoke
             # asks from the park, which is exactly where it still works.
-            # And from the PARK it doesn't sweep either. Moss: "everything in
+            # And from the PARK it doesn't sweep either. The keeper: "everything in
             # rooms stays in those rooms. Bulk care needs to *go*." A bare
             # 'refill' out in the park already answers "step into a room" (see
             # care_here_park above); only the named-meter form still swept all
-            # 25, which is the inconsistency that let it surprise her.
+            # 25, which is the inconsistency that let it surprise them.
             #
             # NOTE this REVERSES an earlier decision. dev/meter_scope_smoke.py
             # was written because five phrasings for "one meter, every room"
@@ -811,7 +811,7 @@ def care(save_path, room, mode="both", who=""):
             mroom, mkey = meter_target
             # 'fill water in the front yard' from two rooms away is the same
             # act reaching the same distance -- naming the meter as well as the
-            # room doesn't make you any more present. Moss: "So is water-ing;
+            # room doesn't make you any more present. The keeper: "So is water-ing;
             # that's care and the same things apply."
             _standing_room = _here_room(state, who)
             if (_standing_room is None
@@ -839,15 +839,15 @@ def care(save_path, room, mode="both", who=""):
             return group["error"]
         return _care_group(state, group, mode=mode, who=who)
     target = picked.value if found_kind == "room" else None
-    # Naming a room you are not standing in doesn't reach it. Moss, on
+    # Naming a room you are not standing in doesn't reach it. The keeper, on
     # `refill the owl roost` answering "In the owl roost: refilled all care
-    # meters" while she stood in Indoor 2: "that's disorienting. It makes you
+    # meters" while they stood in Indoor 2: "that's disorienting. It makes you
     # think you're there when you're not." The reach was never the real cost --
-    # the reply saying "in the owl roost", and "here", while she was two rooms
+    # the reply saying "in the owl roost", and "here", while they were two rooms
     # away, is what breaks your sense of where you are. For someone navigating a
     # 27-room park by ear, that is the whole map going unreliable.
     #
-    # Her rule: "everything in rooms stays in those rooms." Say where it is and
+    # Their rule: "everything in rooms stays in those rooms." Say where it is and
     # what to type; never just refuse.
     if target is not None:
         _standing_room = _here_room(state, who)

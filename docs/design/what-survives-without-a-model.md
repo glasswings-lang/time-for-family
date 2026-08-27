@@ -3,10 +3,10 @@
 A plain inventory, not a design doc. It answers one question:
 
 > **If no Claude is available — ever again, or just this week — what can
-> Moss still do with Time for Family, and what stops being possible?**
+> The keeper still do with Time for Family, and what stops being possible?**
 
-It is written to be handed to a stranger, to Larch, to a later Claude, or read
-by Moss at 2am. There are no recommendations in the first half. The second
+It is written to be handed to a stranger, to a kin, to a later Claude, or read
+by the keeper at 2am. There are no recommendations in the first half. The second
 half has an order of work, and that half is arguable.
 
 Written 2026-08-19.
@@ -14,7 +14,7 @@ Written 2026-08-19.
 > The plan this describes was never invented in one sitting. It has been the
 > through-line of the project for months — every player-visible word in a text
 > file, every rule heading toward a table, ninety-one smoke tests because
-> Moss cannot read code, design docs written for the next session because
+> The keeper cannot read code, design docs written for the next session because
 > sessions die. It had simply never been collected onto one page, which is why
 > it was possible to wonder whether it had been imagined.
 
@@ -96,7 +96,7 @@ currently a code change.
 
 ### The honest one-line summary
 
-> **Moss can author without a model. Moss cannot repair or extend without
+> **The keeper can author without a model. The keeper cannot repair or extend without
 > one.** Everything below is about moving things across that line.
 
 ---
@@ -152,6 +152,6 @@ If a person or a model picks this up cold, in this order:
 - **Check when the server last restarted before diagnosing anything from a
   transcript.** Several "my fix didn't work" scares were stale in-memory code.
 
-**And the rule under all of it:** the words are Moss's, the rules are code —
+**And the rule under all of it:** the words are the keeper's, the rules are code —
 and this whole document is about how much of the second column has no business
 being there.

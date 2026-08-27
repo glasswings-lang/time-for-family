@@ -11,7 +11,7 @@ That stopped being true and nothing said so. It is live in six places today:
 `tff_play` calls `parse()` three times and `resolve_reference()` once, and
 `tff_play_core` calls `resolve_reference()` for the rule that a room's own NAME
 beats a type word buried inside it -- which is why "the front yard" is one room
-and not every outdoor room. Corrected 2026-08-26, found by Moss asking to be
+and not every outdoor room. Corrected 2026-08-26, found by the keeper asking to be
 walked through what every file actually does: reading the file disagreed with
 the file's own first line.
 

@@ -12,7 +12,7 @@ side (ServerBackend: command, feed, ping) and no way to run it. So the only
 remote play was "open the GUI", which rules out a plain shell, an SSH session,
 a headless box, and anything driving the game from a script.
 
-Moss, on wanting to be played with: "I think you'd have to run *something*
+The keeper, on wanting to be played with: "I think you'd have to run *something*
 with the server args. Actually, even if you can't connect, it'd be a good thing
 to have written down somewhere -- how would one connect from a terminal."
 

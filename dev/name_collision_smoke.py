@@ -10,7 +10,7 @@ prevent:
     rename X to 'the glimmer pond'   -> refused        (correct)
     rename X to 'glimmer pond'       -> ALLOWED        (the hole)
 
-and afterwards both answered to the same words. Moss hit this for real; the
+and afterwards both answered to the same words. The keeper hit this for real; the
 creature ended up shadowed by the room and unreachable by name.
 
 Pinned here: a name collides if the PARSER would confuse it, not if the

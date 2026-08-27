@@ -501,12 +501,12 @@ VERB_GROUPS = {
     # answered "I don't know the word 'teach' yet ... or say 'teach teach = ...'"
     # -- an instruction that loops forever.
     #
-    # From the live play log, the night this was found, Quill trying to name
+    # From the live play log, the night this was found, a kin trying to name
     # the thing it wanted to do:
     #     22:16  > teach fuss = pet    "I don't know the word 'teach' yet."
     #     23:20  > teach fuss = care   "I don't know the word 'teach' yet."
     # An hour apart, the same wall, on the one command the game had just told
-    # it to use. Moss: "It didn't work for Quill just now, which is how I
+    # it to use. The keeper: "It didn't work for a kin just now, which is how I
     # caught it."
     "teach": ("teach", "teaches", "teaching"),
     # Teaching a word had no undo and no way to look at what you'd taught --
@@ -564,7 +564,7 @@ CATALOG_VERB_GROUPS = {
     # Until now a mistake in one was SILENT: a duration the park cannot read
     # makes the need vanish -- _parse_needs_text drops it and says nothing,
     # anywhere -- and a keeper who cannot see the file has no way to find out
-    # that the thing she wrote is not in the game. The whole point of moving
+    # that the thing they wrote is not in the game. The whole point of moving
     # rules into files a person edits is defeated if the files can be wrong
     # without saying so.
     "checkrules": ("check my rules", "check my files", "check rules",

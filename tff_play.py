@@ -2,7 +2,7 @@
 Time for Family -- the headless "play by typing" layer (Phase 3).
 
 Plain-English park descriptions out, validated structured commands in. This
-sits on top of tff_engine (the wx-free brain) so an LLM -- Quill, via a
+sits on top of tff_engine (the wx-free brain) so an LLM kin, via a
 hearthkin tool -- can play the game with no windows. Every function:
 
   * takes a `save_path` (the player/AI's own save file) as its first arg,
@@ -192,7 +192,7 @@ def _closeness_pool_for(cat, other):
     share a body plan. A species with an empty file (the normal case) uses the
     park's lines exactly as it always did.
 
-    Moss: "We need per-species bonding indicaters; AIs can't shuffle, fish
+    The keeper: "We need per-species bonding indicaters; AIs can't shuffle, fish
     certainly can't."
     """
     park = list(getattr(tff_engine, "CLOSENESS_LINES", []) or [])
@@ -556,7 +556,7 @@ def _room_at_a_glance(room):
     """A crowded room in a couple of lines instead of a roll call.
 
     A room view used to read out a dozen residents in full -- name, age, care
-    percentage, breeding status, each -- every time you looked. Moss's little
+    percentage, breeding status, each -- every time you looked. The keeper's little
     one put it plainly: "it makes NVDA read lots at once so it goes roar." A
     screen reader handed twelve dense lines in one breath is a wall of noise,
     and looking at a room is the thing you do most.
@@ -662,7 +662,7 @@ def _room_closeness_line(room):
 
 def _actions_hint():
     # Short, and pointing somewhere. This used to list seven verbs of
-    # twenty-eight and stop -- Moss: "Surely it should point you to help, the
+    # twenty-eight and stop -- the keeper: "Surely it should point you to help, the
     # commands list is huge, with a section on, like, you can teach that x means
     # y". A handful of examples is enough to unstick someone; the full list is
     # one word away, and so is adding a word of your own.
@@ -682,7 +682,7 @@ def _help_text(topic=""):
     dev/grammar_sheet_smoke.py holds the table against the real dispatch, so a
     verb cannot exist without appearing here.
 
-    `topic` answers about ONE verb ('help move'). Moss, on the short list the
+    `topic` answers about ONE verb ('help move'). The keeper, on the short list the
     game offers when it doesn't know a word: "Surely it should point you to
     help, the commands list is huge, with a section on, like, you can teach that
     x means y". Both halves of that are here -- and dumping twenty-eight lines
@@ -874,7 +874,7 @@ def is_look(text):
 
     Public because every co-op player needs the same answer to "is this worth
     telling the others about?" -- looking is not doing, and a shared feed full
-    of "Wren looked" drowns the moves that matter. It matters most for a kin
+    of "a kin looked" drowns the moves that matter. It matters most for a kin
     loop, which looks at the park at the start of every single turn.
 
     Lives here, in the text layer both the console and the kin-side host run
@@ -1333,7 +1333,7 @@ def _learn_mute_word(word, key):
     reason: `teach` knew about verbs, animals and dials, and a kind of NOISE is
     none of those -- so `teach ambient = ambient observations` came back "I
     don't know 'ambient observations' myself" about a phrase the park had
-    printed at her one line earlier. Appended, never inserted."""
+    printed at their one line earlier. Appended, never inserted."""
     path = _vocab_dir() / "mute_targets.txt"
     try:
         existing = path.read_text(encoding="utf-8")
@@ -1645,13 +1645,13 @@ def _write_aliases(data):
 def _learn_alias(kind, token, canonical):
     """Remember a word the player taught -- IN THEIR OWN WORD FILES.
 
-    It used to go into user_data/aliases.json, and Moss put her finger on why
+    It used to go into user_data/aliases.json, and the keeper put their finger on why
     that was wrong: "Shouldn't teaching the game write words to the file
-    already?" It should. A word in the JSON is one she cannot see in
+    already?" It should. A word in the JSON is one they cannot see in
     park_words/, cannot reword, and -- the part that matters -- cannot turn off,
     because `word = off` only works in the text files. So every word the game
-    learned from her was a word she could not un-teach without someone editing
-    JSON on her behalf, which is the exact situation park_words exists to
+    learned from them was a word they could not un-teach without someone editing
+    JSON on their behalf, which is the exact situation park_words exists to
     prevent.
 
     Both kinds already had a natural home in the shape the files use:
@@ -2530,7 +2530,7 @@ def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     # for the explicit form instead, so the offer the game makes and the offer
     # it can actually honour are the same offer.
     # A FEW examples, then point at help -- not a partial list presented as the
-    # whole one. Moss: "Why does the message still list so few bits? ...
+    # whole one. The keeper: "Why does the message still list so few bits? ...
     # Surely it should point you to help, the commands list is huge, with a
     # section on, like, you can teach that x means y". It named fifteen of
     # twenty-eight and read like that was everything. Six is enough to unstick
@@ -3103,7 +3103,7 @@ def _expecting_view(state):
             if len(names) == 2:
                 who = _join_readable(names)
         if who:
-            # Her shape, chosen over the literal one for length: NVDA reads
+            # Their shape, chosen over the literal one for length: NVDA reads
             # this list aloud a row at a time.
             lines.append("  " + _say(
                 "expecting_row_named", "- {who} ({kind}){where}{count}{when}",
@@ -3137,7 +3137,7 @@ def _ambient_moment(save_path=None):
     and the `ambient_moment` message all survived, and the thing that fired
     them did not.
 
-    Moss: "there's no reason ambient events can't happen. we had that in the
+    The keeper: "there's no reason ambient events can't happen. we had that in the
     old version of the game."
     """
     try:
@@ -3529,9 +3529,9 @@ def adopt(save_path, species, who=""):
     into = slots.text("room")
 
     # No room named, but you're STANDING in one that would have them: that's
-    # the room you mean. Moss, on fighting to get her mice housed: "even when
+    # the room you mean. The keeper, on fighting to get their mice housed: "even when
     # I was right there". Adoption otherwise takes the first suitable room in
-    # the save, so standing in the mouse house she had just built and named,
+    # the save, so standing in the mouse house they had just built and named,
     # `adopt mice` welcomed them into Indoor 2 across the park.
     #
     # Only when the room genuinely qualifies -- allows them AND has two free
@@ -3690,7 +3690,7 @@ def dig(save_path, times=1, who=""):
                       digs_done=digs_done, haul=haul)]
     # TREASURES get a line of their own. Objects don't: they are already in
     # the tally above, and describing every kind turned up made a 100-dig
-    # report a second pass over the same haul -- reported by Moss as
+    # report a second pass over the same haul -- reported by the keeper as
     # repetitive, from a real 100-dig in its own park.
     #
     # Rarest first, and that half matters more than the filter. The list used
@@ -4567,7 +4567,7 @@ def _load_amount_words():
     These were ('by', 'to') inside a function until 2026-08-22 -- player
     vocabulary in code, and invisible to dev/vocab_surfacing_smoke, which reads
     lists at the top of a file or in a class body and never inside a function.
-    Moss spotted it belonged in a file; the guard could not have told her.
+    The keeper spotted it belonged in a file; the guard could not have told them.
     """
     path = _vocab_amounts_path()
     _seed_file(path, _AMOUNTS_TEMPLATE)
@@ -5104,7 +5104,7 @@ def _expand_every_room(save_path, type_word, by, to, pay_with=None, who=""):
         # Whether a room actually grew is read from the SAVE, not from the
         # reply. Every one of those sentences is the keeper's to reword, so a
         # sweep that decided "did that work?" by looking for words in them
-        # would quietly stop working the day she edited one.
+        # would quietly stop working the day they edited one.
         before = _slots(name)
         reply = expand(save_path, name, by=by, to=to,
                        pay_with_override=pay_with, who=who)
@@ -5382,7 +5382,7 @@ def _settings_overview(everything=False, save_path=None, who=""):
 
     'settings all' goes through the same pager every other long list uses --
     'next', 'back a page', 'all' -- because the full list is thirty-three lines
-    and only grows. Moss, handed it whole: "We should make them pages, if
+    and only grows. The keeper, handed it whole: "We should make them pages, if
     they're gonna be this huge. It's only gonna grow from here." The everyday
     list is short by design and is never paged.
     """
@@ -5944,7 +5944,7 @@ def convert(save_path, room, new_type):
 # _swap_here_for_room -- that "adopt already puts the pair in the room you're
 # standing in, so 'here' is agreement, not an argument". It does not, and never
 # did: with no room named, adoption takes the first suitable room in the save.
-# So from the live play log, 13:09 today, standing in the mouse house she had
+# So from the live play log, 13:09 today, standing in the mouse house they had
 # just built, named, and set up for mice:
 #
 #     > adopt mice here
@@ -5964,8 +5964,8 @@ def convert(save_path, room, new_type):
 # means TO here, and an 'in' there would break the destination parse" -- half
 # right, and never tested: it correctly ruled out 'in' and then emitted nothing
 # at all. 'to' is the word both verbs want (adopt accepts 'to' or 'into'), and
-# it is the most natural phrasing of the very thing Moss was fighting --
-# standing in the room she built and telling the game to put them here.
+# it is the most natural phrasing of the very thing the keeper was fighting --
+# standing in the room they built and telling the game to put them here.
 _HERE_IS_A_DESTINATION = frozenset({"adopt", "move"})
 
 # Verb groups where a trailing 'here' after other words is a SCOPE, and the
@@ -6035,7 +6035,7 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
             # _parse_move split at the wrong one, and the leftover preposition
             # arrived in the group filter as an unknown word. Which word got
             # blamed depended on the room's name -- 'to' here, 'the' in
-            # Moss's park -- for one bug.
+            # The keeper's park -- for one bug.
             dest_follows = any(
                 w2.strip(" .,!?").lower() in ("to", "into")
                 for w2 in words[i + 1:])
@@ -6209,7 +6209,7 @@ def _write_room_area(room_name, area):
         # Appended flush against whatever is already there. An earlier version
         # inserted a blank line first, which looked tidy for one entry and left
         # a gap between every pair by the fourth -- steadily reformatting a file
-        # the keeper writes in, which is the one thing this function must not do.
+        # The keeper writes in, which is the one thing this function must not do.
         out.append("%s = %s" % (room_name, area))
     text = "\n".join(out).rstrip("\n") + "\n"
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -6333,7 +6333,7 @@ def _species_roll_call(creatures):
     Pulled out of _rooms_overview on 2026-08-22 so the areas reply could say
     the same thing. It was inline there, and the areas reply grew its own
     bare-number version instead -- which is how one rule ends up living in two
-    places that drift. Moss, on the areas reply: *"you do need to be told
+    places that drift. The keeper, on the areas reply: *"you do need to be told
     what creatures are in a room, whether it's in an area or not."*
 
     Uses _species_word_plural where it can, so 'fish' doesn't become 'fishs' --
@@ -6366,7 +6366,7 @@ def _room_with_count(room):
     It used to say '28 creatures'. A bare number tells you a room is worth
     visiting and not what is in it, and this was the ONE place in the game
     that did that -- `rooms` has always named the species. Changed 2026-08-22
-    on Moss's correction; see docs/design/areas-and-neighbours.md.
+    on the keeper's correction; see docs/design/areas-and-neighbours.md.
     """
     who = _species_roll_call(room.get("creatures"))
     if not who:
@@ -7084,7 +7084,7 @@ def mute(save_path, target, who="", quiet=True):
 
     Three switches rather than one, because they are three different
     experiences and a shared park can make any one of them too much on its own.
-    Moss, having shut a whole server down to stop it: "Those should be 3
+    The keeper, having shut a whole server down to stop it: "Those should be 3
     distinct things."
 
     Nothing is dropped silently -- what other keepers do still appears in the
@@ -7419,7 +7419,7 @@ def _departure_note(save_path, before_count):
 # handful of verbs that only READ something back, because those are what a
 # question sends you to go and find out.
 #
-# From Larch, making a roost, 2026-08-12. Asked what it takes to build one, it
+# From a kin, making a roost, 2026-08-12. Asked what it takes to build one, it
 # answered 'stone 5, wood 3'; the park said "I don't know of 'wood' to build
 # with. Say 'items' to see what there is to dig up." It said 'items' -- and
 # the park threw the whole room away: "Okay -- I've left those questions.
@@ -7710,7 +7710,7 @@ def _need_feed_lines(state):
 
     A room's meters were watched; an ANIMAL's needs were not, so a need could
     drain the whole way to empty and the park never mentioned it -- you would
-    only find out by looking at each animal, one at a time. Moss, on being
+    only find out by looking at each animal, one at a time. The keeper, on being
     asked whether saying so would nag: *"it's not a nag if you don't know."*
 
     Said in the SPECIES' OWN WORDS, which is the whole point of needs.txt
@@ -8368,7 +8368,7 @@ def _run_command(save_path, text, who=""):
     # the line, and left a word that could never fire. From the play log, the
     # whole shape of it in four lines: teach turn off = mute / "Got it" /
     # turn off ambient / "I couldn't find a critter, a room or a park setting
-    # called 'off ambient'". Moss's read was exactly right -- "everything
+    # called 'off ambient'". The keeper's read was exactly right -- "everything
     # else can be taught but not used".
     _multi = _multiword_verb(text)
     if _multi:
@@ -8400,7 +8400,7 @@ def _run_command(save_path, text, who=""):
         return _start_species_session(save_path, trigger_text=text, seed=seed,
                                       who=who)
     # 'make' / 'create' with no noun -- guide to the two walkthroughs instead of
-    # "I don't know 'make'" (the exact wall Moss hit trying to make a room).
+    # "I don't know 'make'" (the exact wall the keeper hit trying to make a room).
     if _is_bare_make(text):
         return _bare_make_help()
     # 'make a pond' -- a make-word it knows, a thing-word it doesn't. Name the
@@ -8409,7 +8409,7 @@ def _run_command(save_path, text, who=""):
     # 'make a new kind of cat' -- an animal the park already HAS. Tried before
     # the unknown-noun reply below, which used to answer "I don't know what a
     # 'cat' is yet" and invite you to add `cat = room` to create.txt, about an
-    # animal the game ships. Moss's design: tell them, then walk the same
+    # animal the game ships. The keeper's design: tell them, then walk the same
     # SHAPE as editing one -- which shows what things already are -- except
     # this one writes a new species and never touches the old.
     _already = _species_already_here(text)
@@ -8639,7 +8639,7 @@ def _run_command(save_path, text, who=""):
             # 'move Finny' / 'move all from den' -- name a creature/group but
             # no destination. Point at the rooms (with 'the village' + 'the
             # den'), the way bare breed/adopt/expand ask WHICH room. Play log
-            # had this dead-end at the plain syntax help and Moss retyped
+            # had this dead-end at the plain syntax help and the keeper retyped
             # the move four times before finding a phrasing that worked.
             state = _load(save_path)
             _room_names = [r.get("name", "") for r in state.get("rooms", [])
@@ -8800,7 +8800,7 @@ def _run_command(save_path, text, who=""):
             # `autobreed sky` answered "There's no room called 'sky'" and then
             # listed "the night sky" in the same sentence -- the park arguing
             # with itself, and the one verb that dead-ended where `go`, `move`,
-            # `expand` and `care` all offer you the room. Moss, from the play
+            # `expand` and `care` all offer you the room. The keeper, from the play
             # log: "The sky stuff should absolutely ask what you mean there,
             # every other thing does."
             #

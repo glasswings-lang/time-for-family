@@ -6,7 +6,7 @@ ships. Worse, park_words/create.txt's own header PROMISED that phrasing
 invents a species, so the file a keeper reads described a feature that was
 never there.
 
-Moss's design, 2026-08-22, and the reason for the shape: it should "tell you,
+The keeper's design, 2026-08-22, and the reason for the shape: it should "tell you,
 then walk you through a flow that's the same SHAPE as, say, editing one, except
 this one doesn't edit. Why that particular shape? Because edit, for rooms at
 least, tells you what things already are."

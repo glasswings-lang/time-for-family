@@ -1353,7 +1353,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # ---- the names of your own word files ----
     # Shown by 'words', which is the door to every other editable file
     # in the park -- and the labels ON that door were the one part of it
-    # written in ink. Moss: the funniest place to still be holding
+    # written in ink. The keeper: the funniest place to still be holding
     # the pen.
 
     "wordfile_actions":
@@ -1720,7 +1720,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # a refusal: every one of those litters is still coming, delivered by the
     # world a batch at a time so the park stays answerable meanwhile.
     #
-    # Says "waiting their turn", not "nesting". Moss: the first wording "leaves
+    # Says "waiting their turn", not "nesting". The keeper: the first wording "leaves
     # the impression that they're not ready to try" -- which is the opposite of
     # true, they are ready and queued. It also can't say they've CAUGHT, because
     # each still rolls its chance when its turn comes. A queue is the honest

@@ -3,7 +3,7 @@
     "So that's where the new updates went! I wondered why I didn't get updates
      when I launched the game"
 
-She was right, and the cause is the same shape as the treasure dialog: the work
+They were right, and the cause is the same shape as the treasure dialog: the work
 was never lost, only the way out. apply_elapsed_time has always run every offline
 catch-up pass and stashed each result on the state -- its own comment says
 "caller can read state['_offline_production'] to surface what happened", and
@@ -13,7 +13,7 @@ It went with the GUI, in July 2026.
 So from that day, every launch computed a full account of the player's absence
 and threw it away, while a hundred-odd "While you were away..." messages sat
 registered, documented and unreachable in announcements.txt. Nothing failed.
-Nothing was logged. The park simply stopped telling her things, and the only
+Nothing was logged. The park simply stopped telling their things, and the only
 symptom was a person wondering why it had gone quiet.
 
 WHAT THIS FILE GUARDS, in order of how much it matters:

@@ -79,7 +79,7 @@ def main():
     tff_play_core._ALIASES_PATH_OVERRIDE = tmp / "aliases.json"
 
     def do(cmd, **kw):
-        return tff_play.command(save, cmd, who="Moss", **kw)
+        return tff_play.command(save, cmd, who="the keeper", **kw)
 
     do("look")
     E.STATE_FILE = pathlib.Path(save)

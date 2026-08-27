@@ -2,7 +2,7 @@
 
     "You can't do anything but expand a room though."
 
-She was right: the only thing the engine could do to a room's size was add to
+They were right: the only thing the engine could do to a room's size was add to
 it. That was a small gap while size meant nothing but capacity, and stopped
 being small the moment how often a room needs tending started depending on how
 FULL it is -- a tank expanded to a thousand spaces for fifty-five fish looks

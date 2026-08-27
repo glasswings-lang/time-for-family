@@ -15,8 +15,8 @@ mean the parser is broken. It can be any of:
 2. **Already fixed.** The log below spans 2026-07-17 to 2026-08-20 — and there
    are 187 commits after 2026-07-28 alone. Roughly half the distinct stuck
    commands from that log already work.
-3. **Somebody else's turn.** Seven players have acted in that park (Moss,
-   Larch, Quill, Writer, Claude, Wren, Sage). The play log does not record
+3. **Somebody else's turn.** Seven players have acted in that park -- the
+   keeper and six kin. The play log does not record
    `who`, though `command()` is handed it. About 8% of those turns are not the
    keeper's, and a kin's leaked tool call (`read_file memory/x.md`) reads
    exactly like a person being frustrated.
@@ -139,7 +139,7 @@ Fixed 2026-08-22, by the replay this file exists to make safe:
   found, amount lost, default of 1 used. The comment above that code describes
   the SAME fault being fixed once before for 'with treasure'.
 - **how you say how many is a word file now** (`park_words/amounts.txt`,
-  `by = add` / `to = total`). Moss's call, and it turned up a second
+  `by = add` / `to = total`). The keeper's call, and it turned up a second
   hard-coded copy of those two words in the dispatcher -- so a word added to
   the file would have worked in one phrasing and silently not in the other.
   Worth knowing: `vocab_surfacing_smoke` could not have found either. It reads
@@ -155,8 +155,8 @@ Fixed 2026-08-22, by the replay this file exists to make safe:
 
 Confirmed NOT a fault, checked rather than assumed:
 - `build aviar` does redirect. It was reported as a dead end off one reading
-  taken while standing INSIDE a room, which is a different path. Moss said
-  it had redirected her in real play; she was right.
+  taken while standing INSIDE a room, which is a different path. The keeper said
+  it had redirected them in real play; they were right.
 
 Fixed 2026-08-21/22:
 - **a creature's name matching inside an ordinary word.** `look meaters` gave a

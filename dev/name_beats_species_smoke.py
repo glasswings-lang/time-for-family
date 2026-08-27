@@ -1,6 +1,6 @@
 """Smoke test: a creature answers to their own name, even a species' name.
 
-From Moss's park, 2026-08-10. A glade held a sprite called Glimmer. The
+From the keeper's park, 2026-08-10. A glade held a sprite called Glimmer. The
 room's own description said so --
 
     A bit of fuss wouldn't go amiss in here - Glimmer most of all.
@@ -11,7 +11,7 @@ and then, in the very next breath:
       All the glimmers -- no one to care for there right now.
 
 The park named somebody, was asked for them by that name, and answered about
-a species instead. Larch (a kin) hit it while working through a room of
+a species instead. One kin hit it while working through a room of
 animals due for cuddles, and there is no way round it from inside the game:
 the creature has no other handle.
 

@@ -1,6 +1,6 @@
 """care_reach_smoke - you reach what is where you are, and are told what you don't.
 
-Moss, on group care: "it should only do it to the room. if I'm in a room, you
+The keeper, on group care: "it should only do it to the room. if I'm in a room, you
 can only reach the babies in the room" -- and, on the half that matters just as
 much, "otherwise it should tell you".
 
@@ -127,16 +127,16 @@ def main():
         fails.append(f"a plain 'pet' in {room_name!r} stopped working: "
                      f"{reply[:110]!r}")
 
-    # THE CHORES, same rule. Moss: "I mean to refill in that room. If you look
+    # THE CHORES, same rule. The keeper: "I mean to refill in that room. If you look
     # at where I am when I refill, I'm usually in a room and, up til now,
     # thought I was just refilling from that room. Though I thought it was a
     # little odd that the meeters were full..."
     #
-    # She was right about the plain forms -- of 43 refills in the play log, every
+    # They were right about the plain forms -- of 43 refills in the play log, every
     # one from inside a room touched only that room. But NAMING a meter escaped
     # it: `fill all water` from inside Indoor 2 topped up all 25 rooms, and a
     # bare `fill water` asked "which room did you mean?" of someone visibly
-    # standing in one. Those meters full when she hadn't filled them was the
+    # standing in one. Those meters full when they hadn't filled them was the
     # only symptom. Doing twenty-five times what you asked is the same class of
     # failure as doing a fraction of it.
     st = tff_play._load(save)
@@ -170,7 +170,7 @@ def main():
 
     # ...and from the park it does NOT sweep. This check asserted the opposite
     # a few hours ago, on the strength of dev/meter_scope_smoke.py, which was
-    # written to make "one meter, every room" work from anywhere. Moss
+    # written to make "one meter, every room" work from anywhere. The keeper
     # retired that: "everything in rooms stays in those rooms. Bulk care needs
     # to *go*." What survives is the rule that actually mattered -- never wall
     # the player. The reply has to say where to go and what to type.

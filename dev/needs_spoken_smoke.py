@@ -5,7 +5,7 @@ so a need could drain the whole way to empty and the park never mentioned it —
 you would only find out by looking at each animal, one at a time, which for a
 park of any size means never.
 
-Moss, asked whether being told would nag: *"it's not a nag if you don't
+The keeper, asked whether being told would nag: *"it's not a nag if you don't
 know."* That is the rule this file pins. Being told about something you had no
 way to discover is information; the nagging would be the other kind.
 
@@ -94,7 +94,7 @@ def main():
     (d / "needs.txt").write_text(NEEDS, encoding="utf-8")
 
     def do(cmd):
-        return tff_play.command(save, cmd, who="Moss")
+        return tff_play.command(save, cmd, who="the keeper")
 
     do("look")
     E.STATE_FILE = pathlib.Path(save)

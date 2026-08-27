@@ -280,7 +280,7 @@ class ConsoleFrame(wx.Frame):
         # This used to fire per entry, in a loop. nvdaController_speakText does
         # not queue -- it cuts off whatever is being said -- so four kins moving
         # at once meant four chimes on top of each other and only the tail of
-        # the last sentence, over and over. Moss had to shut the whole server
+        # the last sentence, over and over. The keeper had to shut the whole server
         # down to make it stop, which is not a volume problem, it is a design
         # one: the park should never be able to talk over itself.
         spoken, cue = [], None

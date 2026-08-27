@@ -2,7 +2,7 @@
 
 tff_grammar.py holds one row per verb: what it takes, and an example. It prints
 as docs/grammar.txt, which is the first artifact in this project a non-coder can
-read to check the design. Moss, on the ratchet built earlier the same day:
+read to check the design. The keeper, on the ratchet built earlier the same day:
 
     "The counter also lets through patches. It doesn't check *how* we got here.
      it checks *if we got there*."

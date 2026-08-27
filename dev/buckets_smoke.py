@@ -2,7 +2,7 @@
 
 WHAT THIS IS FOR
 ----------------
-Moss, 2026-08-24, describing why `tff_play.py` is hard to work in:
+The keeper, 2026-08-24, describing why `tff_play.py` is hard to work in:
 
     "instead of having marbles of a specific type sorted into each bucket so
      that they're easier to find, and then we can just pull from whatever

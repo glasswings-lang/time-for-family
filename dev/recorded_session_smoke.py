@@ -2,14 +2,14 @@
 
 WHY THIS EXISTS, AND WHY IT IS DIFFERENT FROM EVERY OTHER SMOKE
 ---------------------------------------------------------------
-Moss, 2026-08-26, on the 119 smokes that existed before this one:
+The keeper, 2026-08-26, on the 119 smokes that existed before this one:
 
     "It feels like a bunch of tests held together on isolated conditions that
      never seem to connect up to each other... you hold up a bunch of those
      scopes and you think, well, this looks okay from all these different
      angles. It's like taking an X-ray."
 
-She is right, and this file is the answer to it. Every other smoke asks ONE
+They are right, and this file is the answer to it. Every other smoke asks ONE
 narrow question that somebody had to think of in advance -- and the failure
 mode of that is written all over this repo's own notes: a smoke that passed on
 both the bug and the fix; a 50% threshold that let a screen-reader freeze
@@ -30,25 +30,25 @@ logs in `user_data/*.play.jsonl` are close to useless for exactly this reason
 park-ID work brings the park back. A test that makes its own world can still
 be run in five years.
 
-THE TRANSCRIPT IS A FILE MOSS CAN READ
-----------------------------------------
+THE TRANSCRIPT IS A FILE THE KEEPER CAN READ
+-------------------------------------------
 `dev/recorded_session.txt` is plain English: a command, then exactly what the
 park replied. It is the ONLY test artifact in this project that is not Python.
-She can open it and say "no, it shouldn't say that" -- and be right, because
-they are her words and it is her game. When a change is deliberate, re-record
+They can open it and say "no, it shouldn't say that" -- and be right, because
+they are their words and it is their game. When a change is deliberate, re-record
 and the git diff shows what changed **in the park's own voice**, which is a
-review she can actually do.
+review they can actually do.
 
 NOTHING IS BLURRED. THE PARK IS HANDED A CLOCK INSTEAD.
 -------------------------------------------------------
 The first version of this file let the park read the real clock and then
 fuzzed the two readings that wobbled -- a sub-hour age, a countdown's minutes
--- so the comparison would settle. Moss put her finger straight through it:
+-- so the comparison would settle. The keeper put their finger straight through it:
 
     "those things seem like they might cause problems, say, if we tweak time
      later and it's like 'It's fine!' when it isn't"
 
-She is right, and it was the worst possible thing to fuzz. This park's whole
+They are right, and it was the worst possible thing to fuzz. This park's whole
 design is "all time is real time, no game-days"; a countdown quietly losing
 twenty minutes is exactly the sort of change nobody would spot by eye, and the
 fuzz would have waved it through green. So the clock is CONTROLLED instead of
@@ -65,7 +65,7 @@ purpose, and the job is then to read the diff and decide the change is the one
 you wanted -- not to re-record until it goes quiet.
 
 And when it does go red it prints the WHOLE reply, both versions, never a
-matched fragment. Moss again, on why:
+matched fragment. The keeper again, on why:
 
     "I wouldn't look for keywords, because if I look for keywords I'm only
      gonna see the line around them for context, and you miss what you're
@@ -173,7 +173,7 @@ SESSION = [
 # WHY, and it matters more than it looks. The first version of this file let
 # the park read the REAL clock, and then blurred the two readings that wobbled
 # (a sub-hour age, a countdown's minutes) so the comparison would settle. That
-# worked, and Moss put her finger straight through it:
+# worked, and the keeper put their finger straight through it:
 #
 #     "those things seem like they might cause problems, say, if we tweak time
 #      later and it's like 'It's fine!' when it isn't"

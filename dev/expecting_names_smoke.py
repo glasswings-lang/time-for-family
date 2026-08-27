@@ -1,6 +1,6 @@
 """The expecting list says WHO is expecting.
 
-Moss, reading its own park, asked why the expecting pairs were not being
+The keeper, reading its own park, asked why the expecting pairs were not being
 named. The list answered:
 
     Expecting babies soon:
@@ -15,7 +15,7 @@ repeats, so it needs something that fails when it repeats again.
 
 What's pinned:
 
-- both parents named, in the wording Moss chose
+- both parents named, in the wording the keeper chose
 - the fallback when a parent can't be found is the OLD row, unchanged -- so a
   park that reworded `expecting_row` keeps its words
 - one findable parent counts as neither. "Rosey is expecting" when Felix is
@@ -121,7 +121,7 @@ def main():
     check(name_a in r and name_b in r,
           "both parents are named in the row", r[:200])
     check("cats)" in r and "pair" not in r,
-          "the shorter shape Moss chose: the kind in brackets, no 'a cat pair'", r[:200])
+          "the shorter shape the keeper chose: the kind in brackets, no 'a cat pair'", r[:200])
     check("3 on the way" in r and "(3 on the way)" not in r,
           "the count loses its brackets so the line has only one pair",
           r[:200])

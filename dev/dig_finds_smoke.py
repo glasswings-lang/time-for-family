@@ -90,7 +90,7 @@ def main():
     # Objects went quiet 2026-08-19. They are in the tally above and that is
     # all -- a line each made the report a second pass over the same haul, and
     # in a real 100-dig it was the same six openers every time -- reported by
-    # Moss as repetitive, on a report from its own park.
+    # The keeper as repetitive, on a report from its own park.
     check("toy mouse" in reply and "Nibbled" not in reply,
           "an object is counted in the haul and nothing more -- no second "
           "pass describing it underneath", reply)

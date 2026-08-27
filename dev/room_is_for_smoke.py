@@ -6,11 +6,11 @@ turned out to have a second edge nobody had looked at: an open room matches
 every species, so the first one in the list quietly won every adoption in the
 park.
 
-From Moss's play log, 2026-08-17/18, in one sitting:
+From the keeper's play log, 2026-08-17/18, in one sitting:
 
     > build sunbeam nook
       Built Sunbeam Nook 9 ... It can house: no species yet.
-    > adopt glimmer      -> into Sunbeam Nook 9        (fine, she meant that)
+    > adopt glimmer      -> into Sunbeam Nook 9        (fine, they meant that)
     > build aquatic      -> Aquatic 10, "can house: fish, glimmer, snail"
     > adopt fish         -> into glimmer depths        (the nook again)
     > build server room  -> "It can house: ai"
@@ -19,7 +19,7 @@ From Moss's play log, 2026-08-17/18, in one sitting:
 Two rooms built for exactly those animals, both empty, both further down the
 list. The nook announced "no species yet" in the same breath as taking them.
 
-And she could not fix it from inside the game, which is the part that makes it
+And they could not fix it from inside the game, which is the part that makes it
 a trap rather than a nuisance. Three doors, all shut:
 
   - `edit type sunbeam nook` offered six fields and not one of them was who

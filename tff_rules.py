@@ -19,7 +19,7 @@ values MEAN afterwards. Four more rule families are queued behind these two, so
 on the old habit that is four more copies -- about 165 lines of plumbing each,
 and four more formats for a keeper to learn separately.
 
-Moss, 2026-08-24, on why that is the wrong direction:
+The keeper, 2026-08-24, on why that is the wrong direction:
 
     "I need as much of this game as possible to live outside of code so that I
      can do things like add needs and add relationships and preferably even add

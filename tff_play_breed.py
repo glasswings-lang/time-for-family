@@ -362,10 +362,10 @@ def breed(save_path, room, who=""):
         # to there; out in the park it points you at a room.
         #
         # This retires 'breed all', and the play log says that costs nothing.
-        # Before rooms existed it was how she bred at all -- 50 uses across
+        # Before rooms existed it was how they bred at all -- 50 uses across
         # 17-24 July, against 3 bare 'breed'. From the day you could stand
-        # somewhere, it stopped dead: 0 uses in the six days since, from her AND
-        # the kin, against 62 bare 'breed'. Moss: "We don't, anymore. Since
+        # somewhere, it stopped dead: 0 uses in the six days since, from their AND
+        # the kin, against 62 bare 'breed'. The keeper: "We don't, anymore. Since
         # rooms I've not touched it, and I've noticed that the kin don't
         # either." The park had already voted with its feet.
         _standing_room = _here_room(state, who)
@@ -395,7 +395,7 @@ def breed(save_path, room, who=""):
             # park-wide sweep -- was answered with a sentence about tending the
             # whole park at once and a pointer to 'look park'. Every phrasing
             # got it: 'breed all', 'breed everyone', 'breed all rooms',
-            # 'breed the cats'. Moss: "I'm still getting the old message when
+            # 'breed the cats'. The keeper: "I'm still getting the old message when
             # I try breed all. What happened to checking all itterations of a
             # move?" -- a fair question; one phrasing was checked and the rest
             # assumed.
@@ -425,7 +425,7 @@ def breed(save_path, room, who=""):
         return _did_you_mean_room(state, room)
     # Same rule as care: it happens in a room, so you have to be in it. From
     # Indoor 2, `breed the owl roost` answered "The breeding pairs HERE are
-    # resting" -- 'here' being a room on the far side of the park. Moss:
+    # resting" -- 'here' being a room on the far side of the park. The keeper:
     # "everything in rooms stays in those rooms."
     _standing_room = _here_room(state, who)
     if _standing_room is None or _standing_room.get("id") != target.get("id"):

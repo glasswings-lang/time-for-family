@@ -1,11 +1,11 @@
 """disagreement_log - find the words the verbs disagree about, by measuring.
 
-NOT a smoke test. The instrument that answers the question Moss asked:
+NOT a smoke test. The instrument that answers the question the keeper asked:
 
     "the stuff I fumbled on weren't *stuck* in the git's convention? they went
      through but clearly weren't the result I meant"
 
-She is right, and it is worse than it sounds. tff_playlog's `stuck` flag is
+They are right, and it is worse than it sounds. tff_playlog's `stuck` flag is
 fifteen phrases matched against the REPLY -- "I couldn't find", "did you mean",
 "there's no room". It marks turns that SOUNDED like refusal. A command that
 cheerfully does the wrong thing produces a warm, fluent, entirely wrong reply
@@ -15,7 +15,7 @@ answered with a single baby glimmer. Both logged as fine.
 
 So the silent ones cannot be found by reading the log. Text heuristics do not
 rescue it either: in this game typing the same thing twice is usually affection
-(`dig 100` x272, `pet` x259), not friction, so "she retyped it" separates
+(`dig 100` x272, `pet` x259), not friction, so "they retyped it" separates
 nothing.
 
 But the disagreement itself is directly measurable, and that is what this does.

@@ -1,6 +1,6 @@
 """Smoke test: a word file has to work in BOTH directions.
 
-Moss's rule is that the words are hers. `vocab_surfacing_smoke` guards
+The keeper's rule is that the words are theirs. `vocab_surfacing_smoke` guards
 that every word list lives in a file -- and it does its job. But it only ever
 asks whether the words are in a file. It cannot ask which WAY they flow, and
 several files turned out to run one way only:

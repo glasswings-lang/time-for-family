@@ -191,7 +191,7 @@ def main():
     # sentence. It used to splice the group label in front of a plural verb and
     # come out "Everyone in the village aren't here -- they're in the village.
     # Go to one of those": disagreeing with itself, repeating the place back at
-    # her, and offering a choice between one thing.
+    # them, and offering a choice between one thing.
     t.command(save, "go to the nook")
     away = t.command(save, "pet everyone in the village")
     check("aren't here" not in away.lower() and "one of those" not in away.lower(),

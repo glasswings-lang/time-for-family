@@ -17,7 +17,7 @@ than by any script. See docs/design/areas-and-neighbours.md.
    happy.
 
 3. `where can I go` said "Indoor 2 - 4 creatures" while `rooms` said
-   "2 brownies, 2 dogs". Moss: "you do need to be told what creatures are in
+   "2 brownies, 2 dogs". The keeper: "you do need to be told what creatures are in
    a room, whether it's in an area or not."
 
 And the rule under all of it (areas-and-neighbours.md rule 4): a park with no

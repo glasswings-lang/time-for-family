@@ -7,7 +7,7 @@ reached nobody. Not its spec, not its names, not the animal at all. The only
 way in was somebody copying files by hand, which is not a thing you can ask of
 the person the game is for.
 
-Moss asked for the obvious version: take whatever is in the folder. The
+The keeper asked for the obvious version: take whatever is in the folder. The
 obvious version needs one thing added to it, and it is the whole of the risk
 here — **deleting a species removes it from `user_data`**, so a pass that
 copies anything missing would put it back on the next launch, and the next,

@@ -14,7 +14,7 @@ the game denying a room it had named a second earlier.
     "i'm always trying to go to the browny place, and it calls itself the
      browny place so... i don't know what's wrong"
 
-Nothing was wrong with her. `go mossling` worked for a reason that had nothing
+Nothing was wrong with them. `go mossling` worked for a reason that had nothing
 to do with mosslings: those letters sit inside the room's real name.
 
 WHAT KEEPS THIS SAFE, and what the second half of this file is for: 'the cat
@@ -55,13 +55,13 @@ def main():
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="tff_nick_"))
     store = tmp / "aliases.json"
     # The real shape, from a real park.
-    store.write_text(json.dumps({"Moss": {
+    store.write_text(json.dumps({"the keeper": {
         "the cat house": "Indoor 1",
         "the browny place": "Indoor 2",
     }}), encoding="utf-8")
 
     def T(text):
-        return A.translate(str(store), "Moss", text)
+        return A.translate(str(store), "the keeper", text)
 
     print("a nickname now shortens, like a real room name does")
     check(T("go browny") == "go Indoor 2",
@@ -90,7 +90,7 @@ def main():
           T("go and pet the cats"))
 
     print("\nan ambiguous fragment is left for the game to ask about")
-    store.write_text(json.dumps({"Moss": {
+    store.write_text(json.dumps({"the keeper": {
         "the cat house": "Indoor 1",
         "the cat cottage": "Indoor 5",
     }}), encoding="utf-8")
@@ -101,7 +101,7 @@ def main():
           T("go cat house"))
 
     print("\nhalf a word is not a fragment")
-    store.write_text(json.dumps({"Moss": {
+    store.write_text(json.dumps({"the keeper": {
         "the browny place": "Indoor 2"}}), encoding="utf-8")
     check(T("go brown") == "go brown",
           "'go brown' doesn't reach 'browny' by half a word", T("go brown"))
@@ -110,7 +110,7 @@ def main():
 
     print("\nnobody else's names leak in")
     store.write_text(json.dumps({
-        "Moss": {"the browny place": "Indoor 2"},
+        "the keeper": {"the browny place": "Indoor 2"},
         "Someone": {"the sunny spot": "Indoor 8"},
     }), encoding="utf-8")
     check(T("go sunny") == "go sunny",

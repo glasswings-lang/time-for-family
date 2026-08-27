@@ -82,14 +82,14 @@ def main():
             path.read_text(encoding="utf-8").replace(
                 f"{KEY}: Welcome home, love.", f"{KEY}: hullo park!!"),
             encoding="utf-8")
-        A.load_announcements(tmp)          # notice her edit, re-record notes
+        A.load_announcements(tmp)          # notice their edit, re-record notes
         A.DEFAULT_ANNOUNCEMENTS[KEY] = "Welcome back."
         refreshed = A.load_announcements(tmp)
-        check(KEY not in (refreshed or []), "her line is not refreshed")
+        check(KEY not in (refreshed or []), "their line is not refreshed")
         check(line_in(tmp, KEY) == "hullo park!!",
-              "her wording survives a later change to the shipped default")
+              "their wording survives a later change to the shipped default")
         check(A.ANNOUNCEMENTS[KEY] == "hullo park!!",
-              "and the park still speaks her words, not ours")
+              "and the park still speaks their words, not ours")
 
         print("\nWith no notes to compare against, nothing is touched:")
         (tmp / "announcements_baseline.txt").unlink()

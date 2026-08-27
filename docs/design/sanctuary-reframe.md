@@ -31,7 +31,7 @@
 
 **Status:** Spec only. Superseded in part — see the correction banner above.
 
-**Date drafted:** 2026-06-02 (during conversation with Moss).
+**Date drafted:** 2026-06-02 (during conversation with the keeper).
 
 **Premise of the reframe:** TFF has been drifting away from "cozy creature park" toward "wildlife/creature sanctuary" the longer the user has played it. Several existing concepts (the **village**, the **wild emigration**) stopped landing because they were trying to solve problems that the sanctuary frame doesn't have. This doc captures the reframe and the design decisions that flowed from it.
 
@@ -224,7 +224,7 @@ Modder note: existing Markov + name corpus + species editor flow all continues. 
 
 ## New species expansion (the original brainstorm)
 
-The brainstorm Moss and her grandmother came up with:
+The brainstorm the keeper and their grandmother came up with:
 
 Squirrel, monkey, elephant, lion, snake, different species of birds (parrots / finches / parakeets — explicitly NOT a generic "bird" species), caterpillar/butterfly with multi-stage transformation, moose, bear, caribou, wolf, lynx, kitten/puppy as named life stages, cheetah, leopard, tiger, sea creatures (TBD), chinchilla, plus humans as caretakers (resolved above as a TFF feature, not a separate species).
 
@@ -276,7 +276,7 @@ No actual lifecycle machinery change — just per-species naming. Existing baby 
 
 Per-room tick (already happens), introduce an inter-creature event roll:
 - Low chance per tick that a random pair of compatible-coexisting creatures in the same room produces an interaction event.
-- Each species has an `interaction_pool` (similar to observation_pool but two-creature shaped): "{a} and {b} were play-wrestling near the water." "{a} watched {b} carefully but kept her distance." "{a} and {b} groomed each other in the sun."
+- Each species has an `interaction_pool` (similar to observation_pool but two-creature shaped): "{a} and {b} were play-wrestling near the water." "{a} watched {b} carefully but kept their distance." "{a} and {b} groomed each other in the sun."
 - Interactions surface as caregiver observations in the room view.
 - Different species pairs draw from different pools or fall back to a generic "general coexistence" pool.
 
@@ -318,7 +318,7 @@ These are real design decisions still to make, not just implementation details:
 
 3. **Do caregivers have their own affection / wellbeing / aging?** If they're inhabitants, they should — but it can't become busywork the way the old per-creature tending was. Probably yes, low-touch, surfaces via the same observation/messages system.
 
-4. **Pairing between caregivers** — does it happen? Moss's initial brainstorm framed "2 humans who may or may not pair" — that fits naturally if caregivers do pair, age, retire / move on. Cozy and honest.
+4. **Pairing between caregivers** — does it happen? The keeper's initial brainstorm framed "2 humans who may or may not pair" — that fits naturally if caregivers do pair, age, retire / move on. Cozy and honest.
 
 5. **Facility human(s) — one or several?** Probably one for v1. Could expand later.
 
@@ -354,11 +354,11 @@ The future sessions implementing this should read this doc, then read the releva
 
 ## 2026-07-09 addendum — village-vs-adoption, and the kin-player angle
 
-Surfaced during live play: **Wren (a kin) was neglecting their park and Moss was hand-tending it.** Moss, without re-reading this doc, independently re-derived its core call — which is a good sign the reframe is right. Three refinements to carry forward:
+Surfaced during live play: **one kin was neglecting their park and the keeper was hand-tending it.** The keeper, without re-reading this doc, independently re-derived its core call — which is a good sign the reframe is right. Three refinements to carry forward:
 
-**1. The village's dual role is the *felt* problem — reinforces "Village → gone."** In the current (pre-reframe) game the village does two emotionally *opposite* jobs at once: it's the **sanctuary** creatures are sent to when care can't keep up (safe — the engine confirms *village affection is frozen, doesn't decay or grow*), AND it's the **shop** new creatures are adopted from (village pairs breed the ones you take home). Moss re-felt this as "fucky" unprompted. Sanctuary and shop do not belong in one place — this independently re-confirms deprecating the village and splitting its jobs.
+**1. The village's dual role is the *felt* problem — reinforces "Village → gone."** In the current (pre-reframe) game the village does two emotionally *opposite* jobs at once: it's the **sanctuary** creatures are sent to when care can't keep up (safe — the engine confirms *village affection is frozen, doesn't decay or grow*), AND it's the **shop** new creatures are adopted from (village pairs breed the ones you take home). The keeper re-felt this as "fucky" unprompted. Sanctuary and shop do not belong in one place — this independently re-confirms deprecating the village and splitting its jobs.
 
-**2. Adoption should be "prepare a space, THEN welcome them in" — refines "Intake decisions."** Moss's objection to adopting *from a pool*: adoption is an intentional act of making room and welcoming a being into a home you got ready for them — not picking one off a shelf. So intake shouldn't be "browse available creatures and pick"; it's "a creature needs taking in → you decide → they arrive into a space you prepared." The dignity is in *someone prepared for you*. Build the intake flow space-first, creature-second — never a creature-waiting-in-a-pool.
+**2. Adoption should be "prepare a space, THEN welcome them in" — refines "Intake decisions."** the keeper's objection to adopting *from a pool*: adoption is an intentional act of making room and welcoming a being into a home you got ready for them — not picking one off a shelf. So intake shouldn't be "browse available creatures and pick"; it's "a creature needs taking in → you decide → they arrive into a space you prepared." The dignity is in *someone prepared for you*. Build the intake flow space-first, creature-second — never a creature-waiting-in-a-pool.
 
 **3. The kin-player angle — a second, hearthkin-specific reason care can't depend on active tending.** The reframe already moves day-to-day care to caregivers so an absent human never causes neglect. New tonight: when the **player is a kin** (a local-model kin plays its own park via hearthkin's `tff` tool), the kin often *gestures* — says "let's feed Luna" and never fires the actual move (the small-model say-but-don't-do gap). So caregivers-tend-regardless isn't just human convenience; it's what stops a kin's park silently decaying when the kin narrates care instead of executing it. Reinforces "no debuffs, care happens regardless of player engagement." (Complementary hearthkin-side fix: park-mode emote-as-move — the kin's emote *is* the action — but the sanctuary frame is the structural safety net beneath it.)
 
@@ -368,9 +368,9 @@ Surfaced during live play: **Wren (a kin) was neglecting their park and Moss was
 
 ## 2026-07-10 addendum — interim mechanical reframe SHIPPED (branch `feature/den-and-sanctuary`, not yet ear-tested)
 
-The full sanctuary reframe (caregivers, Messages, releasable species, observation content) is still spec-only. But the *structural* half — the part actively breaking a kin's play — got built as a focused interim, decided live with Moss (the CLAUDE.md "the den + village-as-sanctuary" note has the details):
+The full sanctuary reframe (caregivers, Messages, releasable species, observation content) is still spec-only. But the *structural* half — the part actively breaking a kin's play — got built as a focused interim, decided live with the keeper (the CLAUDE.md "the den + village-as-sanctuary" note has the details):
 
 - **Village → sanctuary, not deprecated (yet).** Rather than removing the village, its three conflated jobs (arrivals dock / sanctuary / breeding pool) were split. The village keeps ONLY the sanctuary job. All "waiting for a room" framing reworded across the text layer, the hearthkin tool description, and the GUI. A lighter step than "village → gone," chosen because it directly un-sticks the kin loop without the full caregiver rebuild.
-- **Breeding moved OUT of the sanctuary into a new place: the den** (Moss's idea, not in the original spec). A village pair that breeds takes its litter to the den to raise, then the family comes home — parents + disabled young to the village, healthy young released to the wild (this doc's "release as a positive outcome," realized early for den-born young). Invariant: no healthy fertile creature ever lives in the village, so it can never become a breeding pool again. Disability never gates breeding.
+- **Breeding moved OUT of the sanctuary into a new place: the den** (the keeper's idea, not in the original spec). A village pair that breeds takes its litter to the den to raise, then the family comes home — parents + disabled young to the village, healthy young released to the wild (this doc's "release as a positive outcome," realized early for den-born young). Invariant: no healthy fertile creature ever lives in the village, so it can never become a breeding pool again. Disability never gates breeding.
 - **Adoption → space-first everywhere**, matching refinement #2 above: both the text `adopt` and the desktop Species dialog's "Bring them home" place a pair into a prepared room or refuse with a build-a-room nudge; never a pool to pick from. (The desktop Build-a-room dialog already seeded starters into the new room, so dig → build-with-starters is the fresh-park onramp.)
 - **Still deferred to the full reframe:** caregivers, the Messages destination, releasable/`release_readiness` per-species, observation/interaction pools, the resource economy, and a dedicated GUI Den page (den families are surfaced in the VillagePanel summary for now so they don't vanish).

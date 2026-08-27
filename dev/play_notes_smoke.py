@@ -102,7 +102,7 @@ def main():
         ("**very emphatic**", "very emphatic"),
         ("_a quiet sound_", "a quiet sound"),
         # left alone: emphasis INSIDE a line belongs to whoever wrote it
-        ("she *really* means it", "she *really* means it"),
+        ("they *really* means it", "they *really* means it"),
         ("a line with * one star", "a line with * one star"),
         ("ordinary line", "ordinary line"),
     ):
