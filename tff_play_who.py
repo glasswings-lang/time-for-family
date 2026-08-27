@@ -106,6 +106,7 @@ __all__ = [
     "_slot_resolve", "_peel_animal_words", "_declared_shape",
     "_read_one", "_rooms_to_types", "_read_slots",
     "_load_newcomer_words", "_is_newcomer_word",
+    "_all_creatures", "_focus_is_the_room",
 ]
 
 
@@ -1480,3 +1481,40 @@ def _read_slots(verb, phrase, state, who="", kinds=None):
         strip_lead=lambda t: _strip_lead(t, ("a", "an", "the", "some", "my")),
         normalise=lambda kind, text: (_peel_animal_words(text)
                                       if kind == "animal" else text))
+
+
+# ----- two plain lookups that several buckets wanted -------------------- #
+# `_all_creatures` is everyone anywhere -- rooms, village and den -- which
+# is what every group resolver in this file works over. `_focus_is_the_room`
+# answers whether a typed phrase NAMES a room and nothing else, through the
+# same normaliser the room resolver matches on. Both were sitting up among
+# the verbs; both are this file's question.
+
+def _all_creatures(state):
+    """Every creature anywhere -- rooms, village, den."""
+    out = []
+    for room in (state.get("rooms") or []):
+        for key in ("creatures", "occupants", "slots", "members"):
+            v = room.get(key)
+            if isinstance(v, list):
+                out.extend(c for c in v if isinstance(c, dict))
+                break
+    for key in ("village", "den"):
+        out.extend(c for c in (state.get(key) or []) if isinstance(c, dict))
+    return out
+
+
+def _focus_is_the_room(focus, room):
+    """True when a look phrase NAMES that room and nothing else.
+
+    Compared through `_name_key`, the same normaliser the room resolver
+    matches on, so 'the front yard' / 'front yard' / 'Front Yard' all count as
+    naming it -- a stricter compare here would be tighter than the lookup it's
+    qualifying, which is the mistake `_name_key`'s own docstring records.
+    Leading filler is peeled first so 'look at the cat house' still counts."""
+    bare = _strip_lead((focus or "").strip().lower(),
+                       ("at", "the", "in", "all", "my", "of"))
+    if not bare:
+        return False
+    return _name_key(bare) in {_name_key(room.get("name") or ""),
+                               str(room.get("id", "")).strip().lower()}

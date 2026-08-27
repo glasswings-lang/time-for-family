@@ -110,7 +110,18 @@ _sandbox.install()
 # scan to lower the number. A split is the sneakiest way to narrow one, because
 # nobody edits the smoke and the number falls on its own. Any future split of
 # the text layer must add its new file HERE, in the same commit.
-TARGETS = [ROOT / "tff_play.py", ROOT / "tff_play_authoring.py"]
+# 2026-08-26: it happened AGAIN, exactly as the paragraph above predicted, and
+# this time to the person who had just read the paragraph. Six buckets came out
+# of tff_play in one day; the count "fell" 10 -> 7 and the ratchet was seconds
+# from being lowered to lock in an improvement that had not happened. The three
+# verbs had simply walked out of the two files being read. Add every new text
+# module here IN THE SAME COMMIT -- and when a split makes this number drop,
+# assume the scan lost sight of something until you have proved otherwise.
+TARGETS = [ROOT / "tff_play.py", ROOT / "tff_play_authoring.py",
+           ROOT / "tff_play_core.py", ROOT / "tff_play_turn.py",
+           ROOT / "tff_play_where.py", ROOT / "tff_play_who.py",
+           ROOT / "tff_play_describe.py", ROOT / "tff_play_care.py",
+           ROOT / "tff_play_breed.py", ROOT / "tff_play_name.py"]
 
 # Every function that answers the question "what did they mean by this text?".
 # Not just the four obvious ones -- there are thirteen, which is most of why
@@ -142,6 +153,11 @@ CONVERTED = {"adopt", "care", "move", "build", "go_to_room",
              "room_accepts", "convert", "let_live", "teach", "set_room_area",
              "expand", "_move_group", "breed"}
 
+# STAYS AT 10. On 2026-08-26 the six-bucket split made this read 7, and the
+# drop was entirely fake -- three guessing verbs had moved into files TARGETS
+# did not list. With the scan widened to all ten text modules the count is 10
+# again, exactly where it was. Sorting the buckets did not convert a single
+# verb here, and a comment claiming it had was written and deleted.
 MAX_GUESSING = 10
 
 

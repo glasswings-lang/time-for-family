@@ -70,7 +70,23 @@ _sandbox.install()
 
 import tff_vocab  # noqa: E402
 
-TARGET = ROOT / "tff_play.py"
+# Every file the text layer lives in, not just tff_play.py.
+#
+# It was tff_play.py ALONE until 2026-08-26, and that was a hole of exactly the
+# shape dev/raw_phrase_smoke.py's header warns about: when six buckets came out
+# of tff_play in one day this count "fell" from 2 to 1, and the ratchet was
+# lowered to lock in an improvement that had not happened -- the leak had
+# simply walked into a file nobody was reading. Caught only because the sister
+# ratchet next door carries a paragraph about the same mistake happening to it
+# in August. **A split is the sneakiest way to narrow a scan**, because nobody
+# edits the smoke and the number falls on its own. Add every new text module
+# here IN THE SAME COMMIT, and treat a drop after a split as suspect until
+# proved.
+TARGETS = [ROOT / "tff_play.py", ROOT / "tff_play_authoring.py",
+           ROOT / "tff_play_core.py", ROOT / "tff_play_turn.py",
+           ROOT / "tff_play_where.py", ROOT / "tff_play_who.py",
+           ROOT / "tff_play_describe.py", ROOT / "tff_play_care.py",
+           ROOT / "tff_play_breed.py", ROOT / "tff_play_name.py"]
 
 # Where dispatch legitimately happens: the one place allowed to ask "which verb
 # is this?", because deciding that is its entire job.
@@ -83,12 +99,18 @@ EXEMPT = {
                         "into the grammar table's help column when that exists.",
 }
 
-# Was 2 until 2026-08-26. Dropped to 1 when `care` moved into tff_play_care --
-# the leak that went with it was `_care_here_word`-shaped code sitting outside
-# the dispatcher and deciding for itself what your verb meant. Nobody set out
-# to fix it; sorting the bucket carried it off. Which is worth noticing: the
-# leaks are a symptom of the pile, not a separate backlog.
-MAX_LEAKS = 1
+# STAYS AT 2. It was briefly lowered to 1 on 2026-08-26, with a confident
+# comment (now deleted) explaining that sorting `care` into its own bucket had
+# carried a leak away. It had not. TARGET was a single file, the leak had moved
+# into tff_play_care, and the count fell because the scan stopped looking --
+# the precise mistake CLAUDE.md forbids in the words "don't narrow the scan to
+# lower the number". With TARGETS widened to all ten text modules it reads 2
+# again, exactly where it started.
+#
+# Both ratchets touched that day fell for the same trick within ten minutes of
+# each other. If a number improves right after a split, that is the single
+# likeliest explanation, and it should be disproved before it is celebrated.
+MAX_LEAKS = 2
 
 # Per-verb tables are ratcheted SEPARATELY, and this is the load-bearing half.
 # Counting leaky FUNCTIONS alone would not have caught the patch that prompted
@@ -144,16 +166,25 @@ def _owners(tree):
 
 
 def scan():
-    tree = ast.parse(TARGET.read_text(encoding="utf-8", errors="replace"))
-    vsets = _verb_group_sets(tree)
-    own = _owners(tree)
     leaks = {}
+    vsets = {}
 
     def note(fn, why):
         if fn in DISPATCHER or fn in EXEMPT:
             return
         leaks.setdefault(fn, set()).add(why)
 
+    for target in TARGETS:
+        if not target.exists():
+            continue
+        tree = ast.parse(target.read_text(encoding="utf-8", errors="replace"))
+        vsets.update(_verb_group_sets(tree))
+        own = _owners(tree)
+        _scan_tree(tree, vsets, own, note)
+    return leaks, vsets
+
+
+def _scan_tree(tree, vsets, own, note):
     for node in ast.walk(tree):
         stack = own.get(getattr(node, "lineno", -1))
         if isinstance(node, ast.Name) and node.id in vsets and stack:
@@ -167,7 +198,6 @@ def scan():
                             for x in ast.walk(sub)):
                         note(node.name, "branches on its `verb` argument")
                         break
-    return leaks, vsets
 
 
 def main():

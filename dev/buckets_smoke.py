@@ -82,13 +82,16 @@ STACK = [
     "tff_play_who",      # working out who -- or what -- you meant
     "tff_play_describe", # one sentence about one creature
     "tff_play_care",     # looking after them
+    "tff_play_breed",    # new arrivals
+    "tff_play_name",     # names
 ]
 TOP = "tff_play"
 
 # Modules that sit beside or beneath the whole stack: the engine and the
 # word/shape layers. Any bucket may lean on these.
 FOUNDATION = {"tff_engine", "tff_vocab", "tff_parse", "tff_grammar",
-              "tff_slots", "tff_playlog", "tff_lock", "tff_announcements"}
+              "tff_slots", "tff_playlog", "tff_lock", "tff_announcements",
+              "tff_aliases"}
 
 # Imports written INSIDE a function, deferred to call time. This is the
 # recognised way out of a genuine cycle, so it isn't an ordering break -- but
@@ -256,7 +259,62 @@ def main():
               "%s exports nothing it hasn't got" % name,
               sorted(exported - bound))
 
-    # --- 6. every deferred import is one somebody wrote down ----------------
+    # --- 6. a smoke that SWAPS a function swaps it where it LIVES ------------
+    #
+    # The quietest failure this refactor can cause, and it caused it. A smoke
+    # that tests "what happens when this gives up" does it by replacing the
+    # function with a stub: `tff_play._fresh_name_for = _stingy`. That works
+    # only while the function actually lives in `tff_play`. The moment it moves
+    # into a bucket, its callers move with it and look it up in the BUCKET's
+    # globals -- so the smoke is now swapping a copy nobody reads. It does not
+    # error. It passes, testing nothing.
+    #
+    # It happened on 2026-08-26 with `_fresh_name_for` moving to
+    # `tff_play_name`, and was caught only because the real function then
+    # SUCCEEDED where the stub was meant to fail, which made the wording wrong.
+    # Had the real behaviour happened to match, it would have sat green for
+    # months. Same shape as the `tff_play_turn` save_state bug: a private copy,
+    # a door nobody watches.
+    #
+    # So: a name assigned as `tff_play.<name> = ...` in any smoke must really
+    # be DEFINED in tff_play.py -- not merely arrived there by star-import.
+    play_src = (ROOT / (TOP + ".py")).read_text(encoding="utf-8")
+    play_defines = {n.name for n in ast.parse(play_src).body
+                    if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+    swapped_elsewhere = []
+    for path in sorted((ROOT / "dev").glob("*_smoke.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        swaps = {}                       # attribute -> {modules patched}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            for t in node.targets:
+                if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name):
+                    swaps.setdefault(t.attr, set()).add(t.value.id)
+        for attr, patched_on in swaps.items():     # NOT `mods` -- that name is
+            # already the dict of imported modules above, and shadowing it here
+            # made the last check die with 'set' object has no attribute 'get'.
+            if TOP not in patched_on or attr in play_defines:
+                continue
+            # `tff_play.save_state` is FINE when the same smoke also patches
+            # `tff_engine.save_state`: tff_play binds that name itself, so its
+            # own code really does go through its copy, and the module that
+            # DEFINES it is covered too. Belt and braces, not a mistake.
+            # What is a mistake is patching ONLY tff_play's copy of something
+            # tff_play doesn't define -- then the callers that moved into a
+            # bucket are reading a name nobody swapped.
+            if patched_on - {TOP}:
+                continue
+            swapped_elsewhere.append("%s: %s.%s (and nowhere else)"
+                                     % (path.name, TOP, attr))
+    # Paired: "nothing swapped wrongly" is equally true of a run that found no
+    # smokes at all, so the count of smokes actually read has to be positive.
+    read_any = any((ROOT / "dev").glob("*_smoke.py"))
+    check(read_any and not swapped_elsewhere,
+          "every smoke swaps a function where it actually lives",
+          sorted(set(swapped_elsewhere)))
+
+    # --- 7. every deferred import is one somebody wrote down ----------------
     for name in STACK:
         found = {(name, m)
                  for m in _our_imports(ROOT / (name + ".py"), deferred=True)}

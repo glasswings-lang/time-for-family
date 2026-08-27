@@ -2552,7 +2552,17 @@ def main():
     # rather than hand out a fresh collision. The report still announced every
     # group as sorted ("31 were called Wilbur -- the rest have their own now")
     # while renaming six, which sent the player round the same command again.
-    _orig_fresh = tff_play._fresh_name_for
+    # Swapped on tff_play_NAME, not on tff_play. `tidy_names` lives in
+    # tff_play_name now and looks _fresh_name_for up in its OWN globals, so
+    # patching the copy that arrived in tff_play by star-import changes
+    # nothing -- the code walks through a different door. This smoke went
+    # green-while-testing-nothing for exactly one commit that way, on
+    # 2026-08-26, and only failed because the untouched real function then
+    # succeeded where the stub was supposed to give up. Same shape as the
+    # tff_play_turn save_state bug. dev/buckets_smoke.py now checks that a
+    # smoke swaps a function where it LIVES.
+    import tff_play_name
+    _orig_fresh = tff_play_name._fresh_name_for
     _budget = {"left": 3}
 
     def _stingy(state, cat, taken, *a, **k):
@@ -2562,20 +2572,20 @@ def main():
         return _orig_fresh(state, cat, taken, *a, **k)
 
     try:
-        tff_play._fresh_name_for = _stingy
+        tff_play_name._fresh_name_for = _stingy
         r = tff_play.command(_ws, "tidy names", who="W")
         check("have their own now" not in r.lower()
               and "still sharing" in r.lower(),
               "a part-finished tidy says who's still sharing, doesn't claim "
               "the group is sorted", r[:200])
         # Nothing free at all: don't fall through to "nothing to tidy".
-        tff_play._fresh_name_for = lambda *a, **k: None
+        tff_play_name._fresh_name_for = lambda *a, **k: None
         r = tff_play.command(_ws, "tidy names", who="W")
         check("run out" in r.lower() and "nothing to tidy" not in r.lower(),
               "a tidy with no spare names says so, not 'nothing to tidy'",
               r[:200])
     finally:
-        tff_play._fresh_name_for = _orig_fresh
+        tff_play_name._fresh_name_for = _orig_fresh
 
     # --- and it has to come back before the console gives up ---------------
     # tff_client waits 20 seconds for a reply. On the real 2,273-creature park

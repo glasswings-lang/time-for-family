@@ -23,7 +23,8 @@ from tff_engine import SPECIES_DATA
 from tff_play_core import (_an, _bondw, _mood_word, _say, _species_word,
                            _stage_word)
 
-__all__ = ["_describe_creature", "_sex_word", "_breed_tag", "_fuss_phrase"]
+__all__ = ["_describe_creature", "_sex_word", "_breed_tag", "_fuss_phrase",
+           "_meet_line"]
 
 
 def _sex_word(cat, species_id):
@@ -101,3 +102,38 @@ def _describe_creature(cat, tag=True, room=None):
         name=name, a=_an(mood), mood=mood, stage=_stage_word(cat),
         sex=_sex_word(cat, sid), kind=_species_word(sid), age=age_phrase,
         fuss=_fuss_phrase(pct), tag=(_breed_tag(cat) if tag else ""))
+
+
+# ----- and one newborn, introduced ------------------------------------- #
+# Wanted by breeding (a birth) and by the shared news feed, so it belongs
+# under both. Same job as the line above it: one sentence about one
+# creature -- and it already leans on _sex_word next door.
+
+def _meet_line(cat):
+    """One newborn, introduced: name, colouring and sex, and the personality
+    line the game already rolled for them.
+
+    A birth used to report a COUNT and send you away to go looking ("3 new
+    babies. Look at the park to meet them."), which is a strange way to be
+    told someone has been born -- especially read aloud, where "go and look"
+    means retyping a command and hunting a list. Everything here was already
+    on the creature the moment it existed; none of it was ever shown.
+    """
+    sid = cat.get("species", "")
+    name = cat.get("name", "someone")
+    col = cat.get("colors") or cat.get("color") or ""
+    if isinstance(col, (list, tuple)):
+        col = ", ".join(str(c) for c in col if c)
+    col = str(col).strip()
+    try:
+        sexw = _sex_word(cat, sid)
+    except Exception:
+        sexw = ""
+    who = " ".join(w for w in (col, sexw) if w).strip()
+    line = (_say("meet_line", "{name} - {a} {who}", name=name, a=_an(who),
+                 who=who) if who else name)
+    desc = (cat.get("description") or "").strip()
+    if not desc:
+        return line
+    return _say("meet_line_with_personality", "{line}, {personality}",
+                line=line, personality=desc[0].lower() + desc[1:])
