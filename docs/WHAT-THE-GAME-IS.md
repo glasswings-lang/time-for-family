@@ -253,14 +253,23 @@ suggests.** The log is a historical document. Most of what it records as
 friction was fixed in the weeks after it was written, and nobody ever went back
 and told you.
 
-### The one real gap found
+### The one real gap found — and fixed the same day
 
-**`areas` is not a word the game knows.** The feature works — `put the night
-sky in the upstairs` does what it says, and `where can i go` answers *"The park
-is in areas: the aviaries, the upstairs, and elsewhere in the park."* But
-asking for them by the obvious name gets *"I don't know the word 'areas'."*
+**`areas` was not a word the game knew.** The feature worked all along — `put
+the night sky in the upstairs` does what it says, and `where can i go` answers
+*"The park is in areas: the aviaries, the upstairs, and elsewhere in the
+park."* But asking by the obvious noun got *"I don't know the word 'areas'."*
+It had been typed twice and refused twice.
 
-Small, and worth fixing, because you typed it twice.
+Now `areas`, `list areas`, `what areas do i have` and `what areas are there`
+all work. It was four lines in a list, not a code change.
+
+**And the answer to "could I have fixed that myself?" is yes** —
+`park_words/phrasings.txt`, one line: `areas = north`. That works today. It
+also shows the limit of the idea: you would have had to know the target is
+`north`, because a compass word is what lists areas in a park with no compass.
+The file is genuinely open to you; the thing to type in it isn't always
+guessable. Worth remembering when deciding what else to move out into files.
 
 ### A warning about how this list was made
 

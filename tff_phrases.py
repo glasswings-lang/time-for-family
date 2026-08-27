@@ -124,6 +124,26 @@ SHIPPED_RULES = [
     ("where else can i go", "north"),
     ("what is nearby", "north"),
     ("what's nearby", "north"),
+    # ...and the plain NOUN, which is what actually got typed. Added
+    # 2026-08-26: the keeper asked `areas` twice in the play log and got "I
+    # don't know the word 'areas'" both times, while the feature underneath it
+    # worked perfectly -- `put the night sky in the upstairs` does what it says
+    # and a compass word lists them. The rules above were written to fix
+    # exactly this and stopped one word short of the obvious one. Asked, on
+    # being shown it: "is there a text file already there I could add the word
+    # to?" There is -- park_words/phrasings.txt, and `areas = north` works --
+    # but nobody should have to learn that the target is `north`.
+    #
+    # `my areas` is deliberately NOT here. It was written, tested, and did not
+    # fire -- something upstream claims a leading `my` before the phrasings get
+    # a look at the line. Four of the five worked, and it would have been easy
+    # to ship all five and assume. A rule that silently does nothing is worse
+    # than no rule, because in the file it reads as a promise. Worth chasing
+    # separately; not worth shipping broken.
+    ("areas", "north"),
+    ("list areas", "north"),
+    ("what areas do i have", "north"),
+    ("what areas are there", "north"),
     # The keeper typed this first and got "I couldn't find a room called 'type
     # sunbeam nook'" -- the natural phrasing dead-ended while the shorter one
     # worked, with nothing to say which it wanted. A line, not a branch.
