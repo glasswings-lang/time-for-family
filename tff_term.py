@@ -31,6 +31,29 @@ a park that took 'quit' as a creature name would be a poor joke.
 import sys
 import time
 
+
+def _leaving_words():
+    """The words that mean "I'm done for now", from park_words/leaving.txt.
+
+    They were hard-coded here as ("quit", "exit", "bye") -- while that file's
+    own header told the player, in as many words: "Works in the console AND at
+    a plain terminal -- they read this same file, so a word you add works
+    whichever way you opened the game." The console did. This did not. So a
+    word added there simply failed at a terminal, with the file insisting it
+    should work, which is the worst failure shape in this project: you make the
+    change, nothing happens, and the reasonable conclusion is that the whole
+    system is broken.
+
+    Falls back to the shipped set if anything at all goes wrong -- being unable
+    to read a file must never trap somebody in the game with no way out.
+    """
+    try:
+        import tff_vocab
+        import tff_play
+        return set(tff_vocab.leaving_words(tff_play._vocab_dir()))
+    except Exception:
+        return {"quit", "exit", "bye"}
+
 BANNER = "Type a command, or 'help'. Ctrl-C or 'quit' to leave."
 
 
@@ -136,7 +159,7 @@ def main(argv):
             return 0
         if not line:
             continue
-        if line.lower() in ("quit", "exit", "bye"):
+        if line.lower() in _leaving_words():
             print("Bye -- the park keeps going without you.")
             return 0
         try:

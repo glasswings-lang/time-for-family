@@ -117,11 +117,13 @@ _sandbox.install()
 # verbs had simply walked out of the two files being read. Add every new text
 # module here IN THE SAME COMMIT -- and when a split makes this number drop,
 # assume the scan lost sight of something until you have proved otherwise.
-TARGETS = [ROOT / "tff_play.py", ROOT / "tff_play_authoring.py",
-           ROOT / "tff_play_core.py", ROOT / "tff_play_turn.py",
-           ROOT / "tff_play_where.py", ROOT / "tff_play_who.py",
-           ROOT / "tff_play_describe.py", ROOT / "tff_play_care.py",
-           ROOT / "tff_play_breed.py", ROOT / "tff_play_name.py"]
+# Found by GLOB, never by hand. A hand-written list goes stale the day a new
+# module appears -- and on 2026-08-26 four smokes in this suite did exactly
+# that at once, three of them reporting improvements that had not happened
+# because the code they counted had walked into files they did not name.
+# `tff_play*.py` catches every bucket, including ones nobody has thought of
+# yet. Nothing to remember, nothing to forget.
+TARGETS = sorted(ROOT.glob("tff_play*.py"))
 
 # Every function that answers the question "what did they mean by this text?".
 # Not just the four obvious ones -- there are thirteen, which is most of why

@@ -59,24 +59,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # sneakiest way to do it -- nobody edits this file and the debt walks out on
 # its own. tff_play_authoring.py was added 2026-08-22 for that reason: the
 # split took six registered lists out of sight in one move.
-SCANNED = (
-    # tff_rules.py was missed when it landed (2026-08-24) and tff_play_turn.py
-    # was missed the same day -- both exactly the "sneakiest way" this
-    # docstring warns about, both caught by the ghost check rather than by
-    # anybody remembering. Two new modules in one day, two omissions.
-    # tff_play_where.py made three (2026-08-26), caught the same way: it left
-    # with two registered lists and the scan could not see either. Nobody has
-    # ever remembered this list unprompted. The ghost check is the reason that
-    # has never cost anything -- do not weaken it.
-    "tff_play.py", "tff_play_authoring.py", "tff_play_turn.py", "tff_rules.py",
-    "tff_play_where.py", "tff_play_who.py",
-    "tff_play_describe.py", "tff_play_care.py",
-    "tff_play_breed.py", "tff_play_name.py",
-    "tff_play_core.py", "tff_vocab.py", "tff_parse.py", "tff_engine.py",
-    "tff_species_author.py", "tff_room_author.py", "tff_server.py",
-    "tff_console.pyw", "tff_aliases.py", "tff_carer.py", "tff_playlog.py",
-    "tff_feed.py", "tff_client.py", "tff_lock.py", "tff_sound.py",
-)
+# Found by GLOB, never by hand. This tuple used to be written out module by
+# module, and its own comment above records tff_rules, tff_play_turn,
+# tff_play_where and tff_play_who each being forgotten on the day they landed.
+# Nobody ever remembered it unprompted. So it stopped being something to
+# remember: every tff_*.py and tff_*.pyw in the project, whatever it is called,
+# including modules that do not exist yet.
+SCANNED = tuple(sorted(p.name for p in ROOT.glob("tff_*.py"))
+                + sorted(p.name for p in ROOT.glob("tff_*.pyw")))
 
 # --- the registry -------------------------------------------------------------
 # Every entry is "file.py:NAME" for a named list, or "file.py:w1|w2|w3" (the
@@ -335,6 +325,18 @@ INTERNAL = {
     # Cache scaffolding that happens to hold two string keys.
     "tff_play_core.py:_DESCRIBING_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_GROUPING_CACHE": "mtime/data cache dict",
+    # --- found 2026-08-26 when SCANNED stopped being a hand-written list and
+    # became a glob. Four modules had never been scanned at all.
+    "tff_announcements.py:DEFAULT_ANNOUNCEMENTS":
+        "IS the editable wording -- every key reaches announcements.txt",
+    "tff_announcements.py:_ANNOUNCEMENT_DOCS":
+        "the docs beside each line, shipped with it",
+    "tff_grammar.py:SHAPES": "which slots a verb takes; the WORDS are actions.txt",
+    "tff_grammar.py:SLOT_TYPES": "slot kinds, matched against the resolvers",
+    "tff_grammar.py:VERBS": "canonical verb GROUPS; player words are actions.txt",
+    "tff_phrases.py:SHIPPED_RULES": "seeds phrasings.txt, which the file wins over",
+    "tff_phrases.py:SLOT_KINDS": "slot kinds, same set as tff_grammar's",
+    "tff_phrases.py:_CACHE": "mtime/data cache dict",
     "tff_play.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_OFF_WORDS_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_ROOM_WORDINESS_CACHE": "mtime/data cache dict",

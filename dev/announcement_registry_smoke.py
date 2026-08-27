@@ -49,20 +49,37 @@ def dict_keys(text, name):
     return set(re.findall(r'^\s*["\']([a-z0-9_]+)["\']\s*:', block, re.M))
 
 
+# Every module that can call _say. It was tff_play.py ALONE until 2026-08-26,
+# which meant that from the moment the buckets came out, a player-visible line
+# in tff_play_care or tff_play_name could ship unregistered and nothing would
+# notice -- and this ratchet is one of the two that must stay at ZERO. Unlike
+# the three ratchets that "improved" the same day, this one never showed a
+# wrong number; it simply stopped covering most of the text layer. A hole, not
+# a lie, which is arguably worse: nothing at all looked odd.
+# Found by GLOB, never by hand. A hand-written list goes stale the day a new
+# module appears -- and on 2026-08-26 four smokes in this suite did exactly
+# that at once, three of them reporting improvements that had not happened
+# because the code they counted had walked into files they did not name.
+# `tff_play*.py` catches every bucket, including ones nobody has thought of
+# yet. Nothing to remember, nothing to forget.
+SPEAKING = tuple(sorted(p.name for p in ROOT.glob("tff_play*.py")))
+
+
 def main():
-    play = (ROOT / "tff_play.py").read_text(encoding="utf-8",
-                                            errors="surrogateescape")
     ann = (ROOT / "tff_announcements.py").read_text(encoding="utf-8",
                                                     errors="surrogateescape")
 
     spoken = set()
-    for node in ast.walk(ast.parse(play)):
-        if (isinstance(node, ast.Call)
-                and getattr(node.func, "id", "") == "_say"
-                and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and isinstance(node.args[0].value, str)):
-            spoken.add(node.args[0].value)
+    for name in SPEAKING:
+        src = (ROOT / name).read_text(encoding="utf-8",
+                                      errors="surrogateescape")
+        for node in ast.walk(ast.parse(src)):
+            if (isinstance(node, ast.Call)
+                    and getattr(node.func, "id", "") == "_say"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)):
+                spoken.add(node.args[0].value)
 
     defined = dict_keys(ann, "DEFAULT_ANNOUNCEMENTS")
     documented = dict_keys(ann, "_ANNOUNCEMENT_DOCS")
@@ -105,16 +122,20 @@ def main():
                         and isinstance(v.value, str)):
                     shipped_text[k.value] = v.value
     drifted = []
-    for node in ast.walk(ast.parse(play)):
-        if (isinstance(node, ast.Call)
-                and getattr(node.func, "id", "") == "_say"
-                and len(node.args) >= 2
-                and isinstance(node.args[0], ast.Constant)
-                and isinstance(node.args[1], ast.Constant)):
-            key, fallback = node.args[0].value, node.args[1].value
-            shipped = shipped_text.get(key)
-            if shipped is not None and shipped != fallback:
-                drifted.append("%s (line %d)" % (key, node.lineno))
+    for name in SPEAKING:                 # every speaking module, not just one
+        src = (ROOT / name).read_text(encoding="utf-8",
+                                      errors="surrogateescape")
+        for node in ast.walk(ast.parse(src)):
+            if (isinstance(node, ast.Call)
+                    and getattr(node.func, "id", "") == "_say"
+                    and len(node.args) >= 2
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[1], ast.Constant)):
+                key, fallback = node.args[0].value, node.args[1].value
+                shipped = shipped_text.get(key)
+                if shipped is not None and shipped != fallback:
+                    drifted.append("%s (%s line %d)"
+                                   % (key, name, node.lineno))
     check(not drifted,
           "...and the code's fallback for a line says the same as the line "
           "we ship, so which one you get can never change the wording",

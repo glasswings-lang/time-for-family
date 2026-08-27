@@ -65,10 +65,21 @@ import tff_announcements as A  # noqa: E402
 # Every module that talks to a player. A module missing from here is a place
 # the rule stops applying -- which is exactly how the vocabulary backlog stayed
 # hidden at "4" for months while the real number was 50.
-SPEAKING = (
-    "tff_play.py", "tff_play_core.py", "tff_server.py",
-    "tff_carer.py", "tff_aliases.py", "tff_client.py",
-)
+# 2026-08-26: this list went stale the moment tff_play was split into buckets,
+# and the count "fell" 71 -> 43. Twenty-eight hard-coded sentences had not been
+# fixed; they had moved into files this tuple did not name. It was one keystroke
+# from being locked in as an improvement. Third instance the same day, after
+# raw_phrase_smoke and verb_leak_smoke -- see dev/blind_spot_smoke.py, which now
+# exists so a fourth cannot happen quietly.
+# Found by GLOB, never by hand. A hand-written list goes stale the day a new
+# module appears -- and on 2026-08-26 four smokes in this suite did exactly
+# that at once, three of them reporting improvements that had not happened
+# because the code they counted had walked into files they did not name.
+# `tff_play*.py` catches every bucket, including ones nobody has thought of
+# yet. Nothing to remember, nothing to forget.
+SPEAKING = tuple(sorted(
+    [p.name for p in ROOT.glob("tff_play*.py")]
+    + ["tff_server.py", "tff_carer.py", "tff_aliases.py", "tff_client.py"]))
 
 # Measured 2026-08-09, the day the hole was found; re-measured 2026-08-10
 # with a truer ruler (see the note below the scan). Only ever lower this.
