@@ -472,3 +472,41 @@ Without it you cannot tell a disagreement from someone tidying up, and neither
 can the game. That much is worth having even if none of the rest is ever built.
 
 Much easier to get right before there are six people in the park than after.
+
+---
+
+## Open, unconfirmed, and not to be forgotten: the hosted heartbeat may not
+## actually be ticking
+
+Found 2026-09-02, empirically, not theorized. A server was started with the
+default heartbeat (every 5 seconds) and left connected with nobody typing.
+The shared `/feed` never grew — checked twice, 15 real seconds apart, zero
+new entries. That would mean a hosted park says nothing on its own at all,
+contradicting `tick_world`'s whole purpose ("a HOSTED park lives whether or
+not anyone is issuing commands").
+
+**But the `Heartbeat` thread class itself is not the problem** — the same
+code, run directly in a single ordinary foreground Python process with
+nothing unusual around it, worked exactly as documented: the thread stayed
+alive and the feed grew after 6 idle seconds, nobody typing.
+
+So the discrepancy is real, but its cause is unconfirmed. The server that
+failed to tick was started backgrounded (`&`) through an agent's sandboxed
+shell tooling, with output redirected to a file that never received the
+startup print lines it should have — itself a clue something about that
+specific launch was already unusual before the heartbeat was ever reached.
+The leading suspicion is that this is an artifact of *that* launch method,
+not a bug in the shipped game a keeper would hit running `play.pyw`
+normally — but that is a guess, not a finding, and guesses don't get to be
+treated as conclusions in this project.
+
+**Next session picking this up:** start the server the ordinary way (double-
+click `play.pyw`, host a park, or run `tff_server.py` directly in a normal
+terminal — not backgrounded through automation) and check `/feed` the same
+way, twice, 15 real seconds apart, nobody typing in between. If it moves on
+its own, this was a tooling artifact and this section can be deleted. If it
+doesn't, the heartbeat has a real bug and it's a serious one — it would mean
+every hosted-park feature this project has built on top of "the world lives
+without you" (aging, meters, needs, pairing, friendships, the den, auto-
+breeding, all `tick_world` handles) has been silently not running between
+commands, for every shared park, for as long as this has been broken.

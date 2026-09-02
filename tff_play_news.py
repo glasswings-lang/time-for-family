@@ -597,9 +597,21 @@ def _park_news(state, pop):
         lines.extend(_need_feed_lines(state) or [])
     except Exception:                       # pragma: no cover
         pass
+    # Elder production: computed, and its own docstring says it exists "so
+    # the caller can build a single aggregated announcement" -- but no
+    # caller ever did, live or hosted (tff_server.py's heartbeat computes
+    # the identical pass and throws the result away too, unassigned). Fixed
+    # 2026-09-02 in both places at once, using the summarize_production
+    # helper that was already sitting there fully built for exactly this.
+    produced = pop("_offline_production")
+    if produced:
+        summary = tff_engine.summarize_production(produced)
+        if summary:
+            lines.append(_say("elders_produced", "Elders produced: {summary}.",
+                              summary=summary))
     # Everything else this turn computed and nobody is saying yet. Popped, not
     # left: an unread key is re-read on the next turn and said twice.
-    for _k in ("_offline_births", "_offline_sanctuary", "_offline_production",
+    for _k in ("_offline_births", "_offline_sanctuary",
                "_offline_dep_cleared", "_offline_breeding"):
         pop(_k)
     # One per line, and NO trailing one: the caller already puts a blank line
@@ -788,14 +800,26 @@ def _away_report(state, speak=True):
                 n=len(ready), den_name=_den_name(state),
                 names=_cap_and_tally(ready, "one")))
 
-    # Keys we deliberately don't report on, popped so they can't pile up in the
-    # save: friendships (quiet by design), elder production (shown by the
-    # inventory), cleared nursing tethers (plumbing, not news).
+    # Elder production, fixed 2026-09-02 alongside its live twin in
+    # _park_news -- see that comment. "Shown by the inventory" never held
+    # up: the item lands as a bare count indistinguishable from something
+    # dug up, with nothing naming who made it, where, or when.
+    produced = pop("_offline_production")
+    if produced:
+        summary = tff_engine.summarize_production(produced)
+        if summary:
+            lines.append(_say(
+                "elders_produced_offline",
+                "While you were away, elders produced: {summary}.",
+                summary=summary))
+
+    # Keys we deliberately don't report on, popped so they can't pile up in
+    # the save: friendships (quiet by design), cleared nursing tethers
+    # (plumbing, not news).
     # `_offline_breeding` is no longer here: it carried the litters born while
     # you were away and was thrown out with the plumbing. It is popped and
     # reported alongside the other births, above.
-    for _quiet in ("_offline_friends", "_offline_production",
-                   "_offline_dep_cleared"):
+    for _quiet in ("_offline_friends", "_offline_dep_cleared"):
         pop(_quiet)
 
     if not lines:

@@ -339,7 +339,7 @@ def tick_world(state, now, timescale=1.0):
     # GUI runs it too; it's the den's exit door.) The result carries what
     # happened so the feed can SPEAK it (arrivals alone can't say "keep one").
     den_res = _safe(lambda: E.den_homecoming_pass(state, now=now))
-    _safe(lambda: E.elder_production_pass(state, now=now))
+    produced = _safe(lambda: E.elder_production_pass(state, now=now))
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
     lines = _life_feed_lines(new_pairs, new_stages, new_friends)
@@ -348,6 +348,11 @@ def tick_world(state, now, timescale=1.0):
     lines.extend(_safe(lambda: _need_feed_lines(state)) or [])
     if den_res:
         lines.extend(_den_feed_lines(state, den_res))
+    if produced:
+        summary = E.summarize_production(produced)
+        if summary:
+            lines.append(A.format_announcement(
+                "elders_produced", summary=summary))
     return lines
 
 
