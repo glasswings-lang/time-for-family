@@ -332,17 +332,25 @@ not a maintainer's to decide.** Recorded here so it doesn't get lost.
   reproduce in 14+ runs afterwards. Creature names are randomly sampled, so a
   name colliding with group vocabulary is the likely cause — a known hazard
   here. Not fixed, not forgotten.
-- **Nothing covers the growth-pace path.** A bug was introduced there during
-  this session and every test still passed; it was caught by checking the
-  numbers by hand. Worth a smoke.
-- Solo play can't save a room nickname — `remember X as Y` is a shared-park
-  feature. It now points at `rooms.txt` instead of dead-ending, but the
-  asymmetry remains. **Diagnosed 2026-07-28:** `handle_remember()` is called
-  only from `tff_client.py` / `tff_server.py`; `tff_play.py` never calls it, and
-  that missing call site is the whole bug. It writes a per-player JSON alias
-  store, NOT `rooms.txt` — so it is not the same feature as areas and must
-  not be merged with it (a nickname is private to one player; an area is
-  park-wide).
+- **The growth-pace path had no cover.** A bug was introduced there once and
+  every test still passed; it was caught by checking the numbers by hand.
+  Partly answered since: `dev/age_in_your_hours_smoke.py` drives real paces
+  and asserts what an age PRINTS as, and `dev/settings_smoke.py` asserts the
+  dial lands on the save. **Not verified: the maturation maths itself** — that
+  a pace change moves when a creature actually grows up, rather than only how
+  its age reads. Check before trusting this line either way.
+- ~~Solo play can't save a room nickname.~~ **FIXED, and this note was stale
+  for weeks after it was.** The missing call site diagnosed on 2026-07-28 now
+  exists: `tff_play_going._room_nicknames_around()` does all three halves for
+  a solo turn (store a `remember`, rewrite your names in, rewrite them back
+  out), and the server passes `aliases=False` so it stays out of the way.
+  Covered by `dev/solo_hears_it_smoke.py`, under "your own name for a room,
+  with no server anywhere": remember it, walk to it by that name, list what
+  you taught. Still true and still worth keeping: a nickname is private to one
+  player and lives in a JSON store, an area is park-wide and lives in
+  `rooms.txt` — they must not be merged.
+  **Checked 2026-09-02 by a session that came here looking for the easiest
+  open job and found it already done.**
 - An alternative spelling of a room name doesn't resolve. `rooms.txt` fixes it
   without code, which is a good example of why that file exists.
 - **`phrasings.txt` has TWO readers and TWO shipped lists (found 2026-08-31).**
