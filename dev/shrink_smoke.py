@@ -121,9 +121,38 @@ def main():
 
     # ---- 4. every line is the player's ----------------------------------
     for key in ("shrink_which_room", "shrink_not_smaller", "shrink_occupied",
-                "shrink_done", "shrink_done_snug"):
+                "shrink_done", "shrink_done_snug", "shrink_refund"):
         check(key in A.DEFAULT_ANNOUNCEMENTS and key in A._ANNOUNCEMENT_DOCS,
               "'%s' is shipped and documented" % key)
+
+    # ---- 4b. shrinking a room you actually bought space for gives it back -
+    # A room built plainly (as `park()` does above) has no purchase on
+    # record, so shrinking it refunds nothing -- there is nothing to give
+    # back. A room grown through the real `expand` command should get the
+    # materials back when that growth is undone. This was a real bug, not a
+    # hypothetical: shrink used to take space for free and give nothing
+    # back, which quietly cost a player materials they'd earned.
+    save4 = write(park(fish=2, slots=2))
+    st4 = json.loads(pathlib.Path(save4).read_text(encoding="utf-8"))
+    st4["inventory"] = {"common": {"twig": 50}, "uncommon": {},
+                         "objects": {}, "treasures": {}}
+    pathlib.Path(save4).write_text(json.dumps(st4), encoding="utf-8")
+    P.command(save4, "expand the fish tank by 3", who="T")
+    check(slots_of(save4) == 5, "expand grew the room to bootstrap the test",
+          slots_of(save4))
+    before_twigs = json.loads(
+        pathlib.Path(save4).read_text(encoding="utf-8")
+    )["inventory"]["common"].get("twig", 0)
+    r = P.command(save4, "shrink the fish tank by 3", who="T")
+    check(slots_of(save4) == 2, "shrink took the bought slots back off",
+          slots_of(save4))
+    after_twigs = json.loads(
+        pathlib.Path(save4).read_text(encoding="utf-8")
+    )["inventory"]["common"].get("twig", 0)
+    check(after_twigs > before_twigs,
+          "...and the twigs spent on them came back",
+          "before=%d after=%d" % (before_twigs, after_twigs))
+    check("get back" in r.lower(), "...and the reply says so", r[:120])
 
     # ---- 5. and it actually changes how much care the room wants ---------
     st = park(fish=6, slots=200)

@@ -1749,9 +1749,11 @@ DEFAULT_ANNOUNCEMENTS = {
     "shrink_occupied":
         "{room} has {living} living in it, so it can't go below that. Move "
         "some of them somewhere else first.",
-    "shrink_done": "{room} is down to {count} spaces.",
+    "shrink_done": "{room} is down to {count} spaces.{refund}",
     "shrink_done_snug":
-        "{room} is down to {count} - just enough for everyone living there.",
+        "{room} is down to {count} - just enough for everyone living there."
+        "{refund}",
+    "shrink_refund": " You get back: {names}.",
     # A room with more ready pairs than one turn can settle. NOT a cap and not
     # a refusal: every one of those litters is still coming, delivered by the
     # world a batch at a time so the park stays answerable meanwhile.
@@ -2110,8 +2112,13 @@ _ANNOUNCEMENT_DOCS = {
     "shrink_not_smaller": "{room} = the room; {count} = the size it already is",
     "shrink_occupied":
         "{room} = the room; {living} = how many live there (the floor)",
-    "shrink_done": "{room} = the room; {count} = its new size",
-    "shrink_done_snug": "{room} = the room; {count} = its new size",
+    "shrink_done":
+        "{room} = the room; {count} = its new size; {refund} = a refund "
+        "note, or empty",
+    "shrink_done_snug":
+        "{room} = the room; {count} = its new size; {refund} = a refund "
+        "note, or empty",
+    "shrink_refund": "{names} = the items handed back, e.g. '3 twigs'",
     "breed_room_nesting":
         "{count} = pairs still waiting their turn; {room} = the room",
     "area_set_done": "{room} = the room; {area} = the area it's now in",

@@ -275,6 +275,11 @@ def _expand_with_collectible(state, save_path, target, wanted, section,
         if consumed is None:
             break
         new_total = tff_engine.expand_room_slots(state, target["id"], 1)
+        target.setdefault("slot_spend", []).append({
+            "kind": section,
+            "name": consumed.get("name", pick),
+            "description": consumed.get("description", ""),
+        })
         spent.append(consumed.get("name", pick))
     if not spent:
         return _say("expand_collectible_gone",
@@ -309,6 +314,45 @@ def _expand_with_collectible(state, save_path, target, wanted, section,
         label=label, names=_spent_summary(spent, label), short=short)
 
 
+def _refund_slots(state, target, count):
+    """Give back what was spent on the last `count` slots added by `expand`.
+
+    Reads `target["slot_spend"]`, one entry per slot bought, popping from the
+    end -- shrinking gives back the most recently bought slots first, the same
+    order a person would think to undo them in. A room whose slots predate
+    this tracking (or were never bought via expand -- the room's starting
+    size) simply has nothing to pop, and nothing is refunded for those; there
+    is no cost on record to give back.
+
+    Returns a list of {"name", "count"} refunded, for the reply to name.
+    """
+    history = target.get("slot_spend") or []
+    take = min(count, len(history))
+    if take <= 0:
+        return []
+    refunded, by_name = [], {}
+    inventory = state.setdefault("inventory", {})
+    for _ in range(take):
+        entry = history.pop()
+        if entry.get("kind") == "common":
+            section = inventory.setdefault("common", {})
+            for name, n in (entry.get("items") or {}).items():
+                section[name] = section.get(name, 0) + n
+                by_name[name] = by_name.get(name, 0) + n
+        else:
+            section_key = entry.get("kind", "treasures")
+            section = inventory.setdefault(section_key, {})
+            name = entry.get("name")
+            if not name:
+                continue
+            slot = section.setdefault(
+                name, {"count": 0, "description": entry.get("description", "")})
+            slot["count"] = slot.get("count", 0) + 1
+            by_name[name] = by_name.get(name, 0) + 1
+    refunded = [{"name": n, "count": c} for n, c in by_name.items()]
+    return refunded
+
+
 def shrink(save_path, room, by=1, to=None):
     """Take spaces back out of a room. 'shrink the fish tank to 100'.
 
@@ -317,8 +361,10 @@ def shrink(save_path, room, by=1, to=None):
     and stopped being liveable once how often a room needs tending started
     depending on how full it is.
 
-    No cost and no refund. Giving space back isn't something to charge for, and
-    paying for it would make an expand/shrink loop worth farming.
+    Refunds what was spent on the slots being removed, most-recently-bought
+    first (see `_refund_slots`). This wasn't always true -- an earlier version
+    took space back for free and gave nothing back, which quietly cost a
+    player materials they'd earned. Fixed 2026-09-01.
     """
     state = _load(save_path)
     if not (room or "").strip():
@@ -345,14 +391,23 @@ def shrink(save_path, room, by=1, to=None):
     if new_count is None:
         return _say("miss_room_simple",
                     "There's no room called '{token}'.", token=room)
+    refunded = _refund_slots(state, target, before - new_count)
     _save(state)
+    refund_note = ""
+    if refunded:
+        names = _join_readable(
+            ["%s%s" % (r["name"], "s" if r["count"] > 1 else "")
+             for r in refunded])
+        refund_note = _say("shrink_refund", " You get back: {names}.",
+                            names=names)
     if new_count == living and new_count < before:
         return _say("shrink_done_snug",
                     "{room} is down to {count} - just enough for everyone "
-                    "living there.", room=target["name"], count=new_count)
+                    "living there.{refund}", room=target["name"],
+                    count=new_count, refund=refund_note)
     return _say("shrink_done",
-                "{room} is down to {count} spaces.",
-                room=target["name"], count=new_count)
+                "{room} is down to {count} spaces.{refund}",
+                room=target["name"], count=new_count, refund=refund_note)
 
 
 def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
@@ -563,8 +618,11 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
     for _ in range(by):
         if tff_engine.recipe_shortfall(state, {"_any_common": cost}):
             break
-        tff_engine.deduct_recipe(state, {"_any_common": cost})
+        taken = tff_engine.deduct_recipe(state, {"_any_common": cost})
         new_count = tff_engine.expand_room_slots(state, target["id"])
+        target.setdefault("slot_spend", []).append({
+            "kind": "common", "items": taken or {},
+        })
         added += 1
     if added == 0:
         # Name the other two ways to pay. Someone out of commons but holding a
