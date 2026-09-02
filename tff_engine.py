@@ -3132,13 +3132,47 @@ def reconcile_room_meters(room):
     return added, removed
 
 
+def _keep_unreadable_save(path):
+    """Copy a save we could not PARSE somewhere safe, and hand back its name.
+
+    Best-effort, and deliberately shaped like `_backup_before_reset`: a copy
+    that fails must never stop the park opening, so a copy problem costs the
+    copy, not the park. Stamped with the time, because a park that fails to
+    load once usually fails again and a fixed name would overwrite the first
+    copy -- and the FIRST one is the park worth having back.
+    """
+    try:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        dst = path.with_name("%s.unreadable-%s.bak" % (path.name, stamp))
+        shutil.copy2(str(path), str(dst))
+        return dst.name
+    except OSError:
+        return ""
+
+
 def load_state():
     if STATE_FILE.exists():
         try:
             with open(STATE_FILE, "r", encoding="utf-8") as f:
                 state = json.load(f)
         except (OSError, json.JSONDecodeError):
+            # A park we cannot READ is not a park to throw away. This used to
+            # fall straight through to new_state(), and the next save -- the
+            # hosted heartbeat's, five seconds later -- wrote that empty park
+            # over the original. It cost a real keeper twelve rooms and about
+            # 145 animals on 2026-09-02, silently, with nobody typing.
+            #
+            # `reset` is the one command playing on cannot undo and it takes a
+            # copy first; its docstring says why, and it applies with more
+            # force here, because reset at least ASKS. Keep the bytes, then
+            # carry on: a corrupt file must not brick the park either.
+            kept = _keep_unreadable_save(STATE_FILE)
             state = new_state()
+            if kept:
+                # Carried on the state so a caller can SAY it happened rather
+                # than leaving the player to notice an empty park by
+                # themselves. dev/unreadable_save_smoke.py holds all of this.
+                state["_unreadable_backup"] = kept
     else:
         state = new_state()
     state.setdefault("village", [])
