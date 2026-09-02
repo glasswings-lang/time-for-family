@@ -109,6 +109,14 @@ For a session working on the code:
 - **`placing-things.md`** — relations, not directions. How a room gets a real
   description: things placed on/under/beside each other, fuzzy words stored but
   never interpreted, and why that needs no geometry at all.
+- **`silent-announcements-audit.md`** — **live checklist, read before touching
+  any orphaned announcement.** Three real bugs found 2026-09-02 by checking
+  every message `orphan_messages_smoke.py` flags individually instead of
+  category-guessing: things fully computed and then silently thrown away
+  (wild emigration never fired at all; elder production and an expecting-
+  room warning were computed and discarded). 13 keys still unchecked as of
+  this writing — don't mark one safe without checking it the way this file
+  says to.
 - **`the-next-big-pieces.md`** — what is queued, with the reasoning.
 - **`parks-anyone-can-host.md`** — the hosting horizon and the security first.
 
