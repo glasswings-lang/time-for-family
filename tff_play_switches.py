@@ -34,7 +34,8 @@ from tff_play_settings import _apply_setting
 # import time, so anything that later swaps the engine's function is invisible
 # here and this module quietly calls the old one.
 
-__all__ = ["mute", "_onoff_target", "_simple_target_verbs", "_learn_mute_word"]
+__all__ = ["mute", "_onoff_target", "_simple_target_verbs", "_learn_mute_word",
+           "pause_time", "resume_time"]
 
 
 def _learn_mute_word(word, key):
@@ -163,3 +164,36 @@ def mute(save_path, target, who="", quiet=True):
     else:
         value = 0 if quiet else 1
     return _apply_setting(save_path, key, value, who)
+
+
+def pause_time(save_path, who=""):
+    """Stop the park's clock. Nobody ages, no meter drains, nobody breeds,
+    autobreed and the away-report both go quiet, until 'resume'.
+
+    A different shape from `mute`: those zero a SETTING (a dial, still
+    ticking at 0). This flips one flag that both clocks -- tff_engine's
+    apply_elapsed_time and the server's tick_world -- check and agree to
+    skip, the same way decay_creature_needs is one shared function rather
+    than two copies that could drift. See both for the actual mechanism.
+    """
+    state = _load(save_path)
+    if state.get("time_paused"):
+        return _say("time_already_paused", "Already paused.")
+    state["time_paused"] = True
+    _save(state)
+    return _say("time_paused",
+                "Time is paused. Nothing ages, drains, or breeds until "
+                "you say 'resume'.")
+
+
+def resume_time(save_path, who=""):
+    """Start the park's clock again. The paused stretch is never replayed
+    as a catch-up window -- both tick functions advance last_tick to now
+    the moment they see the pause, so there's nothing to catch up on."""
+    state = _load(save_path)
+    if not state.get("time_paused"):
+        return _say("time_already_running", "Time's already running.")
+    state["time_paused"] = False
+    state["last_tick"] = tff_engine.time.time()
+    _save(state)
+    return _say("time_resumed", "Time is moving again.")

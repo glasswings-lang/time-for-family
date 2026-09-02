@@ -2691,6 +2691,12 @@ def _run_command(save_path, text, who=""):
     if _g == "shrink":
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return shrink(save_path, room_str, by=by, to=to)
+    if _g == "remove_room":
+        return remove(save_path, _strip_lead(rest, ("the", "room")), who=who)
+    if _g == "pause_time":
+        return pause_time(save_path, who=who)
+    if _g == "resume_time":
+        return resume_time(save_path, who=who)
     if _g == "list":
         return list_group(save_path, rest, who)
     # Browse the adoptable animals by letter: 'animals', 'animals c', 'species g'.

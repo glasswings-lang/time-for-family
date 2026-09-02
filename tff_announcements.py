@@ -41,8 +41,12 @@ DEFAULT_ANNOUNCEMENTS = {
     "reset_done":
         "Your park has been reset - it's empty now. Say 'adopt <species>' to "
         "begin again.",
-    "time_paused": "Time paused.",
-    "time_resumed": "Time resumed.",
+    "time_paused":
+        "Time is paused. Nothing ages, drains, or breeds until you say "
+        "'resume'.",
+    "time_resumed": "Time is moving again.",
+    "time_already_paused": "Already paused.",
+    "time_already_running": "Time's already running.",
     "sounds_muted": "Sounds muted.",
     "sounds_unmuted": "Sounds unmuted.",
     "auto_breeding_off": "Auto-breeding off.",
@@ -1754,6 +1758,11 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room} is down to {count} - just enough for everyone living there."
         "{refund}",
     "shrink_refund": " You get back: {names}.",
+    "remove_which_room": "Remove which room? Say 'remove <room>'.",
+    "remove_occupied":
+        "{room} has {living} living in it, so it can't be removed. Move "
+        "them somewhere else first.",
+    "remove_done": "{room} is gone. You get back: {names}.",
     # A room with more ready pairs than one turn can settle. NOT a cap and not
     # a refusal: every one of those litters is still coming, delivered by the
     # world a batch at a time so the park stays answerable meanwhile.
@@ -2119,6 +2128,11 @@ _ANNOUNCEMENT_DOCS = {
         "{room} = the room; {count} = its new size; {refund} = a refund "
         "note, or empty",
     "shrink_refund": "{names} = the items handed back, e.g. '3 twigs'",
+    "remove_which_room": "(no placeholders)",
+    "remove_occupied":
+        "{room} = the room; {living} = how many live there",
+    "remove_done":
+        "{room} = the room; {names} = everything handed back, or 'nothing'",
     "breed_room_nesting":
         "{count} = pairs still waiting their turn; {room} = the room",
     "area_set_done": "{room} = the room; {area} = the area it's now in",
@@ -2663,6 +2677,8 @@ _ANNOUNCEMENT_DOCS = {
                   "failed). A backup problem never stops the reset.",
     "time_paused": "(no placeholders)",
     "time_resumed": "(no placeholders)",
+    "time_already_paused": "(no placeholders)",
+    "time_already_running": "(no placeholders)",
     "sounds_muted": "(no placeholders)",
     "sounds_unmuted": "(no placeholders)",
     "auto_breeding_off": "(no placeholders)",

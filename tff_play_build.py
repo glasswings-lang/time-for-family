@@ -61,7 +61,7 @@ from tff_play_who import (_did_you_mean_room, _near_rooms, _read_one,
 # invisible here and this module quietly calls the old one.
 
 __all__ = [
-    "build", "expand", "shrink",
+    "build", "expand", "shrink", "remove",
     "_parse_build", "_expand_with_collectible", "_expand_every_room",
     "_pick_collectible", "_collectible_choices", "_spent_summary",
     "_refund_slots",
@@ -126,6 +126,12 @@ def build(save_path, room_type, name="", who=""):
                     "Couldn't build the {type_name} - something was "
                     "missing at the last moment.",
                     type_name=type_spec.get("name", tid))
+    # Remembered so `remove` can refund the exact treasure later -- the rest
+    # of the recipe is read fresh from the type at removal time (it's data,
+    # not something that needs recording per-room), but WHICH treasure was
+    # spent is a per-build choice with no other record of it.
+    if treasure_name:
+        room["build_treasure"] = treasure_name
     _save(state)
     compat = ", ".join(_species_word(s) for s in tff_engine.room_type_compatible_species(tid))
     return _say("build_success",
@@ -354,6 +360,70 @@ def _refund_slots(state, target, count):
     return refunded
 
 
+def remove(save_path, room, who=""):
+    """Remove a room entirely -- 'remove the old aviary'.
+
+    Refuses if anyone lives there; removing a room can never evict a
+    creature. Empty it first with 'move <creature> to <another room>'.
+
+    Refunds two things back into your inventory: the room type's own build
+    recipe, read fresh from the type (data, not something recorded per-room
+    -- that recipe was never going to move) plus whichever treasure was
+    spent on it, if any (that one IS recorded, on `build_treasure`, since
+    which specific treasure got spent is a per-build choice nothing else
+    remembers); and every slot bought on top of the starting size via
+    `expand`, through the same `_refund_slots` machinery `shrink` uses.
+
+    2026-09-02: "remove", not "delete" -- there's nothing to delete in this
+    game, only things to take apart and get the materials back from, same
+    as everything else here.
+    """
+    state = _load(save_path)
+    if not (room or "").strip():
+        return _say("remove_which_room",
+                    "Remove which room? Say 'remove <room>'.")
+    target = _resolve_room(state, room)
+    if target is None:
+        return _say("miss_room_simple",
+                    "There's no room called '{token}'.", token=room)
+    living = len(target.get("creatures") or [])
+    if living:
+        return _say("remove_occupied",
+                    "{room} has {living} living in it, so it can't be "
+                    "removed. Move them somewhere else first.",
+                    room=target["name"], living=living)
+    type_spec = ROOM_TYPES.get(target.get("type"), {})
+    recipe = tff_engine.get_room_recipe(type_spec)
+    inventory = state.setdefault("inventory", {})
+    refunded = {}
+    for name, n in recipe.items():
+        if name == "_any_common":
+            section, item_name = "common", "materials"
+        else:
+            section = ("uncommon" if name in tff_engine.ITEMS_UNCOMMON
+                        else "common")
+            item_name = name
+        bucket = inventory.setdefault(section, {})
+        bucket[item_name] = bucket.get(item_name, 0) + n
+        refunded[item_name] = refunded.get(item_name, 0) + n
+    treasure_name = target.get("build_treasure")
+    if treasure_name:
+        tsec = inventory.setdefault("treasures", {})
+        slot = tsec.setdefault(treasure_name, {"count": 0, "description": ""})
+        slot["count"] = slot.get("count", 0) + 1
+        refunded[treasure_name] = refunded.get(treasure_name, 0) + 1
+    for r in _refund_slots(state, target, len(target.get("slot_spend") or [])):
+        refunded[r["name"]] = refunded.get(r["name"], 0) + r["count"]
+    state["rooms"] = [r for r in state["rooms"] if r["id"] != target["id"]]
+    _save(state)
+    names = _join_readable(
+        ["%s %s" % (c, tff_engine.pluralize(n, c))
+         for n, c in sorted(refunded.items())])
+    return _say("remove_done",
+                "{room} is gone. You get back: {names}.",
+                room=target["name"], names=names or "nothing")
+
+
 def shrink(save_path, room, by=1, to=None):
     """Take spaces back out of a room. 'shrink the fish tank to 100'.
 
@@ -397,7 +467,7 @@ def shrink(save_path, room, by=1, to=None):
     refund_note = ""
     if refunded:
         names = _join_readable(
-            ["%s%s" % (r["name"], "s" if r["count"] > 1 else "")
+            ["%s %s" % (r["count"], tff_engine.pluralize(r["name"], r["count"]))
              for r in refunded])
         refund_note = _say("shrink_refund", " You get back: {names}.",
                             names=names)

@@ -471,6 +471,11 @@ VERB_GROUPS = {
     "rename": ("rename", "renames"),
     "expand": ("expand", "enlarge", "grow"),
     "shrink": ("shrink", "shrinks", "shrinking", "downsize", "reduce"),
+    # Taking a whole room apart and getting its materials back -- 'remove',
+    # deliberately not 'delete': there's nothing to delete in this game,
+    # only things to take apart. See tff_play_build.remove.
+    "remove_room": ("remove", "removes", "removing", "dismantle",
+                     "dismantles", "dismantling", "raze", "razes"),
     "list": ("list", "lists", "show", "shows", "showing"),
     "convert": ("convert", "converts", "retype", "retypes"),
     "change": ("change", "changes", "turn", "turns", "switch", "switches"),
@@ -478,6 +483,10 @@ VERB_GROUPS = {
              "modify", "modifies", "alter", "alters", "update", "updates",
              "fix", "fixes", "revise", "revises", "redo"),
     "autobreed": ("autobreed", "auto-breed", "autobreeding"),
+    "pause_time": ("pause", "pauses", "pausing", "freeze", "freezes",
+                    "freezing"),
+    "resume_time": ("resume", "resumes", "resuming", "unpause", "unpauses",
+                     "unpausing", "unfreeze", "unfreezes", "unfreezing"),
     "tidy": ("tidy", "tidies", "tidied", "untangle", "untangles"),
     # Giving a dug-up thing to a creature. A gift is permanent and remembers
     # who it came from, so this is care that doesn't drain away.

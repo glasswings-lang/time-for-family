@@ -233,6 +233,12 @@ def tick_world(state, now, timescale=1.0):
     leave, keep one?" prompt) so world events that happen offscreen aren't SILENT
     -- the fix for 'everything happens outside the window and NVDA never hears
     it'."""
+    if state.get("time_paused"):
+        # Same rule as apply_elapsed_time: the clock doesn't run while
+        # paused, and last_tick still moves so the paused stretch is never
+        # replayed as a catch-up window on resume. Two clocks, one rule.
+        state["last_tick"] = now
+        return []
     last = state.get("last_tick", now)
     delta = max(0.0, now - last) * max(0.0, timescale)
     # Cap a single beat's advance (48 game-hours) so a stale last_tick -- the

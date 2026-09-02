@@ -29,7 +29,7 @@ from it or a ratchet number here stops matching the code.
 - `dev/question_forms_smoke.py` — politeness words and normalisation.
 - `dev/announcement_drift_smoke.py` — the top-up/refresh paths, and that a multi-line message survives the round trip. One entry is ONE line of `announcements.txt`.
 - `dev/launcher_smoke.py` — `play.pyw` builds and each mode shows only its own fields.
-- `dev/orphan_messages_smoke.py` — messages the game can no longer SAY. RATCHET: `ALLOWED_ORPHANS` is **48** of 642, and may only go DOWN.
+- `dev/orphan_messages_smoke.py` — messages the game can no longer SAY. RATCHET: `ALLOWED_ORPHANS` is **46** of 703, and may only go DOWN.
 - `dev/announcement_registry_smoke.py` — every `_say` key is shipped and documented, or it never reaches `announcements.txt`. RATCHET: must stay at **0**.
 - `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **71**, and may only go DOWN. Don't narrow the scan to lower it.
 - `dev/lonely_absence_smoke.py` — an absence check that travels alone can't tell 'correct' from 'nothing happened'. RATCHET: **0** — a rule now, not a ratchet.
@@ -187,7 +187,7 @@ cannot be loosened without the change showing up in this file too.
 
 | constant | value | where | what it counts |
 |---|---|---|---|
-| `ALLOWED_ORPHANS` | **48** | `dev/orphan_messages_smoke.py` | messages the game can no longer SAY (of 642). May only go DOWN. |
+| `ALLOWED_ORPHANS` | **46** | `dev/orphan_messages_smoke.py` | messages the game can no longer SAY (of 703). May only go DOWN. |
 | `MAX_GUESSING` | **10** | `dev/raw_phrase_smoke.py` | verbs that guess for themselves what a word means. May only go DOWN. |
 | `MAX_HARDCODED` | **71** | `dev/hardcoded_sentences_smoke.py` | whole SENTENCES nobody can reword. May only go DOWN, and never by narrowing the scan. |
 | `MAX_LEAKS` | **2** | `dev/verb_leak_smoke.py` | verb names written into code instead of read from the verb table. |
@@ -275,7 +275,7 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/nickname_shadow_smoke.py` | A name you invented must never shadow a room the park actually has. |
 | `dev/one_reader_smoke.py` | One reader, and it gives the same answers the hand-written ones did. |
 | `dev/open_room_smoke.py` | A room type nobody claims yet is OPEN, not a cat room. |
-| `dev/orphan_messages_smoke.py` | A RATCHET on messages the game can no longer say (`ALLOWED_ORPHANS` **48**) |
+| `dev/orphan_messages_smoke.py` | A RATCHET on messages the game can no longer say (`ALLOWED_ORPHANS` **46**) |
 | `dev/parser_smoke.py` | Unit smoke for tff_parse -- the scoped parser core (P4), tested in isolation. |
 | `dev/petting_is_a_need_smoke.py` | Petting is a need like any other -- the gate step of the needs work. |
 | `dev/phrase_markers_smoke.py` | One readable line can stand for a whole family of questions. |
@@ -305,6 +305,7 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/settings_smoke.py` | The park's dials can be read and turned by typing. |
 | `dev/shipped_questions_smoke.py` | The game's own ways of asking are in the file too, not just yours. |
 | `dev/shrink_smoke.py` | A room can get smaller again. |
+| `dev/remove_and_pause_smoke.py` | Removing a room refunds what it cost (build recipe + slot spend); pausing genuinely stops decay and resume doesn't dump the paused stretch as a lump catch-up. |
 | `dev/small_words_smoke.py` | The last of the little word lists that had no file. |
 | `dev/solo_hears_it_smoke.py` | Playing alone hears what playing together hears. |
 | `dev/species_author_smoke.py` | Headless test of "describe a critter" — making a new species without wx. |

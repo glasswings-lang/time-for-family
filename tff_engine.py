@@ -3536,6 +3536,15 @@ def room_meter_load(room, meter_key, counts=None):
 
 def apply_elapsed_time(state):
     now = time.time()
+    if state.get("time_paused"):
+        # The clock doesn't run while paused -- advance last_tick anyway so
+        # the paused stretch is never replayed as a catch-up window on
+        # resume. Same shape as tick_world's own delta<=0 early return;
+        # this is the second of the two clocks (see decay_creature_needs)
+        # and it has to agree with the first, not almost agree.
+        state["last_tick"] = now
+        state["_offline_elapsed"] = 0.0
+        return
     elapsed = max(0.0, now - state.get("last_tick", now))
     # How long the player was actually gone, recorded so the catch-up report can
     # tell an absence from an ordinary tick. Pairs can ripen during a two-second
