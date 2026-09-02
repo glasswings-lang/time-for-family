@@ -1,0 +1,103 @@
+"""object_engine_smoke -- the first slice of `files all the way down`.
+
+See docs/design/files-all-the-way-down.md. This proves the five-word engine
+(has/set/clear/is/change) against a real object file
+(park_words/objects/laser pointer.txt), played as real turns:
+
+  turn it off (it already is) -> try to play -> told no -> turn it on ->
+  play -> told yes -> turn it off -> play -> told no again.
+
+Not wired into typed sentences yet -- that's the next slice, not this one.
+This proves the engine itself: read the file, check a condition, apply an
+effect, say the right thing, every time, in order.
+
+Run from the project root:   python dev/object_engine_smoke.py
+Sandboxed. Exit 0 = clean.
+"""
+
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "dev"))
+import _sandbox  # noqa: E402
+_sandbox.install()
+
+import tff_objects as O  # noqa: E402
+
+_failures = []
+
+
+def check(ok, label, got=""):
+    print(("  PASS  " if ok else "  FAIL  ") + label
+          + (f"  (got: {got!r})" if got and not ok else ""))
+    if not ok:
+        _failures.append(label)
+
+
+def main():
+    path = ROOT / "park_words" / "objects" / "laser pointer.txt"
+    kind = O.read_object(path.read_text(encoding="utf-8"))
+
+    check(kind is not None, "the file reads at all")
+    check(kind.name == "laser pointer", "the object's name came through",
+          kind.name)
+    check("lazer pointer" in kind.names,
+          "the misspelling is a real alt-name, not lost", kind.names)
+    check(len(kind.verbs) == 4, "all four verb entries loaded",
+          len(kind.verbs))
+
+    instance = {}   # a brand-new pointer: no flags set, so 'has on' is false
+
+    # ---- try to play it off -----------------------------------------------
+    ok, say = O.try_verb(kind, instance, "play")
+    check(ok, "'play' matched a verb even though it's off")
+    check("haven't turned it on" in say, "...and said the off-line", say)
+    check(not O.has(instance, "on"), "...and it's still off", instance)
+
+    # ---- turn it on ---------------------------------------------------------
+    ok, say = O.try_verb(kind, instance, "turn on")
+    check(ok, "'turn on' matched")
+    check("Click" in say and "appears" in say, "...and said the on-line", say)
+    check(O.has(instance, "on"), "...and the instance is actually on now",
+          instance)
+
+    # ---- play it on ---------------------------------------------------------
+    ok, say = O.try_verb(kind, instance, "play")
+    check(ok, "'play' matched now that it's on")
+    check("chases the dot" in say, "...and said the real play-line", say)
+    check(O.has(instance, "on"), "...and playing didn't turn it off",
+          instance)
+
+    # ---- turn it off again, and play refuses again -------------------------
+    ok, say = O.try_verb(kind, instance, "turn off")
+    check(ok and "gone" in say, "'turn off' matched and said so", say)
+    ok, say = O.try_verb(kind, instance, "play")
+    check("haven't turned it on" in say,
+          "...and 'play' refuses again, same as the very first try", say)
+
+    # ---- a verb the object doesn't know at all ------------------------------
+    ok, say = O.try_verb(kind, instance, "eat")
+    check(not ok and say == "",
+          "an unknown verb is a clean no, not a crash or a guess",
+          (ok, say))
+
+    # ---- a SECOND instance never shares state with the first ---------------
+    second = {}
+    ok, say = O.try_verb(kind, second, "play")
+    check("haven't turned it on" in say,
+          "a fresh instance starts off even though the first one was turned "
+          "on and off already -- kind and instance really are separate",
+          say)
+
+    print()
+    if _failures:
+        print("FAILED (%d): %s" % (len(_failures), ", ".join(_failures)))
+        return 1
+    print("object_engine_smoke: all good.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,153 @@
+"""The object engine: the first real slice of `files all the way down`.
+
+See docs/design/files-all-the-way-down.md -- especially "The five words,
+plainly" -- for the promise this module keeps. It has exactly five verbs,
+forever, and nothing here is allowed to do anything not on that list:
+
+    has X    -- does this object have X right now? yes/no.
+    set X    -- turn X on for this object.
+    clear X  -- turn X off for this object.
+    is X Y   -- does this object's X equal the word Y?
+    change X by N -- nudge a number. (not used yet; named so it's not a
+                     surprise the day something needs it.)
+
+This module reads an object's file (its KIND -- see "The kind and the thing
+itself are not the same object" in the design doc) and plays a verb against
+one INSTANCE of it (a plain dict of current state, e.g. {"on": True}).
+
+Pure, like tff_rules: no filesystem, no engine import. The caller reads the
+file and passes the text in; the caller owns the instance's state dict.
+"""
+
+import tff_rules
+
+__all__ = ["ObjectKind", "Verb", "read_object", "has", "set_flag",
+           "clear_flag", "check_condition", "apply_effect", "try_verb"]
+
+
+class Verb(object):
+    """One entry from an object's file: a verb word, the condition that
+    gates it ('when'), what it does ('do', may be empty -- some verbs only
+    speak), and what it says."""
+
+    __slots__ = ("word", "when", "do", "say")
+
+    def __init__(self, word, when, do, say):
+        self.word = word
+        self.when = when
+        self.do = do
+        self.say = say
+
+
+class ObjectKind(object):
+    """A parsed object file: its name(s) and the ordered list of verbs it
+    knows. Shared by every instance of this kind -- see the design doc's
+    kind-vs-instance section. Nothing here is per-instance."""
+
+    __slots__ = ("name", "names", "verbs")
+
+    def __init__(self, name, names, verbs):
+        self.name = name
+        self.names = names
+        self.verbs = verbs
+
+
+def read_object(text):
+    """Parse one object file into an ObjectKind, or None if it's empty.
+
+    The first block is the object's own name/names line; every block after
+    it is one verb entry. Two entries CAN share a verb word on purpose (see
+    'play' in laser pointer.txt) -- 'when' is what tells them apart, so
+    tff_rules.problems()'s duplicate-name check does not apply here and is
+    deliberately not used.
+    """
+    blocks = tff_rules.read_blocks(text)
+    if not blocks:
+        return None
+    meta = blocks[0]
+    names = [n.strip() for n in (meta.get("names") or meta.name).split(",")
+              if n.strip()]
+    verbs = []
+    for b in blocks[1:]:
+        verbs.append(Verb(
+            word=b.name.strip().lower(),
+            when=(b.get("when") or "").strip(),
+            do=(b.get("do") or "").strip(),
+            say=(b.get("say") or "").strip(),
+        ))
+    return ObjectKind(name=meta.name.strip(), names=names, verbs=verbs)
+
+
+# ---------------------------------------------------------------------------
+# The five words. Only has/set/clear are wired to a string form yet --
+# is/change get real syntax the day an object actually needs one, named here
+# so that day doesn't invent a sixth word by accident.
+# ---------------------------------------------------------------------------
+
+def has(state, flag):
+    """has X -- does this instance have X right now?"""
+    return bool(state.get(flag))
+
+
+def set_flag(state, flag):
+    """set X -- turn X on for this instance."""
+    state[flag] = True
+
+
+def clear_flag(state, flag):
+    """clear X -- turn X off for this instance."""
+    state.pop(flag, None)
+
+
+def check_condition(state, when):
+    """Evaluate a 'when' line. Empty means always true -- a verb with no
+    condition is always usable. 'not X' is has(X) negated; anything else is
+    has(X) as written. Never raises -- an unreadable condition is simply
+    false, the same promise tff_rules and hearthkeep's condition reader both
+    make, for the same reason: a typo in a file should not crash the park."""
+    when = (when or "").strip()
+    if not when:
+        return True
+    if when.lower().startswith("not "):
+        return not has(state, when[4:].strip())
+    return has(state, when)
+
+
+def apply_effect(state, do):
+    """Apply a 'do' line: 'set X' or 'clear X'. A blank 'do' is a no-op --
+    some verbs (like 'play') only ever speak."""
+    do = (do or "").strip()
+    if not do:
+        return
+    if do.lower().startswith("set "):
+        set_flag(state, do[4:].strip())
+    elif do.lower().startswith("clear "):
+        clear_flag(state, do[6:].strip())
+
+
+def try_verb(kind, state, word):
+    """Try a typed verb against one instance of a kind.
+
+    Returns (ok, say):
+      ok=True, say=the matching verb's line, and its effect has already
+        been applied to `state`.
+      ok=False, say="" when the object has no verb by that name at all --
+        the caller decides what to say (this is not a laser-pointer-only
+        answer, it's true of any object).
+
+    Walks the file's verbs IN ORDER and uses the first one whose word
+    matches and whose 'when' passes. laser pointer.txt relies on this order:
+    'play' when on comes before 'play' when not on, and only one of the two
+    can ever be true at once, so order never actually has to break a tie --
+    but if a future object's conditions overlap, first-in-file wins, same
+    as the rest of this project's phrase-matching.
+    """
+    word = (word or "").strip().lower()
+    for verb in kind.verbs:
+        if verb.word != word:
+            continue
+        if not check_condition(state, verb.when):
+            continue
+        apply_effect(state, verb.do)
+        return True, verb.say
+    return False, ""

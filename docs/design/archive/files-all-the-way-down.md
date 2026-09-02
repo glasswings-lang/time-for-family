@@ -1,5 +1,22 @@
 # Files all the way down
 
+> **ARCHIVED 2026-09-01, same night it was written. Read this box before
+> anything else on this page.** This is not the current plan, and nothing in
+> it should be built on or extended as-is. Late the same night, the keeper
+> caught two real problems with going straight from this doc to more spec:
+> tacking object-by-object detail onto an existing shape repeats the exact
+> "special case instead of one general rule" trap this whole idea exists to
+> avoid (found trying to write a garden object: the condition language here
+> can't say "and," so a second object would have needed Python just to
+> combine two checks) -- and more fundamentally, TFF's actual pieces (meters,
+> needs, objects, slots, time, breeding) have never been sorted by what kind
+> of thing each one IS. Building objects into a world whose own shape hasn't
+> been mapped yet was building on sand. **The next step is that map, done
+> deliberately before any more spec gets written -- not a return to this
+> document.** Kept here, not deleted, because the five-word engine idea and
+> the reasoning behind it are still probably right; what was premature was
+> proceeding straight to content on top of it.
+
 > **Who wrote this, and who it's for.** Claude wrote it, for the next Claude,
 > out of a conversation on 2026-09-01 with Sage and the keeper. The design and
 > the reason it matters are theirs and are quoted directly. **Nothing here is

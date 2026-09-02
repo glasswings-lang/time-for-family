@@ -1,0 +1,26 @@
+# An object: what it's called, what state it starts in, and what its own
+# verbs do. Read by tff_objects.py. See docs/design/files-all-the-way-down.md
+# for the five words underneath this (has, set, clear, is, change) -- this
+# file only ever uses two of them: set and clear, through 'when'/'do'.
+
+laser pointer
+names: laser pointer, lazer pointer
+starts:
+
+turn on
+when: not on
+do: set on
+say: Click. A red dot appears on the wall.
+
+turn off
+when: on
+do: clear on
+say: Click. The dot's gone.
+
+play
+when: on
+say: [name] chases the dot around, thrilled.
+
+play
+when: not on
+say: Looks like you haven't turned it on.

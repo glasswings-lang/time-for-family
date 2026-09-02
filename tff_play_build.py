@@ -64,6 +64,7 @@ __all__ = [
     "build", "expand", "shrink",
     "_parse_build", "_expand_with_collectible", "_expand_every_room",
     "_pick_collectible", "_collectible_choices", "_spent_summary",
+    "_refund_slots",
 ]
 
 
