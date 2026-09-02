@@ -193,20 +193,45 @@ def main():
           "and the room says WHERE it is, not just that it is there",
           view[-160:])
 
+    # An item whose OWN NAME contains a relation word -- "bell on a string" has
+    # an "on" in it. Chosen from what the dig actually turned up, not named
+    # here: hardcoding it made this smoke fail on a run that dug no such item,
+    # and then compare two later checks against the wrong reply. That is the
+    # THIRD time a check in this file has assumed a shape of the random haul
+    # instead of looking for one.
+    rels = ("on", "in", "under", "behind", "above", "below", "beside")
+    def with_relation_word(state):
+        for name in sorted(E.giftable_items(state)):
+            words = name.lower().split()
+            if any(r in words for r in rels) and len(words) > 2:
+                return name
+        return None
+    tricky = with_relation_word(t._load(save))
+    for _ in range(10):
+        if tricky:
+            break
+        t.command(save, "dig 400")
+        tricky = with_relation_word(t._load(save))
+    check(bool(tricky),
+          "test setup: an item whose own name contains a relation word",
+          sorted(E.giftable_items(t._load(save)))[:5])
+    if not tricky:
+        return 1
+
     # The lamps rule. An offer, never a refusal -- beside is always free.
-    taken = t.command(save, f"put the bell on a string on the {mat}")
+    taken = t.command(save, f"put the {tricky} on the {mat}")
     check("already got" in taken and "beside" in taken and mat in taken,
           "a full spot is an OFFER of somewhere else, not a refusal",
           taken[:150])
 
     # Your word, kept and said back. This is the both-ways rule for the new file.
-    beside = t.command(save, f"put the bell on a string next to the {mat}")
+    beside = t.command(save, f"put the {tricky} next to the {mat}")
     check("next to" in beside,
           "the relation comes back in the words you TYPED ('next to', not 'beside')",
           beside[:130])
 
     # An item name that contains a relation word must not be split in half.
-    check("bell on a string" in beside,
+    check(tricky in beside,
           "an item whose own name contains 'on' is not cut in two",
           beside[:130])
 
