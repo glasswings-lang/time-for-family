@@ -475,38 +475,36 @@ Much easier to get right before there are six people in the park than after.
 
 ---
 
-## Open, unconfirmed, and not to be forgotten: the hosted heartbeat may not
-## actually be ticking
+## SETTLED 2026-09-02: the hosted heartbeat IS ticking
 
-Found 2026-09-02, empirically, not theorized. A server was started with the
-default heartbeat (every 5 seconds) and left connected with nobody typing.
-The shared `/feed` never grew — checked twice, 15 real seconds apart, zero
-new entries. That would mean a hosted park says nothing on its own at all,
-contradicting `tick_world`'s whole purpose ("a HOSTED park lives whether or
-not anyone is issuing commands").
+The section that stood here was an open, unconfirmed worry that a hosted
+park might not be living between commands — which, if true, would have
+meant aging, meters, needs, pairing, friendships, the den and auto-breeding
+were all silently frozen on every shared park. It was right to write it
+down and right not to conclude it. It is now answered: **it ticks.**
 
-**But the `Heartbeat` thread class itself is not the problem** — the same
-code, run directly in a single ordinary foreground Python process with
-nothing unusual around it, worked exactly as documented: the thread stayed
-alive and the feed grew after 6 idle seconds, nobody typing.
+HOW IT WAS CHECKED, because the method is the point. The old note proposed
+watching `/feed` twice, 15 seconds apart, with nobody typing. That test was
+run — the count sat at 27 both times — **and it proves nothing.** The feed
+only grows when the park has something to SAY, so a quiet park and a dead
+one look exactly alike through it. It is the lonely-absence trap this
+project holds a ratchet at zero for, in a design note rather than a smoke.
 
-So the discrepancy is real, but its cause is unconfirmed. The server that
-failed to tick was started backgrounded (`&`) through an agent's sandboxed
-shell tooling, with output redirected to a file that never received the
-startup print lines it should have — itself a clue something about that
-specific launch was already unusual before the heartbeat was ever reached.
-The leading suspicion is that this is an artifact of *that* launch method,
-not a bug in the shipped game a keeper would hit running `play.pyw`
-normally — but that is a guess, not a finding, and guesses don't get to be
-treated as conclusions in this project.
+What answers it is a POSITIVE reading of the world moving: the heartbeat
+writes the save every beat, so `state["last_tick"]` must advance on its own.
+Read straight off `user_data/server_park.json` (no command typed, nothing
+imported, so no catch-up pass could have done the work instead):
 
-**Next session picking this up:** start the server the ordinary way (double-
-click `play.pyw`, host a park, or run `tff_server.py` directly in a normal
-terminal — not backgrounded through automation) and check `/feed` the same
-way, twice, 15 real seconds apart, nobody typing in between. If it moves on
-its own, this was a tooling artifact and this section can be deleted. If it
-doesn't, the heartbeat has a real bug and it's a serious one — it would mean
-every hosted-park feature this project has built on top of "the world lives
-without you" (aging, meters, needs, pairing, friendships, the den, auto-
-breeding, all `tick_world` handles) has been silently not running between
-commands, for every shared park, for as long as this has been broken.
+    last_tick        1788383398.6
+    15 seconds later 1788383413.6      -> moved by 15.0 seconds
+
+So the world advances with nobody at the keyboard. The earlier failure was
+an artifact of that one launch — backgrounded through an agent's sandboxed
+shell with output redirected, which had already swallowed the startup print
+lines. Note this park was ALSO started from automation (a detached hidden
+process), and ticked regardless, so the fault was narrower than "started by
+a tool" — it was that particular shell.
+
+The general lesson is worth more than the answer: **"nothing appeared" is
+not a reading.** Ask the world for a number that must change, and watch it
+change.

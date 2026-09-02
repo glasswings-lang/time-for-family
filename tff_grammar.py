@@ -25,9 +25,11 @@ they can read changes with it.
 WHAT IT IS AND ISN'T, TODAY
 ---------------------------
 Right now this table DESCRIBES the code. It does not yet DRIVE it -- the verbs
-still take raw text and resolve it themselves (dev/raw_phrase_smoke.py counts 41
-places). A description can drift out of true, so dev/grammar_sheet_smoke.py
-holds it honest in the two ways it can:
+still take raw text and resolve it themselves (dev/raw_phrase_smoke.py counts
+them; it was 41 when this was written and is 10 now, across 4 verbs, with 13
+converted -- read the smoke for the live figure rather than this sentence).
+A description can drift out of true, so dev/grammar_sheet_smoke.py holds it
+honest in the two ways it can:
 
   * every verb the game dispatches has a row here, and every row names a real
     verb -- so a new verb cannot be added without appearing on the sheet;
