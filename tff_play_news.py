@@ -77,7 +77,7 @@ __all__ = [
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
     "NEWS_SEP", "_NEWS_KEYS", "_AWAY_REPORT_MIN_SECONDS",
-    "_sanctuary_count", "_sanctuary_note",
+    "_sanctuary_count", "_sanctuary_note", "_expecting_no_room_lines",
 ]
 
 
@@ -458,6 +458,63 @@ def _meter_feed_lines(state):
         summary=_cap_names(["%s in %s" % (m, r) for m, r in names]))]
 
 
+def _expecting_no_room_lines(state, newly_warned):
+    """Feed lines for expecting pairs whose babies just lost their room.
+
+    `newly_warned` is tff_engine.check_expecting_room_space's return: expecting
+    records that just flipped from "fine" to "nowhere for the baby to go".
+    That function existed, fully built, with a docstring saying exactly this
+    was its purpose -- and had zero callers anywhere. Fixed 2026-09-02, wired
+    the same as elder production earlier the same night.
+
+    Named by parent, same as _expecting_view already does (find_parents_of),
+    not by the raw internal pair id the original announcement template used
+    -- 'Pair p1103 is expecting' is not a sentence a keeper who can't read
+    code should ever have to parse.
+    """
+    if not newly_warned:
+        return []
+    rooms_by_id = {r["id"]: r for r in state.get("rooms", [])}
+    rows = []
+    for rec in newly_warned:
+        room = rooms_by_id.get(rec.get("room_id"))
+        room_name = room.get("name", "a room") if room else "a room"
+        species = rec.get("species", "cat")
+        babies = rec.get("babies") or []
+        who = ""
+        if babies:
+            mother, father = tff_engine.find_parents_of(state, babies[0])
+            names = [c.get("name") for c in (mother, father)
+                     if c and c.get("name")]
+            if len(names) == 2:
+                who = _join_readable(names)
+        if not who:
+            who = "a %s pair" % _species_word(species)
+        gestation = ""
+        try:
+            due = rec.get("due_at")
+            left = int(due - time.time()) if due else 0
+            if left > 0:
+                gestation = " in %s" % (
+                    tff_engine.format_duration_human(left))
+        except (TypeError, ValueError):
+            gestation = ""
+        rows.append({
+            "who": who, "room_name": room_name,
+            "species_word": _species_word(species),
+            "litter_label": tff_engine.litter_label_for(rec),
+            "gestation": gestation,
+        })
+    if len(rows) == 1:
+        r = rows[0]
+        return [tff_announcements.format_announcement(
+            "expecting_no_room_one", **r)]
+    summary = _cap_and_tally(
+        ["%s in %s" % (r["who"], r["room_name"]) for r in rows], "one")
+    return [tff_announcements.format_announcement(
+        "expecting_no_room_many", summary=summary)]
+
+
 def _autobreed_feed_lines(state, conceived, now):
     """Auto-breeding's own news, as feed lines: which pairs are expecting.
 
@@ -609,6 +666,8 @@ def _park_news(state, pop):
         if summary:
             lines.append(_say("elders_produced", "Elders produced: {summary}.",
                               summary=summary))
+    lines.extend(_expecting_no_room_lines(
+        state, pop("_offline_expecting_no_room")) or [])
     # Everything else this turn computed and nobody is saying yet. Popped, not
     # left: an unread key is re-read on the next turn and said twice.
     for _k in ("_offline_births", "_offline_sanctuary",
@@ -812,6 +871,13 @@ def _away_report(state, speak=True):
                 "elders_produced_offline",
                 "While you were away, elders produced: {summary}.",
                 summary=summary))
+
+    # check_expecting_room_space: same fix, same night. Reused as-is (not a
+    # separate "_offline" wording) -- same as _meter_feed_lines/_need_feed_
+    # lines are shared between this function and _park_news rather than
+    # duplicated with "while you were away" bolted on.
+    lines.extend(_expecting_no_room_lines(
+        state, pop("_offline_expecting_no_room")) or [])
 
     # Keys we deliberately don't report on, popped so they can't pile up in
     # the save: friendships (quiet by design), cleared nursing tethers

@@ -3644,6 +3644,13 @@ def apply_elapsed_time(state):
     # during its iteration and this final pass usually finds nothing
     # — that's fine, returns an empty list.
     _safe("_offline_births", process_expecting, state)
+    # Warn about any expecting pair whose baby just lost its room (someone
+    # else moved in, a room shrank, etc.) -- after births above, so a record
+    # that just delivered this same pass is never warned about space it no
+    # longer needs. check_expecting_room_space existed, fully built, with a
+    # docstring saying exactly this was its purpose, and had zero callers
+    # anywhere until 2026-09-02.
+    _safe("_offline_expecting_no_room", check_expecting_room_space, state)
     # Clear any mother-dependency tethers whose dependent_until passed
     # during the away period. No announcement (consistent with the
     # live tick): babies become independent quietly, and the player

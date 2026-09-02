@@ -220,6 +220,7 @@ _meter_feed_lines = P._meter_feed_lines
 _need_feed_lines = P._need_feed_lines
 _life_feed_lines = P._life_feed_lines
 _den_feed_lines = P._den_feed_lines
+_expecting_no_room_lines = P._expecting_no_room_lines
 
 
 def tick_world(state, now, timescale=1.0):
@@ -332,6 +333,8 @@ def tick_world(state, now, timescale=1.0):
     # brings them in while the player carries on.
     _safe(lambda: E.deliver_nesting(state, now=now))
     _safe(lambda: E.process_expecting(state, now=now))
+    expecting_warned = _safe(
+        lambda: E.check_expecting_room_space(state))
     new_stages = _safe(lambda: E.life_stage_transitions_pass(state))
     # Resolve the den: overflow young that just grew up leave the nursery for
     # the wild (or the village if a disability keeps them from the wild); the
@@ -353,6 +356,7 @@ def tick_world(state, now, timescale=1.0):
         if summary:
             lines.append(A.format_announcement(
                 "elders_produced", summary=summary))
+    lines.extend(_expecting_no_room_lines(state, expecting_warned) or [])
     return lines
 
 

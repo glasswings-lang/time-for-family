@@ -247,13 +247,13 @@ DEFAULT_ANNOUNCEMENTS = {
     # can go and find; "pair 3 started expecting" is neither news you can act on
     # nor a sentence anyone wants read to them on opening the game.
     "expecting_no_room_one": (
-        "Pair {pair_id} is expecting in {room_name}, but no room has "
-        "space for a {species_word} {baby_word}. Build or expand "
-        "before the {litter_label} arrives in {gestation}."
+        "No room has space for {who}'s {species_word} baby in "
+        "{room_name}. Build or expand before the {litter_label} "
+        "arrives{gestation}."
     ),
     "expecting_no_room_many": (
         "Some expecting pairs have no room for their babies — "
-        "{summary}. Build or expand before the babies arrive."
+        "{summary}. Build or expand before they arrive."
     ),
     # Three `auto_breed_village_birth*` lines lived here and are gone. The
     # village breeds nothing: it is a permanent home for those who can't return
@@ -2815,8 +2815,11 @@ _ANNOUNCEMENT_DOCS = {
     "expecting_on_launch_summary": "{parts}",
     "auto_breed_conceived_one": "{room_name}, {litter_label}, {species_word_plural}, {gestation}",
     "auto_breed_conceived_many": "{summary}",
-    "expecting_no_room_one": "{pair_id}, {room_name}, {species_word}, {baby_word}, {litter_label}, {gestation}",
-    "expecting_no_room_many": "{summary}",
+    "expecting_no_room_one":
+        "{who} = the expecting pair's names; {room_name} = where they are; "
+        "{species_word} = their species; {litter_label} = 'litter'/'clutch'/"
+        "etc; {gestation} = ', arriving in <time>' or empty if unknown",
+    "expecting_no_room_many": "{summary} = the pairs affected, tallied",
     "den_young_to_wild_one": "{name}, {species_word}, grew up, to the wild",
     "den_young_to_wild_many": "grown young to the wild, {names}",
     "den_young_to_village_one": "{name}, {species_word}, grew up, {village_name}",

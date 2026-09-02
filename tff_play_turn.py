@@ -79,7 +79,7 @@ _WORLD_MOVED_KEYS = (
     "_offline_production", "_offline_pairs", "_offline_friends",
     "_offline_breeding", "_offline_nesting", "_offline_births",
     "_offline_dep_cleared", "_offline_den_home", "_offline_life_stages",
-    "_offline_sanctuary",
+    "_offline_sanctuary", "_offline_expecting_no_room",
 )
 _WORLD_MOVED = set()
 
