@@ -51,7 +51,7 @@ is load-bearing in a way it would not be on another project.
 - **Cozy by default — no debuffs.** Creatures live full lives, every animal you adopt thrives, and the game doesn't punish neglect catastrophically. Avoid mechanics that introduce "things go wrong if you don't engage perfectly."
 - **Modder-friendly storage.** All species, room types, and text pools are plain JSON / line-per-entry text files. Modders are first-class users — every UI editor writes back to those files, and players can hand-edit if they prefer.
 - **A word file must work BOTH ways.** Taking your word IN is half a job; the park has to say it BACK. Several files ran one way for a long time and it is the worst failure shape in this project: you make the change, nothing happens, and the reasonable conclusion is that the whole system is broken. When you add a word file, ask what the park PRINTS for that thing, and make that come from the same file. `how_close.txt` and `describing.txt` are the pattern — a fixed set of tiers on the left (a rule), your word on the right. Guarded by `dev/two_way_words_smoke.py`.
-- **Never hard-code a whole SENTENCE either.** The vocabulary guard only looks for bags of words; a prose sentence slips past it and past the announcement registry both. Register a key and say it through `_say`. Guarded by `dev/hardcoded_sentences_smoke.py`, which is a ratchet at 71 and may only go down.
+- **Never hard-code a whole SENTENCE either.** The vocabulary guard only looks for bags of words; a prose sentence slips past it and past the announcement registry both. Register a key and say it through `_say`. Guarded by `dev/hardcoded_sentences_smoke.py`, which is a ratchet at 69 and may only go down.
 - **Words are the keeper's; rules are code.** Any word/name/mapping a player might change goes in an editable text file BY DEFAULT — never hard-coded. `park_words/*.txt` is the pattern. Hard-coding vocabulary moves creative direction — the part the keeper CAN do — out of reach. See `feedback_vocabulary_belongs_in_text_files` in user memory.
 
 ---
@@ -109,14 +109,17 @@ For a session working on the code:
 - **`placing-things.md`** — relations, not directions. How a room gets a real
   description: things placed on/under/beside each other, fuzzy words stored but
   never interpreted, and why that needs no geometry at all.
-- **`silent-announcements-audit.md`** — **live checklist, read before touching
-  any orphaned announcement.** Three real bugs found 2026-09-02 by checking
+- **`silent-announcements-audit.md`** — **finished 2026-09-02; read it before
+  touching any orphaned announcement.** Three real bugs found by checking
   every message `orphan_messages_smoke.py` flags individually instead of
-  category-guessing: things fully computed and then silently thrown away
-  (wild emigration never fired at all; elder production and an expecting-
-  room warning were computed and discarded). 13 keys still unchecked as of
-  this writing — don't mark one safe without checking it the way this file
-  says to.
+  category-guessing (`ALLOWED_ORPHANS` is 40): things fully computed and then
+  silently thrown away — wild emigration never fired at all; elder production
+  and an expecting-room warning were computed and discarded. The last 13 were
+  then checked by TYPING at a live park, and all 13 are leftovers with a
+  living equivalent. **Its most useful page is the method, not the table:** a
+  missing producer is not the same as a missing feature, and a park started on
+  a scratch save file is NOT a sandbox — `user_data/types/` and
+  `user_data/text/` are shared with the keeper's real park.
 - **`the-next-big-pieces.md`** — what is queued, with the reasoning.
 - **`parks-anyone-can-host.md`** — the hosting horizon and the security first.
 

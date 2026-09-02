@@ -82,7 +82,7 @@ SPEAKING = tuple(p.name for p in _sources.speaking())
 
 # Measured 2026-08-09, the day the hole was found; re-measured 2026-08-10
 # with a truer ruler (see the note below the scan). Only ever lower this.
-MAX_HARDCODED = 71
+MAX_HARDCODED = 69
 
 # Looks like something you'd say to a person: starts like a sentence, is long
 # enough not to be a fragment, and ends on real punctuation.

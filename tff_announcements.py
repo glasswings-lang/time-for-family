@@ -519,6 +519,14 @@ DEFAULT_ANNOUNCEMENTS = {
     # visibility -- the player sees this every time they type 'look'.
     "rooms_overview_none":
         "No rooms yet. Dig for materials, then 'build indoor'.",
+    # The last line of an animal's profile, and the tail on a species list
+    # that ran long. Both were built with % in tff_play_catalogs and so were
+    # words nobody could reword -- on a screen the keeper reads constantly.
+    "species_profile_footer":
+        "Say 'adopt {name}' to welcome a pair, or 'edit {name}' to change "
+        "how they're written.",
+    "species_list_and_more":
+        ", and {n} more (say 'animals' to hear them all)",
     "rooms_overview_header": "Rooms ({count}):",
     "rooms_overview_title": "Rooms",
     "rooms_overview_expecting_when":
@@ -2427,6 +2435,8 @@ _ANNOUNCEMENT_DOCS = {
         "{colour} = the colour phrase ('ginger and white')",
     "personality_none": "(no placeholders)",
     "rooms_overview_none": "(no placeholders)",
+    "species_profile_footer": "{name} = the animal's name, singular",
+    "species_list_and_more": "{n} = how many more there are to hear",
     "rooms_overview_header":
         "{count} = how many rooms in the park",
     "rooms_overview_title":

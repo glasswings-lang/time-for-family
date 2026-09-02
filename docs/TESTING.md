@@ -31,7 +31,7 @@ from it or a ratchet number here stops matching the code.
 - `dev/launcher_smoke.py` — `play.pyw` builds and each mode shows only its own fields.
 - `dev/orphan_messages_smoke.py` — messages the game can no longer SAY. RATCHET: `ALLOWED_ORPHANS` is **40** of 703, and may only go DOWN.
 - `dev/announcement_registry_smoke.py` — every `_say` key is shipped and documented, or it never reaches `announcements.txt`. RATCHET: must stay at **0**.
-- `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **71**, and may only go DOWN. Don't narrow the scan to lower it.
+- `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **69**, and may only go DOWN. Don't narrow the scan to lower it.
 - `dev/lonely_absence_smoke.py` — an absence check that travels alone can't tell 'correct' from 'nothing happened'. RATCHET: **0** — a rule now, not a ratchet.
 - `dev/two_way_words_smoke.py` — a word file must work in BOTH directions: taking your word in is half the job, the park has to say it back.
 - `dev/name_beats_species_smoke.py` — a creature answers to their own name, even when it's also a species' name.
@@ -189,7 +189,7 @@ cannot be loosened without the change showing up in this file too.
 |---|---|---|---|
 | `ALLOWED_ORPHANS` | **40** | `dev/orphan_messages_smoke.py` | messages the game can no longer SAY (of 703). May only go DOWN. |
 | `MAX_GUESSING` | **10** | `dev/raw_phrase_smoke.py` | verbs that guess for themselves what a word means. May only go DOWN. |
-| `MAX_HARDCODED` | **71** | `dev/hardcoded_sentences_smoke.py` | whole SENTENCES nobody can reword. May only go DOWN, and never by narrowing the scan. |
+| `MAX_HARDCODED` | **69** | `dev/hardcoded_sentences_smoke.py` | whole SENTENCES nobody can reword. May only go DOWN, and never by narrowing the scan. |
 | `MAX_LEAKS` | **2** | `dev/verb_leak_smoke.py` | verb names written into code instead of read from the verb table. |
 | `MAX_LONELY` | **0** | `dev/lonely_absence_smoke.py` | absence checks travelling alone. A RULE now, not a ratchet -- it may not rise off 0. |
 | `MAX_REPLY` | **6000** | `dev/fumble_smoke.py` | characters in a single reply. A threshold, not a ratchet: a wall of text is an accessibility fault, not a debt. |
@@ -244,7 +244,7 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/go_to_a_creature_smoke.py` | 'go to <creature>' walks you to where they are. |
 | `dev/grammar_sheet_smoke.py` | The readable sheet has to stay true. |
 | `dev/group_typo_smoke.py` | A mistyped word inside a group must ASK, not wall. |
-| `dev/hardcoded_sentences_smoke.py` | A RATCHET on whole sentences the park says that nobody can reword (`MAX_HARDCODED` **71**) |
+| `dev/hardcoded_sentences_smoke.py` | A RATCHET on whole sentences the park says that nobody can reword (`MAX_HARDCODED` **69**) |
 | `dev/headless_smoke.py` | Headless smoke test for Time for Family's game logic (the "brain"). |
 | `dev/here_and_names_smoke.py` | Naming two animals, and 'here' meaning here. |
 | `dev/home_by_room_name_smoke.py` | A room you BUILT counts as the kind of room it is. |

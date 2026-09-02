@@ -870,9 +870,11 @@ settings VALUE explanations ("4x — 4 times SLOWER than the numbers say"), the
 away report, the console and server banners, the top-up notices, a few
 walkthrough asides, and `_edit_field_current`. None of it is read often.
 
-`orphan_messages_smoke` is at **65** and has not moved today — that pile wants
+`orphan_messages_smoke` was at 65 that day and had not moved — that pile wants
 a different kind of pass (deciding which stranded GUI messages to RETIRE, which
-is the keeper's call, not a mechanical sweep).
+is the keeper's call, not a mechanical sweep). That pass happened on
+2026-09-02: `ALLOWED_ORPHANS` stands at **40** now, and the reasoning behind
+each retirement is in `silent-announcements-audit.md`.
 
 ### If you take one thing from this document
 

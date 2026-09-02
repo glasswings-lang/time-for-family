@@ -78,8 +78,9 @@ def _loaded_species_list():
         return "(none loaded)"
     if len(names) > _CATALOG_MAX:
         return (", ".join(names[:_CATALOG_MAX])
-                + ", and %d more (say 'animals' to hear them all)"
-                % (len(names) - _CATALOG_MAX))
+                + _say("species_list_and_more",
+                       ", and {n} more (say 'animals' to hear them all)",
+                       n=len(names) - _CATALOG_MAX))
     return ", ".join(names)
 
 
@@ -129,8 +130,9 @@ def _species_blurb(word):
         lines.append("")
         lines.append(_say("species_lives_in", "They live in: {places}.",
                           places=_join_readable(sorted(where))))
-    lines.append("Say 'adopt %s' to welcome a pair, or 'edit %s' to change "
-                 "how they're written." % (name, name))
+    lines.append(_say("species_profile_footer",
+                      "Say 'adopt {name}' to welcome a pair, or 'edit {name}' "
+                      "to change how they're written.", name=name))
     return "\n".join(lines)
 
 

@@ -8,7 +8,7 @@
 
 ## How this started
 
-The keeper asked for every message `dev/orphan_messages_smoke.py` flags as
+The keeper asked for every message `dev/orphan_messages_smoke.py` (`ALLOWED_ORPHANS` is **40**) flags as
 unreachable to be checked individually — not category-guessed. One early
 guess (auto-breeding) turned out to be wrong: it already worked, under a
 different key, and treating the guess as fact would have wasted real work.
@@ -145,4 +145,5 @@ thing. Type at a live park to READ; use a smoke to write.
    just its result discarded), that's the `expecting_no_room` shape — worse
    than a discarded result, and worth flagging clearly as such.
 5. Run `python dev/orphan_messages_smoke.py` after any fix and lower
-   `ALLOWED_ORPHANS` to match — it will tell you the new number.
+   `ALLOWED_ORPHANS` to match — it will tell you the new number. It is **40**
+   today.
