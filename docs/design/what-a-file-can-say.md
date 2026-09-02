@@ -212,3 +212,62 @@ the keeper's words was quietly load-bearing for something else.** When a rule in
 this project sounds obviously right, check what else has been filed under it.
 "Words are yours, rules are code" is a good rule that has been doing a second
 job nobody asked it to do.
+
+---
+
+## The other half: the parser underneath
+
+Written 2026-09-01 in the same conversation, because it is the same problem
+seen from the other side and it should not be rediscovered separately.
+
+**The parser is patch on patch, and that is measured, not suspected.**
+`dev/raw_phrase_smoke.py` has held at **10** verbs that keep a private opinion
+about what a word means, for as long as it has existed. Every parser fault
+found on 2026-09-01 came out of that layer:
+
+- `phrasings.txt` has TWO readers with different syntaxes, one running first
+  and eating the other's lines;
+- `_phrase_check` had three broken kinds -- one that could never say yes, two
+  that could never say no;
+- `_resolve_gift_item` matched substrings, so "the" matched "weathered
+  postcard", and it fought the slot matcher's own probing;
+- the placement splitter has to offer EVERY possible split and test each one
+  against the resolvers, because guessing from the words is unreliable.
+
+That last one is worth staring at. It works, and it is a patch: it exists
+because the layer beneath it cannot be trusted to say what a word is. A parser
+whose answer is "try everything and see what sticks" is telling you something
+about the parser.
+
+**The sorting did not fix this.** Thirteen modules made the shape visible --
+one file became twenty, and `tff_play_frontdoor` now holds the whole
+before-any-verb-sees-it layer in one place, which is the first time it has been
+possible to read it end to end. But visible is not fixed. The private opinions
+are still ten.
+
+**This is the same disease as the one above, one floor down.** Up there: the
+set of things that can HAPPEN is fixed in code. Down here: the set of things a
+word can MEAN is decided seventeen different ways by seventeen verbs, instead
+of once. Both are "the general mechanism was never built, so every case got its
+own special handling".
+
+---
+
+## How the keeper's hunches should be treated, which is not as gospel
+
+This matters and gets it wrong in both directions.
+
+The keeper does not read code. Their reports are **symptoms, not diagnoses**,
+and they have said as much. Some have been exactly right and cheap to verify
+("the docs are several versions of lag" -- 69 smokes missing). Some have sent
+previous sessions in wrong directions, and nobody involved could see why at the
+time. Both of those are normal, and the difference between them is never
+visible from the wording.
+
+So: **a hunch is a place to go and measure, never a conclusion to implement.**
+The failures recorded in this repo are all the same shape in the end -- a
+confident sentence that nobody ran. It does not matter whose sentence it was.
+
+The corresponding failure is flattering the hunch instead of testing it, which
+wastes the one thing the keeper cannot supply: verification. Answer the
+question, show the measurement, and say plainly when the hunch was wrong.
