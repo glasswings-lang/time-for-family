@@ -131,11 +131,11 @@ Sadie
 Bella
 Lucy
 Maeve
-Freya
+Sorrel
 Ivy
 Juniper
 Fern
-Opal
+Clover
 Esme
 Cora
 Mabel
@@ -5716,7 +5716,7 @@ Artrina
 Artura
 Arturo
 Aruba
-Aruna
+Tamsin
 Arundhati
 Arunima
 Arusha
@@ -15903,7 +15903,7 @@ Deviana
 Devida
 Devie
 Devika
-Devin
+Rowan
 Devina
 Devine
 Devinee
@@ -19653,7 +19653,7 @@ Fayth
 Faythe
 Fayza
 Fe
-Feather
+Wynn
 Febbie
 Febe
 Feben
@@ -20128,7 +20128,7 @@ Frenda
 Frenesi
 Freta
 Freyda
-Freyja
+Sorrel
 Frica
 Frida
 Friday
@@ -31550,7 +31550,7 @@ Kimesha
 Kimetha
 Kimetra
 Kimette
-Kimi
+Juniper
 Kimia
 Kimiah
 Kimie
@@ -31583,7 +31583,7 @@ Kimmie
 Kimmika
 Kimmora
 Kimmori
-Kimmy
+Juniper
 Kimmya
 Kimona
 Kimone
@@ -42726,7 +42726,7 @@ Namiyah
 Namrata
 Namya
 Nan
-Nana
+Grandma
 Nanaadwoa
 Nanaakua
 Nanaama
@@ -46901,7 +46901,7 @@ Raime
 Raimee
 Raimey
 Raimi
-Rain
+Larch
 Raina
 Rainah
 Rainbow
@@ -54408,7 +54408,7 @@ Stanna
 Stanya
 Staphanie
 Staphany
-Star
+Sage
 Stara
 Starasia
 Starcia

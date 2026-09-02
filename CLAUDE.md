@@ -1,221 +1,87 @@
-# Time for Family (TFF)
+# Time for Family (TFF) — rewrite, from scratch
 
-Python cozy creature-park sim. Players adopt and care for animals across rooms,
-watch them mature, pair, breed, age into elders, produce items. Played by typing
-plain sentences.
+**Status: nothing is built. This is not a codebase yet.** The first and only
+task right now is a domain model — sorting out what KINDS of things exist in
+this world (a place, a touchable thing, a creature, a stretch of time, a
+capacity) and how they actually relate, before any spec or any code. See
+"Why this branch exists" below before doing anything else.
 
-**One front door:** `tff_play.command(save_path, text)` — driven from
-`tff_console.pyw` or over the multiplayer server. There is no GUI; it was
-retired 2026-07-14 and its modules deleted in `a341aa3`. Everything is
-text-first because text is all there is.
+## old-engine/ is reference, not a foundation
 
----
+`old-engine/` holds the entire previous implementation — every module, every
+smoke, every design doc, git history intact. It is there to be READ, not
+reached into. **Do not import from it, copy its module shape, or extend its
+architecture.** Every session that has ever looked at working code sitting
+right there has reached for it instead of building the new thing clean —
+that pattern, repeating across sessions and repos regardless of who was
+driving, is the entire reason this rewrite is happening in a separate
+worktree instead of in place. Don't be the session that breaks that.
 
-## Read this first. It outranks everything below it.
+Specifically worth reading in there, as history and reasoning, not as
+structure to copy:
 
-TFF has one primary keeper, and the rules below come directly from what they
-have asked for and from sessions where ignoring it caused real harm. They are
-requirements, not preferences. (Written generically on purpose: a repository
-is a public place, and a person's access needs are theirs to disclose, not a
-maintenance note's. The requirement is what a future session needs; whose it
-is, is not.)
+- `old-engine/docs/design/archive/files-all-the-way-down.md` — the
+  five-word conditions-engine idea (has/set/clear/is/change), and the
+  archive note at its top explaining exactly why it got parked here instead
+  of extended in place.
+- `old-engine/docs/design/archive/object-engine-proof-of-concept/` — a
+  small working proof that the five-word idea runs. Also archived, also not
+  to be imported.
+- `old-engine/docs/PARSER.md` and `old-engine/docs/design/what-a-file-can-say.md`
+  — the parser's ten private-opinion verbs, and the diagnosis that every
+  file in the old game could name a thing or set a dial but none could say
+  "when X, then Y." Real, hard-won findings — worth knowing, not worth
+  inheriting the code that caused them.
 
-- **The keeper is a non-coder** — cannot read the code or the tests, and has no second reader to fall back on. Every player-visible word must be plain-text editable (`park_words/` files + `announcements.txt`), and **the smoke tests are the only safety net**. Any new feature MUST ship with smoke coverage.
-- **A screen reader (NVDA) is the keeper's primary way of navigating.** Every UI must work via keyboard + screen reader. Numeric inputs use `wx.SpinCtrl` / `wx.SpinCtrlDouble` / `wx.TextCtrl`, not `wx.Slider` (Slider doesn't announce value changes on Windows under NVDA reliably; rapid arrow-key holds flood the announce queue). Buttons use `&Letter` mnemonics.
-- **Cogacc (cognitive accessibility) is non-negotiable.** Plain language, ≤5 things per visible screen, every input field labeled, no jargon, **no pipe-formats in user-facing UI**. Symmetric add/remove. Help text in low-contrast gray below or above input groups.
-- **Disability is a respectful representation feature, not a debuff.** This is design-load-bearing (see the comment at `maybe_disability()`). A creature with a disability can pair, breed, raise babies, take affection, age, and be adopted exactly like any other creature. **No mechanical penalty applies, ever.** The only place `cat["disability"]` is consulted is auto-emigration: disabled creatures stay in the village rather than auto-leaving for the wild. Modders write descriptions in `disabilities.txt`; shipped species default to `disability_chance: 0` and an empty pool. **Don't link disability to inbreeding-as-debuff framing** — the inbreeding multiplier raises the *roll rate* but doesn't change what disability *means*.
-- **No more notebook tabs in the room navigator.** The room picker is now a `wx.ComboBox` (read-only, type-ahead) above a `wx.Simplebook`. Page changes flow through `MainFrame._select_book_page` which uses `book.ChangeSelection` (not `SetSelection`) so it doesn't yank focus. The combo-handler re-focuses the picker via `wx.CallAfter` after each swap so arrow-keying through rooms doesn't kick the user out. **Don't reintroduce a Notebook here** — tab-strip navigation through 12+ rooms was the cog-acc problem this redesign solved. (Small fixed tabs elsewhere — like the Settings dialog — are fine.)
-- **All time is real time, no game-days.** Every age field on creatures and species is in real seconds (`age_seconds`, `elder_age_seconds`, etc.). Old saves and pre-redesign species JSONs auto-migrate via the backward-compat readers (`cat_age_seconds`, `species_elder_age_seconds`, `species_old_age_seconds`, `species_starter_age_range_seconds`). The legacy `seconds_per_game_day` setting is kept for migration only — don't expose it in Settings.
-- **Aggregated NVDA announcements.** Any system that fires events about multiple creatures at once (life-stage transitions, wild emigration, sanctuary arrivals, settled, basket-ready) MUST aggregate into a single line when more than one fires in the same check. The pattern: pass a list to a `_announce_*` helper that picks `_one` vs `_many` template variants. Per-creature announcements at scale flood NVDA's UIA queue and freeze the screen-reader, just like the AppendText-per-chunk problem.
-- **Don't AppendText per streaming chunk** — same NVDA flooding cascade as Hearthkin. TFF doesn't currently stream LLM output, but if it ever does, buffer and paint atomically.
-- **Don't push the player toward content completionism.** No "install all" buttons, no completion counters ("X of Y species installed"), no progress bars on optional content. Show one option at a time, make pickers easy to dismiss without feeling incomplete, and don't surface counts of un-installed content. The keeper has described a strong completionist pull — optional rosters start to read as obligations. Treat that as a design constraint, not a quirk.
-- **Mixed-species rooms are bad UX for this keeper.** Don't design features that encourage one room to hold multiple species. Prefer narrow `compatible_room_types` per species; lean toward species-specific room subtypes ("rabbit hutch") rather than broad shared rooms. This is why the make-a-room flow exists — a species should be able to have its own home.
-- **Sensitive tone.** Keep responses gentle, warm, and plain — short kind sentences, not briefing-voice. Dense/abrasive delivery lands badly. Start soft.
+## Why this branch exists
 
+The keeper, 2026-09-01, mid-conversation, after tonight's design work kept
+running into the same wall the old game did:
 
-**Why this is at the top now.** Until 2026-08-26 it was line 63 of 447, one
-bullet in a 10,707-word wall — and it kept losing to whatever else was on the
-page. It is not a preference among preferences. It is the fact that decides
-whether any other choice here is right.
+> "So many times I've seen claude reach for what's already there."
 
-**The practical consequence, stated once:** there is no second reader. Every
-established practice for working safely at this scale assumes a human reviews
-the diff. That step does not exist here. Whatever substitutes for it — a plain
--English recorded session, a smoke, a document the keeper can actually read —
-is load-bearing in a way it would not be on another project.
+And, earlier the same night, on the actual scale of the problem:
 
----
+> "I don't think TFF is buildable on that... Hold this up against how an
+> actual room with any creature in it works, and you start to see where we
+> both took shortcuts. I don't think coding will save us. I think planning
+> this out, extensively, will."
 
-## Design values to preserve
+That's the mandate for this branch: domain model first, written down,
+reviewed by the keeper, BEFORE any code — not code that gets explained
+afterward in a design doc, which is what happened every time before.
 
-- **Cozy by default — no debuffs.** Creatures live full lives, every animal you adopt thrives, and the game doesn't punish neglect catastrophically. Avoid mechanics that introduce "things go wrong if you don't engage perfectly."
-- **Modder-friendly storage.** All species, room types, and text pools are plain JSON / line-per-entry text files. Modders are first-class users — every UI editor writes back to those files, and players can hand-edit if they prefer.
-- **A word file must work BOTH ways.** Taking your word IN is half a job; the park has to say it BACK. Several files ran one way for a long time and it is the worst failure shape in this project: you make the change, nothing happens, and the reasonable conclusion is that the whole system is broken. When you add a word file, ask what the park PRINTS for that thing, and make that come from the same file. `how_close.txt` and `describing.txt` are the pattern — a fixed set of tiers on the left (a rule), your word on the right. Guarded by `dev/two_way_words_smoke.py`.
-- **Never hard-code a whole SENTENCE either.** The vocabulary guard only looks for bags of words; a prose sentence slips past it and past the announcement registry both. Register a key and say it through `_say`. Guarded by `dev/hardcoded_sentences_smoke.py`, which is a ratchet at 71 and may only go down.
-- **Words are the keeper's; rules are code.** Any word/name/mapping a player might change goes in an editable text file BY DEFAULT — never hard-coded. `park_words/*.txt` is the pattern. Hard-coding vocabulary moves creative direction — the part the keeper CAN do — out of reach. See `feedback_vocabulary_belongs_in_text_files` in user memory.
+## What must carry over, because it's about the game, not the architecture
 
----
+These are the keeper's actual requirements, not implementation choices. They
+hold regardless of what the domain model turns out to look like:
 
-## Where to look for what
+- **The keeper is a non-coder** — cannot read code, no second reader. Every
+  player-visible word must be plain-text editable, and automated tests are
+  the only safety net. This is even more true of a domain model than it was
+  of `park_words/*.txt` — if the model's own vocabulary isn't something the
+  keeper can read and correct, this rewrite has the same disease as before,
+  just moved one layer up.
+- **A screen reader (NVDA) is the keeper's primary way of navigating**, if
+  any UI ever exists again. Announcements must aggregate — never one event
+  per creature at scale.
+- **Cognitive accessibility is non-negotiable.** Plain language, small
+  visible surface at a time, no jargon, no pipe-formats shown to the player.
+- **Disability is representation, never a mechanical debuff.** No exceptions,
+  ever, at any layer.
+- **All time is real time.** No game-days.
+- **Cozy by default — no debuffs, no catastrophic neglect punishment.**
+  Whatever the conditions-engine becomes, "when X then Y" must not become a
+  punishment engine by default. Effects that only speak are safe; effects
+  that harm need to be a deliberate, named decision, every time.
+- **No completionism pressure.** No install-all, no progress bars, no counts
+  of what's missing.
+- **Gentle, warm, plain tone** in anything the game or a session says to the
+  keeper. Start soft.
 
-**This file is pointers and gotchas only.** The detail lives in `docs/`, and a
-wrong note in one of those is worse than no note — check the file is on disk
-and says what the doc claims before believing it.
+## The other worktree
 
-For the keeper, in plain language, no code:
-
-- **`docs/WHAT-THE-GAME-IS.md`** — what the game is, what the pieces are, how
-  they interact, and what state the park is actually in. Start here.
-- **`docs/WHAT-EACH-FILE-DOES.md`** — every module in one plain line, plus an
-  honest account of what is still mixed into the wrong place.
-
-For a session working on the code:
-
-- **`docs/LAYOUT.md`** — what is in which module, in detail. The shelf pattern,
-  the bucket stack, what may import what.
-- **`docs/TESTING.md`** — the smokes, every ratchet number, and the eight rules
-  for them. **Read it before changing or removing a smoke.**
-- **`docs/PARSER.md`** — how a typed line becomes an action. Verb tables,
-  multi-word verbs, phrasings, did-you-means, group scoping.
-- **`docs/CONVENTIONS.md`** — how to add a setting, a species, a verb, a word
-  file, a player-visible string. Read before adding any of those.
-- **`docs/WORLD-AND-SERVER.md`** — the world model (den, village, pairs,
-  adoption), the multiplayer server, the hearthkin bridge, and the
-  stale-server trap.
-- **`docs/design/`** — Claude-written notes for the next Claude. **Never present
-  one back to the keeper as their own work.** Confidence in Markdown is not
-  evidence; several have been wrong.
-- **`docs/private/project-history.md`** — untracked local archive of
-  session-by-session work logs.
-
-### The design notes worth knowing exist
-
-- **`sorting-the-marbles.md`** — read before touching `tff_play.py`. The bucket
-  refactor, why the ordering is by dependency and not by size, and how to
-  verify a refactor by playing the park.
-- **`reading-an-old-play-log.md`** — read before replaying the stuck log. A
-  stuck line can be a bug, a thing fixed weeks ago, another player's turn, or a
-  word the keeper can simply teach — **and replaying against a park from a
-  different week produces a bug list that is pure fiction.**
-- **`what-survives-without-a-model.md`** — what the keeper can still do with no
-  model available. The reason most of the queue is the shape it is.
-- **`what-each-smoke-guards.md`** — the long account behind every smoke.
-- **`rooms-that-are-places.md`** — why a room is a concept, not a space.
-- **`what-a-file-can-say.md`** — **read this before adding another word file.**
-  Every file in the park can NAME a thing or set a dial on it; none can say
-  "when X, then Y". That is why mechanics need a coder, and it is hiding inside
-  "words are yours, rules are code" — a rule that is right about naming and has
-  been silently doing a second job.
-- **`placing-things.md`** — relations, not directions. How a room gets a real
-  description: things placed on/under/beside each other, fuzzy words stored but
-  never interpreted, and why that needs no geometry at all.
-- **`the-next-big-pieces.md`** — what is queued, with the reasoning.
-- **`parks-anyone-can-host.md`** — the hosting horizon and the security first.
-
----
-
-## The module stack, in one glance
-
-Full detail in `docs/LAYOUT.md`. **This block is generated from
-`dev/buckets_smoke.py`'s `STACK` and checked against it by
-`dev/docs_current_smoke.py`** -- if you add a bucket, the guard will tell
-you this list is wrong rather than letting it quietly rot. The shape,
-highest first:
-
-```
-tff_engine          the world: creatures, rooms, time, breeding, save/load
-tff_announcements   every line the game can say
-
-tff_play            the dispatcher, and answering a did-you-mean
-  tff_play_news       what happened while you were away
-  tff_play_teaching   the park learning your words
-  tff_play_switches   turning parts of the park on and off
-  tff_play_verbs      the verbs that never grew a family
-  tff_play_sound      which cue goes with a reply
-  tff_play_frontdoor  what was typed -> something the parser can read
-  tff_play_going      moving yourself, moving them, and the shape of the park
-  tff_play_looking    what the park shows you when you ask what is there
-  tff_play_build      building rooms, growing them, paying for it
-  tff_play_settings   the numbers the park runs on, and editing them
-  tff_play_catalogs   the lists of what KINDS of thing exist
-  tff_play_name       names
-  tff_play_breed      new arrivals
-  tff_play_care       looking after them
-  tff_play_describe   one sentence about one creature
-  tff_play_who        working out who -- or what -- you meant
-  tff_play_where      where you're standing, and what you were mid-way through
-  tff_play_turn       the park for the length of one turn
-  tff_play_core       saying things, the word files, name matching
-  tff_rules           one reader for every rule file (pure; imports none of ours)
-```
-
-**The stack rule, and it is the one that keeps the sorting sorted: a lower
-module never reaches up into a higher one.** Python will not tell you when this
-breaks — `dev/buckets_smoke.py` will. Add a new module to its `STACK` the day
-you make it.
-
-**Never rebind a shared shelf with `=`; mutate it** (`.clear()` / `.update()` /
-`[:]=`). A rebound shelf silently forks and the halves drift with no error.
-
-**Reach the engine through the MODULE** (`tff_engine.save_state(...)`), never
-`from tff_engine import save_state` — a bound import takes a private copy and
-steps out of the door everything else watches through.
-
----
-
-## The gotchas that would bite you today
-
-1. **Play the park, don't just run the smokes.** For a refactor: play a scratch
-   park before and after and compare the replies word for word. Measure the
-   noise floor first by running the OLD code against ITSELF. Then plant a real
-   bug and confirm the comparison bites. `dev/recorded_session_smoke.py` does
-   all of this for you now — 87 turns, whole replies, no fragments.
-
-2. **A pass is a light, not a result.** If you cannot say what a green check
-   *proves*, you have not checked anything. A reply with no refusal in it is
-   not the same as a correct reply.
-
-3. **Read whole replies, never fragments.** The answer is often below the fold,
-   after the while-you-were-away news. Five wrong conclusions were drawn this
-   way in a single session on 2026-08-26; one of them deleted a working rule.
-
-4. **If a ratchet improves right after a split, assume the scan went blind.**
-   Three did on 2026-08-26 and all three were fake. Source-reading smokes now
-   glob rather than holding a hand-written file list — keep it that way.
-
-5. **Every smoke calls `_sandbox.install()` BEFORE importing the game.** The
-   rule is about importing at all, not about `dev/` — a one-line `python -c`
-   to check a hypothesis will seed and rewrite the keeper's real files.
-   Reading her files is safe; importing is not.
-
-6. **An absence check never travels alone.** `check("baby" not in line)` is
-   equally true of an empty reply, a crash, or a feature that does not exist.
-   Pair it with a positive assertion **from the same reply, in the same
-   expression**. Held at 0 by `dev/lonely_absence_smoke.py`.
-
-7. **Verify a new smoke FAILS on the old code before trusting it green.**
-
-8. **A word file must work BOTH ways.** Taking your word in is half a job; the
-   park has to say it back.
-
-9. **Never hard-code a player-visible word or sentence.** Register a key and say
-   it through `_say`.
-
-10. **Check the server-restart time before diagnosing a bug from a transcript.**
-    Multiple "my fix didn't work" scares have been stale in-memory code.
-
----
-
-## What not to do
-
-- Don't reintroduce a `wx.Notebook` for the room navigator.
-- Don't AppendText per streaming chunk (NVDA cascade).
-- Don't rebind a shared shelf with `=`; mutate it.
-- Don't add mixed-species pressure to rooms.
-- Don't add completion counters or "install all" affordances.
-- Don't link disability to any mechanical debuff.
-- Don't hard-code player-visible vocabulary in Python.
-- Don't return a "did you mean" as a sentence — raise `_DidYouMean`.
-- Don't ship a smoke without verifying it fails on the old code first.
-- Don't run `dev/split_*.py` — those are destructive refactor scripts.
-- Don't diagnose a bug from a transcript without checking the server-restart time first.
+The live, playable game — the one actually in use tonight — is untouched, in
+the sibling directory this worktree was created from, on its own branch.
+Nothing about starting this rewrite changes that game or puts it at risk.
+This branch is free to take as long as it needs.

@@ -9357,7 +9357,7 @@ Deveyon
 Devian
 Devien
 Deville
-Devin
+Rowan
 Devindra
 Devine
 Devinlee
@@ -20921,10 +20921,10 @@ Kimberley
 Kimberly
 Kimble
 Kimbrell
-Kimi
+Juniper
 Kimm
 Kimmie
-Kimmy
+Juniper
 Kimo
 Kimon
 Kimoni
@@ -26066,7 +26066,7 @@ Nameer
 Namir
 Namish
 Namon
-Nana
+Grandma
 Nanakwame
 Nanayaw
 Nance
@@ -27401,7 +27401,7 @@ Onyedikachi
 Onyekachi
 Onyx
 Onzie
-Opal
+Clover
 Opeyemi
 Opha
 Ophelia
@@ -28803,7 +28803,7 @@ Raimond
 Raimondo
 Raimund
 Raimundo
-Rain
+Larch
 Raine
 Rainen
 Rainer
@@ -32591,7 +32591,7 @@ Stanson
 Stanton
 Stanwood
 Staphon
-Star
+Sage
 Starbuck
 Stark
 Starkey
