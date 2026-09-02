@@ -72,6 +72,17 @@ an old rationale, including one written earlier in this same file.
   feed/clean/refill command, which already confirms it. A separate
   "it recovered" line would be pure noise.
 
+## Fixed 2026-09-02 — found by playing, not by the orphan list
+
+- **`room_edit_species_kept`** (new key). Not an orphan at all — the
+  opposite. Taking an animal off a room type's guest list KEEPS it when
+  that room is its only home, deliberately and rightly, and said nothing
+  about it. `remove_room_type_from_species`'s own docstring has always
+  said the False comes back "so the caller can say so"; no caller ever
+  did. Guarded by `dev/room_guest_list_kept_smoke.py`. This is the shape
+  the orphan list cannot see: the silence was in the CODE, not in an
+  unused template.
+
 ## Confirmed a real, unfixed gap — do not mark safe
 
 - **`room_type_deleted`, `room_type_deleted_with_purge`** — `remove <room>`
@@ -79,18 +90,47 @@ an old rationale, including one written earlier in this same file.
   *type* definition by typing anything. `room_type_delete_impact` (the
   safety check) is built and tested; nothing calls the actual deletion.
 
-## Still fully unchecked — 13 left
+## Checked 2026-09-02 by TYPING at a live park — all 13, none a gap
 
-`expecting_on_launch_summary`, `breed_all_resting_one`, `build_no_type`,
-`refill_no_rooms`, `room_edit_allowed_changed`, `room_edit_creatures_moved`,
-`rooms_overview_header`, `select_creature`, `select_species`,
-`slot_added_commons`, `species_pair_welcomed_to_room`, `announcements_saved`,
-`new_game_started`.
+Driven over `tff_server.py` on a scratch port, one line at a time, whole
+replies read. Every one turned out to be a leftover with a living
+equivalent, or to have no typed route at all. **Nothing broken was hiding
+among them** — the old "GUI leftovers" hunch was right; it just hadn't
+been checked, and now it has.
 
-`select_creature`/`select_species` and `announcements_saved`/
-`new_game_started` are the most likely to turn out to be genuine GUI-only
-debris (listbox selection, a menu save-confirmation) — but "likely" is not
-"checked," and this file exists because that distinction mattered tonight.
+| Key | What actually speaks, confirmed by typing |
+|---|---|
+| `expecting_on_launch_summary` | `rooms_overview_expecting_when` (`tff_play_looking.py:1003`). Both front doors run `look` first, so the launch view carries it — and richer: "Expecting: 1 pair is going to have babies - the first in about 18 minutes." **Seen on screen**, after breeding a pair. |
+| `breed_all_resting_one` | `breed_resting_when`. Typed with exactly one resting pair — the dead one would have read "Pair p1103 is resting", a raw id. |
+| `build_no_type` | `build_which`, from bare `build`. |
+| `refill_no_rooms` | `care_here_park` (bare forms) / `refill_no_meters` (named meter). Tested standing in a park with **zero rooms** — the exact state it was written for — and it still can't fire. |
+| `rooms_overview_header` | `rooms_overview_title` + the paginator's own `(N):`. Proved by rewording both in `announcements.txt` and restarting: one reached the screen, the other did not exist. |
+| `slot_added_commons` | `expand_added`. Its siblings `slot_added_treasure`/`_object` ARE live — typed both branches. |
+| `species_pair_welcomed_to_room` | `adopt_welcomed`. Walked the whole authoring → room → adopt path; the same key fires for a brand-new species as for a shipped one. |
+| `room_edit_allowed_changed` | the generic `room_edit_saved` confirmation. |
+| `room_edit_creatures_moved` | nothing — and it describes something the code now deliberately REFUSES to do (`tff_room_author.py:366` won't strand a species). Good that it's dead. |
+| `select_creature`, `select_species` | nothing: `select`, `choose`, `pick` are not verbs the park knows. |
+| `new_game_started` | nothing: `new`, `start`, `restart` are not verbs either. |
+| `announcements_saved` | nothing: `edit` takes critters, rooms and settings — there is no announcements target, and the wording is hand-edited in the file. |
+
+**One correction recorded on purpose.** `expecting_on_launch_summary` was
+first written up here as a real gap, on the strength of a grep showing the
+function named in its own comment does not exist. That part is true and the
+comment is still wrong — but the conclusion was not. The information is
+spoken at launch under a different key. **A missing producer is not the same
+as a missing feature**; check what the player is actually told before
+calling anything a hole.
+
+## If you hand-test these, read this first
+
+A park started on a scratch save file is **not** a sandbox. The save is
+separate; `user_data/types/` and `user_data/text/` are **shared with the
+keeper's real park**. Editing a species or a room type "in a throwaway"
+edits hers — this session set cat's pregnancy to 20 minutes, took `indoor`
+away from brownies (she has four living in one), and added three invented
+animals to her list before noticing. All restored, but the smokes use
+`dev/_sandbox.py` for exactly this reason and a live server has no such
+thing. Type at a live park to READ; use a smoke to write.
 
 ## How to check one
 
