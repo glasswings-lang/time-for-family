@@ -1941,6 +1941,13 @@ DEFAULT_ANNOUNCEMENTS = {
     "room_edit_saved":
         "Lovely -- changed the {room}'s {thing}. Anything else? (Say another, "
         "or 'done'.)",
+    # Said when a guest-list edit LEAVES an animal on the list because this
+    # room type is the only home it has. remove_room_type_from_species refuses
+    # to strand a species and hands back False "so the caller can say so" --
+    # and for a long time no caller did, so the edit answered "Lovely --
+    # changed" and quietly kept them.
+    "room_edit_species_kept":
+        "{names} stayed on the list - the {room} is the only home they have.",
     "room_edit_unknown":
         "I can change the room's: {options}. Which one? (Or say 'done'.)",
     "need_low_one":
@@ -2904,6 +2911,9 @@ _ANNOUNCEMENT_DOCS = {
     "room_edit_type_changed": "{room_name}, {kind_phrase}",
     "room_edit_allowed_changed": "(no placeholders)",
     "room_edit_creatures_moved": "{names}",
+    "room_edit_species_kept":
+        "{names} = the animals that stayed on the list; {room} = the room "
+        "type's name",
     "birth_kept_in_room": "{names}, {room_name}",
     "birth_spilled_full": "{names}, {room_name}, {primary_name}",
     "birth_spilled_denies": "{names}, {room_name}, {primary_name}, {species_word}",

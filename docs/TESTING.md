@@ -309,6 +309,7 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/sanctuary_arrival_smoke.py` | A disabled retiree's arrival at the village is written down permanently and announced the same turn, even on a read-only `look` — the exact case that silently ate it before. |
 | `dev/elder_production_smoke.py` | An elder producing an item is announced, summarized — during a real absence, AND during ordinary continuous play, not just after a long gap. Both were computed and silently thrown away before, on both clocks. |
 | `dev/expecting_no_room_smoke.py` | An expecting pair whose baby just lost its room is warned, live, one-shot, in real named words — not the raw internal id the never-called original template used. |
+| `dev/room_guest_list_kept_smoke.py` | Taking an animal off a room type's guest list SAYS which ones stayed because that room is the only home they have — the keeping was always deliberate, the silence was the bug. Names only the ones actually kept, stays quiet when none were, and reads its wording from `announcements.txt`. |
 | `dev/small_words_smoke.py` | The last of the little word lists that had no file. |
 | `dev/solo_hears_it_smoke.py` | Playing alone hears what playing together hears. |
 | `dev/species_author_smoke.py` | Headless test of "describe a critter" — making a new species without wx. |

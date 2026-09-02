@@ -1233,9 +1233,41 @@ def _advance_room_edit_session(save_path, session, text, who=""):
     # last thing a screen reader says is the thing you have to answer, and
     # "Anything else?" landing in the middle of the news reads like a stumble.
     return (_rooms_caught_up(save_path, rid)
+            + _species_kept_home(rid, values)
             + _say("room_edit_saved", "Lovely -- changed the {room}'s {thing}. "
                    "Anything else? (Say another, or 'done'.)",
                    room=name, thing=label))
+def _species_kept_home(rid, values):
+    """Say which animals STAYED on this room type's guest list because it is
+    the only home they have, or ''. Appended to the confirmation of the edit.
+
+    Nothing here is new behaviour. `remove_room_type_from_species` has always
+    refused to strand a species -- its own docstring says the False comes back
+    "so the caller can say so" -- and no caller ever did. So taking cats off
+    the Indoor list answered "Lovely -- changed", kept them anyway, and the
+    next Indoor room built still housed cats with nothing anywhere to explain
+    it. That is the same silence _rooms_caught_up exists to end, one field
+    along: the edit was honest about the template and mute about the animals.
+    """
+    if not values or values.get("species") in (None, ""):
+        return ""
+    try:
+        from tff_room_author import resolve_house_species
+        asked = set(resolve_house_species(values) or ())
+        if not asked:
+            return ""                       # 'you pick' -- nothing was dropped
+        kept = sorted(_species_word_plural(sid)
+                      for sid in room_type_compatible_species(rid)
+                      if sid not in asked)
+    except Exception:                       # pragma: no cover
+        return ""                           # a reply that can't be embellished
+    if not kept:
+        return ""
+    name = tff_engine.ROOM_TYPES.get(rid, {}).get("name", rid)
+    return _say("room_edit_species_kept",
+                "{names} stayed on the list - the {room} is the only home "
+                "they have.",
+                names=_join_readable(kept), room=name) + NEWS_SEP
 def _rooms_caught_up(save_path, rid):
     """Say what the rooms ALREADY BUILT from this type just gained or lost, or
     ''. Appended to the confirmation of a room-type edit.
