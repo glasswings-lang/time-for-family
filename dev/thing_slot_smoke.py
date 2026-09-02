@@ -145,7 +145,14 @@ def main():
     for c in items:
         for w in set(c.lower().split()):
             counts.setdefault(w, []).append(c)
-    ambiguous_words = sorted(w for w, owners in counts.items() if len(owners) > 1)
+    # Longest first, and never a little word. Sorted alphabetically this
+    # picked "a" -- shared by "bell on a string" and half the pockets -- and
+    # the gate strips articles before resolving, so it correctly said no and
+    # the test called that a bug. Twice now this smoke has failed by
+    # assuming a shape of the random haul instead of choosing one.
+    ambiguous_words = sorted((w for w, owners in counts.items()
+                              if len(owners) > 1 and len(w) > 3),
+                             key=len, reverse=True)
     if ambiguous_words:
         word = ambiguous_words[0]
         amb = t.command(save, f"bestow {word} upon {who}")
