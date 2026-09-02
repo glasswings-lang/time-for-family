@@ -52,7 +52,7 @@ import tff_announcements as A  # noqa: E402
 # them up would have doubled the wording, not restored anything. What they said
 # that the live ones had stopped saying -- which find was a treasure or an
 # object, and its description -- was put back instead. See dev/dig_finds_smoke.
-ALLOWED_ORPHANS = 46
+ALLOWED_ORPHANS = 44
 
 
 def orphans():

@@ -3659,24 +3659,25 @@ def apply_elapsed_time(state):
     # announcement, then becomes eligible for wild emigration in the
     # same offline pass. Each list is one-shot per creature.
     _safe("_offline_life_stages", life_stage_transitions_pass, state)
-    # Wild emigration deliberately does NOT run during offline catch-up.
-    # Earlier behavior compounded the per-check chance over the offline
-    # window — closing the game for a day (24 chances at 5%/hr) gave
-    # every elder a ~71% chance of being gone on return, which broke
-    # the cozy promise: come back to a depopulated park you didn't get
-    # to say goodbye to. Emigration now only happens during active play
-    # (one creature at a time, with the player there to see it and the
-    # announcement firing). Players who want offline emigration can
-    # re-enable by adding the call back here — keeping the call site
-    # commented rather than deleted to make that obvious.
-    # _safe("_offline_emigration", wild_emigration_pass, state, elapsed_seconds=elapsed)
-    # Disabled-retiree sanctuary moves still need to happen offline
-    # though — without it, a disabled creature stays in their room
-    # forever rather than retiring to the village. Run with
-    # elapsed_seconds=0 so the wild-emigration chance compounds to
-    # zero but the disability-blocks-emigration branch still moves
-    # disabled retirees into the village.
-    _safe("_offline_sanctuary", wild_emigration_pass, state, elapsed_seconds=0)
+    # Wild emigration, real elapsed time now (fixed 2026-09-02). It used to
+    # be called with elapsed_seconds=0 always -- the comment here said that
+    # was deliberate, to stop an offline gap compounding the per-check
+    # chance into a near-certainty (closing the game for a day used to give
+    # every elder a ~71% chance of being gone on return). It also said
+    # emigration would still happen "during active play" instead, from a
+    # separate call site -- but that call site never existed anywhere else
+    # in the codebase. The net effect was that nobody ever emigrated to the
+    # wild at all, live or offline: found 2026-09-02 by checking the real
+    # vocabulary and grepping for every call site, not by guessing.
+    #
+    # The actual fix belongs in wild_emigration_pass itself, not here: it
+    # now caps the compounding at one check's worth of chance, no matter how
+    # long the elapsed window is (see its n_checks clamp). That's the real
+    # protection against the offline-depopulation bug, and it means this
+    # call can safely use the real elapsed time every time, restoring
+    # ordinary live emigration along with it.
+    _safe("_offline_sanctuary", wild_emigration_pass, state,
+          elapsed_seconds=elapsed)
     # Advance last_tick LAST so that if any of the passes above raised
     # (and we caught it), the elapsed window is still consumed normally
     # — but if Python itself bails (KeyboardInterrupt, OOM, etc.) before
@@ -4873,6 +4874,14 @@ def wild_emigration_pass(state, elapsed_seconds=None):
             chance = chance_per_check
         else:
             n_checks = max(0.0, float(elapsed_seconds) / float(check_seconds))
+            # Capped at one check's worth, however long the gap was. This is
+            # the actual fix for the offline-depopulation bug this function
+            # used to be entirely disabled to avoid (see apply_elapsed_time's
+            # call site) -- a day closed no longer compounds toward near-
+            # certainty, it's the same one roll as a five-minute gap. That
+            # means the caller never has to zero elapsed_seconds to be safe,
+            # which is what let real live emigration go quiet for good.
+            n_checks = min(n_checks, 1.0)
             chance = 1.0 - (1.0 - chance_per_check) ** n_checks
     chance = max(0.0, min(1.0, chance))
 
@@ -4944,6 +4953,13 @@ def wild_emigration_pass(state, elapsed_seconds=None):
                 cat["moved_to_village_at"] = now
                 village.append(cat)
                 sanctuary_arrivals.append((cat["name"], cat.get("species", "cat")))
+                # Written down permanently, not just handed to the caller as
+                # a list to maybe announce and possibly drop -- see
+                # sanctuary_entry. This line existing is the actual fix;
+                # everything downstream of it (the live and offline
+                # announcements) was already the easy, visible half.
+                state.setdefault("sanctuary_log", []).append(
+                    sanctuary_entry(cat, now, room=room))
                 continue
             if chance > 0 and random.random() < chance:
                 # Wild emigration is the one event that ends a pair —
@@ -6962,6 +6978,30 @@ def memorial_entry(cat, now, reason=None, room=None):
     bonds = {k: v for k, v in bonds_of(cat).items() if v > 0}
     if bonds:
         entry["bonds"] = bonds
+    if room is not None:
+        near = [c.get("name", "?") for c in companions_present(cat, room)]
+        if near:
+            entry["close_to"] = near[:6]
+    return entry
+
+
+def sanctuary_entry(cat, now, room=None):
+    """The permanent record of someone who found a home in the village.
+
+    Deliberately NOT memorial_entry with a different reason: that record is
+    shaped for loss ("left_at", "age at leaving") and this isn't a loss --
+    the creature is still here, safe, retired to the one place built for
+    exactly this. Reusing the loss-shaped record for an arrival would read
+    wrong even with different words wrapped around it. This is its own
+    small record, added 2026-09-02 after the arrival itself turned out to
+    be computed and then silently thrown away -- not written down anywhere,
+    not just unannounced.
+    """
+    entry = {
+        "name": cat.get("name", "?"),
+        "species": cat.get("species", "cat"),
+        "arrived_at": now,
+    }
     if room is not None:
         near = [c.get("name", "?") for c in companions_present(cat, room)]
         if near:

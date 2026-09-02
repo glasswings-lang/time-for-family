@@ -2070,6 +2070,12 @@ def _command_body(save_path, text, who="", hosted=False):
     # memorial before, diff after, and lead the reply with a warm send-off --
     # a raised creature heading off to live is a moment to mark, not swallow.
     _before = _remembered_count(save_path)
+    # Same idea, for a disabled retiree finding a permanent home at the
+    # village instead of the wild -- see sanctuary_entry / _sanctuary_note.
+    # This one was computed for a long time and never said at all; fixed
+    # 2026-09-02, deliberately every-turn like the memorial above, not
+    # gated behind an "away long enough" threshold.
+    _before_sanctuary = _sanctuary_count(save_path)
     # The account of your absence goes FIRST, before whatever you typed -- it is
     # news, and news read out after the answer to a question gets missed.
     _away = ""
@@ -2112,6 +2118,9 @@ def _command_body(save_path, text, who="", hosted=False):
                                  "miss": dym.miss, "options": dym.options}, who)
         reply = dym.message
     note = _departure_note(save_path, _before)
+    sanctuary_note = _sanctuary_note(save_path, _before_sanctuary)
+    if sanctuary_note:
+        note = f"{note}\n\n{sanctuary_note}" if note else sanctuary_note
     final = f"{note}\n\n{reply}" if note else reply
     if _away:
         final = f"{_away}\n\n{final}"

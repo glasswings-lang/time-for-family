@@ -77,6 +77,7 @@ __all__ = [
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
     "NEWS_SEP", "_NEWS_KEYS", "_AWAY_REPORT_MIN_SECONDS",
+    "_sanctuary_count", "_sanctuary_note",
 ]
 
 
@@ -154,6 +155,52 @@ def _remembered_count(save_path):
             return len(json.load(f).get("remembered", []))
     except (OSError, ValueError):
         return 0
+
+
+def _sanctuary_count(save_path):
+    """How many entries are in the save's sanctuary_log right now (raw read,
+    no time advance). Same job as _remembered_count, same reason: read
+    before the command runs so the caller can diff after."""
+    try:
+        with open(save_path, encoding="utf-8") as f:
+            return len(json.load(f).get("sanctuary_log", []))
+    except (OSError, ValueError):
+        return 0
+
+
+def _sanctuary_note(save_path, before_count):
+    """A disabled retiree's arrival at the village, said every single turn
+    it happens -- never gated behind "were you away long enough", the trap
+    _departure_note's own history already warns about. sanctuary_log is
+    append-only (see tff_engine.sanctuary_entry), so anything past
+    before_count is new since this command started.
+
+    Reads the LIVE, in-command state through `_load` rather than a fresh
+    disk read (unlike _departure_note's own before/after reads). It has to:
+    a read-only command like `look` defers its write until the command
+    finishes (see tff_play_turn._save_later), which lands AFTER this note is
+    built. A raw re-read here would see yesterday's file and silently miss
+    the exact turn it happened on -- the original bug, moved one layer down
+    instead of fixed. `_load` inside an active command returns the shared,
+    already-ticked object, not a disk round-trip.
+    """
+    try:
+        state = _load(save_path)
+    except Exception:
+        return ""
+    log = state.get("sanctuary_log", [])
+    new = log[before_count:]
+    if not new:
+        return ""
+    village_name = state.get("village_name", "Village")
+    names = [e.get("name", "one") for e in new]
+    if len(names) == 1:
+        return _say("sanctuary_arrival_one",
+                    "{name} has retired to {village_name} for good.",
+                    name=names[0], village_name=village_name)
+    return _say("sanctuary_arrival_many",
+                "Some have retired to {village_name} for good: {names}.",
+                names=_cap_and_tally(names, "one"), village_name=village_name)
 
 
 def _need_feed_lines(state):
@@ -693,11 +740,19 @@ def _away_report(state, speak=True):
                 lines.append(_say(many_key, many_dflt,
                                   names=_cap_and_tally(names, noun)))
 
-    # Emigration / sanctuary -- (to_wild, to_village), lists of names
+    # Emigration / sanctuary -- (emigrants, sanctuary_arrivals), each a list
+    # of (name, species_id) tuples -- see wild_emigration_pass. This used to
+    # read `isinstance(n, str)` against those tuples, which is never true,
+    # so wild_names was always empty and this whole block silently said
+    # nothing -- invisible until 2026-09-02 because the chance that fed it
+    # was ALSO always zeroed at the call site (see apply_elapsed_time).
+    # Fixed together: real names extracted, and the village half (which
+    # wasn't even attempted before) now reported too.
     sanct = pop("_offline_sanctuary") or []
     if len(sanct) == 2:
         to_wild, to_village = sanct
-        wild_names = [n for n in (to_wild or []) if isinstance(n, str)]
+        wild_names = [t[0] for t in (to_wild or [])
+                      if isinstance(t, (list, tuple)) and t]
         if wild_names:
             if len(wild_names) == 1:
                 lines.append(_say(
@@ -710,6 +765,15 @@ def _away_report(state, speak=True):
                     "While you were away, some went to live in the wild: "
                     "{names}.",
                     names=_cap_and_tally(wild_names, "one")))
+        # The village half is deliberately NOT reported here. This branch
+        # only runs on a genuine long absence (see the threshold above);
+        # ordinary continuous play falls through to _park_news instead,
+        # which never saw this key at all. Reporting it only here would
+        # mean a sanctuary arrival during ordinary play was never announced
+        # -- exactly the original bug, just moved. It's reported once,
+        # every turn either way, from sanctuary_log via _sanctuary_note
+        # (mirrors how wild emigration already works through `remembered`
+        # and _departure_note) -- see tff_play.py's dispatcher.
 
     # The den's overflow nursery -- who is now waiting, and who ran out of time.
     den = pop("_offline_den_home") or {}
