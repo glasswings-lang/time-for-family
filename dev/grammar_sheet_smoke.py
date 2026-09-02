@@ -110,6 +110,20 @@ def main():
     for group in sorted(dispatched - table):
         fails.append(f"the game dispatches {group!r} but it has no row in "
                      f"tff_grammar.VERBS -- it would be missing from the sheet")
+    # Every heading on the sheet is a word somebody can TYPE. The group id
+    # heads the row, and most ids are also words -- but 'remove_room' and
+    # 'pause_time' are not, and 'checkrules' never was either, so the sheet a
+    # non-coder reads to learn what she can say was telling her to type three
+    # things the park does not understand. A row says `word` where the two
+    # differ. Checked here rather than left to whoever adds the next verb,
+    # because this same file already records the omission happening twice.
+    for group in sorted(table):
+        head = tff_grammar.VERBS[group].get("word") or group
+        if head not in tff_vocab.verb_word_map():
+            fails.append(f"the sheet heads {group!r} with {head!r}, which is "
+                         f"not a word the park knows -- a reader who types it "
+                         f"gets 'I don't know the word'. Add a 'word' to the "
+                         f"row naming one a player really types.")
     for group in sorted(table - known):
         fails.append(f"tff_grammar.VERBS has a row for {group!r}, which isn't a "
                      f"verb the game knows")
@@ -209,6 +223,28 @@ def main():
                 "onoff": "off", "letter": "c", "known": "pet",
         }
 
+    def _typed_word(group):
+        """A word a player can actually TYPE for this verb group.
+
+        The probe used the group id as the verb, which holds only while every
+        id happens to also be a word somebody types. 'remove_room' is not one:
+        its words are 'remove' and 'dismantle'. So the probe for it read
+        "remove_room Indoor 1", the park said "I don't know the word
+        'remove_room'", and the sheet was blamed for a declaration that was
+        perfectly correct.
+
+        The row's own `word` wins -- it is what the sheet prints, so it is
+        what a reader will type. Then the id where it IS a word, so every
+        probe that already worked is unchanged; then the shortest word
+        mapping to the group ('remove' over 'dismantle'/'removing').
+        """
+        declared = tff_grammar.VERBS[group].get("word")
+        if declared:
+            return declared
+        words = sorted((w for w, g in tff_vocab.verb_word_map().items()
+                        if g == group), key=lambda w: (len(w), w))
+        return group if group in words else (words[0] if words else group)
+
     for group in sorted(table):
         pathlib.Path(save).write_text(baseline, encoding="utf-8")
         samples = _samples()
@@ -217,7 +253,7 @@ def main():
             continue           # answers with help by design; check 2 covers it
         if not row["slots"]:
             continue           # nothing declared to verify
-        parts, unknown = [group], []
+        parts, unknown = [_typed_word(group)], []
         for prep, kind, _required in row["slots"]:
             first = kind.split("|")[0]
             value = samples.get(first)
@@ -260,7 +296,7 @@ def main():
                for v in [samples.get(k.split("|")[0], "")] if v]
         quoted_back = any(m in low for m in unresolved) and any(
             v.lower() in low for v in fed)
-        if any(m in low for m in NOT_UNDERSTOOD) or f"say: {group}" in low:
+        if any(m in low for m in NOT_UNDERSTOOD) or f"say: {_typed_word(group)}" in low:
             fails.append(f"{group!r}: the sheet says it takes "
                          f"{tff_grammar.shape(group)!r}, but typing that -- "
                          f"{probe!r} -- isn't accepted: {reply[:100]!r}")

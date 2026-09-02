@@ -70,7 +70,7 @@ change <room or kind of animal> [to <kind of room>]
     also:
       changes, switch, switches, turn, turns
 
-checkrules
+check my rules
     reads your own needs and family files back and says what it couldn't use
     also:
       check my files, check my rules, check my words, check rules,
@@ -155,10 +155,21 @@ nickname <room> as <your own words>
     also:
       call, remember
 
+pause
+    stops the clock -- nothing ages, nothing runs down -- until you say resume
+    also:
+      freeze, freezes, freezing, pause, pauses, pausing
+
 reload
     re-read your word and species files
     also:
       refresh
+
+remove <room>
+    gives back what the room cost to build and to grow. Only an empty room -- move everyone somewhere else first
+    also:
+      dismantle, dismantles, dismantling, raze, razes, remove, removes,
+      removing
 
 rename <creature or room> to <your own words>
     rename <creature or room> to <new name>
@@ -167,6 +178,12 @@ rename <creature or room> to <your own words>
 
 reset [<your own words>]
     reset confirm -- starts the park over
+
+resume
+    starts it again, and the paused stretch does not arrive all at once when it does
+    also:
+      resume, resumes, resuming, unfreeze, unfreezes, unfreezing, unpause,
+      unpauses, unpausing
 
 rooms
     also:

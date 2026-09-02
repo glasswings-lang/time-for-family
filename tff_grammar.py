@@ -110,7 +110,8 @@ VERBS = {
                "note": "with nothing after it, the room you're standing in"},
     # Nothing after it: it reads ALL your rule files. No slots, because
     # "which one is wrong" is the question it exists to answer for you.
-    "checkrules": {"slots": [], "example": "check my rules",
+    "checkrules": {"slots": [], "word": "check my rules",
+                   "example": "check my rules",
                    "note": "reads your own needs and family files back and "
                            "says what it couldn't use"},
     # Shipped in 43bdc24 without a row here, so the verb worked and the sheet
@@ -194,6 +195,23 @@ VERBS = {
                "example": "shrink {room} to 8",
                "note": "shrink <room> to <number>, or shrink <room> by "
                        "<number>. Never goes below what lives there."},
+    # Shipped in f7dec29 with no rows here -- the THIRD time (see 'needs' and
+    # 'checkrules' above), and three verbs at once. These are words a player
+    # has to guess at, so a sheet that doesn't list them is most of the value
+    # gone: pause and resume in particular are unguessable if you don't
+    # already know the park has a clock you can stop.
+    "remove_room": {"slots": [(None, "room", True)],
+                    "word": "remove",
+                    "example": "remove {room}",
+                    "note": "gives back what the room cost to build and to "
+                            "grow. Only an empty room -- move everyone "
+                            "somewhere else first"},
+    "pause_time": {"slots": [], "word": "pause", "example": "pause",
+                   "note": "stops the clock -- nothing ages, nothing runs "
+                           "down -- until you say resume"},
+    "resume_time": {"slots": [], "word": "resume", "example": "resume",
+                    "note": "starts it again, and the paused stretch does "
+                            "not arrive all at once when it does"},
     "convert": {"slots": [(None, "room", True), ("to", "roomtype", True)],
                 "example": "convert {room} to outdoor",
                 "note": "convert <room> to <kind of room>"},
@@ -272,11 +290,20 @@ def _wrap(words, indent, width):
 
 
 def shape(group):
-    """The shape of one verb, as plain text ('adopt <a kind of animal> ...')."""
+    """The shape of one verb, as plain text ('adopt <a kind of animal> ...').
+
+    Headed by a word somebody can TYPE, which is not always the group id. Most
+    ids are also words ('adopt', 'shrink') and read fine; 'remove_room' and
+    'pause_time' are not, and headed a sheet written for someone who cannot
+    read code with an internal key and an underscore. `word` says the typed
+    one where they differ; dev/grammar_sheet_smoke.py checks every heading is
+    really typeable, so this cannot quietly come back.
+    """
     row = VERBS.get(group)
     if row is None:
         return None
-    return " ".join([group] + [_slot_text(s) for s in row["slots"]]).strip()
+    head = row.get("word") or group
+    return " ".join([head] + [_slot_text(s) for s in row["slots"]]).strip()
 
 
 def default_verb_notes():

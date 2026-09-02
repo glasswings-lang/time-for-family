@@ -30,7 +30,7 @@ Type a command in plain words. <angle brackets> are yours to fill in; [square br
       reaches only where you're standing; the meter kinds are skipped for a bare 'pet'
   change <room or kind of animal> [to <kind of room>]
       either converts a room, or opens the editor
-  checkrules                                 - reads your own needs and family files back and says what it couldn't use
+  check my rules                             - reads your own needs and family files back and says what it couldn't use
   convert <room> to <kind of room>           - convert <room> to <kind of room>
   dig [<number>]
   edit <kind of animal or kind of room>      - edit <animal or kind of room>
@@ -50,10 +50,13 @@ Type a command in plain words. <angle brackets> are yours to fill in; [square br
   mute [<your own words>]                    - mute sounds, ambient, or others -- ask with a bare 'mute'
   needs [<creature or kind of animal>]       - with nothing after it, only what's running low where you're standing -- not everything
   nickname <room> as <your own words>        - a name only you see: remember <room> as <name>
+  pause                                      - stops the clock -- nothing ages, nothing runs down -- until you say resume
   reload                                     - re-read your word and species files
+  remove <room>                              - gives back what the room cost to build and to grow. Only an empty room -- move everyone somewhere else first
   rename <creature or room> to <your own words>
       rename <creature or room> to <new name>
   reset [<your own words>]                   - reset confirm -- starts the park over
+  resume                                     - starts it again, and the paused stretch does not arrive all at once when it does
   rooms
   settings [<your own words>]                - the park's own dials; 'settings all' for every one
   shrink <room> [to <number>] [by <number>]  - shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.
