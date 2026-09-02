@@ -345,6 +345,50 @@ not a maintainer's to decide.** Recorded here so it doesn't get lost.
   park-wide).
 - An alternative spelling of a room name doesn't resolve. `rooms.txt` fixes it
   without code, which is a good example of why that file exists.
+- **`phrasings.txt` has TWO readers and TWO shipped lists (found 2026-08-31).**
+  The keeper spotted the smell unprompted -- *"how come tff phrases exists?
+  didn't we not wanna tie anything up in there in case we had to change it
+  later?"* -- and the answer is that the READER belongs in code; the wrinkle is
+  that there are two of them:
+
+  | | reads | matches | knows slots? |
+  |---|---|---|---|
+  | `tff_phrases.load` / `rewrite` | `phrasings.txt` | the WHOLE line | yes, and checks them |
+  | `tff_play._load_phrasing_rewrites` | `phrasings.txt` | the FRONT of a line | no -- `<creature>` is a literal |
+
+  Two seed lists too: `tff_phrases.SHIPPED_RULES` and
+  `tff_play_core.shipped_phrasings()`, with different syntaxes (`<slot>` vs
+  `[a|b]` alternation). Both end up as lines in the same file.
+
+  `_load_phrasing_rewrites` runs FIRST, inside `_normalize_input`, before
+  `_phrase_rewrite` ever sees the line. **So a short literal rule silently eats
+  the head of a longer sentence.** Adding `how is everyone = look` turned
+  `how is everyone doing` into `look doing`; the park then answered *"I couldn't
+  tell what 'doing' means. Did you mean dog?"* -- a worse reply than the refusal
+  it replaced. Caught only by `dev/recorded_session_smoke.py`, which had that
+  exact sentence in its 87 turns. None of the other 119 smokes noticed.
+
+  **The sharp edge is now guarded (same day).**
+  `tff_play._whole_line_phrasings()` keeps the prefix pass off any line that is
+  itself a whole rule, so the whole-line reader receives it intact. It is a
+  list of lines to leave alone, deliberately NOT a third parser. Held by
+  `dev/whole_sentence_phrasing_smoke.py`, which also pins the thing the fix
+  could have broken -- a one-word rule must still rewrite the head of a longer
+  command -- and which was verified failing on the pre-fix code (it produced
+  the 'dog' line).
+
+  **The duplication itself is untouched. The real fix is still one reader.**
+  To be precise about the precedent, because the first draft of this note
+  overstated it: `tff_rules` is titled "one reader for every rule file" but its
+  remit is the BLOCK-shaped files (`needs.txt`, `family.txt`), and
+  `phrasings.txt` is a `key = value` park_words file, outside it. So this is not
+  a broken promise -- it is the same PRINCIPLE ("stop the same parser being
+  written a third time") not yet applied to a second family of files. Not
+  attempted here: the prefix reader also carries the `[a|b]` marker
+  syntax and the `_force_movement` pinning of the going-words, so merging them
+  is a real piece of work rather than a deletion. **Anyone adding a phrasing
+  before that lands: keep the left-hand side a whole sentence, or check it
+  against a longer sentence that starts with the same words.**
 - Nothing has been pushed. That has always been the keeper's call.
 
 ---

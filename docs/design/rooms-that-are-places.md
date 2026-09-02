@@ -157,6 +157,15 @@ Not decided. It is the first real design question this note leaves open.
 
 ---
 
+## What came next
+
+**`placing-things.md` (2026-09-01)** takes the "keep" half of this note and
+answers the question it left open: what a kept thing IS to the room. The short
+version, because it is the idea that unblocks the rest — **a compass is
+navigation, "on the mat" is a relation, and only the first was ever rejected.**
+Relations need no coordinates, no measuring and no map, so they impose none of
+the spatial difficulty this note was written to avoid.
+
 ## Open, and genuinely open
 
 - **Does a thing in a room DO something, or is being described enough?** A

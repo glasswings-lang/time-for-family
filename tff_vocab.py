@@ -483,6 +483,19 @@ VERB_GROUPS = {
     # who it came from, so this is care that doesn't drain away.
     "give": ("give", "gives", "giving", "gift", "gifts", "hand", "hands",
              "offer", "offers"),
+    # Putting a dug-up thing INTO A ROOM, and taking it back out. The first
+    # brick under rooms-that-are-places: somewhere for a thing to be that is
+    # not your pockets. See tff_engine.keep_item.
+    #
+    # `put` is deliberately NOT in here -- it belongs to `move`, and a room
+    # already answers `put the night sky in the upstairs`. The natural
+    # thing-shaped `put` arrives instead as a slot-checked phrasing rule
+    # (`put <thing> in <room> = keep <thing> in <room>`), which can only fire
+    # when the words really are a thing you own. Stealing the word outright
+    # would have broken two commands to add one.
+    "keep": ("keep", "keeps", "keeping", "place", "places", "placing",
+             "stash", "stashes", "tuck", "tucks", "store", "stores"),
+    "take": ("take", "takes", "taking", "retrieve", "retrieves"),
     "help": ("help", "commands", "?", "what"),
     # Giving a room your OWN name for it ('remember Indoor 1 as the cottage').
     # These have to be real verb tokens, not just words a branch tests for: an
@@ -837,7 +850,8 @@ def going_phrases(vocab_dir, seed=True):
 # Verbs of the shape "<verb> A <sep> B" -- they take TWO objects joined by a
 # separator (move Mittens TO Indoor 1; convert the pond INTO a glade; rename X
 # TO Y). Every other verb takes a single object (or none).
-TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename", "give"))
+TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename", "give",
+                              "keep", "take"))
 
 # The little words that JOIN two objects in a two-object command.
 OBJECT_SEPARATORS = frozenset(("to", "into", "onto"))

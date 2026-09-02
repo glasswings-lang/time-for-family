@@ -142,7 +142,18 @@ def claude_entries():
             block = [line]
             for nxt in lines[i + 1:]:
                 if (not nxt.strip() or nxt.startswith("- ")
-                        or nxt.startswith("#") or nxt.lstrip().startswith("- `dev/")):
+                        or nxt.startswith("#") or nxt.lstrip().startswith("- `dev/")
+                        # A MARKDOWN TABLE ROW IS ITS OWN ENTRY. Added
+                        # 2026-08-31, when docs/TESTING.md gained a generated
+                        # index of every smoke as a table. A row is neither a
+                        # blank line nor a bullet, so a block starting at one
+                        # row ran to the end of the table -- swallowing every
+                        # other smoke's row with it. That made the entry for
+                        # `fumble_smoke` contain the word "ratchet" (from a
+                        # different row) while not containing 6000, and four
+                        # ratchets reported as undocumented when all four were
+                        # documented correctly a few lines above.
+                        or nxt.lstrip().startswith("|")):
                     break
                 block.append(nxt)
             out.setdefault(name, []).append("\n".join(block))

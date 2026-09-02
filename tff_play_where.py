@@ -56,7 +56,10 @@ import tff_engine
 from tff_play_core import (_den_name, _known_species_names, _resolve_room,
                            _say, _seed_file, _session_key, _strip_lead,
                            _village_name, _vocab_places_path,
-                           _PLACES_TEMPLATE)
+                           _PLACES_TEMPLATE,
+                           # the paging machinery's own floor-level parts
+                           _PAGE_SIZE, _load_view_words, _render_page,
+                           _view_lead_noise)
 from tff_play_turn import _load, _save_later
 
 # The engine is reached through the MODULE (`tff_engine.find_room(...)`), never
@@ -76,6 +79,9 @@ __all__ = [
     "get_player_state", "set_player_state", "awaiting_answer",
     "_QUESTION_FIELDS",
     "_get_pending", "_set_pending", "_ask_learn_species",
+    "_paginate", "_advance_page", "_view_remainder",
+    "_set_page_session", "_get_page_session",
+    "_get_edit_session", "_set_edit_session",
 ]
 
 
@@ -341,3 +347,104 @@ def _ask_learn_species(save_path, token, orig_text, who=""):
                 "I don't know '{token}' yet. My animals are: {options}. Tell me "
                 "which one '{token}' is and I'll remember it.",
                 token=token, options=", ".join(names))
+
+
+# ----- what you were mid-way through: a page ---------------------------- #
+# Paging moved here 2026-08-31. It reads and writes per-player session state
+# (`get_player_state`), which lives in this module, so it cannot go further
+# down than this -- and it does not want to. This module is 'where you're
+# standing, and what you were mid-way through', and a list you are halfway
+# down is exactly the second half of that sentence.
+#
+# Five callers wanted it and they were not all one bucket: `_look`,
+# `list_group`, `_rooms_overview` and `_memorial_view` are looking, but
+# `_settings_overview` is settings. A mechanism two buckets need belongs
+# underneath both.
+
+def _set_page_session(save_path, session, who=""):
+    set_player_state(save_path, "_pending_page", session, who)
+
+
+def _get_page_session(save_path, who=""):
+    return get_player_state(save_path, "_pending_page", who)
+
+
+def _paginate(save_path, who, title, rows, footer=""):
+    """Show the first page of `rows` and remember the rest for 'next'.
+
+    Long lists used to end one of two ways, both of which lost you creatures:
+    a roll-call capped at 15 with '...and 23 more' (those 23 unreachable
+    unless you could invent a filter that isolated them), or -- for the
+    village -- no cap at all, dumping 59 lines in one breath. Neither is
+    usable in a park that's actually been played for a while.
+
+    `footer` is a block of summary/nudge lines shown ONCE, under the rows on
+    the first page (and on a single-page or 'all' view) -- not repeated on every
+    page turn, so a screen reader hears it once, not on every 'next'.
+    """
+    if len(rows) <= _PAGE_SIZE:
+        _set_page_session(save_path, None, who)
+        if not rows:
+            base = "%s: nobody yet." % title
+            return base + ("\n\n" + footer if footer else "")
+        body = "\n".join(["%s (%d):" % (title, len(rows))] + list(rows))
+        return body + ("\n\n" + footer if footer else "")
+    session = {"title": title, "rows": list(rows), "page": 0, "footer": footer}
+    _set_page_session(save_path, session, who)
+    return _render_page(session, 0)
+
+
+def _advance_page(save_path, session, direction, who=""):
+    """Handle 'next' / 'back a page' / 'all' against the stored list."""
+    rows = session.get("rows") or []
+    if direction == "all":
+        _set_page_session(save_path, None, who)
+        title = session.get("title") or "The list"
+        body = "\n".join(["%s (%d), all of them:" % (title, len(rows))]
+                         + list(rows))
+        footer = session.get("footer")
+        return body + ("\n\n" + footer if footer else "")
+    page = int(session.get("page", 0) or 0)
+    pages = max(1, (len(rows) + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    page = page + 1 if direction == "next" else page - 1
+    if page >= pages:
+        return ("That's the end of the list -- say 'back a page' to go back, "
+                "or 'all' to see the whole thing at once.")
+    if page < 0:
+        return ("You're on the first page already -- say 'next' for more.")
+    session["page"] = page
+    _set_page_session(save_path, session, who)
+    return _render_page(session, page)
+
+
+def _view_remainder(phrase):
+    """Whatever follows a view word, as a search term: 'memorial Bramble' ->
+    'Bramble'. The view word itself may be any of the player's own words for
+    that view (park_words/views.txt), so it's matched rather than assumed."""
+    words = (phrase or "").strip().split()
+    if not words:
+        return ""
+    views = _load_view_words()
+    # Drop leading words for as long as they're view words / filler.
+    i = 0
+    while i < len(words):
+        w = words[i].lower().strip(".,!?")
+        if w in views or w in _view_lead_noise():
+            i += 1
+            continue
+        break
+    return " ".join(words[i:]).strip(" .,!?")
+
+
+# ----- a walkthrough you were mid-way through --------------------------- #
+# Moved down from tff_play_authoring 2026-08-31. Two consumers, not one: the
+# authoring walkthroughs AND the settings editor, which is a different bucket.
+# A wrapper two buckets need belongs under both -- and this module already owns
+# the same shape of thing in _get_pending / _set_pending.
+def _get_edit_session(save_path, who=""):
+    return get_player_state(save_path, "_pending_edit", who)
+
+
+def _set_edit_session(save_path, session, who=""):
+    set_player_state(save_path, "_pending_edit", session, who)
+

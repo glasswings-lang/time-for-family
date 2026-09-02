@@ -101,6 +101,14 @@ For a session working on the code:
   model available. The reason most of the queue is the shape it is.
 - **`what-each-smoke-guards.md`** — the long account behind every smoke.
 - **`rooms-that-are-places.md`** — why a room is a concept, not a space.
+- **`what-a-file-can-say.md`** — **read this before adding another word file.**
+  Every file in the park can NAME a thing or set a dial on it; none can say
+  "when X, then Y". That is why mechanics need a coder, and it is hiding inside
+  "words are yours, rules are code" — a rule that is right about naming and has
+  been silently doing a second job.
+- **`placing-things.md`** — relations, not directions. How a room gets a real
+  description: things placed on/under/beside each other, fuzzy words stored but
+  never interpreted, and why that needs no geometry at all.
 - **`the-next-big-pieces.md`** — what is queued, with the reasoning.
 - **`parks-anyone-can-host.md`** — the hosting horizon and the security first.
 
@@ -108,22 +116,37 @@ For a session working on the code:
 
 ## The module stack, in one glance
 
-Full detail in `docs/LAYOUT.md`. The shape:
+Full detail in `docs/LAYOUT.md`. **This block is generated from
+`dev/buckets_smoke.py`'s `STACK` and checked against it by
+`dev/docs_current_smoke.py`** -- if you add a bucket, the guard will tell
+you this list is wrong rather than letting it quietly rot. The shape,
+highest first:
 
 ```
 tff_engine          the world: creatures, rooms, time, breeding, save/load
 tff_announcements   every line the game can say
 
-tff_play            the front door + the verbs not yet sorted out of it
-  tff_play_care       looking after them
-  tff_play_breed      new arrivals
+tff_play            the dispatcher, and answering a did-you-mean
+  tff_play_news       what happened while you were away
+  tff_play_teaching   the park learning your words
+  tff_play_switches   turning parts of the park on and off
+  tff_play_verbs      the verbs that never grew a family
+  tff_play_sound      which cue goes with a reply
+  tff_play_frontdoor  what was typed -> something the parser can read
+  tff_play_going      moving yourself, moving them, and the shape of the park
+  tff_play_looking    what the park shows you when you ask what is there
+  tff_play_build      building rooms, growing them, paying for it
+  tff_play_settings   the numbers the park runs on, and editing them
+  tff_play_catalogs   the lists of what KINDS of thing exist
   tff_play_name       names
+  tff_play_breed      new arrivals
+  tff_play_care       looking after them
   tff_play_describe   one sentence about one creature
   tff_play_who        working out who -- or what -- you meant
   tff_play_where      where you're standing, and what you were mid-way through
   tff_play_turn       the park for the length of one turn
-  tff_play_core       shared plumbing (a spill tray, not a bucket)
-  tff_rules           one reader for every rule file (the floor)
+  tff_play_core       saying things, the word files, name matching
+  tff_rules           one reader for every rule file (pure; imports none of ours)
 ```
 
 **The stack rule, and it is the one that keeps the sorting sorted: a lower

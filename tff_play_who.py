@@ -88,6 +88,7 @@ _LITTLE_ONES_RE = re.compile(
 
 
 __all__ = [
+    "_resolve_gift_item",
     "_peel_count", "_species_sex_words", "_is_group_vocab_token",
     "_group_vocabulary", "_did_you_mean_group", "_bare_group_scope",
     "_creature_matches", "_group_label", "_load_group_words",
@@ -1365,6 +1366,29 @@ def _slot_resolve(state, kind, text, who=""):
         return (cat, where) if cat is not None else None
     if kind == "number":
         return _first_int(p, default=None)
+    if kind == "thing":
+        # Something in your pockets. The grammar table has DECLARED a `thing`
+        # slot since `give` was written, and nothing here could read it -- so
+        # `give` reads its two objects through tff_parse instead, and any verb
+        # wanting a thing had to do the same. Added 2026-09-01 with `keep` and
+        # `take`, which is the first pair to read the slot the table says they
+        # have.
+        #
+        # Ambiguity propagates on purpose, exactly like `creature` above: two
+        # bells is a question for the ordinary path to ask, not a reason for a
+        # slot to come back empty.
+        # In your pockets OR sitting in a room. A thing does not stop being a
+        # thing because you put it down -- and `take <thing> from <room>` is
+        # precisely the case where it is NOT in the inventory. Resolving only
+        # against the pockets made `take` answer with its own syntax help,
+        # which reads as "you typed that wrong" when the sentence was perfect.
+        stock = dict(tff_engine.giftable_items(state))
+        for room in state.get("rooms", []) or []:
+            for kept in tff_engine.things_in(room):
+                name = kept.get("item", "")
+                if name and name not in stock:
+                    stock[name] = (1, kept.get("description", ""))
+        return _resolve_gift_item(p, stock)
     if kind == "text":
         return p
     return None
@@ -1518,3 +1542,55 @@ def _focus_is_the_room(focus, room):
         return False
     return _name_key(bare) in {_name_key(room.get("name") or ""),
                                str(room.get("id", "")).strip().lower()}
+
+
+# ----- which THING did you mean --------------------------------------- #
+# Moved here 2026-08-31. `give` wanted it and so did the parser's slot gate,
+# which is two buckets -- and this module is 'working out who, or WHAT, you
+# meant', so a thing-resolver was always one of its own.
+#
+# The gate's call had its arguments the wrong way round for as long as it
+# existed, so every `<thing>` rule silently never fired. See
+# dev/thing_slot_smoke.py.
+def _resolve_gift_item(phrase, stock):
+    """Find which giftable thing the player means. Exact name, then a phrase
+    containing/contained by one name. Several equally good matches ask which."""
+    low = (phrase or "").strip().lower()
+    for name in stock:
+        if name.lower() == low:
+            return name
+    # Whole words only. A bare substring made every short phrase ambiguous --
+    # "the" is inside "weathered postcard" and "clothes peg", and the slot
+    # matcher probes short spans before long ones, so a perfectly good sentence
+    # died on a two-letter guess. Matching on word boundaries keeps the
+    # forgiving behaviour ("mouse" -> "toy mouse") without the accidents.
+    def _has_words(haystack, needle):
+        h, n = haystack.lower().split(), needle.lower().split()
+        return bool(n) and any(h[i:i + len(n)] == n for i in range(len(h) - len(n) + 1))
+    # Two directions, and they are not the same question.
+    #   forward: you typed less than the full name ("mouse" -> "toy mouse").
+    #            Several matches is a genuine ambiguity worth asking about.
+    #   reverse: your phrase CONTAINS a name ("pet Juna please"). If it
+    #            contains two ("the toy mouse on the sun-warmed mat") the
+    #            phrase is not one thing at all -- it is a whole sentence -- so
+    #            the answer is "no match", never "which did you mean".
+    forward = [n for n in stock if _has_words(n, low)]
+    reverse = [n for n in stock if _has_words(low, n)]
+    if not forward and len(reverse) > 1:
+        return None
+    hits = forward or reverse
+    hits = list(dict.fromkeys(hits))
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) > 1:
+        raise _Ambiguous("thing", hits)
+    near = difflib.get_close_matches(low, list(stock), n=3, cutoff=0.6)
+    if near:
+        raise _DidYouMean(
+            _say("dym_gift",
+                 "You haven't got '{token}'. Did you mean {options}? Say yes, "
+                 "or name the one you mean.",
+                 token=phrase, options=_join_readable(near)),
+            miss=phrase, options=near)
+    return None
+

@@ -84,6 +84,22 @@ STACK = [
     "tff_play_care",     # looking after them
     "tff_play_breed",    # new arrivals
     "tff_play_name",     # names
+    "tff_play_catalogs", # the lists of what KINDS of thing exist
+    "tff_play_settings", # the numbers the park runs on, and editing them
+    "tff_play_build",    # building rooms, growing them, paying for it
+    # Looking sits ABOVE settings: `look settings` is a view, so the view layer
+    # calls the settings bucket and not the other way round. The shared parts
+    # they both wanted -- paging above all -- went down to tff_play_where.
+    "tff_play_looking",  # what the park shows you when you ask what is there
+    "tff_play_going",    # moving yourself, moving them, and the shape of the park
+    "tff_play_frontdoor",# what was typed -> something the parser can read
+    "tff_play_sound",    # which cue goes with a reply
+    # `adopt` peels leading words with the front door's helper, so verbs sits
+    # above it. Nothing in the front door knows a verb exists.
+    "tff_play_verbs",    # the verbs that never grew a family
+    "tff_play_switches", # turning parts of the park on and off
+    "tff_play_teaching", # the park learning your words
+    "tff_play_news",     # what happened while you were away
 ]
 TOP = "tff_play"
 
@@ -91,7 +107,12 @@ TOP = "tff_play"
 # word/shape layers. Any bucket may lean on these.
 FOUNDATION = {"tff_engine", "tff_vocab", "tff_parse", "tff_grammar",
               "tff_slots", "tff_playlog", "tff_lock", "tff_announcements",
-              "tff_aliases"}
+              "tff_aliases",
+              # Added 2026-08-31 with tff_play_frontdoor, the first bucket
+              # below tff_play to need it. It reads park_words/phrasings.txt
+              # and imports `re` and tff_vocab and nothing else of ours, which
+              # is what every other name in this set has in common.
+              "tff_phrases"}
 
 # Imports written INSIDE a function, deferred to call time. This is the
 # recognised way out of a genuine cycle, so it isn't an ordering break -- but
@@ -104,6 +125,17 @@ DEFERRED_OK = {
     # on its own, which check 1 above depends on.
     ("tff_play_core", "tff_species_author"),
     ("tff_play_core", "tff_room_author"),
+    # Room nicknames are OPTIONAL, and the import sits inside a try/except that
+    # treats any failure as "a park without nicknames, never a park that won't
+    # take a command". Hoisting it to module level would turn a missing or
+    # broken tff_aliases from a lost convenience into a park that will not
+    # start. Deferred on purpose; moved here with the going bucket 2026-08-31.
+    ("tff_play_going", "tff_aliases"),
+    # `let <animal> live in <room>` can teach a NEW room type about a species,
+    # which is authoring work. tff_room_author imports tff_engine and would
+    # drag the content layer in at import time; the same reason the two author
+    # modules are deferred out of tff_play_core above.
+    ("tff_play_verbs", "tff_room_author"),
 }
 
 
@@ -284,13 +316,28 @@ def main():
     swapped_elsewhere = []
     for path in sorted((ROOT / "dev").glob("*_smoke.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        # ALIASES FIRST, and this is the whole check working or not working.
+        # Until 2026-08-31 this read the attribute target's bare name -- so it
+        # only ever saw a smoke that wrote `tff_play.foo = ...` in full. Every
+        # smoke in this project writes `import tff_play as t` and then
+        # `t.foo = ...`, so the check was watching a door nobody uses and had
+        # never reported anything. It missed `dig_finds_smoke.py` swapping
+        # `t.do_dig` on the day `dig` moved into tff_play_verbs, which took
+        # eight of that smoke's checks red for a reason that had nothing to do
+        # with digging.
+        alias = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    alias[a.asname or a.name] = a.name
         swaps = {}                       # attribute -> {modules patched}
         for node in ast.walk(tree):
             if not isinstance(node, ast.Assign):
                 continue
             for t in node.targets:
                 if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name):
-                    swaps.setdefault(t.attr, set()).add(t.value.id)
+                    swaps.setdefault(t.attr, set()).add(
+                        alias.get(t.value.id, t.value.id))
         for attr, patched_on in swaps.items():     # NOT `mods` -- that name is
             # already the dict of imported modules above, and shadowing it here
             # made the last check die with 'set' object has no attribute 'get'.

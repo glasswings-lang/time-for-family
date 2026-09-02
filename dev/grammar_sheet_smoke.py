@@ -248,8 +248,14 @@ def main():
         # The discriminator is the value coming back unfound: we fed a REAL
         # example of the declared type, so if the verb can't find it, the
         # declaration is wrong.
+        # NOTE the trailing space on "there's no ". Without it the marker is a
+        # prefix of "there's nothing", and `take`'s honest and correct reply --
+        # "There's nothing in Indoor 1 to pick up" -- was read as the verb
+        # failing to resolve a room it had resolved perfectly well. A marker
+        # that matches the start of a different word is a false accusation, and
+        # this one accused a correct declaration (2026-09-01).
         unresolved = ("haven't got", "no room called", "couldn't find",
-                      "no creature called", "doesn't accept", "there's no")
+                      "no creature called", "doesn't accept", "there's no ")
         fed = [v for _p, k, _r in row["slots"]
                for v in [samples.get(k.split("|")[0], "")] if v]
         quoted_back = any(m in low for m in unresolved) and any(

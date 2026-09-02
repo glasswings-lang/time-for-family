@@ -58,6 +58,97 @@ SAME objects**, so an in-place reload anywhere is visible everywhere.
 **`care` is the worked example of measuring before cutting.** The handoff said do it FIRST because it was biggest. Measured, it reached up into **18** things. After `tff_play_where` came out: 4. After `tff_play_who`: 2. After `tff_play_describe`: **0**. Size is not the ordering; dependency is, and the measurement costs ten minutes.
 
 - `tff_play_breed.py` — **new arrivals** (2026-08-26): pairing, litters, autobreed. Measured at ZERO reaches back up before it moved. Two rules that are easy to break: a litter bigger than one turn answers NOW and delivers after (not a cap — every litter still happens), and breeding a big room must stay LINEAR in the pairs (the couple-keyed timer map once produced 171,976 timers and a 10.3 MB save).
+- `tff_play_catalogs.py` — **what KINDS of thing exist** (2026-08-31): species,
+  room types, meters, and the letter-by-letter browser that keeps those lists
+  readable. The line that draws the bucket: `list cats` rounds up YOUR cats and is
+  looking; `list species` says what a cat IS, beside gryphons you have never
+  adopted. **Zero reaches up, before any preparation** — the cleanest bucket lifted
+  so far — and taking it halved the next one (`looking` went 14 reaches → 7).
+  `_CATALOG_MAX` travelled WITH it: all four of its users are in here, so it was
+  never a shared constant, just this bucket's own marble before the bucket existed.
+  **Found by nearly losing one of its marbles** — `_room_types_catalog` was drafted
+  into `tff_play_build` because it lists kinds of room, and taking it back out
+  raised the question of what the other three were.
+- `tff_play_settings.py` — **the numbers the park runs on** (2026-08-31): showing
+  them, walking you through changing one, turning "four times slower" into a value.
+  A bucket only because `_settings_overview` would not leave `looking` cleanly — it
+  dragged two settings helpers with it, the same signal `_room_types_catalog` gave
+  an hour earlier. **Twice in one session a marble that would not come cleanly was
+  the handle of an unnamed bucket.** Zero reaches, once paging had gone down.
+- `tff_play_looking.py` — **every view of YOUR park** (2026-08-31): a room, the
+  whole park, a group, meters, bonds, the memorial, the ambient line. The biggest
+  bucket, and it went LAST on purpose. It reached up **19** times in the morning
+  and **0** by the time it moved — without one line of it being touched. Catalogs
+  out took it to 14, paging down to 7, settings out to 0. `is_look` stayed behind:
+  it is the only thing wanting `_LOOK_VERBS`, and that constant lives in a block
+  whose comment forbids splitting it. `_AMBIENT_LAST_WINDOW` came, and is safe to
+  star-import only because it is mutated and never rebound — two smokes clear it
+  through `tff_play`.
+- `tff_play_going.py` — **moving yourself, moving them, the shape of the park**
+  (2026-08-31): `go to`, `leave`, `where am I`, `where can I go`, moving a group,
+  and areas. Reached up 6 in the morning — four of them looking's — and **1** by
+  the time it moved, which travelled with it. `_match_area_phrase`,
+  `_match_put_room_in_area` and `_match_area_making` stayed behind despite looking
+  like area code: all three are called only by `_run_command`, and one wants
+  `_MOVE_VERBS` out of the do-not-split constant block. Dispatcher marbles in an
+  area coat.
+- `tff_play_frontdoor.py` — **what was typed → something the parser can read**
+  (2026-08-31): spelling fixes, politeness peeling, whole-line question forms, the
+  `phrasings.txt` rewrites, multi-word verbs, and `_phrase_check` — the gate that
+  makes a broad rewrite rule safe by asking the game's own resolver for each slot.
+  Two helpers went down on the way: `_known_verb_tokens_now` to `tff_play_core`
+  (three consumers), `_resolve_gift_item` to `tff_play_who` (which is "who — or
+  WHAT — you meant", so a thing-resolver was always one of its own).
+  **A real bug lived in the gate**: the `<thing>` branch called
+  `_resolve_gift_item(state, p)` for a resolver taking `(phrase, stock)`, the
+  AttributeError was swallowed by the function's own `except Exception: return
+  False`, and so every `<thing>` rule silently never fired. Guarded by
+  `dev/thing_slot_smoke.py`. **A broad `except` around a resolver turns a crash
+  into a wrong answer, and a wrong answer in a gate is invisible.**
+- `tff_play_switches.py` — **on and off** (2026-08-31): `mute ambient`,
+  `ambient off`, `autobreed on`, and teaching the park your own word for a switch.
+  The smallest bucket, and a complete idea with a clean edge: "which thing, and
+  which way" is not looking, not settings (those are numbers you edit), and not
+  the dispatcher. Zero reaches. Hands a switch that turns out to be a NUMBER over
+  to `tff_play_settings`.
+- `tff_play_sound.py` — **which cue goes with a reply** (2026-08-31): the smallest
+  module after switches. `_reply_is_nonaction` is the load-bearing half — a cue that
+  says "done!" over the words "I couldn't find that" is worse than silence, and on a
+  screen reader worse again, because the cue lands before the sentence. Stayed in
+  `tff_play` only because it wanted the verb-group frozensets, which moved to the
+  floor rather than being split.
+- `tff_play_verbs.py` — **the verbs with no siblings** (2026-08-31): `adopt`, `dig`,
+  `give`, `let … live in …`, `convert`, `things`, `check my rules`. **Grouped by what
+  they are NOT**, which is a weaker reason than any other bucket has, and is said so
+  in its own header. Zero reaches — a bucket can be well-separated and still weakly
+  NAMED, and only one of those two is measurable. If two of these grow a family, they
+  should leave and take it with them; `adopt` is the likeliest.
+- `tff_play_teaching.py` — **the park learning your words** (2026-08-31): `teach`,
+  `forget`, `my words`, `vocab`, and the lists the park offers after a miss. The
+  bucket closest to the project's reason for existing — it is what makes *words are
+  the keeper's* true at runtime rather than only in a file. Three lead-word readers
+  travelled with it (no caller outside); `_load_answer_words` went the other way,
+  down to core, because the dispatcher's yes/no words wanted it too. **The test is
+  who ELSE calls it, never where it happens to sit today.**
+- `tff_play_news.py` — **what happened while you were away** (2026-08-31): the
+  feed-line builders, `_park_news` that assembles them, and `_away_report` which
+  decides whether enough time has passed to say anything. **13 functions, 614
+  lines, zero reaches** — it had been written off as "residue" in the plan and was
+  never measured; measured, it was bigger than three of that day's buckets and
+  cleaner than any of them started. Only the dispatcher calls in, which is
+  downward. **The rule in here that is easy to break: aggregate, never one line
+  per creature** — `_cap_names`/`_FEED_NAME_CAP` are what stop a busy park's news
+  flooding NVDA's queue. `format_announcement` is reached through
+  `tff_announcements`, which defines it, not `tff_engine`, which only re-exports it.
+- `tff_play_build.py` — **building rooms** (2026-08-31): making them, growing them,
+  shrinking them, and deciding what you spend. Chosen next by MEASUREMENT, not size:
+  it reached up into `tff_play` for **2** names against going's 6 and looking's 19,
+  and both were word-file readers rather than verbs. Those two
+  (`_load_amount_words`, `_load_paying_words`) went DOWN into `tff_play_core`,
+  because `_parse_count_suffix` wants them too and a reader two buckets need belongs
+  under both. `_room_types_catalog` deliberately stayed behind — it is a catalog,
+  sharing `_CATALOG_MAX` with three others. Verified by playing build/expand/shrink
+  on a park with real rooms and materials, old code against new: byte-identical.
 - `tff_play_name.py` — **names** (2026-08-26): giving one, checking it's free, tidying the ones nobody chose. Also ZERO reaches. A collision check must be exactly as loose as the matcher it protects — room lookup is article-agnostic via `_name_key`, so a raw-string `_name_taken` compare refuses names that would resolve fine.
 
 - `tff_species_author.py` / `tff_room_author.py` — the text-side content-authoring layer. `build_and_write_species` / `build_and_write_room_type` / `update_species` are the safe editor cores.

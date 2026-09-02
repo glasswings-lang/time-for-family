@@ -162,8 +162,125 @@ SHIPPED_RULES = [
     ("make <room> bigger by <number>", "expand <room> by <number>"),
     ("give <room> <number> more slots", "expand <room> by <number>"),
     ("tell me about <animal>", "look <animal>"),
+    # ...and the same sentence about ONE OF YOURS, which is what actually gets
+    # typed. `tell me about <animal>` has shipped for a while, but <animal> is a
+    # SPECIES slot -- so `tell me about cat` worked and `tell me about Cinders`
+    # answered "I don't know the word 'tell'". Asking after a creature by name
+    # is the commonest thing there is to ask, and every plain way of asking it
+    # bounced off the front door while `look Cinders` -- the one phrasing nobody
+    # reaches for first -- gave the whole warm paragraph.
+    #
+    # Safe to ship broad because a slot only fills if the words in it really
+    # are that kind of thing (see `check` in _match): `describe Cinders` fires,
+    # `describe` on its own does not, and neither does `describe the weather`.
+    ("tell me about <creature>", "look <creature>"),
+    ("describe <creature>", "look <creature>"),
+    ("describe <room>", "look <room>"),
+    # The plain sentence FIRST. A rule with more literal words is tried before
+    # one with fewer (see the sort in `load`), and it has to be, because
+    # <creature> is a trailing slot: it takes every word that is left. In
+    # `how is everyone doing` it swallowed "everyone doing" whole, the resolver
+    # was fuzzy enough to say yes, and the park answered "I couldn't tell what
+    # 'doing' means in that group. Did you mean dog?" -- which is a worse reply
+    # than the honest "I don't know the word 'how'" it replaced.
+    #
+    # Caught by dev/recorded_session_smoke.py, which is the only reason this is
+    # written down and not shipped. The 87-turn session had typed exactly that
+    # sentence, and nothing else in 120 smokes noticed.
+    # The full sentences, because this file is consumed TWICE: by the
+    # whole-line, slot-checked matcher in tff_phrases, and by the older PREFIX
+    # rewriter in tff_play._load_phrasing_rewrites, which runs FIRST and knows
+    # nothing about slots. A short literal rule used to eat the head of a
+    # longer sentence -- `how is everyone` turned `how is everyone doing` into
+    # `look doing`, and the park answered "Did you mean dog?".
+    #
+    # GUARDED since 2026-08-31: tff_play._whole_line_phrasings() keeps the
+    # prefix pass off any line that is itself a whole rule, so the whole-line
+    # reader gets it intact. dev/whole_sentence_phrasing_smoke.py holds it, and
+    # was verified failing on the pre-fix code.
+    #
+    # Shipping the full sentences anyway, for two reasons that outlive the fix:
+    # they are what actually gets typed, and the two readers are still two.
+    # `how is everyone` on its own falls to `how is <creature>` below, where
+    # "everyone" is a group the resolver knows.
+    ("how is everyone doing", "look"),
+    ("how is everybody doing", "look"),
+    ("how are they doing", "look"),
+    ("how are they all doing", "look"),
+    ("how is <creature>", "look <creature>"),
+    ("how are <creature>", "look <creature>"),
+    ("what is <creature> like", "look <creature>"),
+    ("what are <creature> like", "look <creature>"),
     ("what is a <animal>", "look <animal>"),
     ("call <creature> <text>", "rename <creature> to <text>"),
+    # A room can keep a thing now (2026-09-01). The natural word for it is
+    # `put` -- and `put` belongs to `move`, because `put Mittens in the nook`
+    # and `put the night sky in the upstairs` both already work.
+    #
+    # These rules are how all three coexist without any of them being broken:
+    # a slot only fills if the words in it really ARE that kind of thing, so
+    # `put <thing> in <room>` cannot fire on a creature and the creature rule
+    # cannot fire on a toy mouse. The gate decides, not the word order.
+    #
+    # This is also the first feature that DEPENDS on the `<thing>` slot
+    # working. It did not, from the day it was written until 2026-08-31 -- the
+    # gate called its resolver with the arguments the wrong way round and
+    # answered no to everything. Any of these lines would have looked ignored.
+    # See dev/thing_slot_smoke.py.
+    # `put` belongs to `move` -- `put Mittens in the nook` and `put the night
+    # sky in the upstairs` both already work -- so these do not steal the word.
+    # The <thing> slot does the discriminating: it only fills for something you
+    # actually own, so a creature or a room can never match here, and `keep`
+    # re-reads the whole sentence itself to find the relation and the holder.
+    #
+    # The holder is <text> rather than <room> because it can be a room OR a
+    # thing already in one ("put the mouse on the mat"). `keep` resolves it,
+    # room first. One rule per relation word is verbose, but they are DATA --
+    # a keeper who wants "put X atop Y" adds a line and it works.
+    ("put <thing> in <text>", "keep <thing> in <text>"),
+    ("leave <thing> in <text>", "keep <thing> in <text>"),
+    ("place <thing> in <text>", "keep <thing> in <text>"),
+    ("put <thing> into <text>", "keep <thing> into <text>"),
+    ("leave <thing> into <text>", "keep <thing> into <text>"),
+    ("place <thing> into <text>", "keep <thing> into <text>"),
+    ("put <thing> on <text>", "keep <thing> on <text>"),
+    ("leave <thing> on <text>", "keep <thing> on <text>"),
+    ("place <thing> on <text>", "keep <thing> on <text>"),
+    ("put <thing> on top of <text>", "keep <thing> on top of <text>"),
+    ("leave <thing> on top of <text>", "keep <thing> on top of <text>"),
+    ("place <thing> on top of <text>", "keep <thing> on top of <text>"),
+    ("put <thing> under <text>", "keep <thing> under <text>"),
+    ("leave <thing> under <text>", "keep <thing> under <text>"),
+    ("place <thing> under <text>", "keep <thing> under <text>"),
+    ("put <thing> underneath <text>", "keep <thing> underneath <text>"),
+    ("leave <thing> underneath <text>", "keep <thing> underneath <text>"),
+    ("place <thing> underneath <text>", "keep <thing> underneath <text>"),
+    ("put <thing> behind <text>", "keep <thing> behind <text>"),
+    ("leave <thing> behind <text>", "keep <thing> behind <text>"),
+    ("place <thing> behind <text>", "keep <thing> behind <text>"),
+    ("put <thing> beside <text>", "keep <thing> beside <text>"),
+    ("leave <thing> beside <text>", "keep <thing> beside <text>"),
+    ("place <thing> beside <text>", "keep <thing> beside <text>"),
+    ("put <thing> next to <text>", "keep <thing> next to <text>"),
+    ("leave <thing> next to <text>", "keep <thing> next to <text>"),
+    ("place <thing> next to <text>", "keep <thing> next to <text>"),
+    ("put <thing> above <text>", "keep <thing> above <text>"),
+    ("leave <thing> above <text>", "keep <thing> above <text>"),
+    ("place <thing> above <text>", "keep <thing> above <text>"),
+    ("put <thing> below <text>", "keep <thing> below <text>"),
+    ("leave <thing> below <text>", "keep <thing> below <text>"),
+    ("place <thing> below <text>", "keep <thing> below <text>"),
+    ("put <thing> in front of <text>", "keep <thing> in front of <text>"),
+    ("leave <thing> in front of <text>", "keep <thing> in front of <text>"),
+    ("place <thing> in front of <text>", "keep <thing> in front of <text>"),
+    ("put <thing> inside <text>", "keep <thing> inside <text>"),
+    ("leave <thing> inside <text>", "keep <thing> inside <text>"),
+    ("place <thing> inside <text>", "keep <thing> inside <text>"),
+
+    ("take <thing> out of <room>", "take <thing> from <room>"),
+    ("get <thing> from <room>", "take <thing> from <room>"),
+    ("what is in <room>", "look <room>"),
+    ("what's in <room>", "look <room>"),
 ]
 
 

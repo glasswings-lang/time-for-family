@@ -9,7 +9,14 @@ becomes noise". This is the everything-else, kept in full. -->
 
 ## Tests
 
-Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you touched.
+Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you
+touched.
+
+**The section below is a GUIDE to the ones worth knowing about, not the whole
+list.** It held 53 of 122 on 2026-08-31 while the root file described this
+document as "the smokes, every ratchet number" -- so the complete index now
+lives at the end, and `dev/docs_current_smoke.py` fails if a smoke is missing
+from it or a ratchet number here stops matching the code.
 
 - `dev/headless_smoke.py` — the **engine**: content loads, adopt, save/reload, age, breed, build a room and decay it, and the player-action cores. Asserts no wx comes in with it.
 - `dev/ui_smoke.py` — builds `play.pyw`'s launcher headlessly, so a file split can't break construction unnoticed. **It no longer guards a GUI** — the windows it was written for were deleted; it now overlaps `launcher_smoke` and is kept for the wx-import check.
@@ -39,6 +46,9 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
 - `dev/room_is_for_smoke.py` — a room you built for somebody can SAY who it's for; a room that names a species beats an open one.
 - `dev/switch_words_smoke.py` — a verb may be more than one word, and a taught one must actually be able to fire.
 - `dev/phrasings_smoke.py` — what you can SAY is a line in a file, and a bad rule fails safe instead of swallowing the sentence.
+- `dev/rooms_keep_things_smoke.py` — **a room can hold something, and give it back.** The first brick under *rooms-that-are-places*: `keep <thing> in <room>` / `take <thing> from <room>`, symmetric by rule. Pins that the thing LEAVES your pockets and comes back (so "it worked" can't mean "it was copied"), that several things are named on one line, and — the pair that could not both work before — that `put <thing>` keeps while `put <creature>` still moves.
+- `dev/thing_slot_smoke.py` — **a phrasing rule that says `<thing>` actually fires.** The gate answered False for every thing the player owned, because `_resolve_gift_item(phrase, stock)` was called as `(state, p)` and the resulting AttributeError was swallowed by a broad `except`. Any rule using `<thing>` silently never fired, while `phrasings.txt` offers `<thing>` as a slot you may write. Pins the yes AND the no, so it can't pass as `return True`. Verified failing on the pre-fix code.
+- `dev/whole_sentence_phrasing_smoke.py` — **a short rule must not eat a long sentence.** `phrasings.txt` has TWO readers and the prefix one runs first, so `how is everyone = look` used to turn `how is everyone doing` into `look doing` — answered *"Did you mean dog?"*. Pins the short rule, the longer sentence, AND that a one-word rule still rewrites a head (the thing the fix could have broken). Verified failing on the pre-fix code.
 - `dev/home_by_room_name_smoke.py` — a room you BUILT counts as the kind of room it is.
 - `dev/nickname_shadow_smoke.py` — a name you invented must never shadow a room the park really has, and the play log must record what you typed.
 - `dev/age_in_your_hours_smoke.py` — a creature's age prints in the hours YOU live in, while the countdowns beside it stay wall-clock.
@@ -164,3 +174,159 @@ Plain-Python smoke tests. All under `dev/`. Run whichever ones cover what you to
    going through the same door". You need both.
 
 **The `stuck` replay is the highest-yield bug-finding loop — and it is a HISTORICAL document. Read `docs/design/reading-an-old-play-log.md` first.** `user_data/*.play.jsonl` records a `stuck` flag per command. `[r for r in rows if r['stuck']]` from the keeper's real park is a ready-made bug list. **Replay every distinct stuck command against current code, each on a fresh copy of the real park**, and classify the reply as works / guides-you (contains "did you mean") / dead end. Start here when hunting bugs. **Careful with the classifier:** an answerable "did you mean" CONTAINS "I couldn't find", so a naive substring check reports working suggestions as failures.
+
+
+---
+
+## The ratchets, and their numbers
+
+Every counted limit in the suite, read out of the code itself.
+`dev/docs_current_smoke.py` fails if a number here stops matching the
+constant it names -- so this table cannot quietly go stale, and a ratchet
+cannot be loosened without the change showing up in this file too.
+
+| constant | value | where | what it counts |
+|---|---|---|---|
+| `ALLOWED_ORPHANS` | **48** | `dev/orphan_messages_smoke.py` | messages the game can no longer SAY (of 642). May only go DOWN. |
+| `MAX_GUESSING` | **10** | `dev/raw_phrase_smoke.py` | verbs that guess for themselves what a word means. May only go DOWN. |
+| `MAX_HARDCODED` | **71** | `dev/hardcoded_sentences_smoke.py` | whole SENTENCES nobody can reword. May only go DOWN, and never by narrowing the scan. |
+| `MAX_LEAKS` | **2** | `dev/verb_leak_smoke.py` | verb names written into code instead of read from the verb table. |
+| `MAX_LONELY` | **0** | `dev/lonely_absence_smoke.py` | absence checks travelling alone. A RULE now, not a ratchet -- it may not rise off 0. |
+| `MAX_REPLY` | **6000** | `dev/fumble_smoke.py` | characters in a single reply. A threshold, not a ratchet: a wall of text is an accessibility fault, not a debt. |
+| `MAX_TODO` | **0** | `dev/vocab_surfacing_smoke.py` | player words still trapped in code with no paper trail. Held at 0. |
+| `MAX_VERB_TABLES` | **2** | `dev/verb_leak_smoke.py` | places that keep their own idea of what the verbs are. Two is one too many; it is capped, not blessed. |
+---
+
+## Every smoke, in one line each
+
+Generated from each file's own opening docstring line, so it says what the
+smoke says about itself rather than what somebody remembered. Held complete by
+`dev/docs_current_smoke.py` -- a new smoke that is not in this table fails the
+suite, which is what stopped this list falling 69 behind a second time.
+
+| smoke | what it holds |
+|---|---|
+| `dev/adopt_browse_smoke.py` | The adoption list scales -- browse by first letter, no wall. |
+| `dev/age_in_your_hours_smoke.py` | A creature's age is printed in the hours the PLAYER lives in. |
+| `dev/amount_words_smoke.py` | How you say HOW MANY is a word in a file. |
+| `dev/announcement_drift_smoke.py` | Our wording fixes reach you; your wording is never touched. |
+| `dev/announcement_registry_smoke.py` | Every player-visible line the text layer speaks is reworkable in plain text. |
+| `dev/answer_words_smoke.py` | Yes and no belong to the player too. |
+| `dev/areas_reachable_smoke.py` | An area the park NAMES is an area you can go to. |
+| `dev/areas_smoke.py` | The park has a shape, and it costs nobody their exits. |
+| `dev/autobreed_heartbeat_smoke.py` | The per-room switch works while you're PLAYING. |
+| `dev/autobreed_room_smoke.py` | A room may carry its own auto-breeding answer. |
+| `dev/away_report_smoke.py` | You get told what happened while you were gone. |
+| `dev/blames_the_right_word_smoke.py` | The park must not say it doesn't know a word it demonstrably knows. |
+| `dev/bond_countdown_smoke.py` | "soon" is not an answer; say how long. |
+| `dev/bonding_smoke.py` | The bonding clock belongs to the creature, not to the couple. |
+| `dev/bonds_smoke.py` | 'bonds': who is with whom, without sifting name by name. |
+| `dev/breed_escape_smoke.py` | Smoke for two fixes (2026-07-24): |
+| `dev/breeding_scale_smoke.py` | Breeding a big room stays linear in the pairs. |
+| `dev/buckets_smoke.py` | A marble stays in its bucket -- the lower modules never reach back up. |
+| `dev/care_reach_smoke.py` | You reach what is where you are, and are told what you don't. |
+| `dev/catalog_verbs_smoke.py` | The 'show me what there is' verbs are the player's too. |
+| `dev/console_smoke.py` | Console responsiveness smoke test: the window must survive a stalled park. |
+| `dev/creation_seed_smoke.py` | 'make a room type' must not name the room type "Type". |
+| `dev/data_verbs_smoke.py` | A verb declared in a file is a verb the game can hear. |
+| `dev/den_overflow_smoke.py` | Babies take an empty suitable room before the den. |
+| `dev/docs_current_smoke.py` | The documentation cannot quietly fall behind the code. |
+| `dev/did_you_mean_smoke.py` | A "did you mean X?" always tells you how to answer it. |
+| `dev/dig_finds_smoke.py` | A treasure should not read like an acorn. |
+| `dev/dual_stack_smoke.py` | A park answers at BOTH kinds of address, so 'localhost' isn't the slow one. |
+| `dev/empty_rooms_smoke.py` | An empty room is not an equally good answer. |
+| `dev/expand_reach_smoke.py` | Expand can reach every room, and the one you're in. |
+| `dev/expecting_names_smoke.py` | The expecting list says WHO is expecting. |
+| `dev/expecting_when_smoke.py` | The expecting list says WHEN the babies arrive. |
+| `dev/family_is_a_table_smoke.py` | Who someone can BE to someone else is a table, not an if-chain. |
+| `dev/field_words_smoke.py` | The words for WHICH part you're editing are the player's. |
+| `dev/fumble_smoke.py` | A 'fumbling kid at the park' fuzz test (`MAX_REPLY` **6000**) |
+| `dev/go_to_a_creature_smoke.py` | 'go to <creature>' walks you to where they are. |
+| `dev/grammar_sheet_smoke.py` | The readable sheet has to stay true. |
+| `dev/group_typo_smoke.py` | A mistyped word inside a group must ASK, not wall. |
+| `dev/hardcoded_sentences_smoke.py` | A RATCHET on whole sentences the park says that nobody can reword (`MAX_HARDCODED` **71**) |
+| `dev/headless_smoke.py` | Headless smoke test for Time for Family's game logic (the "brain"). |
+| `dev/here_and_names_smoke.py` | Naming two animals, and 'here' meaning here. |
+| `dev/home_by_room_name_smoke.py` | A room you BUILT counts as the kind of room it is. |
+| `dev/keeper_vocab_smoke.py` | No action verb dead-ends, and the keeper's own words all land -- |
+| `dev/kind_markers_smoke.py` | The words marking "a KIND of thing" are editable, boundary intact. |
+| `dev/ladders_smoke.py` | Where a word starts is a number in a file -- and moving it moves nothing else. |
+| `dev/launcher_smoke.py` | Launcher smoke test: the mode picker builds, and each mode shows the right |
+| `dev/list_park_words_smoke.py` | The words meaning "show me the whole park" are in views.txt. |
+| `dev/litter_queue_smoke.py` | A huge `breed` answers now and delivers after. |
+| `dev/little_words_smoke.py` | The little words the parser steps over are yours to change. |
+| `dev/lonely_absence_smoke.py` | A RATCHET on checks that only say something ISN'T there (`MAX_LONELY` **0**) |
+| `dev/meter_draw_smoke.py` | A room's care runs down at the speed of who lives in it. |
+| `dev/meter_scope_smoke.py` | The meter bugs the PLAY LOG caught in real play. |
+| `dev/name_beats_species_smoke.py` | A creature answers to their own name, even a species' name. |
+| `dev/name_collision_labels_smoke.py` | A creature is never named something the parser reads as a group. |
+| `dev/name_collision_smoke.py` | Guard: the name check is as loose as the parser it protects. |
+| `dev/name_fragment_smoke.py` | A creature's name must not be found inside an ordinary word. |
+| `dev/name_variety_smoke.py` | Guard: breeding produces actual variety, not the same few names over and over. |
+| `dev/needs_decay_smoke.py` | A species' needs actually run down -- and both clocks agree about it. |
+| `dev/needs_not_a_list_smoke.py` | A needs.txt is a structure, not a list, and the top-up must leave it alone. |
+| `dev/needs_playable_smoke.py` | A need you can see, and a need you can do something about. |
+| `dev/needs_spoken_smoke.py` | A need running low is said out loud, in the species' own words. |
+| `dev/needs_word_smoke.py` | You can ASK what wants looking after. |
+| `dev/needs_words_smoke.py` | What the park CALLS how a need is doing is a word in a file. |
+| `dev/new_kind_of_smoke.py` | 'make a new kind of cat' is a walkthrough, not a wall. |
+| `dev/new_shipped_species_smoke.py` | A species the game starts shipping reaches a park that already exists. |
+| `dev/nickname_reach_smoke.py` | Your own names for rooms shorten like real ones do. |
+| `dev/nickname_shadow_smoke.py` | A name you invented must never shadow a room the park actually has. |
+| `dev/one_reader_smoke.py` | One reader, and it gives the same answers the hand-written ones did. |
+| `dev/open_room_smoke.py` | A room type nobody claims yet is OPEN, not a cat room. |
+| `dev/orphan_messages_smoke.py` | A RATCHET on messages the game can no longer say (`ALLOWED_ORPHANS` **48**) |
+| `dev/parser_smoke.py` | Unit smoke for tff_parse -- the scoped parser core (P4), tested in isolation. |
+| `dev/petting_is_a_need_smoke.py` | Petting is a need like any other -- the gate step of the needs work. |
+| `dev/phrase_markers_smoke.py` | One readable line can stand for a whole family of questions. |
+| `dev/phrasings_smoke.py` | What you can SAY is a line in a file you can open. |
+| `dev/play_log_park_smoke.py` | A play log has to say WHICH park it was typed into. |
+| `dev/play_log_who_smoke.py` | A play log has to say WHO typed each line. |
+| `dev/play_notes_smoke.py` | Five things found by actually playing the game. |
+| `dev/play_smoke.py` | Headless test of the play-by-typing layer (tff_play.py). |
+| `dev/playlog_smoke.py` | The play log records every turn, and flags the rough ones. |
+| `dev/plural_heads_smoke.py` | A name of several words pluralises the RIGHT word. |
+| `dev/question_forms_smoke.py` | Asking about a room in plain words works, including the forms |
+| `dev/ratchet_numbers_smoke.py` | The numbers CLAUDE.md quotes for a ratchet must be the numbers in the code. |
+| `dev/raw_phrase_smoke.py` | A RATCHET on verbs that guess at what a word means (`MAX_GUESSING` **10**) |
+| `dev/recorded_session_smoke.py` | A recorded session -- the park plays a whole game, and says the same things. |
+| `dev/reworded_refusals_smoke.py` | The park still knows its own refusals after you reword them. |
+| `dev/rooms_keep_things_smoke.py` | A room can hold something, and give it back. |
+| `dev/room_author_smoke.py` | Headless test of "make a room" — inventing a new ROOM TYPE without wx. |
+| `dev/room_filter_scope_smoke.py` | Guard: a room name INSIDE a phrase is a place, not the thing you asked about. |
+| `dev/room_follows_its_type_smoke.py` | A room's meters follow the type it was built from. |
+| `dev/room_is_for_smoke.py` | A room you built for somebody has to be able to SAY who it's for. |
+| `dev/room_wordiness_smoke.py` | The extra words you can put in front of a room's name are yours. |
+| `dev/said_another_way_smoke.py` | Three ways the park argued with itself. |
+| `dev/sandbox_guard_smoke.py` | No smoke test is allowed to touch the real park. |
+| `dev/server_address_smoke.py` | Joining a park must not require typing punctuation exactly. |
+| `dev/server_body_limit_smoke.py` | A malformed or enormous request can't take the server down. |
+| `dev/server_hint_smoke.py` | A served park can say what's worth doing right now. |
+| `dev/settings_smoke.py` | The park's dials can be read and turned by typing. |
+| `dev/shipped_questions_smoke.py` | The game's own ways of asking are in the file too, not just yours. |
+| `dev/shrink_smoke.py` | A room can get smaller again. |
+| `dev/small_words_smoke.py` | The last of the little word lists that had no file. |
+| `dev/solo_hears_it_smoke.py` | Playing alone hears what playing together hears. |
+| `dev/species_author_smoke.py` | Headless test of "describe a critter" — making a new species without wx. |
+| `dev/species_edit_clobber_smoke.py` | Guard: editing one setting on an animal must not rewrite its other files. |
+| `dev/species_names_smoke.py` | Guard: no species is silently shipping on placeholder / borrowed names. |
+| `dev/species_needs_format_smoke.py` | What a species needs looking after is a file you can read. |
+| `dev/species_questions_smoke.py` | Making a critter asks about everything you can change. |
+| `dev/spoken_words_smoke.py` | The words the game SAYS BACK are the player's too. |
+| `dev/switch_words_smoke.py` | A verb can be more than one word, and 'turn off' is the one people type. |
+| `dev/taught_words_smoke.py` | Words you teach land in YOUR files, and 'make' tells |
+| `dev/teach_capture_smoke.py` | Guard: a retry after an unknown word must never be swallowed as a lesson. |
+| `dev/term_smoke.py` | The terminal client can actually reach a server and play. |
+| `dev/text_top_up_smoke.py` | Shipped word lists reaching parks that already exist (top_up_text_file). |
+| `dev/thing_slot_smoke.py` | A phrasing rule that says <thing> actually fires. |
+| `dev/tidy_names_smoke.py` | Guard: 'tidy names' gives everyone their own name back, and nothing else. |
+| `dev/treasure_spend_smoke.py` | A treasure is worth keeping for something again. |
+| `dev/turning_off_smoke.py` | The words that mean "take this one away" are yours too. |
+| `dev/two_way_words_smoke.py` | A word file has to work in BOTH directions. |
+| `dev/typo_forgiveness_smoke.py` | Guard: a near-miss gets a guess you can act on -- whatever kind of word it is. |
+| `dev/ui_smoke.py` | UI smoke: build the launcher window (play.pyw) headlessly. |
+| `dev/verb_leak_smoke.py` | A DESIGN ratchet: nothing but the dispatcher may know (`MAX_LEAKS` **2**; `MAX_VERB_TABLES` **2**) |
+| `dev/vocab_surfacing_smoke.py` | The guard that stops player words getting trapped in code (`MAX_TODO` **0**) |
+| `dev/where_you_stand_smoke.py` | The game keeping track of where you are. |
+| `dev/whole_sentence_phrasing_smoke.py` | A short rule must not eat a long sentence. |
+| `dev/world_voice_smoke.py` | The park's own life reaches the shared feed, so it is heard without asking. |

@@ -104,6 +104,10 @@ SURFACED = {
     "tff_play_core.py:_DEFAULT_LIVING_WORDS": "park_words/living.txt",
     "tff_play_core.py:_DEFAULT_VIEW_WORDS": "park_words/views.txt",
     "tff_play_core.py:_DEFAULT_PHRASING_REWRITES": "park_words/phrasings.txt",
+    "tff_play_core.py:_DEFAULT_RELATION_WORDS":
+        "park_words/relations.txt (what you can type -- your word = a relation)",
+    "tff_play_core.py:_DEFAULT_RELATION_LABELS":
+        "park_words/relations.txt (what the park says back -- say <relation> = your word)",
     "tff_play_core.py:_DEFAULT_COLLECTIVE_DETERMINERS": "park_words/grouping.txt",
     "tff_play_core.py:_DEFAULT_GROUP_FILLER_WORDS": "park_words/grouping.txt",
     "tff_play_core.py:_DEFAULT_SEX_WORDS": "park_words/describing.txt (sex)",
@@ -267,7 +271,7 @@ INTERNAL = {
     # critter_fields.txt and session_words.txt, and are edited there.
     "tff_play_authoring.py:_SPECIES_FINE_DETAIL_FIELDS": "question -> field map, not words",
     "tff_play_authoring.py:_WALKTHROUGH_CONTROL_GROUPS": "names of session_words.txt groups",
-    "tff_play.py:_NONACTION_STEMS": "matches the game's own refusal replies",
+    "tff_play_core.py:_NONACTION_STEMS": "matches the game's own refusal replies",
     "tff_playlog.py:STUCK_MARKERS": "matches the game's own refusal replies",
     # Internal state keys, not words. These are the names apply_elapsed_time
     # stashes its catch-up results under, read to tell "the world moved on the
@@ -282,7 +286,9 @@ INTERNAL = {
     "tff_play_core.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
     "tff_play_core.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
     "tff_vocab.py:TWO_OBJECT_VERBS": "canonical group ids -- a grammar rule, not words",
-    "tff_play.py:_HERE_IS_A_DESTINATION": "canonical group ids -- which verbs "
+    # These three moved tff_play.py -> tff_play_going.py 2026-08-31 with the
+    # going bucket. Reasons unchanged; only the file did.
+    "tff_play_going.py:_HERE_IS_A_DESTINATION": "canonical group ids -- which verbs "
                                           "read a trailing 'here' as the place "
                                           "to put someone ('adopt mice here', "
                                           "'move Finny here'), so it arrives as "
@@ -293,12 +299,12 @@ INTERNAL = {
                                           "adopt stopped throwing the word away; "
                                           "the rename is what tripped this "
                                           "check, which is the check working.)",
-    "tff_play.py:_HERE_IS_A_SCOPE": "canonical group ids -- which verbs read a "
+    "tff_play_going.py:_HERE_IS_A_SCOPE": "canonical group ids -- which verbs read a "
                                     "trailing 'here' as a scope rather than a "
                                     "target. The words a player types for those "
                                     "verbs are already in the verb files; this "
                                     "is the grammar rule they map onto",
-    "tff_play.py:at|from|in": "prepositions already in front of a place, so the "
+    "tff_play_going.py:at|from|in": "prepositions already in front of a place, so the "
                               "here-swap doesn't add a second one -- a grammar "
                               "frame like _KIND_MARKERS, not player vocabulary",
     "tff_vocab.py:UNIT_SECONDS": "how long a second/minute/hour/day IS -- a rule",
@@ -312,7 +318,7 @@ INTERNAL = {
     "tff_play_authoring.py:_SPECIES_ANSWER_KEYS": "field-key aliases, not words",
     "tff_play_authoring.py:_SPECIES_QUESTION_CURRENT": "question key to edit-field key; the words on both sides live in critter_fields.txt",
     "tff_play_core.py:all|next|previous": "the allowed right-hand values of paging.txt, not words",
-    "tff_play.py:item|object|treasure": "internal dig-event kinds",
+    "tff_play_verbs.py:item|object|treasure": "internal dig-event kinds",
     "tff_play_name.py:Cc|Cf|Zl": "unicode general-category codes",
     "tff_engine.py:DEFAULT_SETTINGS": "setting keys + numbers",
     "tff_engine.py:_TEXT_FILE_HEADERS": "header prose written INTO the editable file itself",
@@ -339,15 +345,17 @@ INTERNAL = {
     "tff_phrases.py:SHIPPED_RULES": "seeds phrasings.txt, which the file wins over",
     "tff_phrases.py:SLOT_KINDS": "slot kinds, same set as tff_grammar's",
     "tff_phrases.py:_CACHE": "mtime/data cache dict",
-    "tff_play.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
+    "tff_play_core.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_OFF_WORDS_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_ROOM_WORDINESS_CACHE": "mtime/data cache dict",
-    "tff_play.py:_QUESTIONS_CACHE": "mtime/data cache dict",
-    "tff_play.py:_POLITENESS_CACHE": "mtime/data cache dict",
-    "tff_play.py:_SESSION_CACHE": "mtime/data cache dict",
+    "tff_play_frontdoor.py:_QUESTIONS_CACHE": "mtime/data cache dict",
+    "tff_play_frontdoor.py:_POLITENESS_CACHE": "mtime/data cache dict",
+    # Moved tff_play.py -> tff_play_core.py 2026-08-31 with _session_words and
+    # _top_up_session_file, its only two users.
+    "tff_play_core.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_NEED_WORDS_CACHE": "mtime/data cache dict",
-    "tff_play.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
+    "tff_play_news.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_MUTE_WORDS_CACHE": "mtime/data cache dict",
@@ -364,7 +372,7 @@ INTERNAL = {
     "tff_vocab.py:PLACEHOLDER_BRACKETS": "which brackets count as a fill-in -- a rule",
     "tff_vocab.py:_PLURALS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PAST_CACHE": "mtime/data cache dict",
-    "tff_play.py:change|give|go": "canonical group ids skipped when building the offered-verb list, not words",
+    "tff_play_teaching.py:change|give|go": "canonical group ids skipped when building the offered-verb list, not words",
 }
 
 # The ratchet -- a hardcoded LITERAL, not len(TODO_SURFACE) (that would let the

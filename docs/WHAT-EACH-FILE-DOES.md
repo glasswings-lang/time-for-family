@@ -50,6 +50,17 @@ one included.
 | `tff_play_care.py` | Looking after them — petting, refilling, and how it feels to be tended. |
 | `tff_play_breed.py` | New arrivals — pairing, litters, and letting the park do it for you. |
 | `tff_play_name.py` | Names — giving one, checking it's free, tidying up the ones nobody chose. |
+| `tff_play_catalogs.py` | Catalogs — the lists of what KINDS of thing exist: species, room types, meters. |
+| `tff_play_settings.py` | Settings — the handful of numbers the park runs on, and changing one by name. |
+| `tff_play_build.py` | Building rooms — making them, growing them, shrinking them, and what you spend. |
+| `tff_play_looking.py` | Looking — every view of YOUR park: a room, the whole park, bonds, meters, the memorial. |
+| `tff_play_going.py` | Going — moving yourself, moving them, and the areas that give the park a shape. |
+| `tff_play_frontdoor.py` | The front door — spelling fixes, politeness, phrasings, and the gate that checks a rule's slots. |
+| `tff_play_switches.py` | Switches — turning parts of the park on and off, in your own words. |
+| `tff_play_news.py` | The news — what the park tells you happened while you were away. |
+| `tff_play_sound.py` | Sound — which cue goes with a reply, and never a cheerful one over a refusal. |
+| `tff_play_verbs.py` | The verbs with no siblings — adopt, dig, give, let-live, convert, check my rules. |
+| `tff_play_teaching.py` | Teaching — the park learning your words, and telling you which ones it knows. |
 | `tff_play_authoring.py` | The question-and-answer walkthroughs for making a critter or a room type. |
 
 ### Words and shapes
@@ -192,7 +203,9 @@ reading; if something here is ever disputed, open the file — the file wins.
 `tff_species_author`, `tff_room_author`, `tff_announcements`, `tff_play_turn`,
 `tff_play_where`, `tff_play_who`, `tff_sound`, `tff_grammar`, `tff_vocab`,
 `tff_client`, `tff_parse`, `tff_play_describe`, `tff_play_care`,
-`tff_play_breed`, `tff_play_name`.
+`tff_play_breed`, `tff_play_name`, `tff_play_catalogs`, `tff_play_settings`,
+`tff_play_build`, `tff_play_looking`, `tff_play_going`, `tff_play_news`, `tff_play_switches`, `tff_play_frontdoor`,
+`tff_play_sound`, `tff_play_verbs`, `tff_play_teaching`.
 
 Twenty-one of thirty-one — four of them added after the accusations above
 were checked and withdrawn. The genuinely mixed ones are `tff_engine`,

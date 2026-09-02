@@ -220,6 +220,12 @@ Your live park (`server_park.json`) holds **one room — "the house" — and fou
 cats**, all elders now: Cinders, spots, Luna and Rusty. It was started on
 2026-08-20.
 
+**All four are elders now, and that is not a fault.** They read "too old to
+breed", which is why no kittens have appeared. Nothing is stuck. The house has
+**200 slots with 4 in it**, and `adopt cat` welcomes a new pair straight into
+it -- checked on a copy 2026-08-31: *"Welcomed Olive and Cloudy - a pair of
+cats - into the house. They've got a home from the moment they arrived."*
+
 **Your bigger parks are not lost.** Every `reset` writes a backup first, and
 there are nine of them sitting in `user_data/`. The largest, from 2026-08-03,
 has **27 rooms and 13,564 creatures**. A more recent one from 2026-08-19 has
@@ -271,6 +277,34 @@ also shows the limit of the idea: you would have had to know the target is
 The file is genuinely open to you; the thing to type in it isn't always
 guessable. Worth remembering when deciding what else to move out into files.
 
+### A second gap, found the same way -- 2026-08-31
+
+**Asking after one animal by name only worked if you typed `look`.** The park
+has a lovely paragraph about each creature -- personality line, who they live
+with, who their friends are -- and `look Cinders` has always shown it. But
+`describe Cinders` answered *"I don't know the word 'describe'."* So did `tell
+me about Cinders` and `how is Rusty`. Every plain way of asking bounced; the
+one phrasing nobody reaches for first was the only one that worked.
+
+The cause was small and a bit funny. `tell me about ___` had shipped for a
+while -- but only for a KIND of animal. `tell me about cat` worked. `tell me
+about Cinders` did not. It had never learned to take a name.
+
+These all reach it now: `describe <name>`, `tell me about <name>`,
+`how is <name>`, `how are <name>`, `what is <name> like`, and `describe` a
+room. They are lines in `park_words/phrasings.txt` like every other, yours to
+reword or turn off. And `how is everyone doing` now shows you the room instead
+of refusing.
+
+**The safety net caught this one making things worse before it shipped.** The
+first attempt turned *"I don't know the word 'how'"* into *"I couldn't tell
+what 'doing' means. Did you mean dog?"* -- sillier, not better. The 87-turn
+recorded session had typed that exact sentence, and none of the other 119
+checks noticed. The cause is worth knowing about: **two different things read
+`phrasings.txt`**, and the older one matches only the FRONT of a sentence and
+cannot see the `<creature>` parts. So a short line there can bite the head off
+a longer sentence. Keep whole sentences whole.
+
 ### A warning about how this list was made
 
 The first version of this section was **wrong**, and the keeper caught it:
@@ -286,3 +320,92 @@ park that has one, it works and offers you the choice).
 `docs/design/reading-an-old-play-log.md` warns about this in as many words. It
 had been read that same hour. **Replay against a park from the same week as the
 log, or don't believe the answer.**
+
+---
+
+## What you said you wanted, and where it's kept
+
+**Added 2026-08-31, because the question got asked out loud: "I dunno if
+anybody writed it down."** They did. This section is only a map to it -- your
+own words, and the file each one is kept in. Nothing here is a plan or a
+promise, and none of it is anybody's opinion. It is a receipt.
+
+The notes those files hold around your words were written by Claude, for the
+next Claude, and they say so at the top. Read them if you like -- but the
+quotes below are the part that is yours.
+
+### Rooms that are places, and a house that is yours
+
+Kept in `docs/design/rooms-that-are-places.md`.
+
+> *"My hope was to not tack on room descriptions, tbh. It was to build them
+> from the ability to keep things, to use them to decorate things, to,
+> eventually, build objects. Right now, rooms are concepts. There's huge
+> levels of abstraction between this is a room and this is a space... No room
+> has slots alone supporting its occupants, as a small example."*
+
+> *"I'm just not sure how to do it because space, and measuring, and maybe I'm
+> caught up in that and not seeing past it, or missing some other solution."*
+
+> *"I don't wanna impose spatial challenges on people."*
+
+### Who can move things, and not being surprised
+
+Same file.
+
+> *"It feels like there should be a player-controlled list of who's allowed to
+> move shit around, who's allowed in, even. That can be gated to like,
+> approval for each thing you can individually interact with already. Not in
+> tff_play, that'd pile it back up again, but like... somewhere. That way
+> there's no surprises."*
+
+### Why the park stopped being fun to open
+
+Kept in `docs/design/the-next-big-pieces.md`.
+
+> *"It's the wall. It's the running into bugs wall, largely. It's the thing
+> of, I can't get at rooms with creatures in them because they're buried
+> behind other empty ones."*
+
+That one is marked **DONE**, dated, with the measurement beside it.
+
+### The game living outside the code
+
+Kept in `docs/design/sorting-the-marbles.md`.
+
+> *"I need as much of this game as possible to live outside of code so that I
+> can do things like add needs and add relationships and preferably even add
+> new mechanics... I think we've leaned way too hard on Python. That's why
+> everything is still fucking huge."*
+
+> *"if I can't completely non-code-ify this thing, that's fine... But at the
+> very least it needs to be not a sprawling mess"*
+
+> *"I feel like right now, we're dealing with a bunch of marble buckets. And
+> instead of having marbles of a specific type sorted into each bucket so that
+> they're easier to find, and then we can just pull from whatever bucket,
+> they're all just kinda mixed up in one, and it's a mess."*
+
+That one is two-thirds done, and the count is in that file.
+
+### How you want the work checked
+
+Kept in the same file, and it is the first of the gotchas in `CLAUDE.md`.
+
+> *"I wouldn't rely on the smokes either because those pass for janky reasons
+> as it is. I just try and load it and try and play it, and don't rely on my
+> log either. Just spin up a scratch park, see what happens... I can't check
+> your work."*
+
+### Things still waiting on YOUR answer
+
+These are written down as questions, not decisions, and they are marked
+"ask, don't guess" so that nobody answers them for you:
+
+- Whether the park should have a natural size, or a kind way to let animals
+  go, now that most of a big park ends up in the village.
+- Whether species should be plain text instead of JSON.
+- Whether a thing in a room should DO something, or whether being described is
+  enough.
+- How an area gets an owner -- which is the missing half of a house.
+

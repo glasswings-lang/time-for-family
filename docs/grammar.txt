@@ -114,6 +114,12 @@ help
     also:
       ?, commands, what
 
+keep <thing> in <room>
+    put something in a room. 'take <thing> from <room>' picks it up again
+    also:
+      keeping, keeps, place, places, placing, stash, stashes, store, stores,
+      tuck, tucks
+
 leave
     step back out to the park
     also:
@@ -179,6 +185,11 @@ shrink <room> [to <number>] [by <number>]
 species [<letter>]
     also:
       adoptable, animals
+
+take <thing> from <room>
+    take <thing> from <room>
+    also:
+      retrieve, retrieves, takes, taking
 
 taught
     the words you've taught me, and what they point at

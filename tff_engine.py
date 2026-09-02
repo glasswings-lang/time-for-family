@@ -239,15 +239,61 @@ DEFAULT_ITEMS_COMMON = [
 DEFAULT_ITEMS_UNCOMMON = [
     "ribbon", "feather", "twine", "fabric scrap", "small bell", "bottle cap",
 ]
+# WHAT A THING OFFERS, AND HOW MUCH OF IT.
+#
+# There is deliberately NO list of valid relations in this file, or anywhere in
+# the code. The keeper, 2026-09-01, on an earlier draft that had one:
+#
+#     "What if slightly behind is different from behind? The only thing the
+#      code'd have to track is, 1, is something in this relation to this other
+#      thing already, and 2, what other relations are free, so I can surface
+#      them. The directionality here is locked in code which isn't great."
+#
+# They are right, and it makes this smaller rather than bigger. A relation is
+# whatever string `park_words/relations.txt` says it is. "slightly behind" is a
+# different spot from "behind" if the keeper writes it as one, and the code
+# never has to know why -- it only ever asks whether that spot on that thing is
+# taken, and which spots are still free.
+#
+# Capacity defaults to ONE thing per relation per holder, which is the lamps
+# rule: you cannot stack two things in the same place. A thing can offer more
+# ("in 2" for a basket). Running out is never a dead end because the FILE holds
+# as many relations as the keeper cares to write -- the room to put things is
+# made by vocabulary, not by an exemption in code.
+
+
+def parse_affordances(raw):
+    """'on 1, in 2, in front of 3' -> {'on': 1, 'in': 2, 'in front of': 3}.
+
+    The count is optional and defaults to 1 ('on' means 'on 1'). The relation
+    may be several words, so the count is read off the END rather than by
+    splitting on whitespace. Any relation name is accepted: this file has no
+    opinion about which ones exist, and that is the point.
+    """
+    out = {}
+    for chunk in (raw or "").replace(";", ",").split(","):
+        bits = chunk.split()
+        if not bits:
+            continue
+        count = 1
+        if len(bits) > 1 and bits[-1].isdigit():
+            count = max(0, int(bits[-1]))
+            bits = bits[:-1]
+        rel = " ".join(bits).strip().lower()
+        if rel:
+            out[rel] = count
+    return out
+
+
 DEFAULT_OBJECTS = [
-    ("cozy basket", "A woven basket lined with soft fabric."),
-    ("scratching post", "Sisal-wrapped, well-loved."),
-    ("sun-warmed mat", "A square of warmth in any room."),
-    ("ceramic bowl", "A wide ceramic bowl with chipped edges."),
+    ("cozy basket", "A woven basket lined with soft fabric.", "in 2"),
+    ("scratching post", "Sisal-wrapped, well-loved.", "on 1"),
+    ("sun-warmed mat", "A square of warmth in any room.", "on 1"),
+    ("ceramic bowl", "A wide ceramic bowl with chipped edges.", "in 1"),
     ("toy mouse", "A felt mouse, slightly nibbled."),
     ("rope tassel", "Just begging to be batted at."),
     ("bell on a string", "Tinkles softly at the slightest breath."),
-    ("padded cushion", "Sized for one curled-up cat."),
+    ("padded cushion", "Sized for one curled-up cat.", "on 1"),
 ]
 DEFAULT_TREASURES = [
     ("tarnished silver locket", "A small clasp marks where a photo once lived."),
@@ -326,7 +372,12 @@ DESCRIPTIONS = []
 PET_RESPONSES = []
 ITEMS_COMMON = list(DEFAULT_ITEMS_COMMON)
 ITEMS_UNCOMMON = list(DEFAULT_ITEMS_UNCOMMON)
-OBJECTS = [{"name": n, "description": d} for n, d in DEFAULT_OBJECTS]
+# 2- or 3-tuples: the third field is what the thing affords (see
+# parse_affordances). A two-field line -- which is every line written
+# before 2026-09-01 -- keeps working untouched.
+OBJECTS = [{"name": e[0], "description": e[1],
+            **({"affords": parse_affordances(e[2])} if len(e) > 2 else {})}
+           for e in DEFAULT_OBJECTS]
 TREASURES = [{"name": n, "description": d} for n, d in DEFAULT_TREASURES]
 # Ambient flavour pool — short observation lines played during quiet
 # stretches when nothing else is happening. Populated from
@@ -1217,11 +1268,22 @@ def _read_lines(path, defaults):
     return lines if lines else list(defaults)
 
 
+def affordances_of(item_name):
+    """{relation: how many fit} for a named object, or {} if it offers none."""
+    for entry in OBJECTS:
+        if entry.get("name", "").lower() == (item_name or "").strip().lower():
+            return dict(entry.get("affords") or {})
+    return {}
+
+
 def _read_named_lines(path, defaults_pairs):
     """Parse 'name | description' lines into a list of {name, description} dicts.
     `defaults_pairs` is a list of (name, description) tuples used as fallback.
     """
-    fallback = [{"name": n, "description": d} for n, d in defaults_pairs]
+    # Tolerates 2- and 3-tuples: the third field is what a thing affords.
+    fallback = [{"name": e[0], "description": e[1],
+                 **({"affords": parse_affordances(e[2])} if len(e) > 2 else {})}
+                for e in defaults_pairs]
     if not path.exists():
         return list(fallback)
     try:
@@ -1231,14 +1293,22 @@ def _read_named_lines(path, defaults_pairs):
                 line = raw.strip()
                 if not line or line.startswith("#"):
                     continue
-                if "|" in line:
-                    name, _, desc = line.partition("|")
-                    name = name.strip()
-                    desc = desc.strip()
-                else:
-                    name, desc = line, ""
+                # name | description | what you can put on/in it
+                #
+                # The third field is OPTIONAL and new (2026-09-01). A
+                # two-field line -- which is every line anybody has written so
+                # far -- parses exactly as it always did and affords nothing.
+                # `partition` would have folded a third field into the
+                # description, so this splits properly and takes the first two.
+                parts = [p.strip() for p in line.split("|")]
+                name = parts[0]
+                desc = parts[1] if len(parts) > 1 else ""
+                affords = parse_affordances(parts[2] if len(parts) > 2 else "")
                 if name:
-                    result.append({"name": name, "description": desc})
+                    entry = {"name": name, "description": desc}
+                    if affords:
+                        entry["affords"] = affords
+                    result.append(entry)
     except OSError:
         return list(fallback)
     return result if result else list(fallback)
@@ -1251,8 +1321,14 @@ def _write_default_file(path, header, defaults):
         f.write("\n")
         for entry in defaults:
             if isinstance(entry, tuple):
-                name, desc = entry
-                if desc:
+                # (name, description) or (name, description, affords).
+                # The third field is optional everywhere: a 2-tuple writes
+                # exactly the two-field line it always did.
+                name, desc = entry[0], entry[1]
+                affords = entry[2] if len(entry) > 2 else ""
+                if affords:
+                    f.write(f"{name} | {desc} | {affords}\n")
+                elif desc:
                     f.write(f"{name} | {desc}\n")
                 else:
                     f.write(f"{name}\n")
@@ -6952,6 +7028,159 @@ def give_item(state, item_name, cat, keeper="", now=None):
     # never fades: they know it came from you, and they always will.
     raise_bond(cat, keeper, BOND_PER_GIFT)
     return gift, None
+
+
+# ----- a room can KEEP a thing ------------------------------------------ #
+# Added 2026-09-01. The first brick under the keeper's own description of what
+# rooms should become:
+#
+#     "It was to build them from the ability to keep things, to use them to
+#      decorate things, to, eventually, build objects. Right now, rooms are
+#      concepts. There's huge levels of abstraction between this is a room and
+#      this is a *space*."
+#
+# docs/design/rooms-that-are-places.md locates the gap precisely: materials
+# already go IN to a room (a build recipe, an expand) and dissolve into an
+# integer. The park has digging, materials, recipes and spending, and **no
+# memory of what you made.** So the first brick is not decoration and not
+# description -- it is somewhere for a thing to be that is not your pockets.
+#
+# Deliberately the SAME shape as give_item above: take one from the inventory,
+# append a record with who put it there and when. A creature has always been
+# able to hold something you gave it; a room could not. That asymmetry was the
+# whole blocker, and it was one line wide.
+#
+# What this does NOT do, on purpose: a kept thing has no mechanical effect. It
+# does not add slots, meet a need, or change any number. Whether an object
+# should DO something is an open question in that design note and it is the
+# keeper's to answer, not a maintainer's to quietly decide by implementing it.
+
+
+def things_in(room):
+    """The things kept in this room, oldest first. Always a list."""
+    t = room.get("things")
+    return list(t) if isinstance(t, list) else []
+
+
+def keep_item(state, item_name, room, keeper="", now=None,
+              relation="", holder="", as_typed=""):
+    """Put one `item_name` from the inventory into `room`.
+
+    Returns (thing_dict, None), or (None, reason) with reason one of
+    'no_such_item' / 'none_left' -- a short machine-readable string the caller
+    turns into words, so every sentence stays in the text layer.
+
+    The section the item came from is recorded on the thing, so `unkeep_item`
+    can put it back where it belongs rather than guessing."""
+    stock = giftable_items(state)
+    key = None
+    for name in stock:
+        if name.lower() == (item_name or "").strip().lower():
+            key = name
+            break
+    if key is None:
+        return None, "no_such_item"
+    count, desc = stock[key]
+    if count <= 0:
+        return None, "none_left"
+    inv = state.setdefault("inventory", {})
+    came_from = ""
+    for section in ("objects", "treasures"):
+        slot = (inv.get(section) or {}).get(key)
+        if slot is None:
+            continue
+        came_from = section
+        if isinstance(slot, dict):
+            slot["count"] = max(0, int(slot.get("count", 0)) - 1)
+        else:
+            inv[section][key] = max(0, int(slot or 0) - 1)
+        break
+    thing = {"item": key, "from": (keeper or "").strip(),
+             "at": float(now if now is not None else time.time()),
+             "description": desc, "section": came_from}
+    # WHERE it is, if anywhere in particular. `relation` is one of the small
+    # closed set the game reasons about; `holder` is the thing it is on/in/
+    # under. `as_typed` is what the player actually wrote -- "slightly behind
+    # and to the left of the basket" -- kept whole and said back whole, and
+    # NEVER interpreted. See docs/design/placing-things.md: the moment anything
+    # tries to reason about "slightly", that design has failed.
+    if relation and holder:
+        thing["relation"] = relation
+        thing["holder"] = holder
+        if as_typed:
+            thing["as_typed"] = as_typed
+    room.setdefault("things", []).append(thing)
+    return thing, None
+
+
+def spot_taken_by(room, relation, holder):
+    """What is already occupying `relation` on `holder`, if it is full.
+
+    Returns a list of item names filling that spot when it has no room left,
+    or [] when there IS room. Only the relations in PLACEABLE_ON are ever
+    limited -- beside/behind/in front of need no surface and are always free,
+    which is what stops putting a thing down from ever hard-failing.
+    """
+    rel = (relation or "").strip().lower()
+    if not rel:
+        return []
+    limit = affordances_of(holder).get(rel, 1)
+    if limit <= 0:
+        limit = 1
+    there = things_on(room, holder, rel)
+    return there if len(there) >= limit else []
+
+
+def things_on(room, holder, relation):
+    """The item names sitting in `relation` to `holder`, in this room."""
+    rel = (relation or "").strip().lower()
+    return [t.get("item", "") for t in things_in(room)
+            if (t.get("relation") or "").lower() == rel
+            and (t.get("holder") or "").lower() == (holder or "").lower()]
+
+
+def free_spots(room, holder, relations):
+    """Which of `relations` still have room on `holder`, in order.
+
+    `relations` comes from the keeper's own relations.txt, so what the park
+    offers when a spot is full is a list they wrote, not a list in the code.
+    """
+    out = []
+    for rel in relations:
+        if not spot_taken_by(room, rel, holder):
+            out.append(rel)
+    return out
+
+
+def unkeep_item(state, item_name, room):
+    """Take one `item_name` back out of `room` and into the inventory.
+
+    The other half of keep_item, and it exists because CLAUDE.md requires add
+    and remove to be symmetric: a room you can put things into and never take
+    them out of is a trap, not a place.
+
+    Returns (thing_dict, None) or (None, 'not_in_room')."""
+    kept = things_in(room)
+    hit = None
+    for thing in kept:
+        if thing.get("item", "").lower() == (item_name or "").strip().lower():
+            hit = thing
+            break
+    if hit is None:
+        return None, "not_in_room"
+    room["things"] = [t for t in kept if t is not hit]
+    section = hit.get("section") or "objects"
+    inv = state.setdefault("inventory", {})
+    bucket = inv.setdefault(section, {})
+    slot = bucket.get(hit["item"])
+    if isinstance(slot, dict):
+        slot["count"] = int(slot.get("count", 0)) + 1
+    elif slot is None:
+        bucket[hit["item"]] = {"count": 1,
+                               "description": hit.get("description", "")}
+    else:
+        bucket[hit["item"]] = int(slot or 0) + 1
+    return hit, None
 
 
 def _migrate_collectibles(raw):

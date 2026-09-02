@@ -638,6 +638,42 @@ DEFAULT_ANNOUNCEMENTS = {
     # creature, and remembers who gave it.
     "give_given": "You give {name} the {thing}. {desc} It's theirs now.",
     "give_last_one": " That was your last {thing}.",
+    # A room can KEEP a thing (2026-09-01). The first brick under rooms being
+    # places rather than concepts: somewhere for a thing to be that is not your
+    # pockets. Putting one down does nothing mechanical -- it is remembered,
+    # and the room says so.
+    "keep_kept": "You put the {thing} in {room}. {desc}",
+    "keep_placed":
+        "You put the {thing} {relation} the {holder}, in {room}. {desc}",
+    "keep_spot_taken":
+        "The {holder} has already got the {things} {relation} it. You could "
+        "put the {thing} {free} it instead, or just in {room}.",
+    "keep_nothing_to_keep":
+        "You haven't got anything to put down yet - dig in the park and see "
+        "what turns up.",
+    "keep_no_such_thing":
+        "You haven't got {thing} to put down. You have: {things}.",
+    "keep_no_such_room": "I couldn't find a room called '{room}'.",
+    "keep_things_more":
+        "{things}, and {n} more - say 'things' to see them all",
+    "take_no_such_thing": "I can't find {thing} anywhere. You have: {things}.",
+    "say_keep_syntax":
+        "Say: keep <thing> in <room>. For example: keep the toy mouse in the "
+        "nook. Say 'things' to see what you have.",
+    # ...and hand it back. Symmetric add/remove is a rule here: a room you can
+    # put things into and never take them out of is a trap, not a place.
+    "take_taken": "You pick the {thing} up from {room}.",
+    "take_room_empty": "There's nothing in {room} to pick up.",
+    "take_not_in_room":
+        "There's no {thing} in {room}. In there: {things}.",
+    "say_take_syntax":
+        "Say: take <thing> from <room>. For example: take the toy mouse from "
+        "the nook.",
+    # What a room is holding, said in ONE line however many things there are.
+    # A line per object is a wall of text and a flooded screen-reader queue.
+    "room_things": "In here: {things}.",
+    "room_thing_placed": "{thing} {relation} the {holder}",
+    "room_things_more": "{things} and {n} more",
     "say_give_syntax":
         "Say: give <thing> to <creature>. For example: give the toy mouse to "
         "Mittens. Say 'things' to see what you have.",
@@ -2465,6 +2501,41 @@ _ANNOUNCEMENT_DOCS = {
     "give_given":
         "{name} = the creature; {thing} = what was given; {desc} = that "
         "thing's own description (may be empty)",
+    "keep_kept":
+        "{thing} = what you put down; {room} = the room's name; {desc} = that "
+        "thing's own description (may be empty)",
+    "keep_placed":
+        "{thing} = what you put down; {relation} = the relation word AS YOU "
+        "TYPED IT; {holder} = the thing it went on/in/under; {room} = the "
+        "room; {desc} = the thing's own description (may be empty)",
+    "keep_spot_taken":
+        "{holder} = the thing that is full; {things} = what is already there; "
+        "{relation} = your word for the relation; {thing} = what you were "
+        "putting down; {free} = the spots still free on it, from your own "
+        "relations.txt; {room} = the room",
+    "keep_nothing_to_keep": "no placeholders",
+    "keep_no_such_thing":
+        "{thing} = what you asked for; {things} = everything you do have",
+    "keep_no_such_room": "{room} = the words you used for the room",
+    "keep_things_more":
+        "{things} = the first few, already joined up; {n} = how many more "
+        "were not named",
+    "take_no_such_thing":
+        "{thing} = what you asked for; {things} = a few you do have",
+    "say_keep_syntax": "no placeholders",
+    "take_taken": "{thing} = what you picked up; {room} = the room's name",
+    "take_room_empty": "{room} = the room's name",
+    "take_not_in_room":
+        "{thing} = what you asked for; {room} = the room's name; "
+        "{things} = what is actually in there",
+    "say_take_syntax": "no placeholders",
+    "room_things": "{things} = the things in the room, already joined up",
+    "room_thing_placed":
+        "{thing} = the thing; {relation} = where it sits, in the words the "
+        "player typed; {holder} = what it sits on/in/under",
+    "room_things_more":
+        "{things} = the first few, already joined up; {n} = how many more "
+        "were not named",
     "give_last_one": "{thing} = what was given (appended when none are left)",
     "say_give_syntax": "(no placeholders)",
     "give_nothing_to_give": "(no placeholders)",

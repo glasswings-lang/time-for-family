@@ -40,6 +40,7 @@ Type a command in plain words. <angle brackets> are yours to fill in; [square br
   give <thing> to <creature>                 - give <thing> to <creature>
   go <place or room or direction>
   help
+  keep <thing> in <room>                     - put something in a room. 'take <thing> from <room>' picks it up again
   leave                                      - step back out to the park
   list [<group or room>] [in <room>]
   look [<creature or group or room or meter or kind of animal>] [in <room>]
@@ -57,6 +58,7 @@ Type a command in plain words. <angle brackets> are yours to fill in; [square br
   settings [<your own words>]                - the park's own dials; 'settings all' for every one
   shrink <room> [to <number>] [by <number>]  - shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.
   species [<letter>]
+  take <thing> from <room>                   - take <thing> from <room>
   taught                                     - the words you've taught me, and what they point at
   teach <your own words> = <word I know>     - your word for something the game already does
   things
@@ -281,7 +283,12 @@ In Indoor 1: refilled all care meters; Pepper blinks slowly at you, Toby headbut
 Refilled all care in Indoor 1.
 
 > how is everyone doing
-I don't know the word 'how' yet. A few I do: look, move, care, adopt, dig, build. Say 'help' for all of them, 'help <word>' for one -- or teach me yours: teach how = <a word I know>.
+Indoor 1 (an indoor room) - 4 of 4 slots filled:
+  - Pepper - a happy baby female cat (newborn), cuddles 80%, can breed in 23 hours 59 minutes
+  - Toby - a happy baby male cat (newborn), cuddles 80%, can breed in 23 hours 59 minutes
+  - Maple - a happy baby female dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  - Rusty - a happy baby male dog (newborn), cuddles 70%, can breed in 23 hours 59 minutes
+  Care: Food full, Water full, Litter full.
 
 > what does everyone need
 I don't know 'does everyone need' as something I do. Say 'help' on its own for the whole list.

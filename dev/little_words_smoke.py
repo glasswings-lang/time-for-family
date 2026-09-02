@@ -153,7 +153,13 @@ def main():
 
     with open(frame, "a", encoding="utf-8") as fh:
         fh.write("\nlass = start\n")
-    tff_play._LIVING_FRAME_CACHE["mtime"] = None
+    # Invalidate the cache where it LIVES. It moved from tff_play into
+    # tff_play_core on 2026-08-31 with `_load_living_frame`, its only reader,
+    # and is deliberately not re-exported upward -- a private mtime cache is
+    # nobody else's business. Poking the defining module is also the durable
+    # form: it keeps working wherever the reader moves next. (Same lesson as
+    # dig_finds_smoke and tff_engine.do_dig.)
+    tff_play_core._LIVING_FRAME_CACHE["mtime"] = None
     species, _ = tff_play._letlive_split("lass the mice live in the mouse house")
     check(species == "mice", "a start word you add begins the sentence")
 
@@ -163,7 +169,7 @@ def main():
     # collision, one layer up, and until now there was no way out of it.
     with open(frame, "a", encoding="utf-8") as fh:
         fh.write("\nsome = off\n")
-    tff_play._LIVING_FRAME_CACHE["mtime"] = None
+    tff_play_core._LIVING_FRAME_CACHE["mtime"] = None
     start, mid = tff_play._load_living_frame()
     check("let" in start and "some" not in start,
           "a word you turn off is no longer stepped over")

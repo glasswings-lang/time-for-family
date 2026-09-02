@@ -120,42 +120,10 @@ def _peel_creation_lead(text, *extra):
     if not m:
         return False, low
     return True, low[m.end():]
-def _load_create_words(include_starts=False):
-    """Read park_words/create.txt (seed on first access): 'word = animal|room'
-    per line. Extends/overrides the built-in creation nouns. Read fresh.
-    `include_starts` also returns the 'word = start' lines (the words that BEGIN
-    a make) -- kept out of the default result so the noun lookup stays nouns."""
-    path = _vocab_create_path()
-    _seed_file(path, _CREATE_TEMPLATE)
-    out = {}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    removed = set()
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, tgt = line.split("=", 1)
-        word, tgt = word.strip().lower(), tgt.strip().lower()
-        if not word:
-            continue
-        # This file's own header has always said "Turn one off with:
-        # design = off". It never worked: 'off' is not one of the targets
-        # below, so the line was skipped and the shipped word stayed. A file
-        # that documents a feature it does not have is worse than one that
-        # says nothing.
-        if tgt in tff_vocab.off_words(_vocab_dir()):
-            removed.add(word)
-            continue
-        _ok = (("animal", "room", "start", "marker") if include_starts
-               else ("animal", "room"))
-        if tgt in _ok:
-            out[word] = tgt
-    for word in removed:
-        out.pop(word, None)
-    return out
+# _load_create_words moved down into tff_play_core on 2026-08-31: the teaching
+# bucket wanted it too, and this module cannot be imported on its own, so it
+# could not be the home of anything a real bucket depends on. It arrives here
+# by injection, like every other shared name.
 def _create_off_words():
     """Words a player has turned OFF in create.txt.
 
@@ -729,10 +697,11 @@ def _room_edit_field_labels():
     return [(lbl, key) for key, lbl in labels.items()]
 # _session_key now lives in tff_play_core -- see the note at the end of that
 # file. It arrives here by injection, like every other shared name.
-def _get_edit_session(save_path, who=""):
-    return get_player_state(save_path, "_pending_edit", who)
-def _set_edit_session(save_path, session, who=""):
-    set_player_state(save_path, "_pending_edit", session, who)
+# _get_edit_session / _set_edit_session moved down into tff_play_where on
+# 2026-08-31: the settings bucket wanted them too, and a two-line wrapper
+# over per-player state is exactly what that module already holds
+# (_get_pending / _set_pending sit beside them). They arrive here by
+# injection, like every other shared name.
 def _edit_field_key(phrase):
     """Map a friendly phrase ('colours', 'their colour', 'babies word') to a
     field key, or None. Words come from park_words/critter_fields.txt."""

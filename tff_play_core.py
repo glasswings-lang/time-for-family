@@ -88,6 +88,8 @@ __all__ = [
     "_DEFAULT_TIDY_SYNONYM_FORMS", "_DEFAULT_VIEW_WORDS",
     "_DEFAULT_WALKTHROUGH_BREAKOUT", "_DESCRIBING_CACHE",
     "_DESCRIBING_KIND", "_DIRECTIONS_TEMPLATE", "_DidYouMean",
+    "_RELATIONS_TEMPLATE", "_vocab_relations_path",
+    "relation_words", "relation_label", "relations_known",
     "_EVERYONE_TEMPLATE", "_EVERYWHERE_TEMPLATE", "_GROUPING_TEMPLATE",
     "_KNOWN_VERB_TOKENS", "_LEARNED_HEADER", "_LIVING_TEMPLATE",
     "_MIGRATED_LEARNED", "_NEWCOMERS_TEMPLATE", "_PAGE_SIZE",
@@ -132,6 +134,16 @@ __all__ = [
     "_family_template", "_parse_family_text",
     "label_line_keys", "meter_level_labels", "_meter_level_key",
     "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
+    "_load_amount_words", "_load_paying_words",
+    "_relation_tier", "_disabled_verbs", "_view_lead_noise",
+    "_known_verb_tokens_now", "_load_create_words",
+    "_FEED_NAME_CAP",
+    "_LOOK_VERBS", "_MOVE_VERBS", "_CARE_VERBS", "_BREED_VERBS",
+    "_LIST_VERBS", "_NONACTION_STEMS", "_NONACTION_KEYS",
+    "_load_answer_words", "_affirm_words", "_deny_words", "_picking_words",
+    "_load_living_frame", "_load_living_words", "_living_token_set",
+    "_has_living_trigger", "_living_lead_words",
+    "_session_words", "_top_up_session_file",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
     "_species_id_only", "_species_word", "_species_word_plural",
     "_spellings_template", "_stage_word", "_stagew", "_strip_lead",
@@ -1166,6 +1178,67 @@ _EVERYWHERE_TEMPLATE = (
     + "".join(f"{w}\n" for w in _DEFAULT_EVERYWHERE_WORDS)
 )
 
+# Where a thing sits in relation to another thing. NOT a compass: see
+# docs/design/placing-things.md -- a compass is navigation and the park
+# deliberately hasn't got one, while "on the mat" is a relation and needs no
+# map, no measuring and no coordinates at all.
+#
+# The canonical set is small and closed on purpose, because it is the only part
+# the game reasons about. Everything else a player types -- "slightly behind",
+# "just under", "tucked in" -- is kept as they wrote it and said back as they
+# wrote it, and is never interpreted. That is what makes this limitless in a
+# file instead of degrees in code.
+# NO LIST OF VALID RELATIONS LIVES HERE, on purpose. Whatever appears on the
+# right of a line in relations.txt IS a relation. So `slightly behind = slightly
+# behind` makes a spot that is genuinely not the same spot as `behind`, and
+# nothing in the code has to be taught what either means -- see the note at
+# parse_affordances in tff_engine, and docs/design/placing-things.md.
+#
+# The only thing the code ever asks is whether a given spot on a given thing is
+# taken, and which ones are still free. Both answers come from the file.
+
+# Typed word -> which relation it means. Many to one: this is the direction
+# that lets a person say it however they like.
+_DEFAULT_RELATION_WORDS = (
+    ("on", "on"), ("on top of", "on"), ("atop", "on"),
+    ("in", "in"), ("inside", "in"), ("into", "in"), ("within", "in"),
+    ("under", "under"), ("underneath", "under"), ("beneath", "under"),
+    ("above", "above"), ("over", "above"),
+    ("below", "below"),
+    ("behind", "behind"),
+    ("in front of", "in front of"), ("before", "in front of"),
+    ("beside", "beside"), ("next to", "beside"), ("by", "beside"),
+    ("near", "beside"), ("alongside", "beside"),
+    ("between", "between"),
+    # A worked example of the thing that makes this open-ended: "slightly
+    # behind" is not a synonym for "behind", it is its OWN spot. Both can hold
+    # something at the same time, and the code never learns what either means.
+    ("slightly behind", "slightly behind"),
+    ("just in front of", "just in front of"),
+)
+
+# Relation -> the word the park SAYS for it. One to one, and the other half of
+# the file: a word file that takes your word in and answers in its own is the
+# worst shape in this project. Same pattern as 'call a baby = wee one' in
+# describing.txt.
+_DEFAULT_RELATION_LABELS = (
+    ("on", "on"), ("in", "in"), ("under", "under"), ("above", "above"),
+    ("below", "below"), ("behind", "behind"),
+    ("in front of", "in front of"), ("beside", "beside"),
+    ("between", "between"),
+    ("slightly behind", "slightly behind"),
+    ("just in front of", "just in front of"),
+)
+
+_RELATIONS_TEMPLATE = (
+    "# Where a thing sits -- on the mat, in the basket, behind the post.\n#\n# This is NOT a compass. The park has no map and never will; these say\n# where a thing is in relation to ANOTHER THING, which needs no map.\n#\n# The file works BOTH ways.\n#\n# --- what you can TYPE ---\n# Each line is:   your word = a relation the game knows\n# Add as many of your own as you like -- 'atop = on', 'tucked in = in'.\n#\n"
+    + "".join(f"{w} = {r}\n" for w, r in _DEFAULT_RELATION_WORDS)
+    + '#\n# --- what the park SAYS BACK ---\n# Each line is:   say <relation> = your word for it\n# Change the right-hand side and the park describes rooms in your words.\n#\n'
+    + "".join(f"say {r} = {w}\n" for r, w in _DEFAULT_RELATION_LABELS)
+    + '#\n# --- your own words go below ---\n#   e.g.   wedged under = under\n'
+)
+
+
 _DIRECTIONS_TEMPLATE = (
     "# Compass words -- 'e', 'north', 'up', 'in'.\n"
     "#\n"
@@ -1368,6 +1441,54 @@ def _vocab_newcomers_path():
 
 def _vocab_everywhere_path():
     return _vocab_dir() / "everywhere.txt"
+
+def _vocab_relations_path():
+    return _vocab_dir() / "relations.txt"
+
+
+def relation_words(vocab_dir=None):
+    """{what you type: which relation it means}. Longest phrase first when the
+    caller matches, because 'in front of' has to beat 'in'."""
+    path = (_vocab_dir() if vocab_dir is None else Path(vocab_dir)) / "relations.txt"
+    _seed_file(path, _RELATIONS_TEMPLATE)
+    out = dict(_DEFAULT_RELATION_WORDS)
+    for word, target in (_read_word_map(path) or []):
+        w, t = (word or "").strip().lower(), (target or "").strip().lower()
+        if not w or w.startswith("say "):
+            continue
+        if t in tff_vocab.OFF_TARGETS:
+            out.pop(w, None)
+        elif t:
+            out[w] = t
+    return out
+
+
+def relations_known(vocab_dir=None):
+    """Every relation the file defines, in the order it defines them.
+
+    The right-hand column of relations.txt IS the set. Used to offer somewhere
+    else when a spot is taken, so what the park suggests is the keeper's own
+    vocabulary rather than a list somebody wrote in Python.
+    """
+    seen, out = set(), []
+    for _typed, rel in sorted(relation_words(vocab_dir).items()):
+        if rel not in seen:
+            seen.add(rel)
+            out.append(rel)
+    return out
+
+
+def relation_label(relation, vocab_dir=None):
+    """The word the park SAYS for a relation -- the keeper's, if they set one."""
+    path = (_vocab_dir() if vocab_dir is None else Path(vocab_dir)) / "relations.txt"
+    _seed_file(path, _RELATIONS_TEMPLATE)
+    labels = dict(_DEFAULT_RELATION_LABELS)
+    for word, target in (_read_word_map(path) or []):
+        w = (word or "").strip().lower()
+        if w.startswith("say ") and w[4:].strip():
+            labels[w[4:].strip()] = (target or "").strip()
+    return labels.get((relation or "").strip().lower(), relation)
+
 
 def _vocab_directions_path():
     return _vocab_dir() / "directions.txt"
@@ -3492,3 +3613,462 @@ def _an(word):
 # gives affection, each doing just its own side.
 _AFFECTION_CARE_VERBS = frozenset(tff_vocab.AFFECTION_CARE_WORDS)
 _METER_CARE_VERBS = frozenset(tff_vocab.METER_CARE_WORDS)
+
+
+def _load_amount_words():
+    """{word: "add"|"total"} for how you say how many, longest phrase first.
+
+    park_words/amounts.txt. 'by 7' adds seven; 'to 40' means forty in total.
+    Longest first for the same reason as the paying words: a two-word phrase
+    has to be tried before a one-word one could match inside it.
+
+    These were ('by', 'to') inside a function until 2026-08-22 -- player
+    vocabulary in code, and invisible to dev/vocab_surfacing_smoke, which reads
+    lists at the top of a file or in a class body and never inside a function.
+    The keeper spotted it belonged in a file; the guard could not have told them.
+    """
+    path = _vocab_amounts_path()
+    _seed_file(path, _AMOUNTS_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _AMOUNTS_TEMPLATE
+    out = {}
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, kind = (s.strip().lower() for s in line.split("=", 1))
+        if word and kind in ("add", "total"):
+            out[word] = kind
+    if not out:
+        out = {"by": "add", "to": "total"}
+    return dict(sorted(out.items(), key=lambda kv: -len(kv[0])))
+
+
+def _load_paying_words():
+    """The words that introduce what you're paying with, longest first.
+
+    Longest first because 'paying with' has to be tried before 'with' would
+    match inside it and leave 'paying' stuck on the end of the room name."""
+    path = _vocab_paying_path()
+    _seed_file(path, _PAYING_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        raw = _PAYING_TEMPLATE
+    words = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" in line:
+            continue
+        words.append(line.lower())
+    words.sort(key=len, reverse=True)
+    return words or ["with"]
+
+
+# ----- moved down 2026-08-31 ------------------------------------------- #
+# Four helpers and one cache pair that more than one bucket wanted, so none of
+# them belonged to any single bucket. `_relation_tier` (looking and
+# `_relation_to`), `_disabled_verbs` (seven callers across the verb
+# machinery), `_view_lead_noise`, and the session-word reader with its cache.
+#
+# `_SESSION_CACHE` and `_SESSION_DEFAULTS` are deliberately NOT in __all__.
+# `_session_words` rebinds `_SESSION_DEFAULTS` on first use (a lazy init), and
+# a star-import would hand every module above a copy frozen at None -- the
+# shelf-forking this codebase forbids. Both of their users moved down together,
+# so nothing upstairs reads them any more and there is nothing to fork.
+_SESSION_CACHE = {"mtime": None, "data": None}
+_SESSION_DEFAULTS = None
+
+
+def _relation_tier(cat, other):
+    """WHICH relation `other` is to `cat` -- the internal tier, not the word.
+
+    Checked in the order a person would say it: your partner is your partner
+    even if you're also somehow family.
+
+    Deliberately separate from the word for it. The caller used to group
+    companions by the WORD `_relation_to` returned and then look each group up
+    by the English name of the tier, so renaming 'partner' in describing.txt
+    made every partner silently vanish from the 'Here with them:' line -- a
+    rename that deletes people from a sentence, with nothing to say why.
+
+    The six tiers used to be six `if`s right here, with their words in four
+    more places in tff_play_core -- so a park could rename 'sibling' freely and
+    could never have a grandparent. The SET lives in
+    `tff_play_core.FAMILY_TIERS` now, read in order, and this walks it.
+    """
+    return relation_tier(cat, other)
+
+
+def _disabled_verbs():
+    """Verb WORDS the player has turned off in park_words/actions.txt with a
+    'word = off' line -- so a shipped verb can be removed, or renamed by turning
+    the built-in word off and adding your own ('x = off', 'examine = look').
+    Read fresh each turn; empty by default. Only the left-hand WORD is disabled
+    as something-you-type; the same word can still be an alias TARGET (so
+    'excavate = dig' keeps working even after 'dig = off')."""
+    path = _vocab_actions_path()
+    _seed_file(path, _ACTIONS_TEMPLATE)
+    off = set()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return off
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, target = line.split("=", 1)
+        word = word.strip().lower()
+        if word and target.strip().lower() in tff_vocab.off_words(_vocab_dir()):
+            off.add(word)
+    return off
+
+
+def _view_lead_noise():
+    """Leading filler peeled off a view phrase ('look at the memorial').
+
+    The parser's own little-words list, plus the group determiners and the
+    look verbs -- all three already live in files, so adding 'ze' to the little
+    words or turning 'examine' off is reflected here rather than needing this
+    one spot edited too."""
+    return (set(_little_words())
+            | _load_grouping_words()[0]
+            | {w for w in tff_vocab.VERB_GROUPS["look"]
+               if w not in _disabled_verbs()})
+
+
+def _session_words(kind):
+    """Read session_words.txt (seed on first access) -> the set of words meaning
+    `kind` ('skip' / 'cancel' / 'done'). Falls back to the shipped words."""
+    global _SESSION_DEFAULTS
+    if _SESSION_DEFAULTS is None:
+        _SESSION_DEFAULTS = {
+            "skip": set(_DEFAULT_SPECIES_SKIP_WORDS),
+            "cancel": set(_DEFAULT_SPECIES_ABORT_WORDS),
+            "done": set(_DEFAULT_EDIT_DONE_WORDS),
+            "back": set(_DEFAULT_SPECIES_BACK_WORDS),
+            "leave": set(_DEFAULT_WALKTHROUGH_BREAKOUT),
+            "review": set(_DEFAULT_SPECIES_REVIEW_WORDS),
+            "none": set(_DEFAULT_SPECIES_NONE_WORDS),
+            "yes": set(_DEFAULT_ROOM_OFFER_YES),
+        }
+    _top_up_session_file()
+    path = _vocab_session_path()
+    _seed_file(path, _session_template())
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _SESSION_CACHE["data"] is not None and _SESSION_CACHE["mtime"] == mt:
+        return _SESSION_CACHE["data"].get(kind, frozenset())
+    buckets = {k: set() for k in _SESSION_DEFAULTS}
+    for w, v in (_read_word_map(path) or []):
+        if v in buckets:
+            buckets[v].add(w)
+    if not any(buckets.values()):
+        buckets = {k: set(v) for k, v in _SESSION_DEFAULTS.items()}
+    for _k, _v in _SESSION_DEFAULTS.items():
+        if not buckets.get(_k):
+            buckets[_k] = set(_v)
+    data = {k: frozenset(v) for k, v in buckets.items()}
+    _SESSION_CACHE["mtime"], _SESSION_CACHE["data"] = mt, data
+    return data.get(kind, frozenset())
+
+
+def _top_up_session_file():
+    """Append any KIND missing from an existing session_words.txt.
+
+    _seed_file only writes a file that isn't there, so a player who already
+    had this file would never see the kinds added later -- the words would
+    work (code defaults cover them) but be invisible and un-editable, which
+    is half the point of having the file at all. Appends only whole missing
+    sections, so hand-edits and deletions inside a kind the player already
+    has are left exactly alone. Best-effort; never breaks a turn.
+    """
+    path = _vocab_session_path()
+    try:
+        if not path.exists():
+            return
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return
+    present = set()
+    for _w, v in (_read_word_map(path) or []):
+        present.add(v)
+    missing = [k for k in ("skip", "cancel", "done", "back", "review", "none",
+                           "leave")
+               if k not in present]
+    if not missing:
+        return
+    blurbs = {
+        "back": "undo my last answer, ask me that one again",
+        "review": "show me everything you've got so far",
+        "none": "'they don't have any' (e.g. no disabilities)",
+        "skip": "'you pick for me' on this question",
+        "cancel": "back out of the whole walkthrough",
+        "done": "finished editing, that's all",
+        "leave": "not an answer -- drop the questions, run this instead",
+    }
+    add = ["", "#", "# --- added by a newer version of the game ---"]
+    for kind in missing:
+        add += ["#", "# --- %s ---   (%s)" % (kind, blurbs.get(kind, ""))]
+        add += ["%s = %s" % (w, kind)
+                for w in sorted(_SESSION_DEFAULTS.get(kind, ()))]
+    try:
+        nl = chr(10)
+        body = raw if raw.endswith(nl) else raw + nl
+        path.write_text(body + nl.join(add) + nl, encoding="utf-8")
+    except OSError:
+        pass
+
+
+# ----- moved down 2026-08-31 ------------------------------------------- #
+# Three consumers, none of them one bucket: the dispatcher, `known_verbs`
+# (the teaching side) and the front door's multi-word verb matcher.
+def _known_verb_tokens_now():
+    """The built-in verb tokens a TYPED word is matched against, minus any the
+    player turned off in actions.txt. (Alias targets still use the full set --
+    see _disabled_verbs -- so a turned-off word can be re-reached under a new
+    name.)"""
+    off = _disabled_verbs()
+    base = (_KNOWN_VERB_TOKENS - off) if off else _KNOWN_VERB_TOKENS
+    # Plus whatever the content declares. Excluded from that set by
+    # construction is anything already shipped, so this can only ever ADD
+    # words the game would otherwise have refused.
+    try:
+        extra = set(tff_engine.data_declared_verbs())
+    except Exception:                       # pragma: no cover
+        extra = set()
+    return (base | extra) if extra else base
+
+
+# ----- the verb GROUPS, and the small readers everybody wanted --------- #
+# Moved down 2026-08-31.
+#
+# The verb-group frozensets used to sit in tff_play with a comment saying the
+# dispatcher, the known-word validator and known_verbs() must never drift apart
+# on them -- which made them un-liftable one at a time, and blocked three
+# separate buckets in turn (`is_look` out of looking, `_match_put_room_in_area`
+# out of going, `_reply_is_nonaction` out of sound). Moving them TOGETHER onto
+# the floor keeps the guarantee exactly as it was -- one definition, derived
+# from tff_vocab.VERB_GROUPS -- and makes it reachable from every bucket
+# instead of one. The rule was never "these must live in tff_play"; it was
+# "these must be one thing", and the floor is where one thing belongs.
+#
+# The readers below travel for the ordinary reason: more than one bucket wants
+# each of them, so none of them is any bucket's own.
+
+# Verb groups the dispatcher matches on. Kept as named constants so the
+# dispatcher, the known-word validator, and known_verbs() (park mode) can never
+# drift apart. Affection words a kin naturally emotes (*feeds*, *holds*,
+# *cuddles*, *snuggles*, *nuzzles*) all resolve to `care`, so a relational kin's
+# park emotes land as real moves without it having to leave its own voice.
+_LOOK_VERBS = frozenset(tff_vocab.VERB_GROUPS["look"])
+
+
+_MOVE_VERBS = frozenset(tff_vocab.VERB_GROUPS["move"])
+
+
+# The core, documented care commands -- the ones wired to the care ACTION and
+# advertised in help. These stay in code because they're what the game actually
+# *does*; the many natural touch/affection SYNONYMS (stroke, scoop, reach, ...)
+# are NOT hard-coded -- they ship as editable lines in the vocabulary file
+# (see _DEFAULT_CARE_SYNONYM_FORMS / _VOCAB_TEMPLATE) so an operator can change,
+# delete, or extend them without touching code.
+_CARE_VERBS = frozenset(tff_vocab.VERB_GROUPS["care"])
+
+
+_BREED_VERBS = frozenset(tff_vocab.VERB_GROUPS["breed"])
+
+
+# 'list' / 'show me the ...' -- round up a GROUP and describe it, rather than
+# treating the words as one thing to look at (which failed as "I don't see X").
+_LIST_VERBS = frozenset(tff_vocab.VERB_GROUPS["list"])
+
+
+# The stems every "nothing happened" reply starts from -- did-you-mean prompts,
+# refusals, empty-target notes. Grounded in the actual fumble vocabulary in this
+# file (the _say defaults and the _did_you_mean_* / "There's no ..." returns),
+# not guessed. A success reply never contains these, so gating a success cue on
+# "none of these present" can't silence a real action.
+_NONACTION_STEMS = (
+    "i don't know", "i couldn't find", "i couldn't tell", "did you mean",
+    "there's no ", "there are no ", "there isn't", "there's nowhere",
+    "there's no one", "no room for", "build one first", "i'm not sure",
+    "i don't have", "i don't see", "i can't point",
+)
+
+
+# The same judgement, made by NAME. Every registered message whose shipped
+# default reads like one of the stems above is a refusal, and stays one however
+# the player rewords it. Worked out once, from the wording in the code, so a
+# rewritten announcements.txt can't change the answer. See the note above
+# `_TURN_KEYS` in tff_play_core for why this exists.
+_NONACTION_KEYS = keys_saying(_NONACTION_STEMS)
+
+
+# The structural words of 'let mice live in the barn' now live in
+# park_words/living_frame.txt (seeded from _DEFAULT_LIVING_FRONT /
+# _DEFAULT_LIVING_MID in tff_play_core). Read through _load_living_frame.
+_LIVING_FRAME_CACHE = {"mtime": None, "data": None}
+
+
+def _load_answer_words():
+    """{'yes': {words}, 'no': {words}} from park_words/answers.txt, merged with
+    the built-ins in tff_vocab -- which the file may add to, repoint, or turn
+    OFF. Read fresh each turn."""
+    return tff_vocab.answer_words(_vocab_dir())
+
+
+def _affirm_words():
+    return _load_answer_words()["yes"]
+
+
+def _deny_words():
+    return _load_answer_words()["no"]
+
+
+def _picking_words():
+    """{phrase: 0-based index} for choosing one of the offered guesses, from
+    park_words/picking.txt. The file counts from 1 like a person does."""
+    return tff_vocab.picking_words(_vocab_dir())
+
+
+def _load_living_frame():
+    """Read living_frame.txt -> (start_words, middle_words).
+
+    Falls back to the shipped defaults if the file is missing or says nothing,
+    so a park with an empty file still understands 'let mice live in the barn'
+    rather than silently losing the sentence.
+    """
+    path = _vocab_living_frame_path()
+    _seed_file(path, _LIVING_FRAME_TEMPLATE)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        mt = None
+    if _LIVING_FRAME_CACHE["data"] is not None and _LIVING_FRAME_CACHE["mtime"] == mt:
+        return _LIVING_FRAME_CACHE["data"]
+    # Start from the shipped words so a REMOVAL has something to remove. Read
+    # as a pure list of additions, 'some = off' would simply be an unrecognised
+    # target and get skipped -- which is what the first version did, and it
+    # looked like it worked because adding still did.
+    start, mid = set(_DEFAULT_LIVING_FRONT), set(_DEFAULT_LIVING_MID)
+    off = tff_vocab.off_words(_vocab_dir())
+    for w, v in (_read_word_map(path) or []):
+        v = (v or "").strip().lower()
+        if v in off:
+            # Removing a word here is how you get a NAME back: a word the
+            # sentence steps over is a word a room or creature cannot be
+            # found by in that sentence.
+            start.discard(w)
+            mid.discard(w)
+        elif v == "start":
+            start.add(w)
+        elif v == "middle":
+            mid.add(w)
+    data = (frozenset(start), frozenset(mid))
+    _LIVING_FRAME_CACHE["mtime"], _LIVING_FRAME_CACHE["data"] = mt, data
+    return data
+
+
+def _load_living_words():
+    """Read living.txt (seed on first access) -> the set of trigger words for
+    the 'let mice live in the mouse house' command. Falls back to the code
+    defaults if the file can't be read, so the feature never silently dies.
+    Read fresh each call, so an edit lands on the very next command."""
+    path = _vocab_living_path()
+    _seed_file(path, _LIVING_TEMPLATE)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return set(_DEFAULT_LIVING_WORDS)
+    out = {w for w in (l.strip().lower() for l in raw.splitlines())
+           if w and not w.startswith("#")}
+    return out or set(_DEFAULT_LIVING_WORDS)
+
+
+def _living_token_set():
+    """Every single word that appears in a living.txt trigger phrase. Folding
+    these into the front/middle peel sets means a trigger a player ADDS to the
+    file ('may live in') is peeled correctly too -- the parse is file-driven,
+    not hard-coded, so it stays translatable."""
+    toks = set()
+    for w in _load_living_words():
+        toks.update(w.split())
+    return toks
+
+
+def _has_living_trigger(low):
+    """True if `low` (a lowered command) carries a 'let live' trigger word as a
+    whole word / phrase. Word-boundaried so 'deliver' doesn't match 'live'."""
+    for w in _load_living_words():
+        if re.search(r"\b" + re.escape(w) + r"\b", low):
+            return True
+    return False
+
+
+def _living_lead_words():
+    """The words a 'let mice live here' line may BEGIN with, from living.txt.
+
+    The first word of each trigger phrase, minus the middle/joining words --
+    so 'let' counts and 'live' doesn't, because 'live' only ever turns up after
+    the species ('mice live in the mouse house'). A trigger a player ADDS ('may
+    live in') contributes its own lead the same way, which is why this reads the
+    file rather than naming the four English words we happen to ship."""
+    mid = set(_load_living_frame()[1]) | set(_joining_words())
+    return {w.split()[0] for w in _load_living_words() if w.split()} - mid
+
+
+# ----- moved down 2026-08-31 ------------------------------------------- #
+# Wanted by the authoring walkthroughs AND by the teaching bucket. It lived
+# in tff_play_authoring, which is the one module that cannot be imported
+# alone -- so nothing a real bucket depends on can live there. Down it goes.
+def _load_create_words(include_starts=False):
+    """Read park_words/create.txt (seed on first access): 'word = animal|room'
+    per line. Extends/overrides the built-in creation nouns. Read fresh.
+    `include_starts` also returns the 'word = start' lines (the words that BEGIN
+    a make) -- kept out of the default result so the noun lookup stays nouns."""
+    path = _vocab_create_path()
+    _seed_file(path, _CREATE_TEMPLATE)
+    out = {}
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    removed = set()
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        word, tgt = line.split("=", 1)
+        word, tgt = word.strip().lower(), tgt.strip().lower()
+        if not word:
+            continue
+        # This file's own header has always said "Turn one off with:
+        # design = off". It never worked: 'off' is not one of the targets
+        # below, so the line was skipped and the shipped word stayed. A file
+        # that documents a feature it does not have is worse than one that
+        # says nothing.
+        if tgt in tff_vocab.off_words(_vocab_dir()):
+            removed.add(word)
+            continue
+        _ok = (("animal", "room", "start", "marker") if include_starts
+               else ("animal", "room"))
+        if tgt in _ok:
+            out[word] = tgt
+    for word in removed:
+        out.pop(word, None)
+    return out
+
+
+# ----- moved down 2026-09-01 ------------------------------------------- #
+# How many names a single line will spell out before it tallies the rest.
+# The news feed wanted it first; the room view wants it too now that a room
+# can keep things. Both are the same question -- how much can one line say
+# before it becomes a wall -- and the answer must not drift between them.
+_FEED_NAME_CAP = 4
+

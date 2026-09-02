@@ -59,12 +59,25 @@ def scripted(events):
 
 
 def dig_saying(save, events, times):
-    real = t.do_dig
-    t.do_dig = scripted(list(events))
+    """Run `dig` with a scripted haul instead of a random one.
+
+    The swap is on **tff_engine**, not on tff_play. It used to be
+    `t.do_dig = ...`, which worked only because tff_play had bound its own copy
+    of the engine function with `from tff_engine import do_dig`. When `dig`
+    moved into tff_play_verbs on 2026-08-31 the call became
+    `tff_engine.do_dig(...)` -- the form CLAUDE.md asks for, precisely so that
+    everyone looks through the same door -- and patching tff_play stopped
+    reaching it. Eight checks here went red and none of them was about digging.
+
+    Swapping the module attribute is the durable form: it works from whichever
+    bucket the caller happens to live in this month.
+    """
+    real = E.do_dig
+    E.do_dig = scripted(list(events))
     try:
         return t.command(save, f"dig {times}")
     finally:
-        t.do_dig = real
+        E.do_dig = real
 
 
 def main():
