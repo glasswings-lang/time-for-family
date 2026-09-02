@@ -96,8 +96,9 @@ def main():
     pathlib.Path(save).write_text(json.dumps(st2), encoding="utf-8")
     r = P.command(save, "remove %s" % room_name, who="T")
     check("is gone" in r.lower(), "an empty room removes cleanly", r[:100])
-    check(len(load(save)["rooms"]) == 0,
-          "...and it's actually out of the park", len(load(save)["rooms"]))
+    check(len(load(save)["rooms"]) == 0 and "is gone" in r.lower(),
+          "...and it's actually out of the park, not just said to be",
+          len(load(save)["rooms"]))
     after_sticks = load(save)["inventory"]["common"].get("stick", 0)
     check(after_sticks == 20 and before_sticks == 16,
           "every stick spent on the build (20 -> 16) came back (-> 20)",

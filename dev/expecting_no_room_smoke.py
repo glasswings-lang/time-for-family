@@ -82,14 +82,18 @@ def main():
     r = P.command(save, "look", who="T")
     check("no room has space" in r.lower(),
           "an expecting pair with no room is warned, live", r[:150])
-    check(" are expecting" not in r,
+    # Each wording check carries the warning itself as its positive half: a
+    # reply that never warned at all has no subject/verb mismatch either, and
+    # would sail through an absence on its own.
+    check("no room has space" in r.lower() and " are expecting" not in r,
           "no subject/verb mismatch (the old template's bug)", r[:150])
-    check("arrives, arriving" not in r,
+    check("no room has space" in r.lower() and "arrives, arriving" not in r,
           "no duplicated 'arrives, arriving in'", r[:150])
 
     r2 = P.command(save, "look", who="T")
-    check("no room has space" not in r2.lower(),
-          "a second look doesn't repeat the warning", r2[:80])
+    check("Small Room" in r2 and "no room has space" not in r2.lower(),
+          "a second look still answers, and doesn't repeat the warning",
+          r2[:80])
 
     for key in ("expecting_no_room_one", "expecting_no_room_many"):
         check(key in A.DEFAULT_ANNOUNCEMENTS and key in A._ANNOUNCEMENT_DOCS,

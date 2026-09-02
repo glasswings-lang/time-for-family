@@ -85,8 +85,8 @@ def main():
 
     # ---- 2. it doesn't repeat -----------------------------------------------
     r2 = P.command(save, "look", who="T")
-    check("elders produced" not in r2.lower(),
-          "a second look says nothing new", r2[:80])
+    check("Rooms" in r2 and "elders produced" not in r2.lower(),
+          "a second look still answers, and says nothing new", r2[:80])
 
     # ---- 3. ordinary continuous play (not a long absence) also announces --
     # A short gap stays under the away-report threshold and falls through to

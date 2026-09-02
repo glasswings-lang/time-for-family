@@ -98,8 +98,11 @@ def main():
           "...and it leads the reply, before the room listing", r[:120])
 
     after = load(save)
-    check(len(after["rooms"][0]["creatures"]) == 0,
-          "...and the creature actually left the room",
+    # Left the room AND turned up at the village, in one expression: an empty
+    # room on its own is equally true of a creature that simply vanished.
+    check(len(after["rooms"][0]["creatures"]) == 0
+          and len(after.get("village", [])) == 1,
+          "...and the creature actually left the room, for the village",
           after["rooms"][0]["creatures"])
     check(len(after.get("village", [])) == 1,
           "...and actually arrived at the village", after.get("village"))
@@ -108,8 +111,9 @@ def main():
           "...and it's written down permanently, not just announced", log)
 
     r2 = P.command(save, "look", who="T")
-    check("retired to" not in r2,
-          "a second look doesn't repeat the announcement", r2[:120])
+    check("Rooms" in r2 and "retired to" not in r2,
+          "a second look still answers, and doesn't repeat the announcement",
+          r2[:120])
 
     for key in ("sanctuary_arrival_one", "sanctuary_arrival_many"):
         check(key in A.DEFAULT_ANNOUNCEMENTS and key in A._ANNOUNCEMENT_DOCS,
