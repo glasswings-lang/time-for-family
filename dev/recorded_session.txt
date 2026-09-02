@@ -257,7 +257,7 @@ Hamster
 
 Round, industrious, and mostly nocturnal. A hamster will fill both cheeks with far more than seems possible, rearrange their whole home overnight, and sleep the day away in a nest of their own construction. Warm, soft, and busier than they look.
 
-They live in: indoor.
+They live in: Indoor.
 Say 'adopt hamster' to welcome a pair, or 'edit hamster' to change how they're written.
 
 > go to indoor 1

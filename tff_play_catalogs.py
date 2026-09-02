@@ -116,7 +116,14 @@ def _species_blurb(word):
         else:
             blurb = _say("species_no_blurb", "No write-up for {kinds} yet.",
                          kinds=plural)
-    where = spec.get("compatible_room_types") or []
+    # The room type's NAME, not its id. The ids carry underscores --
+    # "chinchilla_nook", "server_room" -- and this line is read aloud. Every
+    # other place that shows a room type has always used the display name;
+    # this one printed the raw key, on shipped species as much as made-up
+    # ones, which is the same raw-internal-id wart that got two announcements
+    # reworded already.
+    where = [ROOM_TYPES.get(rid, {}).get("name", rid)
+             for rid in (spec.get("compatible_room_types") or [])]
     lines = ["%s%s" % (name[:1].upper(), name[1:]), "", blurb]
     if where:
         lines.append("")
