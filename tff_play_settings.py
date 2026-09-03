@@ -34,6 +34,7 @@ across two buckets, so it went down into `tff_play_where`, which is where
 Depends only on the engine and the buckets below. Reaches back into nothing.
 """
 
+import pathlib
 import re
 
 import tff_engine
@@ -83,6 +84,13 @@ def _setting_value_words(key, value):
     change a number you can't read.
     """
     kind = tff_vocab.SETTING_KINDS.get(key, "scale")
+    # A folder is the one dial that is not a number, so it has to answer
+    # before the float below -- and empty has to READ as something, or the
+    # settings list shows a dial with nothing after it and no way to tell
+    # whether that means "unset" or "broken".
+    if kind == "folder":
+        text = str(value or "").strip()
+        return text or _say("setting_value_beside_park", "beside your park")
     try:
         v = float(value)
     except (TypeError, ValueError):
@@ -185,6 +193,30 @@ def _parse_setting_value(key, text):
             return None, _say(
                 "settings_bad_duration",
                 "Try a length of time, like '3 days' or '20 minutes'.")
+    if kind == "folder":
+        # Emptying it is a real answer, and the words for it are the ones
+        # somebody would actually reach for.
+        low = raw.lower()
+        if low in tff_vocab.OFF_TARGETS or low in (
+                "here", "default", "beside the park", "beside my park",
+                "next to the park"):
+            return "", None
+        # Checked by USING it, not by inspecting it: a folder that exists but
+        # cannot be written to is the failure that matters, and only a write
+        # finds it. Made if missing, because "the folder must already exist"
+        # is a rule nobody should have to discover from a refusal.
+        try:
+            folder = pathlib.Path(raw).expanduser()
+            folder.mkdir(parents=True, exist_ok=True)
+            probe = folder / ".tff-can-write"
+            probe.write_text("", encoding="utf-8")
+            probe.unlink()
+        except (OSError, ValueError) as exc:
+            return None, _say(
+                "settings_bad_folder",
+                "I couldn't use that folder: {reason}. The copies are still "
+                "going beside your park.", reason=exc)
+        return str(folder), None
     m = re.search(r"-?\d+(?:\.\d+)?", raw)
     if not m:
         return None, _say("settings_bad_number",

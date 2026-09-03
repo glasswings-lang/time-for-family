@@ -65,7 +65,7 @@ from tff_play_frontdoor import _strip_front_tokens
 
 __all__ = ["adopt", "dig", "give", "keep", "take", "let_live", "things", "convert",
            "backups", "_backup_summary", "restore",
-           "maybe_auto_backup", "_auto_backups",
+           "maybe_auto_backup", "_auto_backups", "_backup_places",
            "_backup_files", "_backup_row",
            "_split_placement", "_placement_splits", "_find_placed_thing",
            "check_rules", "room_accepts", "_letlive_split", "_letlive_intent"]
@@ -967,6 +967,28 @@ def _backup_summary(path):
 _AUTO_MARK = ".auto-"
 
 
+def _backup_places(save_path):
+    """Every folder a copy of this park might be in, park's own folder first.
+
+    Two, because a keeper who points the copies at another drive must not
+    then find that `backups` has stopped seeing the older ones sitting beside
+    the park -- a list that quietly drops half of what exists is worse than
+    no list, and this whole feature was written because somebody could not
+    tell what they had.
+    """
+    src = pathlib.Path(save_path)
+    places = [src.parent]
+    chosen = str(SETTINGS.get("backup_folder", "") or "").strip()
+    if chosen:
+        try:
+            other = pathlib.Path(chosen).expanduser()
+            if other.resolve() != src.parent.resolve():
+                places.append(other)
+        except (OSError, ValueError):
+            pass
+    return places
+
+
 def _auto_backups(save_path):
     """Just the copies this park made on a schedule, oldest last.
 
@@ -976,12 +998,14 @@ def _auto_backups(save_path):
     clock's to tidy away.
     """
     src = pathlib.Path(save_path)
-    try:
-        found = [p for p in src.parent.iterdir()
-                 if p.name.startswith(src.name + _AUTO_MARK)
-                 and p.suffix == ".bak"]
-    except OSError:
-        return []
+    found = []
+    for place in _backup_places(save_path):
+        try:
+            found += [p for p in place.iterdir()
+                      if p.name.startswith(src.name + _AUTO_MARK)
+                      and p.suffix == ".bak"]
+        except OSError:
+            continue
     found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return found
 
@@ -1019,12 +1043,21 @@ def maybe_auto_backup(save_path):
         # been about. (`_backup_before_reset` has the same shape and the same
         # hole; it is rarer there because a person has to type twice.)
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        dst = src.with_name("%s%s%s.bak" % (src.name, _AUTO_MARK, stamp))
+        # Last place first: the folder the keeper chose, if they chose one.
+        # Falls back to beside the park rather than refusing -- a backup that
+        # declines to happen because a drive is unplugged is the worst of
+        # both worlds.
+        where = _backup_places(save_path)[-1]
+        try:
+            where.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            where = src.parent
+        dst = where / ("%s%s%s.bak" % (src.name, _AUTO_MARK, stamp))
         bump = 1
         while dst.exists():
             bump += 1
-            dst = src.with_name("%s%s%s-%d.bak"
-                                % (src.name, _AUTO_MARK, stamp, bump))
+            dst = where / ("%s%s%s-%d.bak"
+                           % (src.name, _AUTO_MARK, stamp, bump))
         shutil.copy2(str(src), str(dst))
     except OSError:
         return ""
@@ -1043,12 +1076,15 @@ def _backup_files(save_path):
     """Every copy of this park beside it, newest first. Shared by `backups`
     and `restore` so the two can never disagree about what exists."""
     src = pathlib.Path(save_path)
-    try:
-        found = [p for p in src.parent.iterdir()
-                 if p.name.startswith(src.name + ".") and p.suffix == ".bak"]
-        found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    except OSError:
-        return []
+    found = []
+    for place in _backup_places(save_path):
+        try:
+            found += [p for p in place.iterdir()
+                      if p.name.startswith(src.name + ".")
+                      and p.suffix == ".bak"]
+        except OSError:
+            continue
+    found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     out = []
     for path in found:
         try:

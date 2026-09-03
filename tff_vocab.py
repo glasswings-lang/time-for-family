@@ -1739,6 +1739,7 @@ SETTING_SPECS = [
     ("others_announced", "onoff", "what other keepers do", False),
     ("backup_every_seconds", "duration", "how often to keep a copy of the park", False),
     ("backup_keep", "count", "how many copies to keep", False),
+    ("backup_folder", "folder", "where to keep the copies", False),
     ("auto_breed_interval_seconds", "duration", "how often auto-breeding tries", False),
     ("elder_production_seconds", "duration", "how often elders make something", False),
     ("wild_emigration_check_seconds", "duration", "how often leaving is rolled", False),

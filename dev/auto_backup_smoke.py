@@ -55,6 +55,20 @@ def check(ok, label, got=""):
         _failures.append(label)
 
 
+def dial(save, **kw):
+    """Set a dial the way a player does -- ON THE SAVE, not just in memory.
+
+    A turn re-reads the settings off the park, so a value poked straight into
+    E.SETTINGS is gone the moment this smoke types a command. The first draft
+    did that and reported two failures that were entirely its own.
+    """
+    p = pathlib.Path(save)
+    st = json.loads(p.read_text(encoding="utf-8"))
+    st.setdefault("settings", {}).update(kw)
+    p.write_text(json.dumps(st), encoding="utf-8")
+    E.SETTINGS.update(kw)
+
+
 def autos(tmp):
     return sorted(p.name for p in tmp.iterdir() if ".auto-" in p.name)
 
@@ -73,8 +87,7 @@ def main():
     save.write_text(json.dumps(st), encoding="utf-8")
     sp = str(save)
 
-    E.SETTINGS["backup_every_seconds"] = 3600
-    E.SETTINGS["backup_keep"] = 3
+    dial(sp, backup_every_seconds=3600, backup_keep=3)
 
     # --- 1: one is taken, and a second is not taken straight after ---------
     first = P.maybe_auto_backup(sp)
@@ -123,13 +136,48 @@ def main():
           "the scheduled copies are listed alongside the event ones", r[:200])
 
     # --- 5: off means off ---------------------------------------------------
-    E.SETTINGS["backup_every_seconds"] = 0
+    dial(sp, backup_every_seconds=0)
     for name in autos(tmp):
         t = time.time() - 999999
         os.utime(tmp / name, (t, t))
     before = autos(tmp)
     check(P.maybe_auto_backup(sp) == "" and autos(tmp) == before,
           "switched off, it takes none even when long overdue", autos(tmp))
+
+    # --- 7: a folder of your choosing --------------------------------------
+    # The point of the feature: a copy on the same disk is not a backup of
+    # the disk. And the check that matters is not that it WROTE there -- it
+    # is that `backups` still sees the ones beside the park too, because a
+    # list that quietly drops half of what exists is worse than no list.
+    away = pathlib.Path(tempfile.mkdtemp()) / "on another drive"
+    dial(sp, backup_every_seconds=3600, backup_keep=8,
+         backup_folder=str(away))
+    for name in autos(tmp):
+        t = time.time() - 7200
+        os.utime(tmp / name, (t, t))
+    made = P.maybe_auto_backup(sp)
+    check(bool(made) and away.is_dir()
+          and any(p.suffix == ".bak" for p in away.iterdir()),
+          "a copy goes to the folder you chose, made if it wasn't there",
+          [p.name for p in away.iterdir()] if away.is_dir() else "no folder")
+    r = P.command(sp, "backups", who="T")
+    check("copies of your park" in r.lower() and r.lower().count("  - ") >= 7,
+          "and `backups` still lists the ones beside the park as well",
+          r[:160])
+
+    # --- 8: an unusable folder falls back rather than refusing --------------
+    # A backup that declines to happen because a drive is unplugged is the
+    # worst of both worlds.
+    dial(sp, backup_folder=str(tmp / "park.json"))   # a FILE, not a dir
+    for name in autos(tmp):
+        t = time.time() - 7200
+        os.utime(tmp / name, (t, t))
+    before = len(autos(tmp))
+    P.maybe_auto_backup(sp)
+    check(len(autos(tmp)) > before,
+          "an unusable folder falls back to beside the park, still copying",
+          autos(tmp))
+    dial(sp, backup_folder="")
 
     print()
     if _failures:

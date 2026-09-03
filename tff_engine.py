@@ -206,6 +206,11 @@ DEFAULT_SETTINGS = {
     # capped, and never touching the copies made by reset or restore.
     "backup_every_seconds": 21600,
     "backup_keep": 8,
+    # Empty means beside the park, which is where every other copy
+    # already lives. A folder on another drive is the version that
+    # survives the drive, so it is offered -- but not assumed, since
+    # a path this game invented could be anywhere.
+    "backup_folder": "",
     "ambient_interval_seconds": 1200,
     "ambient_quiet_seconds": 300,
     # Sound cues on or off. Lived only in the old window's Tools menu, so
