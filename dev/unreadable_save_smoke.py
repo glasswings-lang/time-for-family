@@ -108,6 +108,20 @@ def main():
           "the state carries the name of the copy, so it can be announced",
           sorted(loaded.keys())[:8])
 
+    # 4b: and the park SAYS it, once, on the next turn. A copy kept quietly
+    # is still a player finding an empty park with no explanation.
+    import tff_play as P
+    E.STATE_FILE = save
+    r = P.command(str(save), "look", who="T")
+    check("couldn't read your park" in r.lower() and "backups" in r.lower(),
+          "the park says it kept the old file, and points at 'backups'",
+          r[:200])
+    r2 = P.command(str(save), "look", who="T")
+    check("empty and waiting" in r2.lower()
+          and "couldn't read your park" not in r2.lower(),
+          "...once only -- the next turn still answers, and doesn't repeat it",
+          r2[:160])
+
     # 3: a MISSING file is the ordinary first run -- no copy, no fuss.
     fresh_dir = pathlib.Path(tempfile.mkdtemp())
     E.STATE_FILE = fresh_dir / "new.json"

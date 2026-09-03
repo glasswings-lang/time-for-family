@@ -668,6 +668,17 @@ def _park_news(state, pop):
                               summary=summary))
     lines.extend(_expecting_no_room_lines(
         state, pop("_offline_expecting_no_room")) or [])
+    # The park could not be read when it was opened, and load_state kept the
+    # old file rather than throwing it away. Said HERE because this is where
+    # a turn already says what happened while you were gone, and popped like
+    # everything else here so it is said once and not on every turn after.
+    _kept = pop("_unreadable_backup")
+    if _kept:
+        lines.append(_say(
+            "save_was_unreadable",
+            "I couldn't read your park when I opened it, so I've started a "
+            "fresh one and kept the old file as {kept}. Say 'backups' to see "
+            "what copies you have, or 'restore' to put one back.", kept=_kept))
     # Everything else this turn computed and nobody is saying yet. Popped, not
     # left: an unread key is re-read on the next turn and said twice.
     for _k in ("_offline_births", "_offline_sanctuary",

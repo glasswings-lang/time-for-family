@@ -533,6 +533,13 @@ DEFAULT_ANNOUNCEMENTS = {
     # `restore` -- putting one of those copies back. Never without keeping
     # what was there: the whole reason this exists is that a park was lost,
     # and a rescue that can itself lose one is not a rescue.
+    # Said once, on the first turn after the park could not be read. The
+    # copy is already kept by then (tff_engine.load_state); this is the park
+    # telling you, instead of leaving you to find an empty park yourself.
+    "save_was_unreadable":
+        "I couldn't read your park when I opened it, so I've started a fresh "
+        "one and kept the old file as {kept}. Say 'backups' to see what "
+        "copies you have, or 'restore' to put one back.",
     "restore_which":
         "Restore which copy? Say the date, like 'restore 19 August'. "
         "What you have:",
@@ -2466,6 +2473,7 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_none": "(no placeholders)",
     "species_profile_footer": "{name} = the animal's name, singular",
     "species_list_and_more": "{n} = how many more there are to hear",
+    "save_was_unreadable": "{kept} = the name of the kept file",
     "restore_which": "(no placeholders)",
     "restore_no_match": "{typed} = what they asked for",
     "restore_several": "{typed} = what they asked for",
