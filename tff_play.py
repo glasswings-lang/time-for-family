@@ -2660,6 +2660,9 @@ def _run_command(save_path, text, who=""):
         return teach(_word, _meaning)
     if _g == "backups":
         return backups(save_path)
+    if _g == "restore_park":
+        return restore(save_path, _strip_lead(rest.strip(),
+                                              ("the", "copy", "from")))
     if _g == "taught":
         return taught()
     if _g == "forget":

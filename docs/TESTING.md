@@ -313,6 +313,7 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/small_words_smoke.py` | The last of the little word lists that had no file. |
 | `dev/solo_hears_it_smoke.py` | Playing alone hears what playing together hears. |
 | `dev/species_author_smoke.py` | Headless test of "describe a critter" — making a new species without wx. |
+| `dev/restore_park_smoke.py` | `restore <date>` puts a copy back and the park on disk really is the old one — checked by reading the save, not the reply. Keeps what was there first. A bare `restore`, an unmatched date, an ambiguous one, and an unreadable copy all leave the park untouched. |
 | `dev/backups_list_smoke.py` | `backups` says what copies of your park exist and what is IN each one — rooms, animals, village — so two can be told apart without opening a file. A .bak that isn't a park isn't listed as one; a copy it can't read still is. |
 | `dev/unreadable_save_smoke.py` | A park the game cannot READ is copied aside before it carries on. It used to fall straight through to an empty park, which the next save wrote over the original — silently, no warning, no copy. Cost a real park on 2026-09-02. |
 | `dev/species_profile_rooms_smoke.py` | Looking an animal up says where it lives in WORDS — "Chinchilla Nook", not the raw key `chinchilla_nook`. Reads the room type's own name, so renaming the room renames it here too. |

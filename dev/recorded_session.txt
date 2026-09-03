@@ -57,6 +57,7 @@ Type a command in plain words. <angle brackets> are yours to fill in; [square br
   rename <creature or room> to <your own words>
       rename <creature or room> to <new name>
   reset [<your own words>]                   - reset confirm -- starts the park over
+  restore [<your own words>]                 - put a copy back. With nothing after it, lists them; name a date to choose one. Keeps what was there first
   resume                                     - starts it again, and the paused stretch does not arrive all at once when it does
   rooms
   settings [<your own words>]                - the park's own dials; 'settings all' for every one

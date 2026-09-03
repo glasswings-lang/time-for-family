@@ -530,6 +530,23 @@ DEFAULT_ANNOUNCEMENTS = {
     # `backups` -- what copies of this park exist, in words. Written after a
     # real park was lost and the keeper could not tell one .bak from another:
     # "it's a fucking mess in there. I can't even figure out what's what."
+    # `restore` -- putting one of those copies back. Never without keeping
+    # what was there: the whole reason this exists is that a park was lost,
+    # and a rescue that can itself lose one is not a rescue.
+    "restore_which":
+        "Restore which copy? Say the date, like 'restore 19 August'. "
+        "What you have:",
+    "restore_no_match":
+        "I couldn't find a copy from '{typed}'. What you have:",
+    "restore_several":
+        "More than one copy matches '{typed}'. Say a bit more:",
+    "restore_done":
+        "Put back the copy from {when} - {rooms} {roomword}, {animals} "
+        "{animalword}{village}. I kept what was here first, as {kept}.",
+    "restore_unreadable":
+        "The copy from {when} can't be read, so I haven't touched your park.",
+    "restore_failed":
+        "I couldn't put that copy back, so nothing has changed. ({reason})",
     "backups_none":
         "No copies of this park yet. One is kept whenever you say 'reset', "
         "and whenever the park finds a save it can't read.",
@@ -2449,6 +2466,15 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_none": "(no placeholders)",
     "species_profile_footer": "{name} = the animal's name, singular",
     "species_list_and_more": "{n} = how many more there are to hear",
+    "restore_which": "(no placeholders)",
+    "restore_no_match": "{typed} = what they asked for",
+    "restore_several": "{typed} = what they asked for",
+    "restore_done":
+        "{when} = when the copy was made; {rooms}/{animals} = how many; "
+        "{roomword}/{animalword} = room(s)/animal(s); {village} = the village "
+        "part or nothing; {kept} = the name of the copy of the OLD park",
+    "restore_unreadable": "{when} = when that copy was made",
+    "restore_failed": "{reason} = what went wrong, in the system's words",
     "backups_none": "(no placeholders)",
     "backups_header": "{count} = how many copies there are",
     "backups_row":

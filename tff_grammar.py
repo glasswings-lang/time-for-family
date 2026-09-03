@@ -247,6 +247,9 @@ VERBS = {
     "teach":  {"slots": [(None, "text", True), ("=", "known", True)],
                "example": "teach fuss = pet",
                "note": "your word for something the game already does"},
+    "restore_park": {"slots": [(None, "text", False)],
+                     "word": "restore", "example": "restore",
+                     "note": "put a copy back. With nothing after it, lists them; name a date to choose one. Keeps what was there first"},
     "backups": {"slots": [], "example": "backups", "reads_only": True,
                 "note": "what copies of this park exist, and what is "
                         "in each one"},

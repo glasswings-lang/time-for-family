@@ -31,6 +31,7 @@ import json
 import pathlib
 import random
 import re
+import shutil
 import time
 
 import tff_engine
@@ -42,6 +43,7 @@ import tff_rules
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
 import tff_play_core
+import tff_play_turn
 from tff_play_turn import _load, _save, _save_later
 from tff_play_where import *         # noqa: F401,F403
 import tff_play_where
@@ -62,7 +64,8 @@ from tff_play_frontdoor import _strip_front_tokens
 # here and this module quietly calls the old one.
 
 __all__ = ["adopt", "dig", "give", "keep", "take", "let_live", "things", "convert",
-           "backups", "_backup_summary",
+           "backups", "_backup_summary", "restore",
+           "_backup_files", "_backup_row",
            "_split_placement", "_placement_splits", "_find_placed_thing",
            "check_rules", "room_accepts", "_letlive_split", "_letlive_intent"]
 
@@ -958,6 +961,122 @@ def _backup_summary(path):
     })
 
 
+
+def _backup_files(save_path):
+    """Every copy of this park beside it, newest first. Shared by `backups`
+    and `restore` so the two can never disagree about what exists."""
+    src = pathlib.Path(save_path)
+    try:
+        found = [p for p in src.parent.iterdir()
+                 if p.name.startswith(src.name + ".") and p.suffix == ".bak"]
+        found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return []
+    out = []
+    for path in found:
+        try:
+            got = _backup_summary(path)
+        except OSError:
+            continue
+        if got is not None:
+            out.append((path,) + got)
+    return out
+
+
+def _backup_row(when, kind, n):
+    """One line of the copies list, in the keeper's words."""
+    if kind == "unreadable":
+        return _say("backups_unreadable_row",
+                    "  - {when} - this one can't be read either", when=when)
+    village = ""
+    if n["village"]:
+        village = _say("backups_village", ", {n} in {village_name}",
+                       n=n["village"], village_name=n["village_name"])
+    return _say(
+        "backups_row",
+        "  - {when} - {rooms} {roomword}, {animals} {animalword}{village}",
+        when=when, rooms=n["rooms"], animals=n["animals"], village=village,
+        roomword=("room" if n["rooms"] == 1 else "rooms"),
+        animalword=("animal" if n["animals"] == 1 else "animals"))
+
+
+def restore(save_path, phrase):
+    """Put one of those copies back, keeping what was there first.
+
+    The order matters more than anything else in this function, and it is the
+    reason it exists: a park was lost on 2026-09-02 because something replaced
+    a save without keeping the old one. A rescue that can itself lose a park
+    is not a rescue. So the current park is copied aside BEFORE the chosen
+    copy is written, and if that copy fails nothing is touched at all.
+
+    Matched on the date the list shows, not on a file name -- 'restore 19
+    August' is what somebody who just read the list would type. A phrase that
+    matches more than one copy asks rather than guessing, because guessing
+    wrong here overwrites a park.
+    """
+    rows = _backup_files(save_path)
+    if not rows:
+        return _say("backups_none",
+                    "No copies of this park yet. One is kept whenever you say "
+                    "'reset', and whenever the park finds a save it can't "
+                    "read.")
+    listing = NEWLINE.join(_backup_row(w, k, n) for _p, w, k, n in rows)
+    typed = (phrase or "").strip()
+    if not typed:
+        return _say("restore_which",
+                    "Restore which copy? Say the date, like 'restore 19 "
+                    "August'. What you have:") + NEWLINE + listing
+
+    want = typed.lower()
+    hits = [r for r in rows
+            if want in r[1].lower() or want in r[0].name.lower()]
+    if not hits:
+        return _say("restore_no_match",
+                    "I couldn't find a copy from '{typed}'. What you have:",
+                    typed=typed) + NEWLINE + listing
+    if len(hits) > 1:
+        more = NEWLINE.join(_backup_row(w, k, n) for _p, w, k, n in hits)
+        return _say("restore_several",
+                    "More than one copy matches '{typed}'. Say a bit more:",
+                    typed=typed) + NEWLINE + more
+
+    path, when, kind, n = hits[0]
+    if kind == "unreadable":
+        # Refused, not attempted. Writing an unreadable file over a park is
+        # the exact accident this whole feature was written after.
+        return _say("restore_unreadable",
+                    "The copy from {when} can't be read, so I haven't touched "
+                    "your park.", when=when)
+
+    src = pathlib.Path(save_path)
+    kept = ""
+    try:
+        if src.exists():
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            dst = src.with_name("%s.before-restore-%s.bak" % (src.name, stamp))
+            shutil.copy2(str(src), str(dst))
+            kept = dst.name
+        shutil.copy2(str(path), str(src))
+    except OSError as exc:
+        return _say("restore_failed",
+                    "I couldn't put that copy back, so nothing has changed. "
+                    "({reason})", reason=exc)
+
+    # The park on disk is a different park now, so anything held from before
+    # is a world that no longer exists -- same reason `reset` does this.
+    tff_play_turn.forget_parks()
+    village = ""
+    if n["village"]:
+        village = _say("backups_village", ", {n} in {village_name}",
+                       n=n["village"], village_name=n["village_name"])
+    return _say(
+        "restore_done",
+        "Put back the copy from {when} - {rooms} {roomword}, {animals} "
+        "{animalword}{village}. I kept what was here first, as {kept}.",
+        when=when, rooms=n["rooms"], animals=n["animals"], village=village,
+        kept=kept, roomword=("room" if n["rooms"] == 1 else "rooms"),
+        animalword=("animal" if n["animals"] == 1 else "animals"))
+
 def backups(save_path):
     """Every copy of this park that exists, newest first, in plain words.
 
@@ -971,50 +1090,19 @@ def backups(save_path):
     is in each one. A date and a count of rooms and animals is what tells you
     which copy is the one you want back.
     """
-    src = pathlib.Path(save_path)
-    try:
-        found = [p for p in src.parent.iterdir()
-                 if p.name.startswith(src.name + ".") and p.suffix == ".bak"]
-        found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    except OSError:
-        found = []
-
-    rows = []
-    for path in found:
-        try:
-            got = _backup_summary(path)
-        except OSError:
-            continue
-        if got is None:
-            continue                      # not a park; not ours to list
-        when, kind, n = got
-        if kind == "unreadable":
-            rows.append(_say("backups_unreadable_row",
-                             "  - {when} - this one can't be read either",
-                             when=when))
-            continue
-        village = ""
-        if n["village"]:
-            village = _say("backups_village", ", {n} in {village_name}",
-                           n=n["village"], village_name=n["village_name"])
-        rows.append(_say(
-            "backups_row",
-            "  - {when} - {rooms} {roomword}, {animals} {animalword}{village}",
-            when=when, rooms=n["rooms"], animals=n["animals"], village=village,
-            roomword=("room" if n["rooms"] == 1 else "rooms"),
-            animalword=("animal" if n["animals"] == 1 else "animals")))
-
+    rows = _backup_files(save_path)
     if not rows:
         return _say("backups_none",
                     "No copies of this park yet. One is kept whenever you say "
                     "'reset', and whenever the park finds a save it can't "
                     "read.")
+    lines = [_backup_row(w, k, n) for _p, w, k, n in rows]
     head = _say("backups_header",
                 "Copies of your park, newest first ({count}):",
-                count=len(rows))
-    extra = rows[_BACKUP_LIST_CAP:]
-    rows = rows[:_BACKUP_LIST_CAP]
+                count=len(lines))
+    extra = lines[_BACKUP_LIST_CAP:]
+    lines = lines[:_BACKUP_LIST_CAP]
     if extra:
-        rows.append(_say("backups_and_more", "  ...and {n} more.",
-                         n=len(extra)))
-    return NEWLINE.join([head] + rows)
+        lines.append(_say("backups_and_more", "  ...and {n} more.",
+                          n=len(extra)))
+    return NEWLINE.join([head] + lines)

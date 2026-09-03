@@ -543,6 +543,10 @@ VERB_GROUPS = {
     # by the only person who needed to read it.
     "backups": ("backups", "backup", "copies", "snapshots",
                 "my backups", "what backups do i have"),
+    # Putting one back. Deliberately NOT sharing a word with 'reset': one of
+    # them wipes a park and the other rescues one, and a keeper reaching for
+    # the rescue must never land on the wipe by a synonym.
+    "restore_park": ("restore", "put back", "bring back", "roll back"),
 }
 
 # The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only
