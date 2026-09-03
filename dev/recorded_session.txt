@@ -23,6 +23,7 @@ Type a command in plain words. <angle brackets> are yours to fill in; [square br
   accepts <room>                             - which animals a room will take
   adopt <kind of animal> [into <room>]       - without a room, the one you're standing in
   autobreed [<room>] [<on or off>]           - with nothing after it, tells you which way it's set. Name a room to set just that one; add 'follow the park' to hand it back
+  backups                                    - what copies of this park exist, and what is in each one
   bonds [<room or place>]                    - who is with whom. Out in the park: who is on their own, and where their people are
   breed [<group or room>]                    - the room you're standing in
   build <kind of room> [<your own words>]    - out in the park, and you need materials

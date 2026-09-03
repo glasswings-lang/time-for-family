@@ -43,6 +43,11 @@ autobreed [<room>] [<on or off>]
     also:
       auto-breed, autobreeding
 
+backups
+    what copies of this park exist, and what is in each one
+    also:
+      backup, copies, my backups, snapshots, what backups do i have
+
 bonds [<room or place>]
     who is with whom. Out in the park: who is on their own, and where their people are
     also:

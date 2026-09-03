@@ -27,8 +27,11 @@ Depends only on the engine and the buckets below. Reaches back into nothing.
 """
 
 import difflib
+import json
+import pathlib
 import random
 import re
+import time
 
 import tff_engine
 # The content shelves, bound by NAME -- the SAME dicts every module holds, so a
@@ -59,6 +62,7 @@ from tff_play_frontdoor import _strip_front_tokens
 # here and this module quietly calls the old one.
 
 __all__ = ["adopt", "dig", "give", "keep", "take", "let_live", "things", "convert",
+           "backups", "_backup_summary",
            "_split_placement", "_placement_splits", "_find_placed_thing",
            "check_rules", "room_accepts", "_letlive_split", "_letlive_intent"]
 
@@ -920,3 +924,97 @@ def adopt(save_path, species, who=""):
         "Welcomed {names} - a pair of {word_pl} - into {room_name}. "
         "They've got a home from the moment they arrived.",
         names=names, word_pl=word_pl, room_name=room["name"])
+
+
+NEWLINE = chr(10)
+_BACKUP_LIST_CAP = 20
+
+
+def _backup_summary(path):
+    """(when, kind, numbers) for one file beside the park, or None if it is
+    not a park at all.
+
+    Three answers, not two. A file that PARSES but has no rooms key is
+    somebody else's backup living in the same folder (the aliases store keeps
+    one), and listing it as a park would be a lie. A file that does not parse
+    is a park-shaped thing we cannot read, and saying so is the whole point of
+    this list -- staying silent about it is what cost a park in the first
+    place.
+    """
+    when = time.strftime("%d %B, %H:%M", time.localtime(path.stat().st_mtime))
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return (when, "unreadable", None)
+    if not isinstance(data, dict) or "rooms" not in data:
+        return None
+    rooms = data.get("rooms") or []
+    return (when, "park", {
+        "rooms": len(rooms),
+        "animals": sum(len(r.get("creatures") or []) for r in rooms),
+        "village": len(data.get("village") or []),
+        "village_name": data.get("village_name") or "the village",
+    })
+
+
+def backups(save_path):
+    """Every copy of this park that exists, newest first, in plain words.
+
+    Written 2026-09-02, the day a park was lost. The copies were all sitting
+    in the folder the whole time under names like
+    `server_park.json.before-reset-20260819-125207.bak`, and the only person
+    who needed to read them could not: "it's a fucking mess in there. I can't
+    even figure out what's what."
+
+    So the answer is not a tidier naming scheme -- it is the park saying what
+    is in each one. A date and a count of rooms and animals is what tells you
+    which copy is the one you want back.
+    """
+    src = pathlib.Path(save_path)
+    try:
+        found = [p for p in src.parent.iterdir()
+                 if p.name.startswith(src.name + ".") and p.suffix == ".bak"]
+        found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        found = []
+
+    rows = []
+    for path in found:
+        try:
+            got = _backup_summary(path)
+        except OSError:
+            continue
+        if got is None:
+            continue                      # not a park; not ours to list
+        when, kind, n = got
+        if kind == "unreadable":
+            rows.append(_say("backups_unreadable_row",
+                             "  - {when} - this one can't be read either",
+                             when=when))
+            continue
+        village = ""
+        if n["village"]:
+            village = _say("backups_village", ", {n} in {village_name}",
+                           n=n["village"], village_name=n["village_name"])
+        rows.append(_say(
+            "backups_row",
+            "  - {when} - {rooms} {roomword}, {animals} {animalword}{village}",
+            when=when, rooms=n["rooms"], animals=n["animals"], village=village,
+            roomword=("room" if n["rooms"] == 1 else "rooms"),
+            animalword=("animal" if n["animals"] == 1 else "animals")))
+
+    if not rows:
+        return _say("backups_none",
+                    "No copies of this park yet. One is kept whenever you say "
+                    "'reset', and whenever the park finds a save it can't "
+                    "read.")
+    head = _say("backups_header",
+                "Copies of your park, newest first ({count}):",
+                count=len(rows))
+    extra = rows[_BACKUP_LIST_CAP:]
+    rows = rows[:_BACKUP_LIST_CAP]
+    if extra:
+        rows.append(_say("backups_and_more", "  ...and {n} more.",
+                         n=len(extra)))
+    return NEWLINE.join([head] + rows)

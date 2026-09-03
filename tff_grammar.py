@@ -247,6 +247,9 @@ VERBS = {
     "teach":  {"slots": [(None, "text", True), ("=", "known", True)],
                "example": "teach fuss = pet",
                "note": "your word for something the game already does"},
+    "backups": {"slots": [], "example": "backups", "reads_only": True,
+                "note": "what copies of this park exist, and what is "
+                        "in each one"},
     "taught": {"slots": [], "example": "taught", "reads_only": True,
                "note": "the words you've taught me, and what they point at"},
     "forget": {"slots": [(None, "text", True)], "example": "forget fuss",

@@ -527,6 +527,18 @@ DEFAULT_ANNOUNCEMENTS = {
         "how they're written.",
     "species_list_and_more":
         ", and {n} more (say 'animals' to hear them all)",
+    # `backups` -- what copies of this park exist, in words. Written after a
+    # real park was lost and the keeper could not tell one .bak from another:
+    # "it's a fucking mess in there. I can't even figure out what's what."
+    "backups_none":
+        "No copies of this park yet. One is kept whenever you say 'reset', "
+        "and whenever the park finds a save it can't read.",
+    "backups_header": "Copies of your park, newest first ({count}):",
+    "backups_row":
+        "  - {when} - {rooms} {roomword}, {animals} {animalword}{village}",
+    "backups_village": ", {n} in {village_name}",
+    "backups_unreadable_row": "  - {when} - this one can't be read either",
+    "backups_and_more": "  ...and {n} more.",
     "rooms_overview_header": "Rooms ({count}):",
     "rooms_overview_title": "Rooms",
     "rooms_overview_expecting_when":
@@ -2437,6 +2449,15 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_none": "(no placeholders)",
     "species_profile_footer": "{name} = the animal's name, singular",
     "species_list_and_more": "{n} = how many more there are to hear",
+    "backups_none": "(no placeholders)",
+    "backups_header": "{count} = how many copies there are",
+    "backups_row":
+        "{when} = when it was made; {rooms}/{animals} = how many; "
+        "{roomword}/{animalword} = room(s)/animal(s); {village} = the village "
+        "part, or nothing",
+    "backups_village": "{n} = how many; {village_name} = what it's called",
+    "backups_unreadable_row": "{when} = when it was made",
+    "backups_and_more": "{n} = how many more are not listed",
     "rooms_overview_header":
         "{count} = how many rooms in the park",
     "rooms_overview_title":

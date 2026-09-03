@@ -2658,6 +2658,8 @@ def _run_command(save_path, text, who=""):
         else:
             _word = _body
         return teach(_word, _meaning)
+    if _g == "backups":
+        return backups(save_path)
     if _g == "taught":
         return taught()
     if _g == "forget":

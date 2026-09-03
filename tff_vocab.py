@@ -538,6 +538,11 @@ VERB_GROUPS = {
     # a verb once (dormant until its target became a verb token).
     "taught": ("taught", "learned", "my words", "what have i taught you"),
     "forget": ("forget", "unlearn", "unteach"),
+    # Reading only: what copies of this park exist. Added 2026-09-02,
+    # the day one was lost and the folder turned out to be unreadable
+    # by the only person who needed to read it.
+    "backups": ("backups", "backup", "copies", "snapshots",
+                "my backups", "what backups do i have"),
 }
 
 # The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only
