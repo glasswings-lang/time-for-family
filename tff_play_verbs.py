@@ -65,6 +65,7 @@ from tff_play_frontdoor import _strip_front_tokens
 
 __all__ = ["adopt", "dig", "give", "keep", "take", "let_live", "things", "convert",
            "backups", "_backup_summary", "restore",
+           "maybe_auto_backup", "_auto_backups",
            "_backup_files", "_backup_row",
            "_split_placement", "_placement_splits", "_find_placed_thing",
            "check_rules", "room_accepts", "_letlive_split", "_letlive_intent"]
@@ -961,6 +962,82 @@ def _backup_summary(path):
     })
 
 
+
+
+_AUTO_MARK = ".auto-"
+
+
+def _auto_backups(save_path):
+    """Just the copies this park made on a schedule, oldest last.
+
+    Kept separate from every other copy on purpose. `reset`, `restore` and an
+    unreadable save each leave a copy behind because something happened; those
+    are evidence and are never pruned. Only the ones the clock made are the
+    clock's to tidy away.
+    """
+    src = pathlib.Path(save_path)
+    try:
+        found = [p for p in src.parent.iterdir()
+                 if p.name.startswith(src.name + _AUTO_MARK)
+                 and p.suffix == ".bak"]
+    except OSError:
+        return []
+    found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return found
+
+
+def maybe_auto_backup(save_path):
+    """Keep a copy of the park if one is due. Returns its name, or "".
+
+    No bookkeeping anywhere: whether one is due is read off the newest
+    automatic copy's own date. A stamp kept in the save would be one more
+    thing to migrate, to get out of step, and to lose along with the park it
+    was meant to protect -- and this runs on both clocks (a solo turn and the
+    hosted heartbeat), which is exactly where two copies of a counter drift.
+
+    Best-effort throughout. A backup that fails must never cost a turn; the
+    worst case is the same as yesterday, when there were no automatic copies
+    at all.
+    """
+    try:
+        every = int(SETTINGS.get("backup_every_seconds", 0) or 0)
+    except (TypeError, ValueError):
+        return ""
+    if every <= 0:
+        return ""                          # switched off, and that is allowed
+    src = pathlib.Path(save_path)
+    try:
+        if not src.exists():
+            return ""
+        existing = _auto_backups(save_path)
+        if existing and (time.time() - existing[0].stat().st_mtime) < every:
+            return ""
+        # Stamped to the second, and then made unique anyway. Two copies in
+        # the same second would otherwise be the same filename, and the
+        # second would silently overwrite the first -- a backup feature
+        # quietly destroying a backup, which is the joke this whole day has
+        # been about. (`_backup_before_reset` has the same shape and the same
+        # hole; it is rarer there because a person has to type twice.)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        dst = src.with_name("%s%s%s.bak" % (src.name, _AUTO_MARK, stamp))
+        bump = 1
+        while dst.exists():
+            bump += 1
+            dst = src.with_name("%s%s%s-%d.bak"
+                                % (src.name, _AUTO_MARK, stamp, bump))
+        shutil.copy2(str(src), str(dst))
+    except OSError:
+        return ""
+    try:
+        keep = max(1, int(SETTINGS.get("backup_keep", 8) or 8))
+    except (TypeError, ValueError):
+        keep = 8
+    try:
+        for old in _auto_backups(save_path)[keep:]:
+            old.unlink()
+    except OSError:
+        pass                               # a copy we cannot tidy is not a bug
+    return dst.name
 
 def _backup_files(save_path):
     """Every copy of this park beside it, newest first. Shared by `backups`

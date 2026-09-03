@@ -1727,6 +1727,8 @@ SETTING_SPECS = [
     # which if you don't say, which is a better door than a longer list.
     ("sounds_on", "onoff", "sound cues", False),
     ("others_announced", "onoff", "what other keepers do", False),
+    ("backup_every_seconds", "duration", "how often to keep a copy of the park", False),
+    ("backup_keep", "count", "how many copies to keep", False),
     ("auto_breed_interval_seconds", "duration", "how often auto-breeding tries", False),
     ("elder_production_seconds", "duration", "how often elders make something", False),
     ("wild_emigration_check_seconds", "duration", "how often leaving is rolled", False),

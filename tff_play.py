@@ -1978,6 +1978,18 @@ def command(save_path, text, who="", hosted=False):
         # re-reading their own English. Same depth rule and for the same
         # reason: a did-you-mean answer re-runs the original line through here.
         begin_turn_messages()
+        # A scheduled copy of the park, if one is due. At the START of the
+        # outermost turn, so the copy is of a park that was sitting whole on
+        # disk rather than one caught mid-turn -- and outermost only, so a
+        # did-you-mean answer re-running its line cannot take a second.
+        #
+        # Both clocks call this. The solo player has no heartbeat, and the
+        # park lost on 2026-09-02 was a hosted one, so neither on its own is
+        # the safety net. Swallowed whole: a backup is never worth a turn.
+        try:
+            maybe_auto_backup(save_path)
+        except Exception:                             # pragma: no cover
+            pass
     try:
         # Only at the outermost turn: a did-you-mean answer re-runs the
         # original line through here, and that line has already been through

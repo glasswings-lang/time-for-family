@@ -249,6 +249,12 @@ VERBS = {
                "note": "your word for something the game already does"},
     "restore_park": {"slots": [(None, "text", False)],
                      "word": "restore", "example": "restore",
+                     # Same shape as `forget`: the answer depends on which
+                     # copies exist, so any probe word can only ever come back
+                     # "no copy from that". Honest, not a stale shape -- and
+                     # refusing to guess at a half-matched date is the point,
+                     # since guessing wrong here overwrites a park.
+                     "prompts": "says so when no copy matches what you asked",
                      "note": "put a copy back. With nothing after it, lists them; name a date to choose one. Keeps what was there first"},
     "backups": {"slots": [], "example": "backups", "reads_only": True,
                 "note": "what copies of this park exist, and what is "

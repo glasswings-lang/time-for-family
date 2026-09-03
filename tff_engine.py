@@ -197,6 +197,15 @@ DEFAULT_SETTINGS = {
     # only if the last real announcement was 5+ minutes ago. Set
     # ambient_interval_seconds to 0 (or toggle Tools → Ambient
     # observations off) to disable.
+    # How often to keep a copy of the park, and how many of those copies to
+    # keep. ON by default, and deliberately: on 2026-09-02 a park was lost
+    # and the newest copy of it was two weeks old, because the only thing
+    # that ever made one was the `reset` command. A default of "off" would
+    # mean the safety net exists for whoever reads the settings list, which
+    # is not who needs it. 6 hours, 8 kept -- one extra file per six hours,
+    # capped, and never touching the copies made by reset or restore.
+    "backup_every_seconds": 21600,
+    "backup_keep": 8,
     "ambient_interval_seconds": 1200,
     "ambient_quiet_seconds": 300,
     # Sound cues on or off. Lived only in the old window's Tools menu, so

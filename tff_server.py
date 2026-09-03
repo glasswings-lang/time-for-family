@@ -388,6 +388,11 @@ class Heartbeat(threading.Thread):
             before = _snapshot_ids(state)
             events = tick_world(state, time.time(), self.timescale)
             E.save_state(state)
+            # The park's own scheduled copy. A hosted park can run for days
+            # without anybody typing, so the turn-driven call in tff_play
+            # would never fire on the very parks most worth protecting --
+            # the one lost on 2026-09-02 was hosted and idle.
+            _safe(lambda: P.maybe_auto_backup(park.save_path))
             after = _snapshot_details(state)
             arrived = [rec for i, rec in after.items() if i not in before]
             # The world's own voice in the feed. Both the AUTHOR name and the
