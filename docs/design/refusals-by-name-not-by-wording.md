@@ -85,9 +85,23 @@ either, because the failure would then depend on which message you reworded.
 
 - Does the key need to come back from every reply, or only from refusals?
   Only-refusals is a smaller change and may be enough for both consumers.
-- Are there other places matching on shipped wording? The two above were found
-  by reading the surfacing guard's exemption list. Nobody has swept for
-  others.
+- ~~Are there other places matching on shipped wording?~~ **Swept 2026-09-02.
+  One found: the OUTCOME cues in `tff_play_sound.sound_cue_for`.** Half that
+  file was already right -- `_reply_is_nonaction` asks by key and falls back
+  to words -- and the positive cues underneath it read English only, so
+  rewording "Welcomed {names}..." made the welcome sound stop. Fixed the same
+  way, with `keys_saying`/`turn_said_any`, and guarded by
+  `dev/sound_by_name_smoke.py`.
+
+  **How the sweep was done, since the answer is only as good as that:** grep
+  the live modules for an English phrase tested against a reply-shaped name
+  (`in reply`, `in rl`, `in low`, `.startswith`), then read each hit to sort
+  the ones parsing what a PLAYER TYPED (legitimate -- that is what
+  `park_words/` is for) from the ones reading what the PARK SAID. Then the
+  same over `*.pyw`, `tff_carer`, `tff_server`, `tff_term`, and finally every
+  read of `DEFAULT_ANNOUNCEMENTS` outside `tff_announcements` itself. Only
+  `keys_saying` reads the shipped text to decide anything, and doing that
+  once at import is the whole point of it.
 - Should `announcements.txt` warn, near those specific lines, that the game
   reads them back? A comment is not a fix, but it is cheap and it is honest
   in the meantime.
