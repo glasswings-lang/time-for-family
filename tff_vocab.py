@@ -546,7 +546,17 @@ VERB_GROUPS = {
     # Putting one back. Deliberately NOT sharing a word with 'reset': one of
     # them wipes a park and the other rescues one, and a keeper reaching for
     # the rescue must never land on the wipe by a synonym.
-    "restore_park": ("restore", "put back", "bring back", "roll back"),
+    #
+    # And deliberately NOT the bare word 'restore', which it claimed for
+    # about an hour on 2026-09-02 before dev/data_verbs_smoke.py caught it.
+    # The keeper's own server room declares `restore` as the verb for its
+    # power meter -- so taking the word would have silently stopped `restore`
+    # topping up her data centre and started offering her backups instead.
+    # The shipped table always wins, which is exactly why a shipped verb must
+    # not reach for a word content is already using. Multi-word forms keep
+    # the natural phrasing without taking the word.
+    "restore_park": ("bring back", "roll back", "restore a copy",
+                     "restore a backup", "restore the park"),
 }
 
 # The care VERB decides WHAT you touch: 'pet'/'hold' = creatures only

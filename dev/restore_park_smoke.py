@@ -93,21 +93,21 @@ def main():
     os.utime(old, (AUG19, AUG19))
 
     # --- 3: bare restore asks, and lists -----------------------------------
-    r = P.command(sp, "restore", who="T")
+    r = P.command(sp, "bring back", who="T")
     check("which copy" in r.lower() and "12 rooms" in r.lower(),
-          "a bare 'restore' asks which, and shows what there is", r[:200])
+          "a bare 'bring back' asks which, and shows what there is", r[:200])
     check(rooms_on_disk(sp) == 2,
           "...and has not touched the park", rooms_on_disk(sp))
 
     # --- 5: a date matching nothing ----------------------------------------
-    r = P.command(sp, "restore 3 January", who="T")
+    r = P.command(sp, "bring back 3 January", who="T")
     check("couldn't find" in r.lower() and "12 rooms" in r.lower(),
           "a date matching nothing says so, and still lists them", r[:200])
     check(rooms_on_disk(sp) == 2,
           "...and still has not touched the park", rooms_on_disk(sp))
 
     # --- 1 + 2: the real thing ---------------------------------------------
-    r = P.command(sp, "restore 19 August", who="T")
+    r = P.command(sp, "bring back 19 August", who="T")
     low = r.lower()
     check("12 rooms" in low and "72 animals" in low,
           "it says what came back", r[:200])
@@ -125,7 +125,7 @@ def main():
     twin.write_text(json.dumps(park(3, 1)), encoding="utf-8")
     os.utime(twin, (AUG19_LATE, AUG19_LATE))
     before = rooms_on_disk(sp)
-    r = P.command(sp, "restore 19 August", who="T")
+    r = P.command(sp, "bring back 19 August", who="T")
     check("more than one" in r.lower() and rooms_on_disk(sp) == before,
           "a date matching two copies asks, and changes nothing", r[:160])
 
@@ -134,7 +134,7 @@ def main():
     bad.write_text('{"rooms": [{"name": "half a ro', encoding="utf-8")
     os.utime(bad, (_t.time() - 100, _t.time() - 100))
     before = rooms_on_disk(sp)
-    r = P.command(sp, "restore 02 September", who="T")
+    r = P.command(sp, "bring back 02 September", who="T")
     check("can't be read" in r.lower() and rooms_on_disk(sp) == before,
           "an unreadable copy is refused and the park is left alone",
           "%s | rooms=%s" % (r[:90], rooms_on_disk(sp)))

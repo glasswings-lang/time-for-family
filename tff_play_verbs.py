@@ -1101,8 +1101,8 @@ def restore(save_path, phrase):
     typed = (phrase or "").strip()
     if not typed:
         return _say("restore_which",
-                    "Restore which copy? Say the date, like 'restore 19 "
-                    "August'. What you have:") + NEWLINE + listing
+                    "Bring back which copy? Say the date, like 'bring "
+                    "back 19 August'. What you have:") + NEWLINE + listing
 
     want = typed.lower()
     hits = [r for r in rows

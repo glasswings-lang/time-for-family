@@ -248,7 +248,7 @@ VERBS = {
                "example": "teach fuss = pet",
                "note": "your word for something the game already does"},
     "restore_park": {"slots": [(None, "text", False)],
-                     "word": "restore", "example": "restore",
+                     "word": "bring back", "example": "bring back",
                      # Same shape as `forget`: the answer depends on which
                      # copies exist, so any probe word can only ever come back
                      # "no copy from that". Honest, not a stale shape -- and

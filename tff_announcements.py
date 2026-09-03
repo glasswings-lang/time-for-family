@@ -541,7 +541,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "one and kept the old file as {kept}. Say 'backups' to see what "
         "copies you have, or 'restore' to put one back.",
     "restore_which":
-        "Restore which copy? Say the date, like 'restore 19 August'. "
+        "Bring back which copy? Say the date, like 'bring back 19 August'. "
         "What you have:",
     "restore_no_match":
         "I couldn't find a copy from '{typed}'. What you have:",

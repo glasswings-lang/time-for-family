@@ -678,7 +678,7 @@ def _park_news(state, pop):
             "save_was_unreadable",
             "I couldn't read your park when I opened it, so I've started a "
             "fresh one and kept the old file as {kept}. Say 'backups' to see "
-            "what copies you have, or 'restore' to put one back.", kept=_kept))
+            "what copies you have, or 'bring back' to put one back.", kept=_kept))
     # Everything else this turn computed and nobody is saying yet. Popped, not
     # left: an unread key is re-read on the next turn and said twice.
     for _k in ("_offline_births", "_offline_sanctuary",
