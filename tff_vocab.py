@@ -57,6 +57,84 @@ def _on_words_seed():
     return "\n".join(lines)
 
 
+BESIDE_TARGETS = frozenset(("here", "default", "beside the park",
+                            "beside my park", "next to the park"))
+
+
+def _beside_words_seed():
+    lines = [
+        "# The words that mean 'keep the copies beside the park'.",
+        "#",
+        "# Used for the one dial that holds a place rather than a number:",
+        "#",
+        "#   change where to keep the copies",
+        "#   > here",
+        "#",
+        "# Any of these does the same job. Add your own, or turn one off with",
+        "# a word from turning_off.txt:",
+        "#",
+        "#   at home          (add your own)",
+        "#   here = off       (stop 'here' meaning beside the park)",
+        "#",
+        "# THE ONE RULE, same as the others: you cannot remove the last one. A",
+        "# change that would leave no way of saying 'put them back beside the",
+        "# park' keeps the words the game ships with instead.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The ones the game ships with ---",
+    ]
+    lines += sorted(BESIDE_TARGETS)
+    lines += ["#", "# --- Your own go below ---", "#   e.g.   at home", ""]
+    return chr(10).join(lines)
+
+
+_BESIDE_WORDS_CACHE = {"key": None, "data": None}
+
+
+def beside_words(vocab_dir, seed=True):
+    """The words meaning "beside the park", merged with
+    park_words/beside_the_park.txt.
+
+    The same shape as on_words, and here for the same reason: these are words
+    a person TYPES, and dev/vocab_surfacing_smoke.py caught them sitting in a
+    tuple inside tff_play_settings where nobody could translate or reword
+    them. A list of English in code is a list only English speakers have.
+    """
+    words = set(BESIDE_TARGETS)
+    path = Path(vocab_dir) / "beside_the_park.txt"
+    if seed:
+        seed_file(path, _beside_words_seed())
+    try:
+        key = (str(path), path.stat().st_mtime)
+    except OSError:
+        key = (str(path), None)
+    if _BESIDE_WORDS_CACHE["key"] == key and _BESIDE_WORDS_CACHE["data"] is not None:
+        return _BESIDE_WORDS_CACHE["data"]
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        out = frozenset(words)
+        _BESIDE_WORDS_CACHE["key"], _BESIDE_WORDS_CACHE["data"] = key, out
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            w, t = line.split("=", 1)
+            w, t = w.strip().lower(), t.strip().lower()
+            if w and t in OFF_TARGETS:
+                words.discard(w)
+            elif w:
+                words.add(w)
+        else:
+            words.add(line.lower())
+    out = frozenset(words or BESIDE_TARGETS)
+    _BESIDE_WORDS_CACHE["key"], _BESIDE_WORDS_CACHE["data"] = key, out
+    return out
+
+
 _ON_WORDS_CACHE = {"key": None, "data": None}
 
 # --------------------------------------------------------------------------

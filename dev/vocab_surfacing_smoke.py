@@ -91,6 +91,8 @@ SURFACED = {
     "tff_vocab.py:OBJECT_SEPARATORS": "park_words/joining_words.txt",
     "tff_vocab.py:OFF_TARGETS": "park_words/turning_off.txt (never empties)",
     "tff_vocab.py:ON_TARGETS": "park_words/turning_on.txt (never empties)",
+    "tff_vocab.py:BESIDE_TARGETS":
+        "park_words/beside_the_park.txt (never empties)",
     "tff_vocab.py:MUTABLE": "park_words/mute_targets.txt (words half surfaced; the rest is how each is switched)",
     "tff_play_core.py:_DEFAULT_LIVING_FRONT": "park_words/living_frame.txt (= start)",
     "tff_play_core.py:_DEFAULT_LIVING_MID": "park_words/living_frame.txt (= middle)",
@@ -358,6 +360,7 @@ INTERNAL = {
     "tff_play_news.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_BESIDE_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_MUTE_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_SETTING_CACHE": "mtime/data cache dict",

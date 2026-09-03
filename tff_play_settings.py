@@ -197,9 +197,8 @@ def _parse_setting_value(key, text):
         # Emptying it is a real answer, and the words for it are the ones
         # somebody would actually reach for.
         low = raw.lower()
-        if low in tff_vocab.OFF_TARGETS or low in (
-                "here", "default", "beside the park", "beside my park",
-                "next to the park"):
+        if (low in tff_vocab.OFF_TARGETS
+                or low in tff_vocab.beside_words(_vocab_dir())):
             return "", None
         # Checked by USING it, not by inspecting it: a folder that exists but
         # cannot be written to is the failure that matters, and only a write
