@@ -274,6 +274,16 @@ INTERNAL = {
     "tff_play_authoring.py:_SPECIES_FINE_DETAIL_FIELDS": "question -> field map, not words",
     "tff_play_authoring.py:_WALKTHROUGH_CONTROL_GROUPS": "names of session_words.txt groups",
     "tff_play_core.py:_NONACTION_STEMS": "matches the game's own refusal replies",
+    # The same idea, for the OUTCOME cues: read once at import, from the
+    # wording in the code, to decide which message keys mean "welcomed" /
+    # "a litter failed" / "babies coming". Not player vocabulary -- nobody
+    # types these, and rewording announcements.txt is exactly what they are
+    # there to survive. See dev/sound_by_name_smoke.py.
+    "tff_play_sound.py:_WELCOME_STEMS": "classifies keys, once, at import",
+    "tff_play_sound.py:_ARRIVAL_STEMS": "classifies keys, once, at import",
+    "tff_play_sound.py:_EXPECTING_STEMS": "classifies keys, once, at import",
+    "tff_play_sound.py:_BREED_FAIL_STEMS": "classifies keys, once, at import",
+    "tff_play_sound.py:_CARE_STEMS": "classifies keys, once, at import",
     "tff_playlog.py:STUCK_MARKERS": "matches the game's own refusal replies",
     # Internal state keys, not words. These are the names apply_elapsed_time
     # stashes its catch-up results under, read to tell "the world moved on the

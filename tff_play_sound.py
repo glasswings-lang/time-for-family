@@ -24,7 +24,52 @@ Depends only on the engine and the buckets below. Reaches back into nothing.
 from tff_play_core import *          # noqa: F401,F403
 import tff_play_core
 
-__all__ = ["sound_cue_for", "_reply_is_nonaction"]
+__all__ = ["sound_cue_for", "_reply_is_nonaction", "_outcome"]
+
+
+# --- the outcome cues, by NAME as well as by wording -----------------------
+#
+# `_reply_is_nonaction` below has always asked which MESSAGES were sent this
+# turn before falling back to reading English. The cues in `sound_cue_for` did
+# not: they read the reply and nothing else. So rewording "Welcomed {names}..."
+# or "going to have babies" in announcements.txt silently changed which sound
+# played -- or stopped one playing at all -- and nothing anywhere said why.
+# That is the same hazard `refusals-by-name-not-by-wording.md` was written
+# about, in the half of this file nobody swept.
+#
+# Same shape as _NONACTION_STEMS: the stems are read ONCE, from the wording in
+# the code, to work out which keys mean which outcome. After that the answer
+# travels with the key and survives any amount of rewriting. The wording match
+# stays as a second pass, for a park whose messages predate the keys and for
+# feed text arriving from another player.
+_WELCOME_STEMS = ("welcomed", "home from the moment")
+_ARRIVAL_STEMS = ("waiting at", "waiting for a room")
+# NOT the bare word "expecting": `no_pairs_expecting` is "No pairs are
+# expecting right now", and matching it fired the babies-are-coming chime over
+# an empty list. A cue that contradicts the sentence is exactly what this
+# module's own docstring calls worse than silence, and worse again on a screen
+# reader, where the cue lands before the words do.
+_EXPECTING_STEMS = ("going to have babies", "expecting babies",
+                    "due any moment")
+_BREED_FAIL_STEMS = ("didn't conceive", "resting after", "still bonding",
+                     "still growing", "too young", "past breeding age",
+                     "too old", "no breeding pair", "too low to breed",
+                     "needs caring for")
+_PET_STEMS = ("settles under your hand",)
+_CARE_STEMS = ("cared for", "topped up", "refilled all care meters",
+               "refilled all the care meters")
+
+_WELCOME_KEYS = keys_saying(_WELCOME_STEMS)
+_ARRIVAL_KEYS = keys_saying(_ARRIVAL_STEMS)
+_EXPECTING_KEYS = keys_saying(_EXPECTING_STEMS)
+_BREED_FAIL_KEYS = keys_saying(_BREED_FAIL_STEMS)
+_PET_KEYS = keys_saying(_PET_STEMS)
+_CARE_KEYS = keys_saying(_CARE_STEMS)
+
+
+def _outcome(rl, keys, stems):
+    """Did this turn produce this outcome? By key first, wording second."""
+    return turn_said_any(keys) or any(stem in rl for stem in stems)
 
 
 def _reply_is_nonaction(reply_lower):
@@ -83,19 +128,16 @@ def sound_cue_for(command, reply):
         return "breed_success"
     # A breed that couldn't happen (resting, too young/old, low care, no pair).
     if verb in _BREED_VERBS or "breed" in rl:
-        if any(k in rl for k in ("didn't conceive", "resting after",
-                                 "still bonding", "still growing", "too young",
-                                 "past breeding age", "too old", "no breeding pair",
-                                 "too low to breed", "needs caring for")):
+        if _outcome(rl, _BREED_FAIL_KEYS, _BREED_FAIL_STEMS):
             return "breed_fail"
     # Overflow young waiting at the den — a gentle arrival.
-    if "waiting at" in rl or "waiting for a room" in rl:
+    if _outcome(rl, _ARRIVAL_KEYS, _ARRIVAL_STEMS):
         return "arrival"
     # Adoption / welcome.
-    if "welcomed" in rl or "home from the moment" in rl:
+    if _outcome(rl, _WELCOME_KEYS, _WELCOME_STEMS):
         return "welcome"
     # The expecting view / a pending-litter summary.
-    if "expecting" in rl or "going to have babies" in rl:
+    if _outcome(rl, _EXPECTING_KEYS, _EXPECTING_STEMS):
         return "expecting_summary"
     # Affection vs meters, by the verb the player used -- BUT the verb alone is
     # not proof anything happened. 'refill all meaters' (a typo) comes back
@@ -105,10 +147,8 @@ def sound_cue_for(command, reply):
     # ("settles under your hand", "topped up") still speaks for itself.
     # (breed_fail above is a deliberate "it didn't work" sound and is handled
     # by its own phrases before we get here -- this guard is success cues only.)
-    positive_pet = "settles under your hand" in rl
-    positive_care = ("cared for" in rl or "topped up" in rl
-                     or "refilled all care meters" in rl
-                     or "refilled all the care meters" in rl)
+    positive_pet = _outcome(rl, _PET_KEYS, _PET_STEMS)
+    positive_care = _outcome(rl, _CARE_KEYS, _CARE_STEMS)
     acted = not _reply_is_nonaction(rl)
     if positive_pet or (verb in _AFFECTION_CARE_VERBS and acted):
         return "pet"
