@@ -128,6 +128,12 @@ For a session working on the code:
   missing producer is not the same as a missing feature, and a park started on
   a scratch save file is NOT a sandbox — `user_data/types/` and
   `user_data/text/` are shared with the keeper's real park.
+- **`being-an-animal-in-there.md`** — **Sage's idea, not a plan, nothing built.**
+  Being one of the animals rather than only looking after them: you get needs,
+  clothes, pockets, warm and cold, so the critters and other players can be a
+  ther to YOU the way you are to them. Written down 2026-09-07 so it stops
+  living in one conversation. Read it before designing anything player-shaped;
+  do not build from it without asking Sage first.
 - **`the-next-big-pieces.md`** — what is queued, with the reasoning.
 - **`parks-anyone-can-host.md`** — the hosting horizon and the security first.
 
