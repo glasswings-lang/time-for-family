@@ -128,6 +128,13 @@ For a session working on the code:
   missing producer is not the same as a missing feature, and a park started on
   a scratch save file is NOT a sandbox — `user_data/types/` and
   `user_data/text/` are shared with the keeper's real park.
+- **`what-a-moment-can-do.md`** — the `do:` half of a moment, QUEUED not built.
+  Read before touching moments. Carries the loop answer (**refraction +
+  double buffering**, not an iteration cap — one pass, everyone reads the same
+  snapshot, changes land at the end), Sage's point that the loop example was a
+  MODELLING mistake (one number doing two jobs), and two real gaps found the
+  same day: **the park has no time of day** (ambient.txt says "A quiet
+  afternoon." at 3am) and **nothing sleeps**.
 - **`being-an-animal-in-there.md`** — **Sage's idea, not a plan, nothing built.**
   Being one of the animals rather than only looking after them: you get needs,
   clothes, pockets, warm and cold, so the critters and other players can be a
