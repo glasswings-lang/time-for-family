@@ -13,9 +13,14 @@
 # or room names into these (they're meant to be ambient — true
 # of the world rather than tied to a particular character).
 # 
+# Write [time] and the park fills in whichever part of the day it
+# is -- morning, afternoon, evening or night, in your own words
+# from park_words/times_of_day.txt. That is the only thing
+# substituted into these lines.
+# 
 # Save the file and restart Time for Family to pick up changes.
 
-A quiet afternoon.
+A quiet [time].
 Soft sounds from the rooms.
 The world is calm for now.
 A breeze drifts through.

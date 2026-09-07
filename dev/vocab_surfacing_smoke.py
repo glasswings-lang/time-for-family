@@ -328,6 +328,17 @@ INTERNAL = {
                               "parser and not to a word list somebody edits",
     "tff_engine.py:BOND_TIERS": "thresholds + stable tier KEYS; the words the "
                                 "player hears are in park_words/how_close.txt",
+    "tff_engine.py:TIMES_OF_DAY": "the hour each stretch of the day begins, "
+                                  "plus stable KEYS -- exactly BOND_TIERS' "
+                                  "shape; the words are in "
+                                  "park_words/times_of_day.txt",
+    "tff_vocab.py:TIME_OF_DAY_WORDS": "park_words/times_of_day.txt (what the "
+                                      "park calls each part of the day)",
+    "tff_engine.py:it|the time|time": "the SUBJECT words of a moment's time "
+                                      "condition ('it is evening'). A grammar "
+                                      "frame like the article strip beside it "
+                                      "-- what varies is the time WORD on the "
+                                      "right, and that is the keeper's",
     "tff_engine.py:LIFE_STAGES": "stable rung KEYS for the age measure, the "
                                  "same category as BOND_TIERS; the words the "
                                  "player hears are in describing.txt",
@@ -381,6 +392,7 @@ INTERNAL = {
     # _top_up_session_file, its only two users.
     "tff_play_core.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
+    "tff_vocab.py:_TIME_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_NEED_WORDS_CACHE": "mtime/data cache dict",
     "tff_play_news.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",

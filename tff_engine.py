@@ -363,7 +363,7 @@ DEFAULT_CLOSENESS = [
 ]
 
 DEFAULT_AMBIENT = [
-    "A quiet afternoon.",
+    "A quiet [time].",
     "Soft sounds from the rooms.",
     "The world is calm for now.",
     "A breeze drifts through.",
@@ -6059,6 +6059,67 @@ def forget_marks(subject, name=""):
     return gone
 
 
+# ----- what part of the day it is ---------------------------------------- #
+# Added 2026-09-07. Sage, noticing what was not there:
+#
+#     "The lack of day/night/afternoon is concerning, so is the total lack of
+#      sleep"
+#
+# Both were true. Nothing in the park knew whether it was morning, and it had
+# a live consequence sitting in ambient.txt: the shipped line "A quiet
+# afternoon." is said at three in the morning, because it is a string in a
+# pool and nothing ever checked. An earlier list of what a `when` could ask
+# about promised `it is evening`, and that could not have worked.
+#
+# There is no clock to build. **All time in this park is real time** -- no
+# game-days, by long-standing rule -- so morning simply means morning where
+# the keeper is sitting. The park reads the same clock they do.
+#
+# The words are theirs (times_of_day.txt, the same shape as how_close.txt:
+# stable key on the left, your word on the right). WHERE each stretch begins
+# is a rule, exactly as how_close.txt says of its own thresholds. Compare the
+# key, print the word.
+
+# Highest first, and the last one wraps around midnight -- night runs from 22
+# through to 5, which is one stretch and not two, however the numbers look.
+TIMES_OF_DAY = (
+    (22, "night"),
+    (18, "evening"),
+    (12, "afternoon"),
+    (5, "morning"),
+)
+
+def time_of_day(now=None):
+    """Which part of the day it is, as a stable key. Never a word.
+
+    The bond_tier / bond_word split again: compare the key, print the word.
+    Reading the printed word instead is how the server's low-meter notice
+    quietly stopped firing for anyone who renamed 'getting low'.
+    """
+    hour = time.localtime(now if now is not None else time.time()).tm_hour
+    for floor, key in TIMES_OF_DAY:
+        if hour >= floor:
+            return key
+    return TIMES_OF_DAY[0][1]      # before the earliest floor: still night
+
+
+def time_of_day_words():
+    """{key: the word this park uses}, from park_words/times_of_day.txt."""
+    try:
+        import tff_vocab
+        return tff_vocab.time_of_day_words(TEXT_DIR / "park_words")
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        return dict(tff_vocab.TIME_OF_DAY_WORDS)
+
+
+def time_of_day_word(now=None):
+    """What the park CALLS the part of the day it is. Theirs to reword or
+    translate, and the same word a `when` line can be written with."""
+    key = time_of_day(now)
+    return time_of_day_words().get(key, key)
+
+
 # ===== Moments: a rule the keeper can write =====
 #
 # Added 2026-09-07. The thing the last three floors were for. A moment is a
@@ -6260,6 +6321,21 @@ def condition_holds(text, state, cat, room, keeper=""):
 
     bare = _strip_article(left)
     want = right.lower()
+
+    # 0. the time of day. 'it is evening' -- about the park rather than about
+    # any one creature, which is why it is answered before anything is looked
+    # up on a subject. Matched against the keeper's OWN words as well as the
+    # stable keys, so a park that renamed evening to teatime writes
+    # 'it is teatime' and it works.
+    if bare.lower() in ("it", "time", "the time", "today"):
+        words = time_of_day_words()
+        now_key = time_of_day()
+        for key, word in words.items():
+            if want in (key.lower(), str(word).lower()):
+                return now_key == key, ""
+        return False, (
+            "The day is %s -- not '%s'."
+            % (_or_words([str(w) for w in words.values()]), right))
 
     # 1. a measure, on the creature or on the room they are standing in
     for subject in (cat, room):

@@ -881,7 +881,18 @@ def _ambient_moment(save_path=None):
     if _AMBIENT_LAST_WINDOW.get(path) == window:
         return ""
     _AMBIENT_LAST_WINDOW[path] = window
-    return _say("ambient_moment", "{moment}", moment=random.choice(pool))
+    # [time] is the one substitution an ambient line gets, added 2026-09-07
+    # with time of day itself. The shipped pool used to contain "A quiet
+    # afternoon." flat, and the park said it at three in the morning -- a
+    # string in a pool with nothing to check it against, because until now
+    # there was nothing to check. The header still says creature and room
+    # names are NOT substituted, and that stays true: an ambient line is meant
+    # to be true of the world rather than tied to anyone, and the time of day
+    # is exactly that.
+    line = random.choice(pool)
+    if "[time]" in line:
+        line = line.replace("[time]", tff_engine.time_of_day_word())
+    return _say("ambient_moment", "{moment}", moment=line)
 
 
 def _rooms_overview(save_path, state, who=""):

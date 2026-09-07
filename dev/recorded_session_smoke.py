@@ -201,12 +201,25 @@ def play():
     """Run the whole session against a brand-new park; yield (command, reply)."""
     import time
     real_time = time.time
+    real_localtime = time.localtime
     clock = {"now": CLOCK_START}
     time.time = lambda: clock["now"]
+    # ...and the LOCAL clock too, from 2026-09-07, when the park learned what
+    # part of the day it is. `time_of_day` turns the fixed moment above into an
+    # hour through `time.localtime`, so without this the transcript would say
+    # "afternoon" in one timezone and "evening" in another -- the one way a
+    # session pinned to a fixed instant could still differ between machines,
+    # and it would arrive silently the first time a re-record happened to pick
+    # the ambient line with [time] in it. gmtime pins it: CLOCK_START is
+    # afternoon, everywhere, always. Same reasoning as the clock itself -- hand
+    # the park a fixed answer rather than squint at a wobbly one.
+    real_gmtime = time.gmtime
+    time.localtime = lambda *a: real_gmtime(*(a or (clock["now"],)))
     try:
         yield from _play_on(clock)
     finally:
         time.time = real_time
+        time.localtime = real_localtime
 
 
 def _play_on(clock):

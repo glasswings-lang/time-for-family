@@ -1170,6 +1170,72 @@ def _closeness_seed():
     return "\n".join(L)
 
 
+# What the park calls each part of the day. Same bargain as how_close.txt: a
+# fixed set of stretches (a rule -- morning starts at five o'clock), and what
+# each one is CALLED is yours. Added 2026-09-07 with time of day itself, which
+# the park had never had at all.
+TIME_OF_DAY_WORDS = {
+    "morning": "morning",
+    "afternoon": "afternoon",
+    "evening": "evening",
+    "night": "night",
+}
+
+_TIME_CACHE = {"mtime": None, "data": None}
+
+
+def _time_seed():
+    lines = [
+        "# What you call each part of the day.",
+        "#",
+        "# Each line is:   stretch = your word for it",
+        "#",
+        "# The park runs on real time -- the same clock you do -- so these",
+        "# follow your own day:",
+        "#   morning     from 5 in the morning",
+        "#   afternoon   from midday",
+        "#   evening     from 6 in the evening",
+        "#   night       from 10 at night, through to 5",
+        "#",
+        "#   evening = teatime          (change a word)",
+        "#   night   = nuit             (or another language)",
+        "#",
+        "# You can't add stretches or move where they begin -- when the",
+        "# evening starts is a rule. What it's CALLED is yours.",
+        "#",
+        "# Your moments can use these words too:  when: it is evening",
+        "# And an ambient line can say [time] to mean whichever it is.",
+        "#",
+        "# Lines starting with # are ignored. Works next turn.",
+        "#",
+        "# --- The words the game ships with ---",
+    ]
+    lines += ["%s = %s" % (k, w) for k, w in TIME_OF_DAY_WORDS.items()]
+    return "\n".join(lines) + "\n"
+
+
+def time_of_day_words(vocab_dir, seed=True):
+    """{stretch key: the word to print}. Same shape and same reasoning as
+    closeness_words -- a fixed set of stretches on the left, the keeper's word
+    on the right, so no line can be unreachable."""
+    path = Path(vocab_dir) / "times_of_day.txt"
+    if seed:
+        seed_file(path, _time_seed())
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return dict(TIME_OF_DAY_WORDS)
+    if _TIME_CACHE["mtime"] == mtime and _TIME_CACHE["data"] is not None:
+        return _TIME_CACHE["data"]
+    overrides, _removed = parse_map_file(path)
+    merged = dict(TIME_OF_DAY_WORDS)
+    for key, word in overrides.items():
+        if key in TIME_OF_DAY_WORDS and word:
+            merged[key] = word
+    _TIME_CACHE.update({"mtime": mtime, "data": merged})
+    return merged
+
+
 def closeness_words(vocab_dir, seed=True):
     """{tier key: the word to print}. Unlike most files here the LEFT side is
     the game's stage and the right is the player's word -- there's a fixed set
