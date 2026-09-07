@@ -5778,6 +5778,210 @@ def is_settled(cat):
 SETTLED_AFFECTION = ladder_floor("affection", "beloved")
 
 
+# ----- a mark: the park's memory of having already said something --------- #
+# Added 2026-09-07. Step 3 of docs/design/what-kind-of-thing-is-it.md, and the
+# last of the three floors under a condition language.
+#
+# The park already does this seven times, by hand, in three different shapes:
+#
+#   said once, forever    elder_announced, retired_announced, den_announced
+#   said once, re-arms    no_room_warned (cleared again when a room appears,
+#                         so a future loss can warn afresh)
+#   keyed, re-arms        needs_low_noticed (per need, on a creature),
+#                         meters_low_noticed (per meter, on a room)
+#
+# Each was written out separately with its own field name, and the third shape
+# -- the useful one -- was reinvented twice within a fortnight of itself.
+#
+# Why this has to stop being hand-rolled, and it is not tidiness: a moment
+# written in a FILE needs exactly this and the person writing it must never
+# have to think about it. "Cinders is stretched out in the warm" should be
+# said when it becomes true, not forty times an hour while it stays true, and
+# should be sayable again tomorrow. That is `speak_once` below, and it is the
+# whole of the NVDA aggregation rule made into something a file can rely on
+# rather than something every feature re-implements and one day forgets.
+#
+# **`settled` is deliberately NOT a mark and must not be folded in.** It looks
+# like one -- a boolean, set once, never cleared -- but a settled creature
+# stays in the park instead of drifting off to the wild. It is a fact about
+# the animal, not a note about what has been mentioned, and turning it into
+# bookkeeping would quietly demote a real thing.
+#
+# Marks live in one dict per subject so a new one costs no new field and no
+# migration, and so `forget_marks` can re-arm a whole family at once. The
+# hand-rolled seven are read THROUGH (see _MARK_ALIASES): an existing park
+# must not wake up and re-announce every elder it has, which is precisely the
+# kind of flood this project has caused before and should not cause again.
+
+# The old hand-written field names, and what each means now. Read on the way
+# in so no park re-announces anything; still WRITTEN by their own code until
+# each site is moved over, so this commit changes no behaviour at all.
+_MARK_ALIASES = {
+    "elder_announced": ("became elder", ""),
+    "retired_announced": ("retired", ""),
+    "den_announced": ("went to the den", ""),
+    "no_room_warned": ("no room for the litter", ""),
+}
+
+# The two keyed ones: an old dict of {key: True} becomes marks under one name.
+_MARK_KEYED_ALIASES = {
+    "needs_low_noticed": "need is low",
+    "meters_low_noticed": "meter is low",
+}
+
+
+def _marks_of(subject):
+    """The live marks dict on a subject, made if absent. Internal: everything
+    public reads through marked() so the aliases are honoured."""
+    at = subject.get("marks")
+    if not isinstance(at, dict):
+        at = {}
+        subject["marks"] = at
+    return at
+
+
+def _mark_slot(name, key):
+    """The one string a mark is stored under. A keyed mark is just a mark with
+    a longer name -- one shape, not two, so nothing has to branch on whether a
+    mark happens to be about a particular need."""
+    name = " ".join(str(name or "").split()).lower()
+    key = " ".join(str(key or "").split()).lower()
+    return (name + "\\x1f" + key) if key else name
+
+
+def marked(subject, name, key=""):
+    """Has this already been said about this subject?
+
+    Reads the hand-written field of the same meaning too, so a park saved
+    before marks existed answers correctly and nothing it has already
+    announced is announced again.
+    """
+    if not isinstance(subject, dict):
+        return False
+    slot = _mark_slot(name, key)
+    at = subject.get("marks")
+    if isinstance(at, dict) and slot in at:
+        return bool(at[slot])
+    want = " ".join(str(name or "").split()).lower()
+    for old, (as_name, _k) in _MARK_ALIASES.items():
+        if as_name == want and not key:
+            return bool(subject.get(old))
+    for old, as_name in _MARK_KEYED_ALIASES.items():
+        if as_name == want and key:
+            was = subject.get(old)
+            if isinstance(was, dict):
+                return bool(was.get(key)) or bool(
+                    was.get(" ".join(str(key).split()).lower()))
+    return False
+
+
+def set_mark(subject, name, key=""):
+    """Remember that this has been said. True if it is NEW -- i.e. if this is
+    the moment to say it. False if it was already marked.
+
+    The return value is the point: `if set_mark(cat, "became elder"): say(...)`
+    is the whole one-shot pattern in one line, with no way to write the
+    check and the remembering out of step with each other.
+    """
+    if not isinstance(subject, dict):
+        return False
+    slot = _mark_slot(name, key)
+    if not slot.strip(""):
+        # A mark with no name is a mark nobody could ever ask about again, and
+        # storing it would leave a key of "" sitting in somebody's save
+        # forever. Caught by this function's own control on the first run.
+        return False
+    if marked(subject, name, key):
+        return False
+    _marks_of(subject)[slot] = True
+    return True
+
+
+def clear_mark(subject, name, key=""):
+    """Let it be said again. True if a mark was actually cleared.
+
+    Clears the hand-written twin as well, or an old park would re-arm in the
+    new store and stay armed in the old one -- the two halves disagreeing in
+    silence, which is this codebase's oldest failure shape.
+    """
+    if not isinstance(subject, dict):
+        return False
+    had = marked(subject, name, key)
+    at = subject.get("marks")
+    if isinstance(at, dict):
+        at.pop(_mark_slot(name, key), None)
+        if not at:
+            subject.pop("marks", None)
+    want = " ".join(str(name or "").split()).lower()
+    for old, (as_name, _k) in _MARK_ALIASES.items():
+        if as_name == want and not key and old in subject:
+            subject[old] = False
+    for old, as_name in _MARK_KEYED_ALIASES.items():
+        if as_name == want and key and isinstance(subject.get(old), dict):
+            subject[old].pop(key, None)
+            subject[old].pop(" ".join(str(key).split()).lower(), None)
+    return had
+
+
+def speak_once(subject, name, is_true, key=""):
+    """The whole pattern: say it when it BECOMES true, and let it be sayable
+    again once it stops.
+
+    Returns True on exactly the tick where `is_true` first holds, and False
+    every other time -- including every tick it goes on holding. When it stops
+    holding, the mark is cleared so a later return of the same condition
+    speaks afresh.
+
+    This is what the seven hand-rolled ones each spell out, and what a moment
+    written in a file gets for free without anybody writing a rate limit. It
+    is also the NVDA rule with teeth: the way a line ends up said forty times
+    an hour is somebody re-implementing this and getting the second half --
+    the clearing -- subtly wrong.
+    """
+    if is_true:
+        return set_mark(subject, name, key)
+    clear_mark(subject, name, key)
+    return False
+
+
+def marks_on(subject):
+    """Every mark set on this subject, as {name: key or ""}. For telling
+    somebody what the park thinks it has already mentioned, and for a smoke to
+    assert against without reaching into the storage shape."""
+    out = []
+    at = (subject or {}).get("marks")
+    if isinstance(at, dict):
+        for slot, on in at.items():
+            if not on:
+                continue
+            name, _, key = str(slot).partition("\\x1f")
+            out.append((name, key))
+    for old, (as_name, _k) in _MARK_ALIASES.items():
+        if (subject or {}).get(old):
+            out.append((as_name, ""))
+    for old, as_name in _MARK_KEYED_ALIASES.items():
+        was = (subject or {}).get(old)
+        if isinstance(was, dict):
+            out.extend((as_name, k) for k, on in was.items() if on)
+    return sorted(set(out))
+
+
+def forget_marks(subject, name=""):
+    """Re-arm everything, or everything under one name. Returns how many.
+
+    Exists because add and remove stay symmetric (CLAUDE.md), and because
+    "say that again" is a thing a person will eventually want and should not
+    need a maintainer for.
+    """
+    gone = 0
+    for got, key in marks_on(subject):
+        if name and got != " ".join(str(name).split()).lower():
+            continue
+        if clear_mark(subject, got, key):
+            gone += 1
+    return gone
+
+
 def life_stage_transitions_pass(state):
     """Detect creatures that have JUST crossed a life-stage threshold —
     became elder, retired from breeding, or decided this is home —

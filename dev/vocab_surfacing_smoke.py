@@ -325,6 +325,12 @@ INTERNAL = {
     "tff_engine.py:LIFE_STAGES": "stable rung KEYS for the age measure, the "
                                  "same category as BOND_TIERS; the words the "
                                  "player hears are in describing.txt",
+    "tff_engine.py:_MARK_ALIASES": "the OLD hand-written save-field names, so "
+                                   "an existing park is not re-announced at; "
+                                   "storage keys, never typed and never said",
+    "tff_engine.py:_MARK_KEYED_ALIASES": "same -- old per-need / per-meter "
+                                         "save fields, read through so nothing "
+                                         "is said twice",
     # Internal identifiers and storage formats, never typed or printed.
     "tff_play_core.py:_SEX_CANON": "male/female -> the stored 'M'/'F'",
     "tff_play_where.py:_PLACE_KINDS": "internal place ids; the words live in places.txt",
