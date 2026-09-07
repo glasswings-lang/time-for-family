@@ -1,5 +1,12 @@
 # Time for Family (TFF)
 
+> **New work does not go here.** As of 2026-09-07 this folder is the OLD game.
+> It still runs and it is still the keeper's park, so it is kept working — but
+> the rewrite is `C:/git-src/tff-rewrite`, it is its own repository, and its
+> `CLAUDE.md` is the one to read. A week of work landed in here by mistake
+> because nobody remembered that folder existed. Before editing anything under
+> this folder, check that the old game is really what was asked for.
+
 Python cozy creature-park sim. Players adopt and care for animals across rooms,
 watch them mature, pair, breed, age into elders, produce items. Played by typing
 plain sentences.
@@ -244,7 +251,14 @@ steps out of the door everything else watches through.
 9. **Never hard-code a player-visible word or sentence.** Register a key and say
    it through `_say`.
 
-10. **Check the server-restart time before diagnosing a bug from a transcript.**
+10. **The machinery may only shrink.** `dev/engine_size_smoke.py` holds the
+    shipped modules at **14814 statements** and it is a hard gate, not advice.
+    Every step of moving rules into files must be paid for by deleting what it
+    replaces, in the same change. **Do not raise the number to make a change
+    fit** -- if it cannot be paid for, that is a conversation with the keeper.
+    Comments and docstrings are free; it counts statements, not lines.
+
+11. **Check the server-restart time before diagnosing a bug from a transcript.**
     Multiple "my fix didn't work" scares have been stale in-memory code.
 
 ---
@@ -262,3 +276,4 @@ steps out of the door everything else watches through.
 - Don't ship a smoke without verifying it fails on the old code first.
 - Don't run `dev/split_*.py` — those are destructive refactor scripts.
 - Don't diagnose a bug from a transcript without checking the server-restart time first.
+- Don't raise `MAX_MACHINERY` to make a change fit. Pay for it or ask.
