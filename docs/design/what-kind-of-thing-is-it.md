@@ -237,10 +237,33 @@ real safety net and it is the reason to take them in this order.
   making something is downstream of everything here -- do not design it yet --
   but it is the direction, and a model where a thing has to be set down before
   it can do anything would have quietly ruled it out.
-- **Should a `when` ever change anything, or only ever speak?** Still open
-  from `what-a-file-can-say.md`. The object engine assumes yes — `do: set on`
-  is a change. Speaking only is safe by construction; changing is where the
-  power is and where punishments could sneak in.
+- ~~**Should a `when` ever change anything, or only ever speak?**~~
+  **ANSWERED by Sage, 2026-09-07: yes, it can change things, and the engine
+  has no opinion about it.**
+
+  The question had been put as a safety trade-off — speaking-only is safe by
+  construction, changing is where punishment could sneak in — and a limit was
+  proposed on the mechanism itself (a moment may move a mood and nothing
+  else). Sage rejected the framing, and was right:
+
+  > "opening the door to punishment is something to worry about on the design
+  > side; the game itself, the engin, is neutral there"
+
+  **Cozy-by-default is a DESIGN value, enforced in the content and in the
+  conversation about it — not a restriction welded into Python.** An engine
+  that refuses to let a rule change a mood is not neutral; it is one with an
+  opinion baked in, and it is the keeper's opinion to hold, not a
+  maintainer's to hard-code. Worse, welding it in is self-defeating for this
+  whole arc: a value judgement in code is exactly the kind of thing that
+  later needs a coder to revisit, which is the dependency all of this exists
+  to remove. Same rule as "the code measures, that's it", one floor up.
+
+  **What the engine DOES still refuse is a separate category, and it is not
+  about values.** A rule that triggers a rule that re-triggers the first and
+  never stops. A change that leaves a park unsaveable. A rule that fires hot
+  enough to flood the screen reader. Those are "this would eat your park",
+  and they are equally true of a rule that made every creature happier. The
+  engine refuses what would BREAK. It has no view on what is KIND.
 - **What can a condition see?** Every name a `when` may use is a promise that
   name keeps existing. Be generous now and conservative later; adding a name
   is easy, discovering a missing one when no Claude is available is the whole
