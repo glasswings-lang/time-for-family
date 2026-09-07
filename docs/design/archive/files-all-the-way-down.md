@@ -13,7 +13,11 @@
 > of thing each one IS. Building objects into a world whose own shape hasn't
 > been mapped yet was building on sand. **The next step is that map, done
 > deliberately before any more spec gets written -- not a return to this
-> document.** Kept here, not deleted, because the five-word engine idea and
+> document.**
+>
+> **The map was written on 2026-09-06: `../what-kind-of-thing-is-it.md`.** Read it before
+> resuming this. It also settles the "and" problem -- a `when` is a LIST of
+> statements, and the joining stays in Python, which is Sage's own rule. Kept here, not deleted, because the five-word engine idea and
 > the reasoning behind it are still probably right; what was premature was
 > proceeding straight to content on top of it.
 

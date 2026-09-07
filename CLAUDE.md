@@ -101,6 +101,14 @@ For a session working on the code:
   model available. The reason most of the queue is the shape it is.
 - **`what-each-smoke-guards.md`** — the long account behind every smoke.
 - **`rooms-that-are-places.md`** — why a room is a concept, not a space.
+- **`what-kind-of-thing-is-it.md`** — the map of what the park is MADE of,
+  sorted by what kind of thing each piece is. Read it before designing any
+  condition language or object engine. Its headline finding: the park has
+  **six measures** (room meters, needs that run out, needs you teach,
+  affection, bonds, age) and treats them as six features, when they are one
+  shape — value, direction, speed, named rungs. Unify those first or every
+  `when` grows its own special case. Also: nothing holds state on an
+  individual item, which is the exact gap under the laser pointer.
 - **`what-a-file-can-say.md`** — **read this before adding another word file.**
   Every file in the park can NAME a thing or set a dial on it; none can say
   "when X, then Y". That is why mechanics need a coder, and it is hiding inside
