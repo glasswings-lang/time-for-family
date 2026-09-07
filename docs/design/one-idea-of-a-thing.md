@@ -187,7 +187,33 @@ something put on it has become different — individuate it then, and the
 ambiguity never arises, because there is only one basket with a post on it and
 "the cozy basket" means the plain one.
 
-Bookkeeping (ids) versus meaning (state). Prefer meaning.
+And then Sage sharpened it again, and this is the version to build:
+
+> "It's not even that the basket is... it's a cozy basket with something
+> inside. that's different"
+
+**Not a flag on the basket. What is inside it is part of what it IS.** The
+park says this today, and it is worth reading aloud to feel the problem:
+
+    In here: cozy basket, cozy basket, and scratching post on the cozy basket.
+
+Three flat items, two of them identical, and a post on an unknowable one of
+them. What it should be is *two* things: **a cozy basket with a scratching
+post in it, and an empty cozy basket.**
+
+So containment is not a property hung off a thing. It changes:
+
+- **what the thing is described as** — one phrase, composed, not two entries
+  that the listener has to join up;
+- **what it is referred to as** — "the basket with the post in it" should
+  resolve, and "the cozy basket" should mean the empty one, because that is
+  what a person means;
+- **and therefore whether it is still interchangeable** — which is the
+  individuation rule falling out on its own, rather than being applied as a
+  fix.
+
+Bookkeeping (ids) versus meaning (state) versus identity (what it IS). Prefer
+identity; the other two follow from it.
 
 ## The order, and the honest cost
 
