@@ -7310,13 +7310,14 @@ def gifts_of(cat):
     return list(g) if isinstance(g, list) else []
 
 
-def give_item(state, item_name, cat, keeper="", now=None):
-    """Give one `item_name` from the inventory to `cat`.
+def _take_one_from_inventory(state, item_name):
+    """Take one `item_name` out of the pockets. Returns
+    (key, description, section, None) or (None, None, None, reason).
 
-    Returns (gift_dict, None) on success, or (None, reason) where reason is a
+    The half that give_item and keep_item had written out twice. `reason` is a
     short machine-readable string ('no_such_item' / 'none_left') the caller
-    turns into words. Decrements the stack; records the gift on the creature
-    with who gave it, so the park can always say where it came from."""
+    turns into words, so every sentence stays in the text layer.
+    """
     stock = giftable_items(state)
     key = None
     for name in stock:
@@ -7324,23 +7325,55 @@ def give_item(state, item_name, cat, keeper="", now=None):
             key = name
             break
     if key is None:
-        return None, "no_such_item"
+        return None, None, None, "no_such_item"
     count, desc = stock[key]
     if count <= 0:
-        return None, "none_left"
+        return None, None, None, "none_left"
     inv = state.setdefault("inventory", {})
+    came_from = ""
     for section in ("objects", "treasures"):
         slot = (inv.get(section) or {}).get(key)
         if slot is None:
             continue
+        came_from = section
         if isinstance(slot, dict):
             slot["count"] = max(0, int(slot.get("count", 0)) - 1)
         else:
             inv[section][key] = max(0, int(slot or 0) - 1)
         break
-    gift = {"item": key, "from": (keeper or "").strip(),
-            "at": float(now if now is not None else time.time()),
-            "description": desc}
+    return key, desc, came_from, None
+
+
+def _placed_record(key, description, keeper, now, section=""):
+    """The record a thing becomes once it is somewhere that is not your
+    pockets. ONE shape for both halves, because a gift on a creature and a
+    thing kept in a room were two near-identical records written out twice --
+    the same "special case instead of one general rule" this project keeps
+    undoing, one floor down from the object engine that will read them.
+
+    A record has no `state` until something sets one (see set_thing_state).
+    Stamping an empty dict on every gift ever given would grow every save on
+    disk to say nothing.
+    """
+    rec = {"item": key, "from": (keeper or "").strip(),
+           "at": float(now if now is not None else time.time()),
+           "description": description}
+    if section:
+        rec["section"] = section
+    return rec
+
+
+def give_item(state, item_name, cat, keeper="", now=None):
+    """Give one `item_name` from the inventory to `cat`.
+
+    Returns (gift_dict, None) on success, or (None, reason) where reason is a
+    short machine-readable string ('no_such_item' / 'none_left') the caller
+    turns into words. Decrements the stack; records the gift on the creature
+    with who gave it, so the park can always say where it came from."""
+    key, desc, _section, err = _take_one_from_inventory(state, item_name)
+    if err:
+        return None, err
+    gift = _placed_record(key, desc, keeper, now)
     cat.setdefault("gifts", []).append(gift)
     # A gift is the strongest thing you can do for a bond, and unlike care it
     # never fades: they know it came from you, and they always will.
@@ -7390,32 +7423,10 @@ def keep_item(state, item_name, room, keeper="", now=None,
 
     The section the item came from is recorded on the thing, so `unkeep_item`
     can put it back where it belongs rather than guessing."""
-    stock = giftable_items(state)
-    key = None
-    for name in stock:
-        if name.lower() == (item_name or "").strip().lower():
-            key = name
-            break
-    if key is None:
-        return None, "no_such_item"
-    count, desc = stock[key]
-    if count <= 0:
-        return None, "none_left"
-    inv = state.setdefault("inventory", {})
-    came_from = ""
-    for section in ("objects", "treasures"):
-        slot = (inv.get(section) or {}).get(key)
-        if slot is None:
-            continue
-        came_from = section
-        if isinstance(slot, dict):
-            slot["count"] = max(0, int(slot.get("count", 0)) - 1)
-        else:
-            inv[section][key] = max(0, int(slot or 0) - 1)
-        break
-    thing = {"item": key, "from": (keeper or "").strip(),
-             "at": float(now if now is not None else time.time()),
-             "description": desc, "section": came_from}
+    key, desc, came_from, err = _take_one_from_inventory(state, item_name)
+    if err:
+        return None, err
+    thing = _placed_record(key, desc, keeper, now, section=came_from)
     # WHERE it is, if anywhere in particular. `relation` is one of the small
     # closed set the game reasons about; `holder` is the thing it is on/in/
     # under. `as_typed` is what the player actually wrote -- "slightly behind
@@ -7429,6 +7440,116 @@ def keep_item(state, item_name, room, keeper="", now=None,
             thing["as_typed"] = as_typed
     room.setdefault("things", []).append(thing)
     return thing, None
+
+
+# ----- what a thing IS, as opposed to where it is ------------------------- #
+# Added 2026-09-06, the second brick under `files all the way down`. Sage's
+# own example, and the shape the whole idea rests on:
+#
+#     "Play with cinders with laser pointer (and friends) when the pointer's
+#      not on gets, 'Looks like you haven't turned it on.' The turning it on
+#      condition isn't in code. It's in its file. So, eventually, is the fact
+#      that you can upgrade it to <arbitrary type> for <however many things
+#      you dig in the park for>, which changes its conditions to <whatever>.
+#      Files. Files all the way down."
+#
+# `docs/design/what-kind-of-thing-is-it.md` located the gap precisely: the park
+# had four ways for an item to exist and **not one of them could hold a state**,
+# so a pointer that is on had nowhere to be on. The proof-of-concept's five
+# words (has, set, clear, is, change) had no floor to stand on.
+#
+# This is that floor, and it is deliberately small. One dict on a placed
+# record. A bare flag is a name set to True (`set on` -> {"on": True}); a
+# named value is the same dict with something other than True in it
+# (`change type to brass` -> {"type": "brass"}), which is what the upgrade
+# half of Sage's example needs and is the same shape, not a second mechanism.
+#
+# **A state means nothing on its own, on purpose.** Nothing in the engine reads
+# these; no state adds a slot, meets a need or moves any number. What a state
+# DOES is for the object files to say, and whether an object should change
+# anything at all is an open question that belongs to the keeper -- see the
+# design note. Building the floor is not the same as answering it.
+#
+# Only PLACED things can have one. An item in your pockets is a bare count in
+# `state["inventory"]`, not a record, so there is nowhere to put it and no way
+# to tell one of three pebbles from another. That is the honest consequence of
+# the storage shape and it is written down as an open question rather than
+# papered over: a thing may have to be put down somewhere before it can be
+# turned on.
+
+
+def placed_things(subject):
+    """Every thing that is ON this subject, oldest first. Always a list.
+
+    A creature carries gifts; a room keeps things. They are the same record in
+    the same shape now, so this is the one call that reads either -- the same
+    favour `measures_on` does for the numbers, and for the same reason: a
+    condition in a file must not have to know which kind of subject it has.
+    """
+    if not isinstance(subject, dict):
+        return []
+    if subject.get("species") is not None:
+        return gifts_of(subject)
+    return things_in(subject)
+
+
+def thing_state(thing):
+    """What this thing IS, as a plain dict. Empty when it has never been set.
+
+    A copy, so a caller reading a state cannot quietly rewrite one. Use
+    set_thing_state / clear_thing_state to change it.
+    """
+    at = (thing or {}).get("state")
+    return dict(at) if isinstance(at, dict) else {}
+
+
+def thing_is(thing, name):
+    """True when `name` is set on this thing to anything truthy.
+
+    The reading half of `has` / `is`. A bare flag reads as True; a named value
+    reads as True as well, because "the pointer has a type" and "the pointer is
+    on" are the same question asked of the same dict.
+    """
+    return bool(thing_state(thing).get(str(name).strip().lower()))
+
+
+def thing_value(thing, name, default=""):
+    """What `name` is set TO on this thing -- 'brass', or True for a bare
+    flag, or `default` when it is not set at all."""
+    at = thing_state(thing).get(str(name).strip().lower())
+    return default if at is None else at
+
+
+def set_thing_state(thing, name, value=True):
+    """Set `name` on this thing. The `set` and `change` of the five words.
+
+    Mutates the record in place and returns it, so a caller that already has
+    the thing does not have to go and find it again. An empty name is ignored
+    rather than storing a state nobody could ever ask about.
+    """
+    key = str(name).strip().lower()
+    if not key or thing is None:
+        return thing
+    thing.setdefault("state", {})[key] = value
+    return thing
+
+
+def clear_thing_state(thing, name):
+    """Unset `name` on this thing. The `clear` of the five words.
+
+    Drops the whole `state` dict once the last one goes, so a thing that has
+    been turned on and off again is byte-identical in the save to one that
+    never was -- a record that accumulates empty scaffolding is how a save
+    file grows to say nothing.
+    """
+    key = str(name).strip().lower()
+    at = (thing or {}).get("state")
+    if not isinstance(at, dict) or key not in at:
+        return thing
+    at.pop(key, None)
+    if not at:
+        thing.pop("state", None)
+    return thing
 
 
 def spot_taken_by(room, relation, holder):
