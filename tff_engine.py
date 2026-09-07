@@ -4211,11 +4211,21 @@ def _consume_collectible(state, section_key, name):
     if not isinstance(section, dict):
         return None
     slot = section.get(name)
-    if not slot or int(slot.get("count", 0)) <= 0:
+    if not slot:
         return None
-    description = slot.get("description", "")
-    slot["count"] = int(slot["count"]) - 1
-    if slot["count"] <= 0:
+    count, description, ones = _slot_parts(slot)
+    if count <= 0 and not ones:
+        return None
+    if count > 0:
+        slot["count"] = count - 1
+    else:
+        # All of them have become themselves, so one of those is spent. Before
+        # 2026-09-07 this refused outright, which would have meant turning your
+        # last one on quietly made it unspendable.
+        slot["ones"].pop(0)
+        if not slot["ones"]:
+            slot.pop("ones", None)
+    if _slot_parts(slot)[0] <= 0 and not _slot_parts(slot)[2]:
         del section[name]
     return {"name": name, "description": description}
 
@@ -7287,20 +7297,192 @@ def sanctuary_entry(cat, now, room=None):
 # and it remembers who it came from. That's the point -- it's the opposite of a
 # meter draining overnight.
 
+# ----- a thing in your pocket is still a thing ---------------------------- #
+# Added 2026-09-07. Sage, correcting a question that had been put to them as a
+# design choice and was really a mistake:
+#
+#     "you can turn lazer pointers on in your pockets, and play with them, and
+#      plus, some stuff can be carried and some can't, or some stuff can be
+#      carried a little and some can only be carried not at all so being in a
+#      place doesn't stop nothin. you can hide a lazer pointer in your pocket
+#      just fine and have it still be on."
+#
+# The pockets were a bare count, so "a carried thing cannot have a state" got
+# mistaken for a fact about the world when it was a fact about a dict. Being
+# somewhere does not stop anything.
+#
+# The fix is not a second storage shape for carried things. It is the rule a
+# stack always meant and nobody had written down: **things stack while they
+# are IDENTICAL.** Six pebbles are interchangeable and a count is exactly
+# right for them. The moment one is different from its neighbours -- it is on,
+# it is brass -- it stops being interchangeable and stands on its own.
+#
+# So a slot holds both: `count` for the plain ones, and `ones` for the ones
+# that have become themselves. A slot with no `ones` is byte-identical in the
+# save to what every park already has, and a thing whose last state is cleared
+# goes back in the pile (see settle_carried) rather than leaving a permanent
+# singleton behind that reads as a different object forever.
+
+
+def _slot_parts(slot):
+    """(count, description, ones) for one inventory slot, in any of the three
+    shapes a park on disk can have it: a bare int, a plain stack, or a stack
+    with individuals. Never returns the live `ones` list."""
+    if isinstance(slot, dict):
+        try:
+            count = int(slot.get("count", 0) or 0)
+        except (TypeError, ValueError):
+            count = 0
+        ones = slot.get("ones")
+        ones = list(ones) if isinstance(ones, list) else []
+        return count, str(slot.get("description", "") or ""), ones
+    try:
+        return int(slot or 0), "", []
+    except (TypeError, ValueError):
+        return 0, "", []
+
+
+def _carried_key(state, name):
+    """(section, the name as STORED) for a giftable thing you are carrying, or
+    (None, None). Matched case-insensitively, because these names arrive from
+    typed lines and the stored key is the park's own spelling."""
+    inv = (state.get("inventory") or {})
+    want = " ".join((name or "").split()).lower()
+    for section in ("objects", "treasures"):
+        for got in (inv.get(section) or {}):
+            if got.lower() == want:
+                return section, got
+    return None, None
+
+
+def _carried_slot(state, name):
+    """(section, slot) for a giftable thing you are carrying, or (None, None)."""
+    section, key = _carried_key(state, name)
+    if section is None:
+        return None, None
+    return section, state["inventory"][section][key]
+
+
+def carried_things(state, name):
+    """The individual ones you are carrying of `name` -- the ones that have
+    become themselves. Always a list, empty when they are all alike."""
+    _section, slot = _carried_slot(state, name)
+    if slot is None:
+        return []
+    return _slot_parts(slot)[2]
+
+
+def carried_total(state, name):
+    """How many of `name` you have altogether: the plain ones in the pile plus
+    the ones that have become themselves. The number a person means."""
+    _section, slot = _carried_slot(state, name)
+    if slot is None:
+        return 0
+    count, _desc, ones = _slot_parts(slot)
+    return count + len(ones)
+
+
+def individuate_carried(state, name, now=None):
+    """Take one of `name` out of the pile and let it be itself.
+
+    Returns (record, None) -- the same record shape a placed thing has, so
+    set_thing_state works on it unchanged -- or (None, reason). This is what
+    `turn on the laser pointer` will need: you cannot turn on a count.
+
+    Takes from the plain pile first, and hands back an existing individual
+    rather than making a second one when the pile is empty -- asking twice
+    must not turn one pointer into two.
+    """
+    section, key = _carried_key(state, name)
+    if section is None:
+        return None, "no_such_item"
+    slot = state["inventory"][section][key]
+    if not isinstance(slot, dict):
+        # A legacy bare-int slot. Grow it into a stack in place, so the rest of
+        # this function has somewhere to put an individual.
+        slot = {"count": _slot_parts(slot)[0], "description": ""}
+        state["inventory"][section][key] = slot
+    count, desc, ones = _slot_parts(slot)
+    if count <= 0 and not ones:
+        return None, "none_left"
+    if count <= 0:
+        return slot["ones"][0], None
+    slot["count"] = count - 1
+    rec = _placed_record(key, desc, "", now)
+    slot.setdefault("ones", []).append(rec)
+    return rec, None
+
+
+def restack_carried(state, name, thing):
+    """Put one individual back in the pile, if it has stopped being different.
+
+    The inverse of individuate_carried and the other half of the rule: a
+    pointer you turned on and off again is an ordinary pointer, and leaving it
+    a permanent singleton would make it read as a different object forever.
+    Returns True when it was merged back.
+    """
+    if thing_state(thing):
+        return False                      # still different from its neighbours
+    _section, slot = _carried_slot(state, name)
+    if not isinstance(slot, dict):
+        return False
+    ones = slot.get("ones")
+    if not isinstance(ones, list) or thing not in ones:
+        return False
+    ones.remove(thing)
+    slot["count"] = _slot_parts(slot)[0] + 1
+    if not ones:
+        slot.pop("ones", None)
+    return True
+
+
+def settle_carried(state):
+    """Put every carried thing that has stopped being different back in its
+    pile. Returns how many were merged.
+
+    The rule applied everywhere at once rather than relying on each caller to
+    remember it. Cheap: it only touches slots that actually have individuals.
+    """
+    merged = 0
+    inv = (state.get("inventory") or {})
+    for section in ("objects", "treasures"):
+        for _name, slot in (inv.get(section) or {}).items():
+            if not isinstance(slot, dict):
+                continue
+            ones = slot.get("ones")
+            if not isinstance(ones, list) or not ones:
+                continue
+            plain = [t for t in ones if not thing_state(t)]
+            if not plain:
+                continue
+            for t in plain:
+                ones.remove(t)
+            slot["count"] = _slot_parts(slot)[0] + len(plain)
+            merged += len(plain)
+            if not ones:
+                slot.pop("ones", None)
+    return merged
+
+
 def giftable_items(state):
     """Every giftable thing in the inventory, as {name: (count, description)}.
     Objects and treasures only: the raw materials (sticks, moss) are what rooms
-    are built from, and handing a creature a pebble isn't a gift."""
+    are built from, and handing a creature a pebble isn't a gift.
+
+    The count is everything you have of that name -- the plain ones in the pile
+    AND the ones that have become themselves. Counting only the pile would mean
+    turning your last pointer on made it vanish from your pockets."""
     inv = state.get("inventory", {}) or {}
     out = {}
     for section in ("objects", "treasures"):
         for name, slot in (inv.get(section) or {}).items():
-            if isinstance(slot, dict):
-                count, desc = int(slot.get("count", 0)), slot.get("description", "")
-            else:
-                count, desc = int(slot or 0), ""
-            if count > 0:
-                out[name] = (count, desc)
+            count, desc, ones = _slot_parts(slot)
+            total = count + len(ones)
+            if total > 0:
+                if not desc:
+                    desc = next((str(o.get("description", "") or "")
+                                 for o in ones if o.get("description")), "")
+                out[name] = (total, desc)
     return out
 
 
@@ -7354,23 +7536,37 @@ def _take_one_from_inventory(state, item_name):
             key = name
             break
     if key is None:
-        return None, None, None, "no_such_item"
+        return None, None, None, "no_such_item", {}
     count, desc = stock[key]
     if count <= 0:
-        return None, None, None, "none_left"
+        return None, None, None, "none_left", {}
     inv = state.setdefault("inventory", {})
     came_from = ""
+    carried_state = {}
     for section in ("objects", "treasures"):
         slot = (inv.get(section) or {}).get(key)
         if slot is None:
             continue
         came_from = section
         if isinstance(slot, dict):
-            slot["count"] = max(0, int(slot.get("count", 0)) - 1)
+            plain = _slot_parts(slot)[0]
+            if plain > 0:
+                slot["count"] = plain - 1
+            else:
+                # Every one you have has become itself, so one of THOSE is
+                # what leaves -- and it takes what it is with it. Giving
+                # someone a pointer that is on should hand them a pointer
+                # that is on, not a fresh one that has forgotten.
+                ones = slot.get("ones") or []
+                if ones:
+                    leaving = ones.pop(0)
+                    carried_state = thing_state(leaving)
+                    if not ones:
+                        slot.pop("ones", None)
         else:
             inv[section][key] = max(0, int(slot or 0) - 1)
         break
-    return key, desc, came_from, None
+    return key, desc, came_from, None, carried_state
 
 
 def _placed_record(key, description, keeper, now, section=""):
@@ -7399,10 +7595,12 @@ def give_item(state, item_name, cat, keeper="", now=None):
     short machine-readable string ('no_such_item' / 'none_left') the caller
     turns into words. Decrements the stack; records the gift on the creature
     with who gave it, so the park can always say where it came from."""
-    key, desc, _section, err = _take_one_from_inventory(state, item_name)
+    key, desc, _section, err, was = _take_one_from_inventory(state, item_name)
     if err:
         return None, err
     gift = _placed_record(key, desc, keeper, now)
+    if was:
+        gift["state"] = dict(was)
     cat.setdefault("gifts", []).append(gift)
     # A gift is the strongest thing you can do for a bond, and unlike care it
     # never fades: they know it came from you, and they always will.
@@ -7452,10 +7650,12 @@ def keep_item(state, item_name, room, keeper="", now=None,
 
     The section the item came from is recorded on the thing, so `unkeep_item`
     can put it back where it belongs rather than guessing."""
-    key, desc, came_from, err = _take_one_from_inventory(state, item_name)
+    key, desc, came_from, err, was = _take_one_from_inventory(state, item_name)
     if err:
         return None, err
     thing = _placed_record(key, desc, keeper, now, section=came_from)
+    if was:
+        thing["state"] = dict(was)
     # WHERE it is, if anywhere in particular. `relation` is one of the small
     # closed set the game reasons about; `holder` is the thing it is on/in/
     # under. `as_typed` is what the player actually wrote -- "slightly behind
@@ -7641,13 +7841,21 @@ def unkeep_item(state, item_name, room):
     inv = state.setdefault("inventory", {})
     bucket = inv.setdefault(section, {})
     slot = bucket.get(hit["item"])
-    if isinstance(slot, dict):
-        slot["count"] = int(slot.get("count", 0)) + 1
-    elif slot is None:
-        bucket[hit["item"]] = {"count": 1,
-                               "description": hit.get("description", "")}
+    if not isinstance(slot, dict):
+        slot = {"count": _slot_parts(slot)[0] if slot is not None else 0,
+                "description": hit.get("description", "")}
+        bucket[hit["item"]] = slot
+    if thing_state(hit):
+        # It is still itself, so it goes back in your pocket still itself --
+        # a pointer you picked up off the shelf is the pointer that was on.
+        # The record travels whole rather than dissolving into the pile, which
+        # is the same rule in the other direction (see settle_carried).
+        back = _placed_record(hit["item"], hit.get("description", ""), "",
+                              hit.get("at"))
+        back["state"] = thing_state(hit)
+        slot.setdefault("ones", []).append(back)
     else:
-        bucket[hit["item"]] = int(slot or 0) + 1
+        slot["count"] = _slot_parts(slot)[0] + 1
     return hit, None
 
 
@@ -7672,12 +7880,23 @@ def _migrate_collectibles(raw):
             if not isinstance(entry, dict):
                 continue
             count = max(0, int(entry.get("count", 0)))
-            if count == 0:
+            # The ones that have become themselves -- a pointer that is on --
+            # are carried through, and they COUNT. This function rebuilds every
+            # slot from scratch on the way in, so anything not named here is
+            # dropped in silence: before 2026-09-07 that would have meant a
+            # thing you turned on was gone by morning, which is worse than
+            # never having been able to turn it on.
+            ones = entry.get("ones")
+            ones = [o for o in ones if isinstance(o, dict)] if isinstance(ones, list) else []
+            if count == 0 and not ones:
                 continue
-            out[name] = {
+            slot = {
                 "count": count,
                 "description": str(entry.get("description", "")),
             }
+            if ones:
+                slot["ones"] = ones
+            out[name] = slot
         return out
     if isinstance(raw, list):
         out = {}
