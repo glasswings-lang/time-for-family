@@ -1964,7 +1964,21 @@ NEED_FIELD_WORDS = {
 }
 
 
+# The labels down the left of a moments.txt. A moment is the one feature whose
+# whole point is that a non-coder can write a rule, so shipping its own
+# vocabulary locked in Python would be the exact trap it exists to escape --
+# vocab_surfacing_smoke caught them hard-coded on the first run, the same way
+# it caught NEED_FIELD_WORDS. A park playing in another language turns these
+# off and writes its own, and its moments.txt reads in that language.
+MOMENT_FIELD_WORDS = {
+    "when": ("when", "if", "whenever"),
+    "say": ("say", "says", "then say"),
+    "say_many": ("say many", "say for many", "when several"),
+}
+
 _FIELD_SETS = {
+    "moment": ("moment_fields.txt", MOMENT_FIELD_WORDS,
+               "a moment", "when: sunning is full"),
     "critter": ("critter_fields.txt", CRITTER_FIELD_WORDS,
                 "a critter", "edit the cat's colours"),
     "room": ("room_fields.txt", ROOM_FIELD_WORDS,

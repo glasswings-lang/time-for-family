@@ -144,7 +144,7 @@ def block_key(name):
     return re.sub(r"[^a-z0-9_]+", "_", (name or "").lower()).strip("_")
 
 
-def read_blocks(text, fields=None):
+def read_blocks(text, fields=None, repeatable=()):
     """Read a rule file into Blocks. `fields` maps a typed label to a field
     name, e.g. {"you say": "verb_present", "runs out after": "decay"}.
 
@@ -169,6 +169,19 @@ def read_blocks(text, fields=None):
     Strict in the one way that matters: nothing here invents a value. A block
     with no usable lines still comes back, with empty `lines`, because only the
     caller knows whether that is fatal for its kind of rule.
+
+    `repeatable` names the fields a person may write MORE THAN ONCE, and those
+    come back as a list instead of a string. Added 2026-09-07 for moments,
+    where two `when` lines mean both must hold -- Sage's rule that a joining
+    word belongs in Python and never in a content file:
+
+        when: sunning is full
+        when: someone they know is here
+
+    Without it the second line would silently overwrite the first, which is
+    the worst shape a file format can have: you write the rule you meant, the
+    park reads half of it, and nothing tells you. Every other caller passes
+    nothing and is completely unaffected.
     """
     out = []
     block, start = [], 0
@@ -196,7 +209,10 @@ def read_blocks(text, fields=None):
                 continue
             if not value:
                 continue
-            got[field] = value
+            if field in repeatable:
+                got.setdefault(field, []).append(value)
+            else:
+                got[field] = value
         out.append(Block(name, got, unknown, lines[0][0]))
 
     for n, line in enumerate((text or "").splitlines(), 1):

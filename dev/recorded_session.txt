@@ -252,7 +252,7 @@ Care meters, by kind of room:
   - Outdoor rooms: Food, Water, Shelter
 
 > check my rules
-I read 14 of your rule files and they all look right to me.
+I read 15 of your rule files and they all look right to me.
 
 > look meaters
 I couldn't find a meter called 'meaters'. Did you mean meters? Say yes, or name the one you mean.

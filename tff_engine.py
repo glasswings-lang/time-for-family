@@ -1775,6 +1775,71 @@ def top_up_shipped_text():
     return changed
 
 
+MOMENTS_SEED = """\
+# Moments -- things the park notices and says.
+#
+# This file is YOURS. Everything below is switched off (every line starts with
+# a #) so your park says nothing new until you want it to. Delete the # from
+# the start of a block's lines to turn that moment on, or write your own.
+#
+# A moment looks like this:
+#
+#     Sunbathing
+#     when: sunning is full
+#     say: [name] is stretched out in the warm, entirely done with the day.
+#
+# A name on its own line, then the lines under it. Leave a blank line between
+# moments.
+#
+# HOW IT SPEAKS. The park says your line the moment it BECOMES true, and then
+# stays quiet about it. If it stops being true it can be said again later. You
+# never have to write "only once an hour" or any other number -- that is the
+# park's job, not yours.
+#
+# TWO WHEN LINES MEAN BOTH. There is no "and" in this file. If you want two
+# things to be true, write two lines.
+#
+# WHAT YOU CAN ASK ABOUT. Say 'look at' one of your animals to see what it has
+# -- every one of those is askable here, in the words your park uses:
+#
+#     when: sunning is full            a need, at a level
+#     when: how close is beloved       your bond with them
+#     when: age is elder               their life stage
+#     when: food is low                a meter in the room they are in
+#     when: the cozy basket is on      a thing, and what it is
+#     when: someone they know is here  a partner, friend, parent, child
+#                                      or sibling in the room with them
+#
+# If you write a level that doesn't exist, say 'check my rules' and the park
+# will tell you which ones it does have.
+#
+# WHEN SEVERAL ANIMALS DO THE SAME THING AT ONCE the park says ONE line, not
+# one each. Write a 'say many' line and use [names] for it, or the park will
+# join the names into your ordinary line, which works but may read oddly.
+#
+# Save the file and the park picks it up -- no restart needed.
+
+
+# Sunbathing
+# when: sunning is full
+# say: [name] is stretched out in the warm, entirely done with the day.
+# say many: [names] are all stretched out in the warm.
+
+
+# Together
+# when: someone they know is here
+# when: how close is beloved
+# say: [name] settles in beside someone they love.
+# say many: [names] are settled in together.
+
+
+# The long sleep of the old
+# when: age is elder
+# when: sunning is full
+# say: [name] sleeps in the warm the way only the old know how to.
+"""
+
+
 def ensure_text_assets():
     TEXT_DIR.mkdir(parents=True, exist_ok=True)
     _migrate_flat_text_files()
@@ -1792,6 +1857,18 @@ def ensure_text_assets():
         path = TEXT_DIR / fname
         if not path.exists():
             _write_default_file(path, _resolve_text_file_header(fname), defaults)
+
+    # moments.txt is block-shaped rather than one-per-line, so it gets written
+    # whole rather than through _write_default_file. Every example in it ships
+    # COMMENTED OUT on purpose: an existing park must not start saying new
+    # things because it updated. Same rule closeness.txt follows -- nobody's
+    # park changes until they write in it.
+    moments_file = _moments_path()
+    if not moments_file.exists():
+        try:
+            moments_file.write_text(MOMENTS_SEED, encoding="utf-8")
+        except OSError:                     # pragma: no cover
+            pass
 
     _backfill_recipe_commons()
 
@@ -5980,6 +6057,372 @@ def forget_marks(subject, name=""):
         if clear_mark(subject, got, key):
             gone += 1
     return gone
+
+
+# ===== Moments: a rule the keeper can write =====
+#
+# Added 2026-09-07. The thing the last three floors were for. A moment is a
+# block in a text file that pairs a WHEN with a SAY:
+#
+#     Sunbathing
+#     when: sunning is full
+#     say: [name] is stretched out in the warm, entirely done with the day.
+#
+# Two `when` lines mean both must hold. There is no "and" in the file and
+# there never will be -- Sage's rule, and the one that unstuck this whole arc:
+#
+#     "'And' is too a connecting, specifying word. It lives *in* Python."
+#
+# The joining is the engine's job. A person writes the second line.
+#
+# WHAT A `when` CAN ASK, and each of these is a promise to keep:
+#
+#   <measure> is <rung>     any of the park's moving numbers, on the creature
+#                           or on the room they are standing in -- a need, a
+#                           bond, a life stage, a room's meter. `measure_on`
+#                           answers all of them the same way, which is exactly
+#                           why it was built first.
+#   <thing> is <state>      a thing they have been given, a thing in the room,
+#                           or a thing in your pockets. "the laser pointer is
+#                           on". Being somewhere does not stop anything.
+#   someone they know is here
+#                           a partner, friend, parent, child or sibling in the
+#                           room with them.
+#
+# WHEN IT SPEAKS, and this is the part nobody should have to think about: on
+# the tick the whole `when` first becomes true, and not again while it stays
+# true. If it stops being true it can speak afresh later. That is `speak_once`
+# and it means a moments file has no rate limit to write and no number to keep
+# in step with a need's decay.
+#
+# IF SEVERAL CREATURES FIRE THE SAME MOMENT IN ONE CHECK, IT IS ONE LINE.
+# CLAUDE.md requires it and NVDA's queue is the reason: per-creature
+# announcements at scale freeze the screen reader. `say many:` is how a person
+# writes that line themselves; without one the park joins the names into the
+# single line rather than saying it twice, which never floods and may read a
+# little oddly -- and the fix for the oddness is a line in their own file.
+#
+# THE ENGINE HAS NO OPINION ABOUT WHAT A MOMENT SAYS. Sage, on whether the
+# mechanism should be limited so that cruelty cannot be written:
+#
+#     "opening the door to punishment is something to worry about on the
+#      design side; the game itself, the engin, is neutral there"
+#
+# So there is no allow-list of nice conditions here. What the engine refuses
+# is what would BREAK a park, which is a different category and not about
+# values -- see MOMENTS_MAX_LINES.
+
+def _moment_line_fields():
+    """{the words down the left of a moments.txt: the field they fill}.
+
+    From park_words/moment_fields.txt, so the labels in the file are the
+    keeper's like every other word. A moment is the one feature whose whole
+    point is that a non-coder can write a rule -- shipping its own vocabulary
+    locked in Python would be the exact trap it exists to escape, and
+    vocab_surfacing_smoke caught it hard-coded on the first run, exactly as it
+    once caught the needs file's labels.
+    """
+    try:
+        import tff_vocab
+        typed, _labels = tff_vocab.field_words(TEXT_DIR / "park_words", "moment")
+        return typed
+    except Exception:                       # pragma: no cover
+        import tff_vocab
+        return {w: k for k, ws in tff_vocab.MOMENT_FIELD_WORDS.items()
+                for w in ws}
+
+# How many moment lines one check may produce, however many moments are in the
+# file. Not a taste judgement: a hundred lines arriving at once is the NVDA
+# flooding cascade, the same one that made per-chunk AppendText unusable. Well
+# above any believable park and far below the number that hurts.
+MOMENTS_MAX_LINES = 12
+
+_MOMENTS_CACHE = {}
+
+
+def _moments_path():
+    return TEXT_DIR / "moments.txt"
+
+
+def read_moments(text):
+    """Parse a moments file into [{name, when: [...], say, say_many}].
+
+    A block with no `say` is dropped -- a moment that cannot speak is not a
+    moment, and keeping it would mean a silent no-op in a file whose whole
+    point is that you can see what it does. A block with no `when` is kept
+    and treated as always true, because "say this whenever you look" is a
+    reasonable thing to want and refusing it would be inventing a rule.
+    """
+    out = []
+    for block in tff_rules.read_blocks(text, _moment_line_fields(),
+                                       repeatable={"when"}):
+        say = (block.lines.get("say") or "").strip()
+        if not say:
+            continue
+        whens = block.lines.get("when") or []
+        if isinstance(whens, str):
+            whens = [whens]
+        out.append({
+            "name": block.name,
+            "when": [w.strip() for w in whens if w.strip()],
+            "say": say,
+            "say_many": (block.lines.get("say_many") or "").strip(),
+            "line_no": block.line_no,
+        })
+    return out
+
+
+def moments():
+    """Every moment the park knows, from the keeper's own moments.txt.
+    Cached on the file's mtime, like every other rule file."""
+    path = _moments_path()
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        _MOMENTS_CACHE.clear()
+        return []
+    got = _MOMENTS_CACHE.get("all")
+    if got and got[0] == stamp:
+        return got[1]
+    try:
+        parsed = read_moments(path.read_text(encoding="utf-8"))
+    except OSError:
+        parsed = []
+    _MOMENTS_CACHE["all"] = (stamp, parsed)
+    return parsed
+
+
+# ----- reading one `when` ------------------------------------------------- #
+
+def _split_is(text):
+    """'sunning is full' -> ('sunning', 'full'). The one shape a condition has.
+
+    Splits on the LAST ' is ', so a thing whose name contains the word -- "the
+    bell that is cracked is on" -- still reads. Names in this park really do
+    contain their own small words ('bell on a string'), which is why nothing
+    here guesses from words alone.
+    """
+    low = " ".join((text or "").split())
+    cut = low.lower().rfind(" is ")
+    if cut < 0:
+        return "", ""
+    return low[:cut].strip(), low[cut + 4:].strip()
+
+
+def _strip_article(name):
+    words = (name or "").split()
+    while words and words[0].lower() in ("the", "a", "an", "their", "its"):
+        words = words[1:]
+    return " ".join(words)
+
+
+def _things_around(state, cat, room):
+    """Every thing this creature could be said to have near them: their own
+    gifts, what is kept in their room, and what is in your pockets. Being
+    somewhere does not stop anything, so pockets count."""
+    found = list(placed_things(cat))
+    if room is not None:
+        found += placed_things(room)
+    inv = (state or {}).get("inventory") or {}
+    for section in ("objects", "treasures"):
+        for _name, slot in (inv.get(section) or {}).items():
+            found += _slot_parts(slot)[2]
+    return found
+
+
+def condition_holds(text, state, cat, room, keeper=""):
+    """Does this one `when` line hold? Returns (True/False, problem).
+
+    `problem` is a plain sentence when the line could not be understood at
+    all, so `check my rules` can say which line and what it might have meant.
+    A condition that is merely FALSE is not a problem -- that is the normal
+    case and the whole point.
+
+    Precedence, stated once here rather than guessed at each call site: a
+    MEASURE first, then a THING, then the fixed phrases. Measures win because
+    they are the park's own vocabulary and a person naming one means it; a
+    thing has to be somewhere before it can be asked about, so a name that is
+    both is far more likely to be the measure.
+    """
+    said = " ".join((text or "").split())
+    if not said:
+        return False, ""
+    low = said.lower()
+
+    if low in ("someone they know is here", "someone they know is with them"):
+        return bool(has_company(cat, room)), ""
+
+    left, right = _split_is(said)
+    if not left or not right:
+        return False, (
+            "I couldn't read '%s'. A when line looks like "
+            "'sunning is full'." % said)
+
+    bare = _strip_article(left)
+    want = right.lower()
+
+    # 1. a measure, on the creature or on the room they are standing in
+    for subject in (cat, room):
+        if subject is None:
+            continue
+        m = measure_on(subject, bare, keeper=keeper)
+        if m is None:
+            continue
+        rungs = ladder_rungs(m["ladder"])
+        match = _rung_named(want, rungs)
+        if match is None:
+            return False, (
+                "'%s' can be %s -- not '%s'."
+                % (bare, _or_words([_rung_label(r) for r in rungs]), right))
+        return m["rung"] == match, ""
+
+    # 2. a thing, wherever it is
+    for thing in _things_around(state, cat, room):
+        if (thing.get("item") or "").lower() != bare.lower():
+            continue
+        return thing_is(thing, want), ""
+
+    # 3. a thing the park KNOWS but that is not here right now. Not a problem:
+    # the rule is fine and simply is not true at the moment, which is the whole
+    # normal case. Reporting it would tell somebody a working rule was broken
+    # -- and a moment about a laser pointer is written BEFORE the pointer is
+    # dug up, so this would have called every new rule an error.
+    if a_giftable_kind(bare):
+        return False, ""
+
+    return False, (
+        "I don't know anything called '%s'. It could be one of %s."
+        % (bare, _or_words(sorted(set(measure_names(cat, keeper=keeper))))))
+
+
+def _rung_label(rung):
+    """A rung key as a person would recognise it. The need ladders' keys are
+    phrases like 'call a full one', which is right in a needs file and wrong
+    in a complaint about a when line."""
+    got = str(rung or "")
+    for lead in ("call a ", "call an ", "call one "):
+        if got.startswith(lead):
+            got = got[len(lead):]
+            break
+    if got.endswith(" one"):
+        got = got[:-4]
+    return got.strip() or str(rung or "")
+
+
+def _rung_named(want, rungs):
+    """Which rung key the player meant, or None. Matched on the friendly label
+    as well as the key, so 'full' finds 'call a full one'."""
+    want = " ".join((want or "").split()).lower()
+    for rung in rungs:
+        if str(rung).lower() == want or _rung_label(rung).lower() == want:
+            return rung
+    return None
+
+
+def _or_words(words):
+    words = [w for w in words if w]
+    if not words:
+        return "nothing yet"
+    if len(words) == 1:
+        return "'%s'" % words[0]
+    return ", ".join("'%s'" % w for w in words[:-1]) + " or '%s'" % words[-1]
+
+
+def moment_problems(state=None):
+    """Every moment line the park could not use, as plain sentences.
+
+    Checked against a real creature where there is one, because a condition
+    naming a need only resolves against a species that HAS it -- reporting
+    against nothing would call every line broken.
+    """
+    found = []
+    cat = room = None
+    for r in (state or {}).get("rooms", []):
+        for c in r.get("creatures", []):
+            cat, room = c, r
+            break
+        if cat:
+            break
+    if cat is None:
+        for c in (state or {}).get("village", []):
+            cat = c
+            break
+    if cat is None:
+        return found
+    for moment in moments():
+        for line in moment["when"]:
+            _held, problem = condition_holds(line, state, cat, room)
+            if problem:
+                found.append("%s: %s" % (moment["name"], problem))
+    return found
+
+
+# ----- firing them -------------------------------------------------------- #
+
+def moments_pass(state, keeper=""):
+    """Every moment that has just BECOME true, as finished lines.
+
+    One line per moment however many creatures it fired for, because
+    per-creature announcements at scale freeze NVDA. Capped at
+    MOMENTS_MAX_LINES for the same reason -- that cap is about not breaking a
+    park, not about what a moment is allowed to say.
+    """
+    all_moments = moments()
+    if not all_moments:
+        return []
+    lines = []
+    for moment in all_moments:
+        fired = []
+        for room in state.get("rooms", []):
+            for cat in room.get("creatures", []):
+                if _moment_fires(moment, state, cat, room, keeper):
+                    fired.append(cat.get("name", "one"))
+        for cat in state.get("village", []):
+            if _moment_fires(moment, state, cat, None, keeper):
+                fired.append(cat.get("name", "one"))
+        if not fired:
+            continue
+        lines.append(_moment_line(moment, fired))
+        if len(lines) >= MOMENTS_MAX_LINES:
+            break
+    return [l for l in lines if l]
+
+
+def _moment_fires(moment, state, cat, room, keeper):
+    """Whether this moment speaks about this creature on this tick. Holding
+    the mark is the whole of the rate limiting, and it is why a moments file
+    has no number in it."""
+    holds = True
+    for line in moment["when"]:
+        ok, problem = condition_holds(line, state, cat, room, keeper=keeper)
+        if problem or not ok:
+            holds = False
+            break
+    return speak_once(cat, "moment: " + moment["name"].lower(), holds)
+
+
+def _moment_line(moment, names):
+    """The finished sentence. `say many` when the keeper wrote one, otherwise
+    their single line with the names joined into it -- which never floods, and
+    reads a little oddly for several, and the fix for that is a line in their
+    own file rather than a maintainer's guess at grammar."""
+    if len(names) == 1:
+        return moment["say"].replace("[name]", names[0]).replace(
+            "[names]", names[0])
+    joined = _join_names(names)
+    if moment["say_many"]:
+        return moment["say_many"].replace("[names]", joined).replace(
+            "[name]", joined)
+    return moment["say"].replace("[name]", joined).replace("[names]", joined)
+
+
+def _join_names(names):
+    names = [n for n in names if n]
+    if len(names) > 4:
+        return ", ".join(names[:4]) + " and %d others" % (len(names) - 4)
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def life_stage_transitions_pass(state):

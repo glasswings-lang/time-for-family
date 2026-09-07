@@ -654,6 +654,15 @@ def _park_news(state, pop):
         lines.extend(_need_feed_lines(state) or [])
     except Exception:                       # pragma: no cover
         pass
+    # The keeper's own moments, from moments.txt. Last of the feed lines on
+    # purpose: everything above is the park telling you something you may need
+    # to act on, and a moment is the park being alive at you. Wrapped like its
+    # neighbours so a moments file that somehow breaks costs you a line of
+    # flavour and never a turn.
+    try:
+        lines.extend(tff_engine.moments_pass(state) or [])
+    except Exception:                       # pragma: no cover
+        pass
     # Elder production: computed, and its own docstring says it exists "so
     # the caller can build a single aggregated announcement" -- but no
     # caller ever did, live or hosted (tff_server.py's heartbeat computes

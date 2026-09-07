@@ -201,6 +201,7 @@ SURFACED = {
     "tff_vocab.py:CRITTER_FIELD_WORDS": "park_words/critter_fields.txt (typed words AND printed labels)",
     "tff_vocab.py:IRREGULAR_PAST": "park_words/past_tense.txt (the action words that aren't just +ed)",
     "tff_vocab.py:NEED_FIELD_WORDS": "park_words/needs_fields.txt (the labels down the left of a species' needs.txt)",
+    "tff_vocab.py:MOMENT_FIELD_WORDS": "park_words/moment_fields.txt (the labels down the left of moments.txt -- when / say / say many)",
     "tff_vocab.py:ROOM_FIELD_WORDS": "park_words/room_fields.txt (typed words AND printed labels)",
     # --- text/, the content pools the game prints ---
     "tff_engine.py:DEFAULT_ITEMS_COMMON": "text/items_common.txt",
@@ -320,6 +321,11 @@ INTERNAL = {
                               "here-swap doesn't add a second one -- a grammar "
                               "frame like _KIND_MARKERS, not player vocabulary",
     "tff_vocab.py:UNIT_SECONDS": "how long a second/minute/hour/day IS -- a rule",
+    "tff_engine.py:a|an|its": "articles peeled off the front of a `when` line "
+                              "('the laser pointer is on'). A grammar FRAME "
+                              "like _LIVING_FRONT / _KIND_MARKERS -- noise-vs-"
+                              "name is positional, so it belongs to the "
+                              "parser and not to a word list somebody edits",
     "tff_engine.py:BOND_TIERS": "thresholds + stable tier KEYS; the words the "
                                 "player hears are in park_words/how_close.txt",
     "tff_engine.py:LIFE_STAGES": "stable rung KEYS for the age measure, the "

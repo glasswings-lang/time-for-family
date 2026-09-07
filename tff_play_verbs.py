@@ -404,6 +404,18 @@ def check_rules(save_path, phrase="", who=""):
                               where=_say("check_rules_family_file", "family"),
                               what=p.message, fix=p.suggestion).strip())
 
+    # And the keeper's own moments -- the one rule file where a mistake is
+    # invisible without this, because a moment that cannot be read simply
+    # never fires and looks exactly like one whose condition is not true yet.
+    moments_file = tff_engine._moments_path()
+    if moments_file.exists():
+        checked += 1
+        for problem in tff_engine.moment_problems(state):
+            bad.add("moments")
+            lines.append(_say("check_rules_problem", "{where}: {what} {fix}",
+                              where=_say("check_rules_moments_file", "moments"),
+                              what=problem, fix="").strip())
+
     _save(state)
     if not bad:
         return _say("check_rules_all_well",

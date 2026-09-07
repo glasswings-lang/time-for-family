@@ -92,6 +92,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "check_rules_bad_handle":
         "I can't take '{word}' off an animal. Try: {words}.",
     "check_rules_family_file": "family",
+    "check_rules_moments_file": "moments",
     # The three rungs for PETTING. Every other need writes its own words
     # in its species' needs.txt; petting is synthesised for every species,
     # so its words live here where one edit reaches the whole park. The
@@ -2815,6 +2816,8 @@ _ANNOUNCEMENT_DOCS = {
     "check_rules_family_file":
         "what to call park_words/family.txt when naming it in a "
         "complaint",
+    "check_rules_moments_file":
+        "what to call moments.txt when naming it in a complaint",
     "need_affection_label":
         "what the petting need is CALLED in a creature's detail view. "
         "{action} = the species' own care_action_label (Pet, Mist, Visit, "
