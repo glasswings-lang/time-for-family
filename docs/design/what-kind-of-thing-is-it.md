@@ -106,8 +106,12 @@ record is a one-line addition, not a subsystem. A pointer that is on is a
 record with a flag set.
 
 The harder half is that an item in your pockets is a bare count, so a laser
-pointer you have not put down anywhere cannot be on or off at all. That is a
-design question, not a bug — see the open questions.
+pointer you have not put down anywhere has nowhere to be on. **That was put to
+Sage as a design question and the answer came back that the question was
+wrong** — see the open questions below. A pointer in your pocket can be on;
+the count is a fact about a dict, not about the world. What the pockets
+actually need is the rule a stack always meant: **things stack while they are
+identical, and a thing that has become different stands on its own.**
 
 ### 3. A place
 
@@ -201,10 +205,38 @@ real safety net and it is the reason to take them in this order.
 
 ## Open, and genuinely the keeper's
 
-- **Can an item be on or off while it's in your pockets**, or does a thing
-  have to be put down somewhere before it can have a state? Putting it down
-  first is simpler and reads more like a real object. It also means "play with
-  cinders with the laser pointer" needs the pointer to live in a room.
+- ~~**Can an item be on or off while it's in your pockets?**~~ **ANSWERED by
+  Sage, 2026-09-07, and the answer corrects the question.** Yes, obviously:
+
+  > "you can turn lazer pointers on in your pockets, and play with them, and
+  > plus, some stuff can be carried and some can't, or some stuff can be
+  > carried a little and some can only be carried not at all so being in a
+  > place doesn't stop nothin. you can hide a lazer pointer in your pocket
+  > just fine and have it still be on."
+
+  The question was wrong, and it was wrong in the way this whole document
+  exists to catch: **it let the STORAGE shape decide what a thing is allowed
+  to be.** Pockets are a bare count today, so "a carried thing cannot have a
+  state" got mistaken for a fact about the world instead of a fact about a
+  dict. Being somewhere does not stop anything.
+
+  Two consequences, and neither is a new mechanism:
+
+  1. **Stacking is for things that are identical.** Six pebbles are
+     interchangeable and a count is the right shape for them. The moment a
+     thing is different from its neighbours -- it is on, it is brass -- it
+     stops being interchangeable and stands on its own as a record. That is
+     not a special case for pockets; it is what a stack always meant.
+  2. **How carriable a thing is, is a DIAL ON THE THING** -- fully, awkwardly,
+     not at all -- and so it goes in the object's own file with everything
+     else about it. Not a rule about places. Places do not own it.
+
+  And the reason it matters, which is the part worth not flattening: a pointer
+  that is on **in your pocket** can still make noises and throw light on the
+  walls, *"and those could be critters."* An object's effect reaching out and
+  making something is downstream of everything here -- do not design it yet --
+  but it is the direction, and a model where a thing has to be set down before
+  it can do anything would have quietly ruled it out.
 - **Should a `when` ever change anything, or only ever speak?** Still open
   from `what-a-file-can-say.md`. The object engine assumes yes — `do: set on`
   is a change. Speaking only is safe by construction; changing is where the
