@@ -135,6 +135,14 @@ For a session working on the code:
   missing producer is not the same as a missing feature, and a park started on
   a scratch save file is NOT a sandbox — `user_data/types/` and
   `user_data/text/` are shared with the keeper's real park.
+- **`animals-that-came-from-somewhere-else.md`** — lifesim grows creatures and
+  `lifesim/to_tff.py` carries them in. **`breistinn` and `labrithou` are in this
+  repo untracked and are why `one_reader_smoke` and `recorded_session_smoke`
+  fail** unless their four files are moved aside. The writing that arrives is
+  good; the NEEDS are dropped silently (prose where a structure was wanted), so
+  the animal lands with nothing to tend — which is the whole of "they're
+  boring". The fix is Sage's: the generator should answer the game's own
+  twenty-two walkthrough questions rather than writing files round the back.
 - **`one-idea-of-a-thing.md`** — **read before adding ANY new kind of thing to
   the engine.** The standard, in Sage's words: *"the engin needs not to insist
   what's possible"*. TFF has a fixed list of nouns (animal / room / object) and
