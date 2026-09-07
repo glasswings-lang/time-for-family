@@ -439,6 +439,19 @@ def give(save_path, item_phrase, creature_phrase, who=""):
     # Which thing? Exact first, then a forgiving partial, then ask.
     key = _resolve_gift_item(item_phrase, stock)   # raises _DidYouMean / _Ambiguous
     if key is None:
+        # A thing the park HAS, that you have none of, is a different answer
+        # from a thing the park has never heard of -- and until now it got the
+        # second one, under a list of the twenty-odd things nobody asked
+        # about. `give_none_left` was registered and wired and had never once
+        # been said, because the branch it hung off could not be reached.
+        # Asked of the item POOLS, not of your history: the park does not need
+        # to remember that you once had a shell for "you've none left" to be
+        # true, and making it remember would mean changing what three separate
+        # places do when a count hits zero.
+        ran_out = tff_engine.a_giftable_kind(item_phrase)
+        if ran_out:
+            return _say("give_none_left",
+                        "You've no {thing} left to give.", thing=ran_out)
         return _say("give_no_such_thing",
                     "You haven't got {thing} to give. You have: {things}.",
                     thing=item_phrase, things=_join_readable(sorted(stock)))
@@ -581,6 +594,13 @@ def keep(save_path, rest, who=""):
                         "toy mouse in the nook. Say 'things' to see what you "
                         "have.")
         if _resolve_gift_item(item_phrase, stock) is None:
+            # The same answer the give door gives, because they are the same
+            # question -- CLAUDE.md's symmetry rule applied to a refusal.
+            ran_out = tff_engine.a_giftable_kind(item_phrase)
+            if ran_out:
+                return _say("keep_none_left",
+                            "You've no {thing} left to put down.",
+                            thing=ran_out)
             return _say("keep_no_such_thing",
                         "You haven't got {thing} to put down. You have: "
                         "{things}.", thing=item_phrase,

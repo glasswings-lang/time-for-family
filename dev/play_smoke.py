@@ -1673,6 +1673,37 @@ def main():
         r = fy("give a spaceship to Pal1")
         check("haven't got" in r.lower(),
               "giving something you don't have says so kindly", r[:80])
+
+        # --- run out of a thing vs never have had one ----------------------
+        # Two different answers, and the park could only give the second.
+        # `give_none_left` ("You've no {thing} left to give.") was registered,
+        # documented and wired to a branch nothing could reach: giftable_items
+        # drops a stack the moment it hits zero, so the last one you gave away
+        # came back as *no such thing*, under a list of the twenty-odd things
+        # nobody asked about -- a whole screenful, read aloud, for a one-word
+        # question. Found 2026-09-06 while merging the give and keep doors.
+        # `a_giftable_kind` asks the item POOLS, not your history, so the park
+        # needs no new memory to say the kinder sentence.
+        _all = tff_engine.giftable_items(tff_play._load(fy_save))
+        _one = next((n for n in sorted(_all) if tff_engine.a_giftable_kind(n)),
+                    "")
+        check(bool(_one), "there is a real shipped thing to run out of", _one)
+        if _one:
+            for _ in range(int(_all[_one][0])):
+                fy(f"give the {_one} to Pal1")
+            r = fy(f"give the {_one} to Pal1")
+            check("left to give" in r.lower() and _one in r.lower()
+                  and "you have:" not in r.lower(),
+                  "running out of a thing says you have none LEFT -- and does "
+                  "not read out the whole of your pockets", r[:120])
+            r2 = fy(f"keep the {_one} in Nook")
+            check("left to put down" in r2.lower() and _one in r2.lower(),
+                  "and the keep door answers the same way -- add and remove "
+                  "stay symmetric", r2[:120])
+            r3 = fy("give a spaceship to Pal1")
+            check("haven't got" in r3.lower() and "you have:" in r3.lower(),
+                  "while a thing the park has never heard of STILL lists what "
+                  "you do have, which is where that list helps", r3[:120])
         r = fy("give")
         check("give <thing>" in r.lower() or "say:" in r.lower(),
               "a bare 'give' explains the shape instead of erroring", r[:80])

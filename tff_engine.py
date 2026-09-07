@@ -7304,6 +7304,35 @@ def giftable_items(state):
     return out
 
 
+def a_giftable_kind(name):
+    """The park's own name for a giftable thing called `name`, or "".
+
+    Whether a shell is A THING IN THIS PARK, asked separately from whether you
+    have one. Those are two different questions and the park could only ask
+    the second, which is why `give_none_left` -- "You've no {thing} left to
+    give." -- had been registered, documented and wired to a branch that
+    nothing could reach: `giftable_items` drops a stack the moment it hits
+    zero, so the last shell you gave away came back as *no such thing*, under
+    a list of the twenty-two things you did not ask about.
+
+    Deliberately reads the item POOLS (objects.txt / treasures.txt), not your
+    history. The park does not need to remember that you once had a shell for
+    "you've none left" to be both true and the kinder sentence -- and making
+    it remember would have meant changing what three separate places do when
+    a count reaches zero, which is a bigger and more surprising change than
+    the reply is worth.
+    """
+    want = " ".join((name or "").split()).lower()
+    if not want:
+        return ""
+    for pool in (OBJECTS, TREASURES):
+        for entry in pool:
+            got = (entry or {}).get("name", "")
+            if got.lower() == want:
+                return got
+    return ""
+
+
 def gifts_of(cat):
     """The gifts this creature has been given, oldest first. Always a list."""
     g = cat.get("gifts")

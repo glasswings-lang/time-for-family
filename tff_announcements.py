@@ -705,6 +705,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "what turns up.",
     "keep_no_such_thing":
         "You haven't got {thing} to put down. You have: {things}.",
+    "keep_none_left":
+        "You've no {thing} left to put down.",
     "keep_no_such_room": "I couldn't find a room called '{room}'.",
     "keep_things_more":
         "{things}, and {n} more - say 'things' to see them all",
@@ -2615,6 +2617,7 @@ _ANNOUNCEMENT_DOCS = {
     "keep_nothing_to_keep": "no placeholders",
     "keep_no_such_thing":
         "{thing} = what you asked for; {things} = everything you do have",
+    "keep_none_left": "{thing} = the thing they've run out of",
     "keep_no_such_room": "{room} = the words you used for the room",
     "keep_things_more":
         "{things} = the first few, already joined up; {n} = how many more "
