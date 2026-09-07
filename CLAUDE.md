@@ -128,6 +128,17 @@ For a session working on the code:
   missing producer is not the same as a missing feature, and a park started on
   a scratch save file is NOT a sandbox — `user_data/types/` and
   `user_data/text/` are shared with the keeper's real park.
+- **`one-idea-of-a-thing.md`** — **read before adding ANY new kind of thing to
+  the engine.** The standard, in Sage's words: *"the engin needs not to insist
+  what's possible"*. TFF has a fixed list of nouns (animal / room / object) and
+  decides which it has by looking for a `species` key — a guess, not a category
+  system. Hearthkeep already answers most of it (two fields; everything else is
+  numbers and values; unknown blocks carried without error) and stops exactly
+  where relations begin. The primitive is **one reading** — a measure, a state
+  and a relation are the same shape. Rules follow **one hop, never a path**, and
+  the world SPREADS rather than being queried, which is what keeps it
+  debuggable. **Do not bolt `where:` onto moments and do not build sleep as its
+  own noun** — both harden the categories this dissolves.
 - **`what-a-moment-can-do.md`** — the `do:` half of a moment, QUEUED not built.
   Read before touching moments. Carries the loop answer (**refraction +
   double buffering**, not an iteration cap — one pass, everyone reads the same
