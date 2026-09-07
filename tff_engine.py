@@ -3051,6 +3051,220 @@ def need_state_word(need, value):
         return tff_vocab.NEED_LEVEL_WORDS.get(key, key)
 
 
+# ===== One idea of a measure =====
+#
+# The park has six numbers that move, and until now it had six ways of asking
+# about them: a room's meters, a need that runs out, a need you teach,
+# affection, a bond with one keeper, and age. Every one of them is the same
+# shape underneath -- a value, a direction, a speed (possibly *never*), and a
+# ladder of named rungs -- and `LADDERS` above already holds five of the six
+# ladders in one table. This is the other half of that: one way to ASK.
+#
+# Why it matters, and it is not tidiness. Sage, 2026-09-06:
+#
+#     "Ideally the code measures. That's it."
+#
+# The park is meant to become a game whose rules live in files a non-coder can
+# write -- `when: sunning is empty`, `when: the pond is low`, `when: you are
+# beloved to them`. Built on six separate features, that language grows six
+# separate kinds of condition, and the seventh measure anyone adds needs
+# Python before it can be asked about at all. Built on one, every measure
+# added afterwards is askable for free. See
+# `docs/design/what-kind-of-thing-is-it.md`.
+#
+# **This layer only READS.** It does not decay anything, tend anything, or own
+# any value -- every number still lives exactly where it always did, and every
+# existing caller is untouched. Unifying the *asking* is safe and provable;
+# unifying the decay passes would change behaviour and is not this job.
+#
+# **It returns a rung KEY and never a word.** The words live in four different
+# places (needs and bonds here, meters and life stages up in tff_play_core,
+# because that is where their files are read) and moving them would be a
+# different change. Compare the key, print the word -- the same rule
+# bond_tier/bond_word and need_level_key/need_state_word already follow.
+#
+# One honest wrinkle, found while writing this and worth keeping: **age is not
+# one clock.** Whether a creature is a baby is a `mature_at` TIMESTAMP; whether
+# it is an elder is its age against a species threshold. So its rung is not a
+# floor comparison over one value the way the other five are. That is exactly
+# why a measure reports a `rung` rather than exposing its floors -- an
+# interface built around floors would have had to special-case the one measure
+# that does not have any.
+
+# What a condition may name, and what kind of thing it turns out to be. The
+# NAMES here are stable keys, not the words anyone reads.
+MEASURE_METER = "meter"
+MEASURE_NEED = "need"
+MEASURE_BOND = "bond"
+MEASURE_AGE = "age"
+
+# The life-stage rungs, highest first. Stable keys; the words come from
+# describing.txt via tff_play_core._stage_word.
+LIFE_STAGES = ("elder", "adult", "baby")
+
+
+def life_stage_rung(cat):
+    """Which life stage a creature is on, as a stable key.
+
+    The rule, unchanged and read straight off the two existing predicates:
+    not mature yet -> baby; past the species' old-age threshold -> elder;
+    otherwise adult. Lifted here so a condition can ask for it the same way it
+    asks for anything else, and so the wording in tff_play_core keeps being
+    the only place that turns it into English.
+    """
+    if not is_mature(cat):
+        return "baby"
+    if is_elder(cat):
+        return "elder"
+    return "adult"
+
+
+def ladder_rungs(name):
+    """Every rung key a ladder can report, highest first, or () if unknown.
+
+    What a condition reader needs to tell `sunning is empty` (a rung that
+    exists) from `sunning is sparkly` (a typo it must be able to complain
+    about, by name, rather than silently never matching). Five ladders keep
+    their rungs in LADDERS; life stages keep theirs in LIFE_STAGES, because
+    they are not floors over one value -- see life_stage_rung.
+    """
+    if name == "life stages":
+        return tuple(LIFE_STAGES)
+    spec = LADDERS.get(name)
+    if not spec:
+        return ()
+    return tuple([key for _word, key, _strict in spec["rungs"]] + [spec["rest"]])
+
+
+def _measure(kind, key, name, value, rung, ladder="", rises=False,
+             rate_seconds=0.0, scale="fraction", subject_note=""):
+    """One measure, as every caller sees it. A plain dict on purpose: it is
+    about to be handed to a condition reader that must not need to know any of
+    our classes."""
+    return {
+        "kind": kind,
+        "key": key,
+        # What a person would write in a file to name this measure. Lower
+        # case, spaces not underscores, because that is what a `when` line
+        # looks like.
+        "name": name,
+        "value": float(value),
+        "rung": rung,
+        "ladder": ladder,
+        # Whether it only ever goes up. A bond and a need you teach do; a
+        # meter, a need that runs out and affection do not. Age does, and is
+        # the only one with no ceiling.
+        "rises": bool(rises),
+        # How long from full to empty, or 0.0 for never. `never` is not a
+        # missing value -- it is the whole meaning of a need you teach.
+        "rate_seconds": float(rate_seconds or 0.0),
+        # 'fraction' is 0..1. 'seconds' is age, and it is the only one.
+        "scale": scale,
+        "note": subject_note,
+    }
+
+
+def _room_measures(room):
+    """Every measure a ROOM carries: one per meter it actually has."""
+    out = []
+    type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {}) or {}
+    by_key = {m.get("key"): m for m in (type_spec.get("meters") or [])
+              if m.get("key")}
+    for key, value in (room.get("meters") or {}).items():
+        spec = by_key.get(key) or {}
+        try:
+            at = max(0.0, min(1.0, float(value)))
+        except (TypeError, ValueError):
+            at = 0.0
+        out.append(_measure(
+            MEASURE_METER, key,
+            (spec.get("label") or key).strip().lower(),
+            at, ladder_rung("room meters", at),
+            ladder="room meters",
+            rate_seconds=spec.get("decay_seconds") or 0.0))
+    return out
+
+
+def _creature_measures(cat, keeper=""):
+    """Every measure a CREATURE carries: its species' needs (affection is one
+    of them already), its bond with `keeper`, and its age."""
+    out = []
+    for need in species_needs(cat.get("species", "cat")):
+        at = creature_need_value(cat, need)
+        rate = need.get("decay_seconds") or 0.0
+        out.append(_measure(
+            MEASURE_NEED, need.get("key", ""),
+            (need.get("label") or need.get("key") or "").strip().lower(),
+            at, need_level_key(need, at),
+            ladder=("needs that run out" if rate else "needs you teach"),
+            rises=not rate, rate_seconds=rate))
+    at = bond_with(cat, keeper)
+    out.append(_measure(
+        MEASURE_BOND, "bond", "how close",
+        at, bond_tier(at), ladder="bonds", rises=True,
+        subject_note=(keeper or "").strip()))
+    seconds = cat_age_seconds(cat)
+    out.append(_measure(
+        MEASURE_AGE, "age", "age",
+        seconds, life_stage_rung(cat),
+        ladder="life stages", rises=True, scale="seconds"))
+    return out
+
+
+def measures_on(subject, keeper=""):
+    """Every measure this subject carries, as a list of measure dicts.
+
+    `subject` is a creature dict or a room dict. Anything else gets an empty
+    list rather than a guess -- a condition that names a measure on the wrong
+    kind of thing should read as "no such measure", not crash a tick.
+    """
+    if not isinstance(subject, dict):
+        return []
+    if subject.get("species") is not None:
+        return _creature_measures(subject, keeper=keeper)
+    if subject.get("meters") is not None or subject.get("slot_count") is not None:
+        return _room_measures(subject)
+    return []
+
+
+def measure_on(subject, name, keeper=""):
+    """One measure by the name a condition wrote, or None.
+
+    Matched on the measure's `name` first (what a person types -- "water
+    quality", "grooming", "how close") and its stable `key` second, both
+    case- and space-insensitively, so a file that says `water_quality` and one
+    that says "Water quality" both land. Nothing here guesses or
+    near-matches: a condition that does not resolve must be reportable as a
+    mistake in the file, and a fuzzy hit would hide it.
+
+    **Needs are walked before the built-ins**, so a species whose needs.txt
+    named a need "age" or "how close" would SHADOW the real one and every
+    condition about life stage on that species would quietly answer about the
+    need. No shipped species does, and `dev/measures_smoke.py` checks all of
+    them so the day somebody writes it the suite says so -- rather than one
+    species going subtly wrong in a way nobody could see from the outside.
+    """
+    want = " ".join((name or "").replace("_", " ").split()).lower()
+    if not want:
+        return None
+    found = measures_on(subject, keeper=keeper)
+    for m in found:
+        if m["name"] == want:
+            return m
+    for m in found:
+        if str(m["key"]).replace("_", " ").lower() == want:
+            return m
+    return None
+
+
+def measure_names(subject, keeper=""):
+    """Every name a condition may write for this subject, in the order the
+    park would list them. For the "what can a `when` see?" question, and for
+    telling somebody what they could have meant when a name does not resolve.
+    """
+    return [m["name"] for m in measures_on(subject, keeper=keeper)]
+
+
 def decay_creature_needs(state, elapsed_seconds):
     """Run every ROOM creature's species-declared needs down by the elapsed
     window. Returns nothing; mutates in place.
