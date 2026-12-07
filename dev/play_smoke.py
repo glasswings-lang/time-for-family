@@ -3130,8 +3130,8 @@ def main():
           "changing something else leaves the recipe alone")
     _R("done")
 
-    _R("make a room"); _R("Star Nook"); _R("cat"); _R("food"); _R("skip")
-    check(_recipe("star_nook") == {"stick": 4, "leaf": 4, "stone": 3, "moss": 2},
+    _R("make a room"); _R("Glow Nook"); _R("cat"); _R("food"); _R("skip")
+    check(_recipe("glow_nook") == {"stick": 4, "leaf": 4, "stone": 3, "moss": 2},
           "'skip' still gives the sensible default, as it always did")
 
     # Positive control: without the question the walkthrough is three long, and
