@@ -1760,27 +1760,12 @@ _FAMILY_CACHE = {}
 
 
 def family_tiers():
-    """The relation table -- from family.txt when it is readable, else the
-    shipped FAMILY_TIERS.
-
-    mtime-cached like every other word file, so an edit takes effect next turn
-    with no restart. The cache matters more here than most: 8,210 creatures in
-    one room, and this is asked once per companion.
-    """
-    path = _vocab_family_path()
-    stamp = tff_engine.file_stamp(path)
-    if stamp is None:
-        return FAMILY_TIERS
-    hit = _FAMILY_CACHE.get(str(path))
-    if hit and hit[0] == stamp:
-        return hit[1]
-    try:
-        rows = _parse_family_text(path.read_text(encoding="utf-8"))
-    except OSError:
-        rows = []
-    out = tuple(rows) if rows else FAMILY_TIERS
-    _FAMILY_CACHE[str(path)] = (stamp, out)
-    return out
+    """The relation table: FAMILY_TIERS, as shipped."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd
+    # never pulled words out to begin with"). This used to read a file
+    # in park_words/ for every creature; it now uses the words the game
+    # ships, which is what that file was written out of in the first place.
+    return FAMILY_TIERS
 
 
 def relation_tier(cat, other, friend_ids=None):
@@ -1882,42 +1867,23 @@ _DEFAULT_LABELS = {
 }
 
 
-_LABELS_THIS_MOVE = {"turn": None, "labels": None}
+_LABELS = {}
 
 
 def describing_labels():
-    """{(kind, tier): the word to print}, from describing.txt over the
-    shipped defaults. Never empty -- an absent or blanked line keeps ours.
-
-    Worked out once per move and shared (7 Dec 2026): it was built afresh for
-    every creature, 9,700 times in one look at a big park. An edit to
-    describing.txt or family.txt still shows on the very next move. Callers
-    only read it; nothing may change the dict it hands back."""
-    turn = tff_engine.move_key()
-    if turn and _LABELS_THIS_MOVE["turn"] == turn:
-        return _LABELS_THIS_MOVE["labels"]
-    labels = _describing_labels_fresh()
-    if turn:
-        _LABELS_THIS_MOVE["turn"], _LABELS_THIS_MOVE["labels"] = turn, labels
-    return labels
-
-
-def _describing_labels_fresh():
-    labels = dict(_DEFAULT_LABELS)
-    # A relation added to FAMILY_TIERS without a shipped word here still has to
-    # PRINT as something. Falling back to the tier's own key means a new row is
-    # usable the moment it exists -- it reads 'grandparent' until somebody
-    # gives it a nicer word in describing.txt, rather than raising KeyError on
-    # the line that lists who is in the room with you.
-    for key, _mine, _theirs, _one, _many in family_tiers():
-        labels.setdefault(("kin", key), key)
-        labels.setdefault(("kin_many", key), key + "s")
-    _keys = label_line_keys()
-    for word, value in (_read_word_map_cached(_vocab_describing_path()) or []):
-        slot = _keys.get(word)
-        if slot and value:
-            labels[slot] = value
-    return labels
+    """{(kind, tier): the word to print}, as shipped. Callers only read it."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd
+    # never pulled words out to begin with"). This used to read a file
+    # in park_words/ for every creature; it now uses the words the game
+    # ships, which is what that file was written out of in the first place.
+    if not _LABELS:
+        _LABELS.update(_DEFAULT_LABELS)
+        # A relation with no word of its own prints as its key ('grandparent')
+        # rather than raising KeyError on the line listing who is in the room.
+        for key, _mine, _theirs, _one, _many in family_tiers():
+            _LABELS.setdefault(("kin", key), key)
+            _LABELS.setdefault(("kin_many", key), key + "s")
+    return _LABELS
 
 # The game stores sex as M/F internally; the file speaks plain words.
 _SEX_CANON = {"male": "M", "female": "F"}
@@ -2037,22 +2003,6 @@ _GROUPING_TEMPLATE = (
 # re-parse the file for every single token it checks.
 _DESCRIBING_CACHE = {"mtime": None, "data": None}
 
-_WORD_MAP_CACHE = {}
-
-
-def _read_word_map_cached(path):
-    """_read_word_map, read again only when the file has changed. Callers get
-    the same list back, so they must not change it."""
-    stamp = tff_engine.file_stamp(path)
-    key = str(path)
-    hit = _WORD_MAP_CACHE.get(key)
-    if hit is not None and hit[0] == stamp and stamp is not None:
-        return hit[1]
-    data = _read_word_map(path)
-    _WORD_MAP_CACHE[key] = (stamp, data)
-    return data
-
-
 def _read_word_map(path):
     """Read a 'word = meaning' file into a list of (word, meaning) pairs, or
     None when it can't be read. Blank lines and #-comments skipped."""
@@ -2072,34 +2022,18 @@ def _read_word_map(path):
     return out
 
 def _load_describing_words():
-    """Read describing.txt (seed on first access) -> (sex, stage, mood, bond)
-    dicts of word -> canonical value. Falls back to the code defaults if the
-    file is missing or empty, so the feature never silently dies."""
-    path = _vocab_describing_path()
-    _seed_file(path, _describing_template())
-    mt = tff_engine.file_stamp(path)
-    if _DESCRIBING_CACHE["data"] is not None and _DESCRIBING_CACHE["mtime"] == mt:
-        return _DESCRIBING_CACHE["data"]
-    pairs = _read_word_map(path)
-    sex, stage, mood, bond = {}, {}, {}, {}
-    for w, v in (pairs or []):
-        kind = _DESCRIBING_KIND.get(v)
-        if kind == "sex":
-            sex[w] = _SEX_CANON.get(v, v)
-        elif kind == "stage":
-            stage[w] = v
-        elif kind == "mood":
-            mood[w] = v
-        elif kind == "bond":
-            bond[w] = v
-    if not (sex or stage or mood or bond):
-        sex, stage, mood, bond = (dict(_DEFAULT_SEX_WORDS),
-                                  dict(_DEFAULT_STAGE_WORDS),
-                                  dict(_DEFAULT_MOOD_WORDS),
-                                  dict(_DEFAULT_BOND_WORDS))
-    data = (sex, stage, mood, bond)
-    _DESCRIBING_CACHE["mtime"], _DESCRIBING_CACHE["data"] = mt, data
-    return data
+    """(sex, stage, mood, bond) dicts of word -> canonical value, as shipped."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd
+    # never pulled words out to begin with"). This used to read a file
+    # in park_words/ for every creature; it now uses the words the game
+    # ships, which is what that file was written out of in the first place.
+    if _DESCRIBING_CACHE["data"] is None:
+        _DESCRIBING_CACHE["data"] = (dict(_DEFAULT_SEX_WORDS),
+                                     dict(_DEFAULT_STAGE_WORDS),
+                                     dict(_DEFAULT_MOOD_WORDS),
+                                     dict(_DEFAULT_BOND_WORDS))
+    return _DESCRIBING_CACHE["data"]
+
 
 def _vocab_politeness_path():
     return _vocab_dir() / "politeness.txt"

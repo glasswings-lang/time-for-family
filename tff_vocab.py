@@ -320,56 +320,12 @@ _OFF_WORDS_CACHE = {"key": None, "data": None}
 
 
 def off_words(vocab_dir, seed=True):
-    """The words that mean "remove this entry", merged with the editable
-    park_words/turning_off.txt.
-
-    Parsed here by hand rather than through _merged_set, for two reasons. It
-    would be circular -- _merged_set asks THIS function what a removal looks
-    like -- and the bootstrap has to be answerable: a line in this file is
-    read using the words the game ships with, so 'off = none' can be
-    understood before we know whether 'off' still counts.
-
-    Never returns empty. Emptying it would remove the only way to remove
-    anything, from every word file at once, with no way back except an editor
-    -- the one edit a person cannot undo from inside the game.
-    """
-    words = set(OFF_TARGETS)
-    path = Path(vocab_dir) / "turning_off.txt"
-    if seed:
-        seed_file(path, _off_words_seed())
-    # Cached on (path, modified time). Every other word file asks this
-    # function what a removal looks like, so without a cache one read of one
-    # file became two -- which showed up as a timing failure on a path that
-    # touches 900 creatures, not as anything a person would have called a bug.
-    try:
-        key = (str(path), path.stat().st_mtime)
-    except OSError:
-        key = (str(path), None)
-    if _OFF_WORDS_CACHE["key"] == key and _OFF_WORDS_CACHE["data"] is not None:
-        return _OFF_WORDS_CACHE["data"]
-    try:
-        raw = Path(path).read_text(encoding="utf-8")
-    except OSError:
-        out = frozenset(words)
-        _OFF_WORDS_CACHE["key"], _OFF_WORDS_CACHE["data"] = key, out
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = line.split("=", 1)
-            w, t = w.strip().lower(), t.strip().lower()
-            # The SHIPPED words decide what a removal looks like here.
-            if w and t in OFF_TARGETS:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    out = frozenset(words or OFF_TARGETS)
-    _OFF_WORDS_CACHE["key"], _OFF_WORDS_CACHE["data"] = key, out
-    return out
+    """The words that mean "remove this entry", as shipped."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd
+    # never pulled words out to begin with"). This used to read a file
+    # in park_words/ for every creature; it now uses the words the game
+    # ships, which is what that file was written out of in the first place.
+    return OFF_TARGETS
 
 
 def _off_set(path):

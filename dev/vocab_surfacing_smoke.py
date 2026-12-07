@@ -370,7 +370,6 @@ INTERNAL = {
     "tff_sound.py:SOUND_RECIPES": "sound ids + synthesis numbers",
     # Cache scaffolding that happens to hold two string keys.
     "tff_play_core.py:_DESCRIBING_CACHE": "mtime/data cache dict",
-    "tff_play_core.py:_LABELS_THIS_MOVE": "which move the describing words were last worked out for, and the result; not words",
     "tff_play_core.py:_GROUPING_CACHE": "mtime/data cache dict",
     # --- found 2026-08-26 when SCANNED stopped being a hand-written list and
     # became a glob. Four modules had never been scanned at all.

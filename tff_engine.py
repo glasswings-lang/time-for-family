@@ -3066,45 +3066,22 @@ def file_stamp(path):
 
 
 def ladder_floors(name):
-    """(floors, strict, fallback) for one ladder -- the file's numbers over the
-    shipped ones.
-
-    mtime-cached, and that is not politeness. `_meter_level_key` runs for every
-    meter in every room on every heartbeat, five seconds apart, over a park with
-    27 rooms; `need_level_key` runs per creature per need. Re-reading a file per
-    call would be the whole cost of a turn. Compiled once into a flat tuple,
-    highest first, so the lookup is a walk down at most four pairs.
-    """
+    """(floors, fallback) for one ladder, as shipped: highest first, so the
+    lookup is a walk down at most four pairs."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd
+    # never pulled words out to begin with"). This used to read a file
+    # in park_words/ for every creature; it now uses the words the game
+    # ships, which is what that file was written out of in the first place.
     spec = LADDERS.get(name)
     if not spec:
         return ((), "")
-    path = _ladders_path()
-    stamp = file_stamp(path)
     hit = _LADDER_CACHE.get(name)
-    if hit and hit[0] == stamp:
-        return hit[1]
-    floors = dict(spec["floors"])
-    if stamp is not None:
-        try:
-            for block in tff_rules.read_blocks(
-                    path.read_text(encoding="utf-8")):
-                if tff_rules.normalise_label(block.name) != name:
-                    continue
-                for word, raw in block.lines.items():
-                    if word not in floors:
-                        continue
-                    try:
-                        # Out of 100 in the file, 0..1 inside. A number the
-                        # park cannot read leaves that rung where it was
-                        # rather than moving it somewhere surprising.
-                        floors[word] = max(0.0, min(1.0, float(raw) / 100.0))
-                    except (TypeError, ValueError):
-                        pass
-        except OSError:
-            pass
+    if hit is not None:
+        return hit
+    floors = spec["floors"]
     compiled = (tuple((floors[w], k, st) for w, k, st in spec["rungs"]),
                 spec["rest"])
-    _LADDER_CACHE[name] = (stamp, compiled)
+    _LADDER_CACHE[name] = compiled
     return compiled
 
 
