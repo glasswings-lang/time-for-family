@@ -3013,6 +3013,58 @@ def ladder_template():
     return "\n".join(out).strip() + "\n"
 
 
+# Asking the disk "has this file changed?" costs about as much as reading it on
+# Windows. The word files were asked once per CREATURE: 9,700 asks for one
+# 'look' at a big park, 11,000 for the news on every move -- the whole cost of
+# a turn (measured 7 Dec 2026: a move on a 13,564-creature park took 1.7 s, of
+# which the park itself took 0.24). Now each file is asked once per MOVE, and
+# once per heartbeat. An edit still lands on the very next move: that is when
+# the next ask happens.
+_TURN = [0]
+_IN_MOVE = [0]
+_STAMPS = {}
+
+
+class one_move(object):
+    """Wrap a move or a heartbeat: inside it, each word file is asked about
+    once. Outside one -- a check calling the park directly, a tool -- every
+    ask goes to the disk, exactly as before, so an edit is never missed.
+    Nests: an inner run inside a move is part of the same move."""
+
+    def __enter__(self):
+        if not _IN_MOVE[0]:
+            _TURN[0] += 1
+        _IN_MOVE[0] += 1
+        return self
+
+    def __exit__(self, *exc):
+        _IN_MOVE[0] -= 1
+        return False
+
+
+def move_key():
+    """Which move is running, or None outside one."""
+    return _TURN[0] if _IN_MOVE[0] else None
+
+
+def file_stamp(path):
+    """The file's modification time (None if it can't be read), asked of the
+    disk at most once per move; outside a move, always asked."""
+    key = str(path)
+    turn = move_key()
+    if turn:
+        hit = _STAMPS.get(key)
+        if hit is not None and hit[0] == turn:
+            return hit[1]
+    try:
+        stamp = os.stat(key).st_mtime
+    except OSError:
+        stamp = None
+    if turn:
+        _STAMPS[key] = (turn, stamp)
+    return stamp
+
+
 def ladder_floors(name):
     """(floors, strict, fallback) for one ladder -- the file's numbers over the
     shipped ones.
@@ -3027,10 +3079,7 @@ def ladder_floors(name):
     if not spec:
         return ((), "")
     path = _ladders_path()
-    try:
-        stamp = path.stat().st_mtime
-    except OSError:
-        stamp = None
+    stamp = file_stamp(path)
     hit = _LADDER_CACHE.get(name)
     if hit and hit[0] == stamp:
         return hit[1]

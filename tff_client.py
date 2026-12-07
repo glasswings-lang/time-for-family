@@ -42,7 +42,7 @@ class LocalBackend:
         if remembered is not None:
             return remembered
         text = tff_aliases.translate(self._store, self.name, text,
-                                     save_path=self._save)
+                                     save_path=self.save_path)
         reply = tff_play.command(self.save_path, text, who=self.name)
         if not _is_look(text):
             body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (

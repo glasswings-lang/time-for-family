@@ -2908,3 +2908,17 @@ _authoring.__bound__ = True
 if __name__ == "__main__":
     import sys
     play_in_terminal(sys.argv[1] if len(sys.argv) > 1 else None)
+
+
+# Each move is one move for the word files: each file is asked about once
+# (tff_engine.one_move). Wrapped here, around the whole front door, so no path
+# through a move can forget to start or end it.
+_command_unwrapped = command
+
+
+def command(*args, **kwargs):
+    with tff_engine.one_move():
+        return _command_unwrapped(*args, **kwargs)
+
+
+command.__doc__ = _command_unwrapped.__doc__

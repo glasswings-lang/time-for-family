@@ -1768,9 +1768,8 @@ def family_tiers():
     one room, and this is asked once per companion.
     """
     path = _vocab_family_path()
-    try:
-        stamp = path.stat().st_mtime
-    except OSError:
+    stamp = tff_engine.file_stamp(path)
+    if stamp is None:
         return FAMILY_TIERS
     hit = _FAMILY_CACHE.get(str(path))
     if hit and hit[0] == stamp:
@@ -1883,9 +1882,27 @@ _DEFAULT_LABELS = {
 }
 
 
+_LABELS_THIS_MOVE = {"turn": None, "labels": None}
+
+
 def describing_labels():
     """{(kind, tier): the word to print}, from describing.txt over the
-    shipped defaults. Never empty -- an absent or blanked line keeps ours."""
+    shipped defaults. Never empty -- an absent or blanked line keeps ours.
+
+    Worked out once per move and shared (7 Dec 2026): it was built afresh for
+    every creature, 9,700 times in one look at a big park. An edit to
+    describing.txt or family.txt still shows on the very next move. Callers
+    only read it; nothing may change the dict it hands back."""
+    turn = tff_engine.move_key()
+    if turn and _LABELS_THIS_MOVE["turn"] == turn:
+        return _LABELS_THIS_MOVE["labels"]
+    labels = _describing_labels_fresh()
+    if turn:
+        _LABELS_THIS_MOVE["turn"], _LABELS_THIS_MOVE["labels"] = turn, labels
+    return labels
+
+
+def _describing_labels_fresh():
     labels = dict(_DEFAULT_LABELS)
     # A relation added to FAMILY_TIERS without a shipped word here still has to
     # PRINT as something. Falling back to the tier's own key means a new row is
@@ -1896,7 +1913,7 @@ def describing_labels():
         labels.setdefault(("kin", key), key)
         labels.setdefault(("kin_many", key), key + "s")
     _keys = label_line_keys()
-    for word, value in (_read_word_map(_vocab_describing_path()) or []):
+    for word, value in (_read_word_map_cached(_vocab_describing_path()) or []):
         slot = _keys.get(word)
         if slot and value:
             labels[slot] = value
@@ -2020,6 +2037,22 @@ _GROUPING_TEMPLATE = (
 # re-parse the file for every single token it checks.
 _DESCRIBING_CACHE = {"mtime": None, "data": None}
 
+_WORD_MAP_CACHE = {}
+
+
+def _read_word_map_cached(path):
+    """_read_word_map, read again only when the file has changed. Callers get
+    the same list back, so they must not change it."""
+    stamp = tff_engine.file_stamp(path)
+    key = str(path)
+    hit = _WORD_MAP_CACHE.get(key)
+    if hit is not None and hit[0] == stamp and stamp is not None:
+        return hit[1]
+    data = _read_word_map(path)
+    _WORD_MAP_CACHE[key] = (stamp, data)
+    return data
+
+
 def _read_word_map(path):
     """Read a 'word = meaning' file into a list of (word, meaning) pairs, or
     None when it can't be read. Blank lines and #-comments skipped."""
@@ -2044,10 +2077,7 @@ def _load_describing_words():
     file is missing or empty, so the feature never silently dies."""
     path = _vocab_describing_path()
     _seed_file(path, _describing_template())
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
+    mt = tff_engine.file_stamp(path)
     if _DESCRIBING_CACHE["data"] is not None and _DESCRIBING_CACHE["mtime"] == mt:
         return _DESCRIBING_CACHE["data"]
     pairs = _read_word_map(path)

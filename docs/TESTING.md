@@ -345,6 +345,8 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/ui_smoke.py` | UI smoke: build the launcher window (play.pyw) headlessly. |
 | `dev/verb_leak_smoke.py` | A DESIGN ratchet: nothing but the dispatcher may know (`MAX_LEAKS` **2**; `MAX_VERB_TABLES` **2**) |
 | `dev/vocab_surfacing_smoke.py` | The guard that stops player words getting trapped in code (`MAX_TODO` **0**) |
+| `dev/one_look_per_move_smoke.py` | Each word file is asked about once per move, and an edit still shows on the next one. |
+| `dev/solo_backend_smoke.py` | Playing on your own computer (the console's Solo mode) works for ordinary moves, nicknames included. |
 | `dev/where_you_stand_smoke.py` | The game keeping track of where you are. |
 | `dev/whole_sentence_phrasing_smoke.py` | A short rule must not eat a long sentence. |
 | `dev/world_voice_smoke.py` | The park's own life reaches the shared feed, so it is heard without asking. |
