@@ -1872,23 +1872,13 @@ def main():
           "with no 'off' lines, every built-in verb is still recognised"
           + (f" (content also declares: {sorted(_extra)})" if _extra else ""))
 
-    # --- number words editable / translatable in park_words/numbers.txt ---
-    _nv = pathlib.Path(tempfile.mkdtemp())
-    tff_play.set_vocab_dir(_nv)
-    try:
-        tff_play._number_words()  # seed numbers.txt
-        nf = _nv / "numbers.txt"
-        nf.write_text(nf.read_text(encoding="utf-8") + "\ndozen = 12\nten = off\n",
-                      encoding="utf-8")
-        nums = tff_play._number_words()
-        check(nums.get("dozen") == 12,
-              "hand-added 'dozen = 12' loads as a number word")
-        check(nums.get("dozen") == 12 and "ten" not in nums,
-              "'ten = off' turns off a shipped number word")
-        check(tff_play._peel_count(["dozen", "cats"]) == (12, ["cats"]),
-              "a taught number word is read as a count ('dozen cats' -> 12)")
-    finally:
-        tff_play.set_vocab_dir(None)
+    # --- number words: the shipped ones are read as counts ---
+    # Editable in park_words/numbers.txt until 7 Dec 2026, when the keeper put
+    # the words back in the code.
+    check(tff_play._number_words().get("ten") == 10,
+          "a shipped number word ('ten') is a number word")
+    check(tff_play._peel_count(["ten", "cats"]) == (10, ["cats"]),
+          "...and is read as a count ('ten cats' -> 10)")
 
     # --- looking / going words: the shipped ones work ---
     # These were editable files (park_words/looking.txt, going.txt) until 7 Dec
@@ -2978,6 +2968,11 @@ def main():
 
     _known_ambient = set(tff_engine.AMBIENT_MOMENTS)
     check(bool(_known_ambient), "there are ambient lines loaded to say at all")
+    # A line may carry [time] ("A quiet [time].") and is said with the time of
+    # day filled in. Compared raw, this check failed whenever that line came up
+    # at random (7 Dec 2026: "A quiet morning.") -- a coin toss, not a bug.
+    _known_ambient |= {ln.replace("[time]", tff_engine.time_of_day_word())
+                       for ln in _known_ambient if "[time]" in ln}
 
     def _ambient_tail(save):
         tff_play._AMBIENT_LAST_WINDOW.clear()

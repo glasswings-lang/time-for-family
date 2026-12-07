@@ -94,19 +94,12 @@ def main():
         check("digit" in str(e), "a word-number still gets the friendly nudge",
               str(e))
 
-    # -- 3. picking words, 1-based in the file --------------------------------
+    # -- 3. picking words (shipped; picking.txt is not read since 7 Dec 2026) --
     print("\npicking one of the offered guesses")
     pw = V.picking_words(vd)
     check(pw.get("first") == 0 and pw.get("second") == 1,
-          "the file counts from 1, the code gets 0-based", dict(list(pw.items())[:3]))
-    add("picking.txt", "le premier = 1")
-    check(V.picking_words(vd).get("le premier") == 0
-          and V.picking_words(vd).get("second") == 1,
-          "a phrase you add works, and the shipped ones still do")
-    add("picking.txt", "top one = off")
-    check("le premier" in V.picking_words(vd)
-          and "top one" not in V.picking_words(vd),
-          "'top one = off' turns one off")
+          "the shipped words count from 1, the code gets 0-based",
+          dict(list(pw.items())[:3]))
 
     # -- 4. the nickname verbs are real verbs ---------------------------------
     print("\nthe room-nickname words")

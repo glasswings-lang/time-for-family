@@ -104,15 +104,13 @@ check("0%" in C("change chance a breeding tries succeeds to 300%")
 C("change biggest litter")
 check("as it was" in C("done").lower(), "'done' backs out with nothing changed")
 
-print("\nThe words are yours:")
-_wf = _td / "park_words" / "settings.txt"
-check(_wf.exists(), "settings.txt is seeded like every other word file")
-_wf.write_text(_wf.read_text(encoding="utf-8") + "\nspeed = lifecycle_pace\n",
-               encoding="utf-8")
-tff_vocab._SETTING_CACHE.update({"mtime": None, "data": None})
+print("\nA name you TEACH for a dial works:")
+# settings.txt is no longer seeded (words back in code, 7 Dec 2026); a name
+# taught in play is still saved there and still understood.
+C("teach speed = how fast life goes")
 C("change speed to 3")
 check(saved("lifecycle_pace") == 3.0,
-      "a word you add works the same as a shipped one", str(saved("lifecycle_pace")))
+      "a taught name changes the dial like the shipped one", str(saved("lifecycle_pace")))
 
 # Positive control: if the value formatter were a plain str() the two "says
 # what it means" checks above would pass on the raw number for `count` dials

@@ -224,23 +224,18 @@ def _mute_targets_seed():
 
 
 def mute_targets(vocab_dir, seed=True):
-    """{what you can say: which dial it quiets}."""
-    path = Path(vocab_dir) / "mute_targets.txt"
-    if seed:
-        seed_file(path, _mute_targets_seed())
-    try:
-        key = (str(path), path.stat().st_mtime)
-    except OSError:
-        key = (str(path), None)
-    if _MUTE_WORDS_CACHE["key"] == key and _MUTE_WORDS_CACHE["data"] is not None:
-        return _MUTE_WORDS_CACHE["data"]
+    """{what you can say: which dial it quiets}: the shipped words, plus any
+    the keeper TAUGHT in play ('hush now' means the ambient observations),
+    which tff_play_switches writes into mute_targets.txt."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call): the shipped words
+    # come from MUTE_TARGETS and the file is no longer seeded. It is still
+    # read, because teaching the park a word is play, not word-extraction --
+    # without this, a taught name answered "Got it" and then did nothing.
     merged = dict(MUTE_TARGETS)
-    overrides, removed = parse_map_file(path)
-    for w, t in overrides.items():
-        merged[w] = t
+    overrides, removed = parse_map_file(Path(vocab_dir) / "mute_targets.txt")
+    merged.update(overrides)
     for w in removed:
         merged.pop(w, None)
-    _MUTE_WORDS_CACHE["key"], _MUTE_WORDS_CACHE["data"] = key, merged
     return merged
 
 
@@ -1037,22 +1032,9 @@ def _numbers_seed():
 
 
 def number_words(vocab_dir, seed=True):
-    """Merged number-word map: built-in NUMBER_WORDS overlaid with the editable
-    park_words/numbers.txt (add / translate / turn off). Non-integer overrides
-    are skipped. Read fresh each call so a hand-edit lands next turn."""
-    path = Path(vocab_dir) / "numbers.txt"
-    if seed:
-        seed_file(path, _numbers_seed())
-    overrides, removed = parse_map_file(path)
-    merged = dict(NUMBER_WORDS)
-    for w, t in overrides.items():
-        try:
-            merged[w] = int(t)
-        except (TypeError, ValueError):
-            continue
-    for w in removed:
-        merged.pop(w, None)
-    return merged
+    """The number words, as shipped (NUMBER_WORDS)."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was numbers.txt.
+    return dict(NUMBER_WORDS)
 
 
 # --------------------------------------------------------------------------
@@ -1149,22 +1131,8 @@ def time_of_day_words(vocab_dir, seed=True):
     """{stretch key: the word to print}. Same shape and same reasoning as
     closeness_words -- a fixed set of stretches on the left, the keeper's word
     on the right, so no line can be unreachable."""
-    path = Path(vocab_dir) / "times_of_day.txt"
-    if seed:
-        seed_file(path, _time_seed())
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return dict(TIME_OF_DAY_WORDS)
-    if _TIME_CACHE["mtime"] == mtime and _TIME_CACHE["data"] is not None:
-        return _TIME_CACHE["data"]
-    overrides, _removed = parse_map_file(path)
-    merged = dict(TIME_OF_DAY_WORDS)
-    for key, word in overrides.items():
-        if key in TIME_OF_DAY_WORDS and word:
-            merged[key] = word
-    _TIME_CACHE.update({"mtime": mtime, "data": merged})
-    return merged
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was times_of_day.txt.
+    return dict(TIME_OF_DAY_WORDS)
 
 
 def closeness_words(vocab_dir, seed=True):
@@ -1172,22 +1140,8 @@ def closeness_words(vocab_dir, seed=True):
     the game's stage and the right is the player's word -- there's a fixed set
     of stages, so 'stage = your word' reads more naturally than the reverse and
     can't produce an unreachable line."""
-    path = Path(vocab_dir) / "how_close.txt"
-    if seed:
-        seed_file(path, _closeness_seed())
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return dict(CLOSENESS_WORDS)
-    if _CLOSENESS_CACHE["mtime"] == mtime and _CLOSENESS_CACHE["data"] is not None:
-        return _CLOSENESS_CACHE["data"]
-    overrides, _removed = parse_map_file(path)
-    merged = dict(CLOSENESS_WORDS)
-    for key, word in overrides.items():
-        if key in CLOSENESS_WORDS and word:
-            merged[key] = word
-    _CLOSENESS_CACHE.update({"mtime": mtime, "data": merged})
-    return merged
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was how_close.txt.
+    return dict(CLOSENESS_WORDS)
 
 
 # --------------------------------------------------------------------------
@@ -1269,22 +1223,8 @@ def need_words(vocab_dir, seed=True):
     player's word on the right, so no line can ever be unreachable. Compare
     against the rung KEY, print the word -- the bond_tier / bond_word rule.
     """
-    path = Path(vocab_dir) / "needs_words.txt"
-    if seed:
-        seed_file(path, _need_words_seed())
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return dict(NEED_LEVEL_WORDS)
-    if _NEED_WORDS_CACHE["mtime"] == mtime and _NEED_WORDS_CACHE["data"] is not None:
-        return _NEED_WORDS_CACHE["data"]
-    overrides, _removed = parse_map_file(path)
-    merged = dict(NEED_LEVEL_WORDS)
-    for key, word in overrides.items():
-        if key in NEED_LEVEL_WORDS and word:
-            merged[key] = word
-    _NEED_WORDS_CACHE.update({"mtime": mtime, "data": merged})
-    return merged
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was needs_words.txt.
+    return dict(NEED_LEVEL_WORDS)
 
 
 # --------------------------------------------------------------------------
@@ -1544,21 +1484,9 @@ def _past_tense_seed():
 
 
 def past_tense_words(vocab_dir, seed=True):
-    """{doing it: done it} from park_words/past_tense.txt (mtime-cached)."""
-    path = Path(vocab_dir) / "past_tense.txt"
-    if seed:
-        seed_file(path, _past_tense_seed())
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return dict(IRREGULAR_PAST)
-    if _PAST_CACHE["mtime"] == mtime and _PAST_CACHE["data"] is not None:
-        return _PAST_CACHE["data"]
-    overrides, removed = parse_map_file(path)
-    merged = {k: v for k, v in IRREGULAR_PAST.items() if k not in removed}
-    merged.update({k: v for k, v in overrides.items() if v})
-    _PAST_CACHE.update({"mtime": mtime, "data": merged})
-    return merged
+    """{doing it: done it}, as shipped (IRREGULAR_PAST)."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was past_tense.txt.
+    return dict(IRREGULAR_PAST)
 
 
 _PLURALS_CACHE = {"mtime": None, "data": None}
@@ -1589,27 +1517,9 @@ def _plurals_seed():
 
 
 def plural_words(vocab_dir, seed=True):
-    """{singular: plural} -- built-ins merged with park_words/plurals.txt.
-
-    mtime-cached, unlike most readers here: pluralize() runs once per item in
-    every listing, so a fresh read per call would be dozens of file reads a
-    turn. A hand-edit still lands as soon as the file's timestamp moves."""
-    path = Path(vocab_dir) / "plurals.txt"
-    if seed:
-        seed_file(path, _plurals_seed())
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return dict(IRREGULAR_PLURALS)
-    if _PLURALS_CACHE["mtime"] == mtime and _PLURALS_CACHE["data"] is not None:
-        return _PLURALS_CACHE["data"]
-    overrides, removed = parse_map_file(path)
-    merged = dict(IRREGULAR_PLURALS)
-    merged.update(overrides)
-    for w in removed:
-        merged.pop(w, None)
-    _PLURALS_CACHE.update({"mtime": mtime, "data": merged})
-    return merged
+    """{singular: plural}, as shipped (IRREGULAR_PLURALS)."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was plurals.txt.
+    return dict(IRREGULAR_PLURALS)
 
 
 # --------------------------------------------------------------------------
@@ -1887,10 +1797,6 @@ def setting_vocab(vocab_dir, seed=True):
     Every word stays typeable either way, raw key included -- renaming a dial
     shouldn't make the park deaf to what it used to be called.
     """
-    path = Path(vocab_dir) / "settings.txt"
-    if seed:
-        seed_file(path, _setting_seed())
-
     base = {}
     for key, _k, label, _c in SETTING_SPECS:
         base[label.lower()] = key
@@ -1902,26 +1808,17 @@ def setting_vocab(vocab_dir, seed=True):
             labels.setdefault(key, shipped.get(key, key))
         return typed, labels
 
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return _finish(dict(base), {})
-    if _SETTING_CACHE["mtime"] == mtime and _SETTING_CACHE["data"]:
-        return _SETTING_CACHE["data"], _SETTING_CACHE["labels"]
-    overrides, removed = parse_map_file(path)
-    removed = {w.lower() for w in removed}
-    typed = {w: k for w, k in base.items() if w not in removed}
-    labels = {}
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call): the shipped labels
+    # come from the code and settings.txt is no longer seeded. It is still
+    # read for names the keeper TAUGHT in play ('teach speed = how fast life
+    # goes', written by tff_play_settings._learn_setting_word), which the park
+    # answers to as well; what it PRINTS stays the shipped label.
+    typed = dict(base)
+    overrides, _removed = parse_map_file(Path(vocab_dir) / "settings.txt")
     for word, key in overrides.items():
-        if key not in SETTING_KINDS:
-            continue
-        word = word.lower()
-        labels.setdefault(key, word)          # first line for a dial names it
-        if word not in removed:
-            typed[word] = key
-    typed, labels = _finish(typed, labels)
-    _SETTING_CACHE.update({"mtime": mtime, "data": typed, "labels": labels})
-    return typed, labels
+        if key in SETTING_KINDS:
+            typed[word.lower()] = key
+    return _finish(typed, {})
 
 
 def setting_words(vocab_dir, seed=True):
@@ -2022,20 +1919,13 @@ def field_words(vocab_dir, which, seed=True):
     labels -- {field key: the phrase to PRINT}, i.e. the first surviving word
               listed for that key.
     """
-    fname, builtin, what, example = _FIELD_SETS[which]
-    path = Path(vocab_dir) / fname
-    if seed:
-        seed_file(path, _field_seed(builtin, what, example))
-    overrides, removed = parse_map_file(path)
-
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); the field-word file
+    # is no longer read.
+    _fname, builtin, _what, _example = _FIELD_SETS[which]
     typed = {}
     for key, words in builtin.items():
         for w in words:
-            if w not in removed:
-                typed[w] = key
-    for w, target in overrides.items():
-        if w not in removed:
-            typed[w] = target
+            typed[w] = key
 
     labels = {}
     for phrase, key in typed.items():
@@ -2165,22 +2055,9 @@ def _picking_seed():
 
 
 def picking_words(vocab_dir, seed=True):
-    """{phrase: 0-based index} -- the file speaks 1-based, callers want 0."""
-    path = Path(vocab_dir) / "picking.txt"
-    if seed:
-        seed_file(path, _picking_seed())
-    overrides, removed = parse_map_file(path)
-    merged = dict(PICKING_WORDS)
-    for w, t in overrides.items():
-        try:
-            n = int(t)
-        except (TypeError, ValueError):
-            continue
-        if n >= 1:
-            merged[w] = n
-    for w in removed:
-        merged.pop(w, None)
-    return {w: n - 1 for w, n in merged.items()}
+    """{phrase: 0-based index}, as shipped (PICKING_WORDS counts from 1)."""
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was picking.txt.
+    return {w: n - 1 for w, n in PICKING_WORDS.items()}
 
 
 # --------------------------------------------------------------------------
@@ -2223,19 +2100,9 @@ def time_labels(vocab_dir):
     in which case the plural is that word with an 's', the same guess English
     makes. Neither can be blank; an empty right-hand side keeps ours, because
     a duration with no unit on it is not a thing anyone meant to ask for."""
-    labels = {k: v for k, v in TIME_LABELS.items()}
-    overrides, _removed = parse_map_file(Path(vocab_dir) / "time_words.txt")
-    for line_key, unit in _TIME_LABEL_KEYS.items():
-        said = (overrides.get(line_key) or "").strip()
-        if not said:
-            continue
-        parts = [p.strip() for p in said.split(",") if p.strip()]
-        if not parts:
-            continue
-        one = parts[0]
-        many = parts[1] if len(parts) > 1 else one + "s"
-        labels[unit] = (one, many)
-    return labels
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); time_words.txt is
+    # no longer read.
+    return {k: v for k, v in TIME_LABELS.items()}
 
 
 def _time_words_seed():

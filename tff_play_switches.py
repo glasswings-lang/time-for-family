@@ -50,7 +50,9 @@ def _learn_mute_word(word, key):
     try:
         existing = path.read_text(encoding="utf-8")
     except OSError:
-        return False
+        # Not seeded any more (words back in code, 7 Dec 2026): the first word
+        # taught makes the file.
+        existing = ""
     for line in existing.splitlines():
         if tff_engine.entry_key(line) == word:
             return False
