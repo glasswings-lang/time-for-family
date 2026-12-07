@@ -853,43 +853,18 @@ def _merged_set(builtin, path, seed_text, seed=True):
     copy of this loop is a second place for the 'word = off' contract to drift,
     and that contract is the only way a player can remove a shipped word.
     """
-    if seed:
-        seed_file(path, seed_text)
-    _off_live = _off_set(path)
-    words = set(builtin)
-    try:
-        raw = Path(path).read_text(encoding="utf-8")
-    except OSError:
-        return words
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = line.split("=", 1)
-            w, t = w.strip().lower(), t.strip().lower()
-            if w and t in _off_live:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    return words
+    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd never
+    # pulled words out to begin with"). Every caller passes a shipped word
+    # list (emotes, joining words, little words); the file is no longer read.
+    return set(builtin)
 
 
 def _merged(builtin, path, valid, seed_text, seed=True):
     """Built-in map overlaid with an editable file: a line adds or changes a
     word, 'word = off' removes one, and only the listed target values count."""
-    if seed:
-        seed_file(path, seed_text)
-    overrides, removed = parse_map_file(path)
-    merged = dict(builtin)
-    for w, t in overrides.items():
-        if t in valid:
-            merged[w] = t
-    for w in removed:
-        merged.pop(w, None)
-    return merged
+    # WORDS BACK IN CODE (7 Dec 2026): every caller passes a shipped word map
+    # (looking, going, time, growing words); the file is no longer read.
+    return dict(builtin)
 
 
 def looking_words(vocab_dir, seed=True):

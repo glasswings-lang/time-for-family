@@ -84,9 +84,9 @@ def main():
                        ("an hour", 3600), ("2 days", 172800), ("60", 60)):
         check(E.parse_duration(text) == secs, f"{text!r} = {secs}s",
               E.parse_duration(text))
-    add("time_words.txt", "heure = hour")
-    check(E.parse_duration("2 heure") == 7200, "'heure = hour' works",
-          E.parse_duration("2 heure"))
+    # 'heure = hour' in time_words.txt used to be checked here. Time words are
+    # back in the code since 7 Dec 2026 (the keeper's call); the shipped ones
+    # are what's checked above.
     try:
         E.parse_duration("two hours")
         check(False, "a word-number still gets the friendly nudge")

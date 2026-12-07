@@ -1890,45 +1890,17 @@ def main():
     finally:
         tff_play.set_vocab_dir(None)
 
-    # --- looking / going / creation words are editable + translatable ---
-    #     (park_words/looking.txt, going.txt, and 'word = start' in create.txt)
-    _lv = pathlib.Path(tempfile.mkdtemp())
-    tff_play.set_vocab_dir(_lv)
-    try:
-        tff_play._looking_words("park")          # seed looking.txt
-        tff_vocab.going_phrases(_lv)             # seed going.txt
-        tff_play._creation_leads()               # seed create.txt starts
-        lf = _lv / "looking.txt"
-        lf.write_text(lf.read_text(encoding="utf-8")
-                      + "\npartout = park\nousuisje = whereami\n", encoding="utf-8")
-        gf = _lv / "going.txt"
-        gf.write_text(gf.read_text(encoding="utf-8") + "\nwander to = in\n",
-                      encoding="utf-8")
-        cf = _lv / "create.txt"
-        cf.write_text(cf.read_text(encoding="utf-8") + "\ndream up = start\n",
-                      encoding="utf-8")
-        check("partout" in tff_play._looking_words("park"),
-              "hand-added 'partout = park' is a whole-park looking word")
-        check("ousuisje" in tff_play._looking_words("whereami"),
-              "hand-added 'ousuisje = whereami' asks where you are")
-        r = do("ousuisje")
-        check(bool(r.strip()) and "i don't know" not in r.lower(),
-              "...and typing it actually answers where you are", r[:70])
-        check("dream up" in tff_play._creation_leads(),
-              "hand-added 'dream up = start' begins a make")
-        r = do("wander to Cozy Room")
-        check("cozy room" in r.lower() and "i don't know" not in r.lower(),
-              "hand-added 'wander to = in' walks you into a room", r[:70])
-        # Turning a shipped one off works too.
-        lf.write_text(lf.read_text(encoding="utf-8") + "\nabout = off\n",
-                      encoding="utf-8")
-        check(tff_play._looking_words("park")
-              and "about" not in tff_play._looking_words("park"),
-              "'about = off' turns off a shipped looking word, and the rest "
-              "of them are still there")
-    finally:
-        do("leave")          # 'wander to' stepped us in; don't leave the
-        tff_play.set_vocab_dir(None)   # later whole-park checks standing inside
+    # --- looking / going words: the shipped ones work ---
+    # These were editable files (park_words/looking.txt, going.txt) until 7 Dec
+    # 2026, when the keeper put the words back in the code: "I wish we'd never
+    # pulled words out to begin with." What's pinned now is that the shipped
+    # words still reach their moves.
+    check("about" in tff_play._looking_words("park"),
+          "a shipped looking word ('about') still looks at the whole park")
+    r = do("go to Cozy Room")
+    check("cozy room" in r.lower() and "i don't know" not in r.lower(),
+          "a shipped going phrase ('go to') still walks you into a room", r[:70])
+    do("leave")
 
     # --- catalogs: 'what kinds exist' (species / room types / meters) ---
     # 'species'/'animals' now browse the adoptable list BY FIRST LETTER (it
