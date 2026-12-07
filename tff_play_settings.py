@@ -434,8 +434,9 @@ def _learn_setting_word(word, dial):
         if tff_engine.entry_key(line) == word:
             return False
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)   # first word taught
         with open(path, "a", encoding="utf-8") as f:
-            if not existing.endswith("\n"):
+            if existing and not existing.endswith("\n"):
                 f.write("\n")
             f.write("%s = %s\n" % (word, dial))
     except OSError:

@@ -53,6 +53,7 @@ into nothing.
 import difflib
 
 import tff_engine
+import tff_vocab
 from tff_play_core import (_den_name, _known_species_names, _resolve_room,
                            _say, _seed_file, _session_key, _strip_lead,
                            _village_name, _vocab_places_path,
@@ -133,7 +134,7 @@ def _load_place_words():
     _seed_file(path, _PLACES_TEMPLATE)
     out = {}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return {"village": "village", "sanctuary": "village", "den": "den",
                 "nursery": "den", "park": "park", "grounds": "park",

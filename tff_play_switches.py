@@ -57,8 +57,9 @@ def _learn_mute_word(word, key):
         if tff_engine.entry_key(line) == word:
             return False
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)   # first word taught
         with open(path, "a", encoding="utf-8") as f:
-            if not existing.endswith(chr(10)):
+            if existing and not existing.endswith(chr(10)):
                 f.write(chr(10))
             f.write("%s = %s%s" % (word, key, chr(10)))
     except OSError:

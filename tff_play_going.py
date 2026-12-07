@@ -153,7 +153,7 @@ def _load_direction_words():
     path = _vocab_directions_path()
     _seed_file(path, _DIRECTIONS_TEMPLATE)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return set(_DEFAULT_DIRECTION_WORDS)
     out = {w for w in (l.strip().lower() for l in raw.splitlines())
@@ -189,7 +189,7 @@ def _load_area_phrasings():
     _seed_file(path, _AREA_PHRASINGS_TEMPLATE)
     buckets = {"joiner": [], "here": [], "filler": [], "making": []}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         raw = _AREA_PHRASINGS_TEMPLATE
     for line in raw.splitlines():
@@ -248,7 +248,7 @@ def _load_room_areas():
     _seed_file(path, _AREAS_TEMPLATE)
     out = []
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -283,7 +283,9 @@ def _write_room_area(room_name, area):
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError:
-        raw = _AREAS_TEMPLATE
+        # Words back in code (7 Dec 2026): the file holds only the keeper's
+        # own lines, so a missing one starts empty, not as a template copy.
+        raw = ""
     out, replaced = [], False
     for line in raw.splitlines():
         bare = line.strip()
@@ -304,6 +306,7 @@ def _write_room_area(room_name, area):
     text = "\n".join(out).rstrip("\n") + "\n"
     tmp = path.with_suffix(path.suffix + ".tmp")
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)   # first area set
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(path)
     except OSError:

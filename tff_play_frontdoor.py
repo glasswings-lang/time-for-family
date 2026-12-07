@@ -87,7 +87,7 @@ def _load_spelling_fixes():
     path = _vocab_spellings_path()
     _seed_file(path, _spellings_template())
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return fixes
     for line in raw.splitlines():
@@ -236,7 +236,7 @@ def _load_phrasing_rewrites():
         return [_compile(p, v) for p, v in ordered]
 
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return _force_movement(tff_play_core.shipped_phrasings())
     pairs = []
@@ -258,7 +258,7 @@ def _raw_phrasing_pairs():
     path = _vocab_phrasings_path()
     _seed_file(path, _phrasings_template())
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return list(tff_play_core.shipped_phrasings())
     pairs = []

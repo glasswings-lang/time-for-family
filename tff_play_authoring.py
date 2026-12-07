@@ -135,7 +135,8 @@ def _create_off_words():
     """
     off = set()
     try:
-        raw = _vocab_create_path().read_text(encoding="utf-8")
+        import tff_vocab
+        raw = tff_vocab.word_text(_vocab_create_path())
     except OSError:
         return off
     live = tff_vocab.off_words(_vocab_dir())

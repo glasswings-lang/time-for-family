@@ -112,7 +112,7 @@ def beside_words(vocab_dir, seed=True):
     if _BESIDE_WORDS_CACHE["key"] == key and _BESIDE_WORDS_CACHE["data"] is not None:
         return _BESIDE_WORDS_CACHE["data"]
     try:
-        raw = Path(path).read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         out = frozenset(words)
         _BESIDE_WORDS_CACHE["key"], _BESIDE_WORDS_CACHE["data"] = key, out
@@ -253,7 +253,7 @@ def on_words(vocab_dir, seed=True):
     if _ON_WORDS_CACHE["key"] == key and _ON_WORDS_CACHE["data"] is not None:
         return _ON_WORDS_CACHE["data"]
     try:
-        raw = Path(path).read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         out = frozenset(words)
         _ON_WORDS_CACHE["key"], _ON_WORDS_CACHE["data"] = key, out
@@ -369,30 +369,101 @@ def forget_top_ups():
     _TOPPED_UP.clear()
 
 
-def seed_file(path, content):
-    """Write `content` to `path` only if it doesn't exist yet, then (once per
-    run, if a top-up hook is set) offer an existing file any word the game has
-    started shipping since it was written.
+# WORDS BACK IN CODE (7 Dec 2026). The keeper: the word files were always
+# meant for PLAYER-MADE words, one file per kind -- "remember thing as thing"
+# and teaching. From the first day they were also filled with copies of the
+# game's own words, and the copies grew until the game read everything from
+# 59 files. Now: the game's words are the template in the code, and a word
+# file holds only what the keeper made. `seed_file` no longer writes a copy;
+# it records the template, and `word_text` gives readers template + the
+# keeper's own lines, so every reader parses exactly the shape it always did.
+_TEMPLATES = {}
 
-    Best-effort: a seed or top-up failure never breaks a turn (callers fall
-    back to the code defaults)."""
+
+def _norm_line(line):
+    return " ".join((line or "").strip().lower().split())
+
+
+_OWN_WORDS_HEADER = (
+    "# Your own words for this, one per line. The game's own words are built\n"
+    "# in, so this file holds only what you add or teach while playing.\n")
+
+
+def seed_file(path, content):
+    """Record `content` as the game's own words for `path`, and make sure the
+    file exists for the keeper's words -- EMPTY apart from a line saying what
+    it is for, never a copy of the game's words (the keeper: one file per kind
+    of word, for player-made words; copies are duplicates)."""
+    # More than one part of the game can give the same file its own words
+    # (phrasings.txt has two). Before, both were poured into the one file; so
+    # here they are joined, never replaced -- found 7 Dec 2026, when the second
+    # replaced the first and "how is everyone doing" stopped being understood.
+    key = str(path)
+    content = content or ""
+    have = _TEMPLATES.get(key)
+    if have is None:
+        _TEMPLATES[key] = content
+    elif content and content != have:
+        known = {_norm_line(l) for l in have.splitlines()}
+        extra = [l for l in content.splitlines()
+                 if l.strip() and not l.strip().startswith("#")
+                 and _norm_line(l) not in known]
+        if extra:
+            _TEMPLATES[key] = (have + ("" if have.endswith("\n") or not have
+                                       else "\n") + "\n".join(extra) + "\n")
     try:
         p = Path(path)
         if not p.exists():
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(content, encoding="utf-8")
+            p.write_text(_OWN_WORDS_HEADER, encoding="utf-8")
     except OSError:
-        return
-    if TOP_UP is None:
-        return
-    key = str(path)
-    if key in _TOPPED_UP:
-        return
-    _TOPPED_UP.add(key)
-    try:
-        TOP_UP(p, content)
-    except Exception:
         pass
+
+
+def own_lines(path, template=None, also_known=""):
+    """The lines in the file at `path` that are the keeper's own: everything
+    that isn't blank, a comment, or one of the game's own lines for it.
+
+    `also_known` is more of the game's own text for this file -- the record of
+    what an earlier version shipped into it -- because the game's lines have
+    been written more than one way over time ('please' then 'please = command').
+    A bare word counts as the game's if the game ships that word in any form."""
+    shipped = template if template is not None else _TEMPLATES.get(str(path), "")
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    game = (shipped or "") + "\n" + (also_known or "")
+    known = {_norm_line(l) for l in game.splitlines()}
+    known_words = {_norm_line(l.split("=", 1)[0]) for l in game.splitlines()
+                   if l.strip() and not l.strip().startswith("#")}
+    out = []
+    for l in raw.splitlines():
+        if not l.strip() or l.strip().startswith("#"):
+            continue
+        n = _norm_line(l)
+        if n in known or ("=" not in l and n in known_words):
+            continue
+        out.append(l.rstrip())
+    return out
+
+
+def word_text(path):
+    """What a reader should parse for the word file at `path`: the game's own
+    words (from the code) followed by the keeper's own lines (from the file).
+    A file the game has no template for is read as it is."""
+    key = str(path)
+    if key not in _TEMPLATES:
+        try:
+            return Path(path).read_text(encoding="utf-8")
+        except OSError:
+            return ""
+    shipped = _TEMPLATES[key]
+    mine = own_lines(path, shipped)
+    if not mine:
+        return shipped
+    return (shipped + ("" if shipped.endswith("\n") or not shipped else "\n")
+            + "\n".join(mine) + "\n")
 
 
 def parse_map_file(path):
@@ -405,7 +476,7 @@ def parse_map_file(path):
     A missing or unreadable file yields ({}, set()). '#' lines are comments."""
     overrides, removed = {}, set()
     try:
-        raw = Path(path).read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         return overrides, removed
     for line in raw.splitlines():
@@ -1279,7 +1350,7 @@ def _read_verb_notes_file(path):
     the shipped one."""
     out = {}
     try:
-        raw = Path(path).read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -1379,7 +1450,7 @@ def placeholder_words(vocab_dir, seed=True):
         return _PLACEHOLDER_CACHE["data"]
     merged = dict(base)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         return base
     for line in raw.splitlines():
@@ -1581,7 +1652,7 @@ def answer_words(vocab_dir, seed=True):
         seed_file(path, _answers_seed())
     out = {"yes": set(AFFIRM_WORDS), "no": set(DENY_WORDS)}
     try:
-        raw = Path(path).read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -2000,7 +2071,7 @@ def leaving_words(vocab_dir, seed=True):
     _off_live = _off_set(path)
     words = set(LEAVING_WORDS)
     try:
-        raw = Path(path).read_text(encoding="utf-8")
+        raw = word_text(path)
     except OSError:
         return words
     for line in raw.splitlines():

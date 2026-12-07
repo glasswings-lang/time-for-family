@@ -370,7 +370,7 @@ def load(vocab_dir, seed=True):
         return _CACHE["data"]
     rules, off = [], set()
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         raw = _seed_text()
     for line in raw.splitlines():

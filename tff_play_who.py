@@ -338,7 +338,7 @@ def _load_group_words():
     _seed_file(path, _groups_template())
     out = {}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -1081,7 +1081,7 @@ def _load_meter_words():
     _seed_file(path, _meters_template())
     out = {}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -1306,7 +1306,7 @@ def _load_newcomer_words():
     path = _vocab_newcomers_path()
     _seed_file(path, _NEWCOMERS_TEMPLATE)
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = tff_vocab.word_text(path).splitlines()
     except OSError:
         lines = list(_DEFAULT_NEWCOMER_WORDS)
     out = set()

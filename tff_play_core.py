@@ -426,7 +426,7 @@ def _load_room_qualifiers():
     words = set(_ROOM_QUALIFIERS)
     off = tff_vocab.off_words(_vocab_dir())
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         raw = ""
     for line in raw.splitlines():
@@ -1020,6 +1020,9 @@ def _append_learned_line(path, line, header=_LEARNED_HEADER):
            for existing in raw.splitlines()):
         return True
     try:
+        # The folder isn't made up front any more (words back in code, 7 Dec
+        # 2026), so the first word taught makes it.
+        path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as fh:
             if header not in raw:
                 fh.write(("\n" if raw and not raw.endswith("\n") else "")
@@ -1309,7 +1312,7 @@ def _load_room_aliases():
     _seed_file(path, _ROOMS_TEMPLATE)
     out = {}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -2007,7 +2010,7 @@ def _read_word_map(path):
     """Read a 'word = meaning' file into a list of (word, meaning) pairs, or
     None when it can't be read. Blank lines and #-comments skipped."""
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return None
     out = []
@@ -2251,24 +2254,10 @@ def _seed_file(path, content):
     player reworded, and never brings back one they deleted or switched off
     with 'word = off'.
 
-    Best-effort throughout: a seed or top-up failure never breaks a turn (the
-    loaders fall back to the code defaults)."""
-    try:
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-    except OSError:
-        return
-    key = str(path)
-    if key in _TOPPED_UP:
-        return
-    _TOPPED_UP.add(key)
-    try:
-        # A file we just wrote has no baseline, so this records one and adds
-        # nothing -- which is what we want: it already IS what we ship.
-        tff_engine.top_up_text_file(path, content)
-    except Exception:
-        pass
+    WORDS BACK IN CODE (7 Dec 2026): no longer writes a copy of the game's
+    words into the keeper's file. It records them as the template, and readers
+    get template + the keeper's own lines through tff_vocab.word_text."""
+    tff_vocab.seed_file(path, content)
 
 def _species_id_only(name):
     """Resolve a name to a real species id WITHOUT consulting the nickname file
@@ -2313,7 +2302,7 @@ def _load_vocab_actions():
     _seed_file(path, _ACTIONS_TEMPLATE)
     out = {"verbs": {}, "species": {}}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -2367,7 +2356,7 @@ def _load_vocab_creatures():
         if not sid:
             continue
         try:
-            raw = f.read_text(encoding="utf-8")
+            raw = tff_vocab.word_text(f)
         except OSError:
             continue
         for line in raw.splitlines():
@@ -2398,7 +2387,7 @@ def _load_everyone_words():
     path = _vocab_everyone_path()
     _seed_file(path, _EVERYONE_TEMPLATE)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return set(_DEFAULT_EVERYONE_WORDS)
     out = set()
@@ -3132,7 +3121,7 @@ def _load_paging_words():
     _seed_file(path, _PAGING_TEMPLATE)
     out = dict(_DEFAULT_PAGING_WORDS)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     for line in raw.splitlines():
@@ -3511,7 +3500,7 @@ def _load_everywhere_words():
     path = _vocab_everywhere_path()
     _seed_file(path, _EVERYWHERE_TEMPLATE)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return set(_DEFAULT_EVERYWHERE_WORDS)
     out = {w for w in (l.strip().lower() for l in raw.splitlines())
@@ -3529,7 +3518,7 @@ def _load_view_words():
     _seed_file(path, _views_template())
     out = {}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return dict(_DEFAULT_VIEW_WORDS)
     off = tff_vocab.off_words(_vocab_dir())
@@ -3594,7 +3583,7 @@ def _load_amount_words():
     path = _vocab_amounts_path()
     _seed_file(path, _AMOUNTS_TEMPLATE)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         raw = _AMOUNTS_TEMPLATE
     out = {}
@@ -3618,7 +3607,7 @@ def _load_paying_words():
     path = _vocab_paying_path()
     _seed_file(path, _PAYING_TEMPLATE)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         raw = _PAYING_TEMPLATE
     words = []
@@ -3677,7 +3666,7 @@ def _disabled_verbs():
     _seed_file(path, _ACTIONS_TEMPLATE)
     off = set()
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return off
     for line in raw.splitlines():
@@ -3751,12 +3740,16 @@ def _top_up_session_file():
     is half the point of having the file at all. Appends only whole missing
     sections, so hand-edits and deletions inside a kind the player already
     has are left exactly alone. Best-effort; never breaks a turn.
+
+    WORDS BACK IN CODE (7 Dec 2026): does nothing now. The game's session
+    words come from the code; the keeper's file holds only its own.
     """
+    return
     path = _vocab_session_path()
     try:
         if not path.exists():
             return
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return
     present = set()
@@ -3947,7 +3940,7 @@ def _load_living_words():
     path = _vocab_living_path()
     _seed_file(path, _LIVING_TEMPLATE)
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return set(_DEFAULT_LIVING_WORDS)
     out = {w for w in (l.strip().lower() for l in raw.splitlines())
@@ -4000,7 +3993,7 @@ def _load_create_words(include_starts=False):
     _seed_file(path, _CREATE_TEMPLATE)
     out = {}
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = tff_vocab.word_text(path)
     except OSError:
         return out
     removed = set()
