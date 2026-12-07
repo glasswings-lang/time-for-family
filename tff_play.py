@@ -2905,20 +2905,25 @@ globals().update({k: vars(_authoring)[k] for k in _AUTHORING_NAMES})
 _authoring.__bound__ = True
 
 
-if __name__ == "__main__":
-    import sys
-    play_in_terminal(sys.argv[1] if len(sys.argv) > 1 else None)
-
-
-# Each move is one move for the word files: each file is asked about once
-# (tff_engine.one_move). Wrapped here, around the whole front door, so no path
-# through a move can forget to start or end it.
+# The whole front door, wrapped once so no path through a move can forget:
+#   * each move is one move for the word files (tff_engine.one_move);
+#   * a move that fails partway throws away the park kept between commands
+#     (tff_play_turn.forget_kept), so a half-made change is never carried on.
 _command_unwrapped = command
 
 
 def command(*args, **kwargs):
     with tff_engine.one_move():
-        return _command_unwrapped(*args, **kwargs)
+        try:
+            return _command_unwrapped(*args, **kwargs)
+        except BaseException:
+            tff_play_turn.forget_kept()
+            raise
 
 
 command.__doc__ = _command_unwrapped.__doc__
+
+
+if __name__ == "__main__":
+    import sys
+    play_in_terminal(sys.argv[1] if len(sys.argv) > 1 else None)

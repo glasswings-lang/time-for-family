@@ -37,6 +37,7 @@ across a module boundary is a marble in two buckets at once.
 Depends only on `tff_engine` and `tff_play_core`. Reaches back into nothing.
 """
 
+import os
 import time
 from pathlib import Path
 
@@ -55,7 +56,8 @@ from tff_play_core import _ensure_content
 # was counting a function this module no longer went through.
 
 __all__ = [
-    "begin_turn", "end_turn", "turn_depth", "forget_parks",
+    "begin_turn", "end_turn", "turn_depth", "forget_parks", "forget_kept",
+    "_file_stamp",
     "_load", "_save", "_save_later", "_save_time_later",
     "_flush_deferred_saves", "flush_park",
     "_LOADED", "_LOAD_DEPTH", "_DEFERRED", "_WORLD_MOVED", "_WORLD_MOVED_KEYS",
@@ -89,6 +91,36 @@ _DEFERRED_IDLE = {}
 # How often a park writes itself out for the clock alone.
 _IDLE_WRITE_SECONDS = 5.0
 _LAST_WRITE = {}
+
+# The park KEPT between commands, {path: ((mtime_ns, size), state)} (7 Dec 2026).
+#
+# Every command used to read the whole save back off disk and parse it: on a
+# 13,564-creature park that was about 0.4 s of a 0.5 s move, after the word
+# files stopped costing anything. A server is the only thing writing its save,
+# so the park it wrote last is the park on disk -- re-reading it told it nothing
+# new. Kept, with one rule that makes it safe: it is only used if the file on
+# disk is EXACTLY as it was left (same modified time to the nanosecond, same
+# size). Anyone else writing the save -- a restore, another process, a reset, a
+# hand edit -- changes that, and the next command reads the file fresh, as it
+# always did. A command that fails partway throws the kept copy away
+# (forget_kept), so a half-made change is never carried forward.
+_KEPT = {}
+
+
+def _file_stamp(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def forget_kept(path=None):
+    """Stop keeping a park between commands (all of them, if no path)."""
+    if path is None:
+        _KEPT.clear()
+    else:
+        _KEPT.pop(str(path), None)
 
 
 def turn_depth():
@@ -127,6 +159,12 @@ def end_turn():
     _LOAD_DEPTH -= 1
     if _LOAD_DEPTH == 0:
         _flush_deferred_saves()
+        # Keep each park this turn used, stamped with the file as it now is.
+        # A clock-only change still waiting to be written is newer in memory
+        # than on disk, which is the right way round: the stamp still matches,
+        # so the next command carries on from the newer copy.
+        for path, state in _LOADED.items():
+            _KEPT[path] = (_file_stamp(path), state)
         _LOADED.clear()
 
 
@@ -134,6 +172,7 @@ def forget_parks():
     """Drop every cached park. `reset` needs this: it replaces the save on
     disk, so anything held from before is a park that no longer exists."""
     _LOADED.clear()
+    _KEPT.clear()
 
 
 def _load(save_path):
@@ -165,7 +204,12 @@ def _load(save_path):
             return cached
     _ensure_content()
     tff_engine.STATE_FILE = Path(save_path)
-    state = tff_engine.load_state()
+    kept = _KEPT.get(key) if _LOAD_DEPTH > 0 else None
+    if kept is not None and kept[0] is not None and kept[0] == _file_stamp(key):
+        state = kept[1]
+    else:
+        _KEPT.pop(key, None)
+        state = tff_engine.load_state()
     tff_engine.apply_elapsed_time(state)
     # Did the catch-up actually MOVE anything -- babies born, litters settled,
     # someone grown into an elder -- or did it only advance the clock?
