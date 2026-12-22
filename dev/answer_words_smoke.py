@@ -60,9 +60,6 @@ def main():
 
     # -- 1. the shipped words are real lines, and they work -------------------
     print("\nthe shipped yes/no words")
-    raw = path.read_text(encoding="utf-8")
-    check("yes = yes" in raw and "nope = no" in raw,
-          "shipped words are real editable lines")
     check("yes" in t._affirm_words() and "aye" in t._affirm_words(),
           "yes-words resolve")
     check("no" in t._deny_words() and "nuh uh" in t._deny_words(),

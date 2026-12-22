@@ -147,9 +147,6 @@ SURFACED = {
     # ladder -- and that is a bigger job than moving a number.
     "tff_engine.py:LADDERS":
         "park_words/how_much.txt (the ladders, and where each rung starts)",
-    "tff_vocab.py:FAMILY_FIELD_WORDS":
-        "park_words/family_fields.txt (via the same field_words helper "
-        "needs_fields.txt uses)",
     "tff_play_core.py:_METER_LEVEL_KEYS":
         "park_words/meters.txt (call a ... = your word)",
     "tff_vocab.py:TIME_LABELS":
@@ -384,23 +381,17 @@ INTERNAL = {
     "tff_phrases.py:SLOT_KINDS": "slot kinds, same set as tff_grammar's",
     "tff_phrases.py:_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_OFF_WORDS_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_ROOM_WORDINESS_CACHE": "mtime/data cache dict",
     "tff_play_frontdoor.py:_QUESTIONS_CACHE": "mtime/data cache dict",
     "tff_play_frontdoor.py:_POLITENESS_CACHE": "mtime/data cache dict",
     # Moved tff_play.py -> tff_play_core.py 2026-08-31 with _session_words and
     # _top_up_session_file, its only two users.
     "tff_play_core.py:_SESSION_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_CLOSENESS_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_TIME_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_NEED_WORDS_CACHE": "mtime/data cache dict",
     "tff_play_news.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_BESIDE_WORDS_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_MUTE_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_SETTING_CACHE": "mtime/data cache dict",
     # Save-file field names, never spoken and never typed. Which kinds of
     # pending state count as "the game asked you something".
     "tff_play_where.py:_QUESTION_FIELDS": "save-state field names, not words",
@@ -410,8 +401,6 @@ INTERNAL = {
     # "this is a fill-in", not what the fill-in is called. The words inside
     # them are surfaced (park_words/placeholders.txt) and translatable.
     "tff_vocab.py:PLACEHOLDER_BRACKETS": "which brackets count as a fill-in -- a rule",
-    "tff_vocab.py:_PLURALS_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_PAST_CACHE": "mtime/data cache dict",
     "tff_play_teaching.py:change|give|go": "canonical group ids skipped when building the offered-verb list, not words",
 }
 

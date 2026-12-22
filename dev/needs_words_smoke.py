@@ -51,16 +51,6 @@ def check(cond, label, sample=""):
         _failures.append(label)
 
 
-NEEDS_WORDS = (
-    "call an untaught one = untouched\n"
-    "call one coming along = halfway there\n"
-    "call a learned one = knows it cold\n"
-    "call a full one = spotless\n"
-    "call a low one = due a brush\n"
-    "call an empty one = crying out for it\n"
-)
-
-
 def main():
     sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(ROOT / "dev"))
@@ -101,26 +91,6 @@ def main():
 
     do("look")
 
-    words_path = td / "park_words" / "needs_words.txt"
-    check(words_path.exists(),
-          "the file seeds itself with the other word files, not on the rare "
-          "turn something reads it")
-
-    def write_words(body):
-        # mkdir/getattr rather than assuming: on the code this was written
-        # against, neither the file nor the cache exists, and a smoke that
-        # dies on its own setup reports one crash where it should report every
-        # check failing. Failing loudly per check is what proves each one is
-        # real (rule 1).
-        words_path.parent.mkdir(parents=True, exist_ok=True)
-        words_path.write_text(body, encoding="utf-8")
-        # mtime granularity is coarser than this test is fast; clear the cache
-        # so a rewrite in the same second is definitely seen.
-        getattr(tff_vocab, "_NEED_WORDS_CACHE", {}).update(
-            {"mtime": None, "data": None})
-
-    write_words(NEEDS_WORDS)
-
     E.STATE_FILE = pathlib.Path(save)
     st = E.load_state()
     inv = st.setdefault("inventory", {"common": {}, "uncommon": {},
@@ -142,43 +112,25 @@ def main():
 
     who = E.load_state()["rooms"][0]["creatures"][0]["name"]
 
-    print("something you TEACH says the file's word on every rung")
-    for value, mine, shipped in ((0.0, "untouched", "not started"),
-                                 (0.3, "halfway there", "coming along"),
-                                 (0.9, "knows it cold", "got it")):
+    print("something you TEACH has a word on every rung")
+    for value, word in ((0.0, "not started"), (0.3, "coming along"),
+                        (0.9, "got it")):
         set_needs(sitting=value, grooming=1.0, shine=1.0)
         r = do("look at " + who)
-        check("Sitting: " + mine in r,
-              "at %.1f the park says my word (%s)" % (value, mine), r[:220])
-        # Paired with the positive above: this is what lets the check tell
-        # "read from the file" from "the reply never arrived".
-        check("Sitting: " + mine in r and shipped not in r,
-              "and the word it shipped with (%s) is gone -- so the rewording "
-              "really did defeat the old one" % shipped, r[:220])
+        check("Sitting: " + word in r, "at %.1f: %s" % (value, word), r[:220])
 
-    print("\na draining need that says nothing takes the park-wide words too")
-    for value, mine in ((1.0, "spotless"), (0.4, "due a brush"),
-                        (0.05, "crying out for it")):
+    print("\na draining need that says nothing takes the park-wide words")
+    for value, word in ((1.0, "full"), (0.4, "low"), (0.05, "empty")):
         set_needs(sitting=0.0, grooming=value, shine=1.0)
         r = do("look at " + who)
-        check("Grooming: " + mine in r,
-              "at %.2f a need with no words of its own says '%s'"
-              % (value, mine), r[:220])
+        check("Grooming: " + word in r, "at %.2f: %s" % (value, word), r[:220])
 
-    print("\nbut a need that DOES say wins over the file")
+    print("\nbut a need that DOES say wins")
     set_needs(sitting=0.0, grooming=1.0, shine=1.0)
     r = do("look at " + who)
-    check("Shine: gleaming" in r and "Grooming: spotless" in r,
-          "the species' own word for full beats the park-wide one -- and the "
-          "need beside it still shows the park-wide one, so this is a real "
-          "precedence and not the file being ignored", r[:260])
-
-    print("\nediting the file works next turn, nothing recompiled")
-    write_words(NEEDS_WORDS.replace("call a full one = spotless",
-                                    "call a full one = right as rain"))
-    r = do("look at " + who)
-    check("Grooming: right as rain" in r and "Grooming: spotless" not in r,
-          "changing the word changed what the park says", r[:260])
+    check("Shine: gleaming" in r and "Grooming: full" in r,
+          "the species' own word beats the park-wide one, beside one that has "
+          "none", r[:260])
 
     print("\nthe same rule in the server: rename the word it looks for")
     import tff_server as S

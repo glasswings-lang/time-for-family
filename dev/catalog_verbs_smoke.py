@@ -88,23 +88,6 @@ def main():
         actions.write_text(actions.read_text(encoding="utf-8") + "\n" + line + "\n",
                            encoding="utf-8")
 
-    # -- 1. every shipped catalog word is a real editable line ------------------
-    print("\ncatalog words are visible in actions.txt")
-    present = lines()
-    missing = []
-    for group, words in tff_vocab.CATALOG_VERB_GROUPS.items():
-        for w in words:
-            if f"{w} = {group}" not in present:
-                missing.append(f"{w} = {group}")
-    check(not missing, "every catalog word is seeded as 'word = group'",
-          ", ".join(missing[:6]))
-
-    # The whole point: a player reading the file can SEE them.
-    raw = actions.read_text(encoding="utf-8")
-    check("rooms = rooms" in raw and "vocab = words" in raw
-          and "adoptable = species" in raw,
-          "the words a player would look for are findable in the file")
-
     # -- 2. the shipped words work, and mean the same as their group -----------
     print("\nshipped catalog words reach their command")
     base_rooms = cmd("rooms")

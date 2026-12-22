@@ -101,20 +101,6 @@ check(tff_engine.time_of_day_word(at(14)) == "afternoon"
       and tff_engine.time_of_day(at(14)) == "afternoon",
       "the word and the key agree before anybody reworded anything")
 
-path = tff_engine.TEXT_DIR / "park_words" / "times_of_day.txt"
-check(path.exists() and "= evening" in path.read_text(encoding="utf-8"),
-      "a park gets a file to reword them in", path.exists())
-
-path.write_text("evening = teatime\nnight = nuit\n", encoding="utf-8")
-tff_vocab._TIME_CACHE.update({"mtime": None, "data": None})
-check(tff_engine.time_of_day_word(at(19)) == "teatime"
-      and tff_engine.time_of_day(at(19)) == "evening",
-      "renaming it changes the WORD and not the stretch -- compare the key, "
-      "print the word",
-      (tff_engine.time_of_day_word(at(19)), tff_engine.time_of_day(at(19))))
-check(tff_engine.time_of_day_word(at(14)) == "afternoon",
-      "and renaming one leaves the others alone")
-
 
 # ------------------------------------------------------ a moment can ask
 
@@ -145,20 +131,10 @@ check(not held_other and not problem_other,
       "the normal case and the whole point", (other, problem_other))
 
 _bad, problem_bad = tff_engine.condition_holds("it is fishy", st, cat, room)
-# The words it offers are the park's OWN -- 'nuit' and 'teatime' here, because
-# this park has renamed them. Listing the shipped English at somebody who has
-# translated their file is the same mistake as comparing a printed word, one
-# step further out.
-check("fishy" in problem_bad and "nuit" in problem_bad
-      and "teatime" in problem_bad,
-      "and a word that is not a time is reported, listing the real ones IN "
-      "THE KEEPER'S OWN WORDS", problem_bad)
-
-# Restore the shipped words for the rest of the run.
-path.write_text("".join("%s = %s\n" % (k, k)
-                        for k in ("morning", "afternoon", "evening", "night")),
-                encoding="utf-8")
-tff_vocab._TIME_CACHE.update({"mtime": None, "data": None})
+check("fishy" in problem_bad and "night" in problem_bad
+      and "evening" in problem_bad,
+      "and a word that is not a time is reported, listing the real ones",
+      problem_bad)
 
 
 # ------------------------------------------- the ambient line stopped lying

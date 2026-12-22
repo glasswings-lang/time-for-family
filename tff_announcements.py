@@ -3,11 +3,11 @@ Time for Family -- announcement templates + the formatter that fills them.
 
 Every player-visible line the game speaks (NVDA), shows in the status bar,
 or writes to the activity log flows through format_announcement(event_id,
-**kwargs) here. DEFAULT_ANNOUNCEMENTS holds the shipped wording; modders
-override any line in user_data/text/announcements.txt (seeded on first run
-from these defaults). No imports, no engine dependency -- load_announcements
-takes the text directory as an argument so this file stays standalone and a
-bug in the words is contained to one place.
+**kwargs) here. DEFAULT_ANNOUNCEMENTS holds what the park says. A keeper who
+wants a line said differently puts just that line in
+user_data/text/announcements.txt; the game never writes its own lines there.
+No imports, no engine dependency -- load_announcements takes the text directory
+as an argument so this file stays standalone.
 
 Shared-shelf rule: ANNOUNCEMENTS is the one live dict both the engine and the
 UI read. Refill it IN PLACE (.clear()/.update()), never rebind it.
@@ -16,11 +16,12 @@ UI read. Refill it IN PLACE (.clear()/.update()), never rebind it.
 # ===== Configurable announcement templates =====
 # Every player-visible announcement the game makes (NVDA speech + status
 # bar + activity log) flows through format_announcement(event_id, **kwargs)
-# below. The defaults shipped here are the canonical texts. On first run
-# we write assets/text/announcements.txt seeded from the defaults so
-# modders can rewrite any message in plain language without touching
-# code. Editing the file + restarting the game replaces just the events
-# the modder defined; events they leave alone keep the defaults.
+# below. These are the texts. A line in user_data/text/announcements.txt
+# replaces just that one.
+#
+# Until 22 Dec 2026 the game also poured a copy of all of these into that file,
+# kept a second copy to compare it with, and rewrote both on every start. The
+# keeper had never changed a line of it: "I wish we'd never pulled words out."
 #
 # Template syntax: Python str.format. Use {placeholder_name} for runtime
 # values; the migration sites pass these as kwargs. Each event's
@@ -89,9 +90,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "I read {count} of your rule files. {bad} of them have something I couldn't use:",
     "check_rules_problem": "{where}: {what} {fix}",
     "check_rules_bad_duration": "I don't know how long that is.",
-    "check_rules_bad_handle":
-        "I can't take '{word}' off an animal. Try: {words}.",
-    "check_rules_family_file": "family",
     "check_rules_moments_file": "moments",
     # The three rungs for PETTING. Every other need writes its own words
     # in its species' needs.txt; petting is synthesised for every species,
@@ -1457,8 +1455,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "Everywhere — words meaning 'in every room'",
     "wordfile_living":
         "Let live — words that welcome a species to a room",
-    "wordfile_describing":
-        "Describing — age / sex / mood / bond words",
     "wordfile_what_each_does":
         "What each does — the note under every line of help",
     "wordfile_grouping":
@@ -1725,9 +1721,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "words_where":
         "Your words live in plain text files here:\n  {folder}\n"
         "Edit any of them and it works on your very next line -- no restart."
-        "\n\nThe two most useful:\n  actions.txt -- your word for a thing the "
-        "game does ('fuss = pet')\n  looking.txt -- your ways of asking what's "
-        "around you\n\nOr don't edit anything: type your word at me, and when "
+        "\n\nThe most useful one is actions.txt -- your word for a thing the "
+        "game does ('fuss = pet').\n\nOr don't edit anything: type your word at me, and when "
         "I don't know it I'll ask what it means and remember your answer."
         "\n\nSay 'words all' for the full list of {n} files.",
     "words_all_head":
@@ -2019,8 +2014,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "sharing one a name of their own.",
 }
 
-# Live mutable copy used at runtime. load_announcements() merges the
-# user's overrides from assets/text/announcements.txt over the defaults.
+# Live copy used at runtime: the lines above, with the keeper's own over them
+# (load_announcements).
 ANNOUNCEMENTS = dict(DEFAULT_ANNOUNCEMENTS)
 
 
@@ -2064,62 +2059,26 @@ def is_silenced(event_id):
     return event_id in ANNOUNCEMENTS and not (ANNOUNCEMENTS[event_id] or "").strip()
 
 
-_ANNOUNCEMENTS_FILE_HEADER = (
-    "Announcement messages — every line of text the game speaks via NVDA / "
-    "shows in the status bar / writes to the activity log.\n"
-    "\n"
-    "Format: event_id: template\n"
-    "  • Lines starting with '#' are comments. Blank lines are skipped.\n"
-    "  • Templates use {placeholder} for runtime values (cat names, room\n"
-    "    names, counts, etc.). Each event's available placeholders are\n"
-    "    listed in the comment above its entry below — keep those names\n"
-    "    if you customise the wording.\n"
-    "  • Unknown placeholders fall back to the shipped default for that\n"
-    "    event, so a typo can't crash the game mid-announcement.\n"
-    "  • Want a message to break onto a second line? Write \\n where the\n"
-    "    break goes — one entry always stays on one line in this file.\n"
-    "  • Don't want to hear a message at all? Leave it empty — just the\n"
-    "    'event_id:' and nothing after it. Emptying it means silence.\n"
-    "    (Deleting the whole line is different: that reads as a gap, and\n"
-    "    the game puts the line back. Empty it instead.)\n"
-    "  • Save the file and restart Time for Family to pick up changes."
-)
-
-
-def _flatten_template(template):
-    r"""Fold a template's real line breaks down to a literal \n, for writing.
-
-    One entry has to occupy exactly ONE line of this file: it is read back with
-    a per-line loop that needs 'key:' at the front, so a real newline inside a
-    value orphans everything after it -- and an orphan has no colon, so it is
-    skipped in silence.
-
-    Two shipped messages did contain real newlines (den_young_ready_many and
-    words_where) and the second half of each was being dropped on the way
-    through the file. It looked fine only because the refresh pass compared the
-    truncated value against a baseline file truncated the very same way, decided
-    the line was untouched, and quietly restored the full default. That rescue
-    holds exactly until somebody EDITS the line -- from then on it is correctly
-    treated as theirs, and the missing half never comes back. For
-    den_young_ready_many the missing half is 'Make space (build or expand a
-    room) and welcome them in...', which is the half that tells you what to do.
-
-    No backslash escaping: not one shipped template contains a backslash, so
-    there is nothing to collide with, and asking someone editing in Notepad to
-    double their backslashes would cost more than it buys. It also means a
-    player can now deliberately write \n to split a message of their own, which
-    was not possible before at any price.
-    """
-    return (template or "").replace("\n", "\\n")
+_OWN_LINES_HEADER = """\
+# Your own wording for things the park says, one per line. The game's own
+# wording is built in, so this file holds only the lines you change.
+#
+#   name_of_the_line: what you'd like it to say
+#
+# To hear nothing at all for a line, leave it empty after the colon.
+# To go back to the game's wording, delete your line.
+# Keep any {word in curly brackets}: the park fills those in.
+# For more than one line in a message, write \\n where it should break.
+"""
 
 
 def _unflatten_template(template):
-    r"""The read side of _flatten_template: literal \n becomes a line break."""
+    r"""A line in the file is one line, so a break in a message is written \n
+    there; this turns it into a real one."""
     return (template or "").replace("\\n", "\n")
 
-# Per-event placeholder docs. Used when writing the default file the
-# first time so modders see what variables they have available for each
-# template. Keep in sync with the kwargs the call sites actually pass.
+# What each {placeholder} in a line stands for, for whoever rewords it. Keep in
+# sync with the kwargs the call sites actually pass.
 _ANNOUNCEMENT_DOCS = {
     "dym_verb": "{token} = the word you typed; {suggest} = closest known verb",
     "dym_verb_list": "{token} = the word you typed; {options} = the verb list",
@@ -2268,7 +2227,6 @@ _ANNOUNCEMENT_DOCS = {
     "wordfile_newcomers": "(no placeholders)",
     "wordfile_everywhere": "(no placeholders)",
     "wordfile_living": "(no placeholders)",
-    "wordfile_describing": "(no placeholders)",
     "wordfile_what_each_does": "(no placeholders)",
     "wordfile_grouping": "(no placeholders)",
     "wordfile_politeness": "(no placeholders)",
@@ -2811,11 +2769,6 @@ _ANNOUNCEMENT_DOCS = {
     "check_rules_bad_duration":
         "said when a 'runs out after' line cannot be read as a length "
         "of time",
-    "check_rules_bad_handle":
-        "{word} = what they wrote; {words} = the ones that work",
-    "check_rules_family_file":
-        "what to call park_words/family.txt when naming it in a "
-        "complaint",
     "check_rules_moments_file":
         "what to call moments.txt when naming it in a complaint",
     "need_affection_label":
@@ -3040,191 +2993,51 @@ _ANNOUNCEMENT_DOCS = {
 }
 
 
-def _write_announcements_file(path, templates):
-    """Write `assets/text/announcements.txt` with the given
-    `{event_id: template}` mapping. The standard header + per-event
-    placeholder comments are interleaved so the file always reads the
-    same way no matter who wrote it (first-run seed, the Mods menu
-    editor, or a hand edit). Iterates DEFAULT_ANNOUNCEMENTS for canonical
-    ordering; any extra keys in `templates` (none expected today)
-    append at the end.
-    """
-    with open(path, "w", encoding="utf-8") as f:
-        for header_line in _ANNOUNCEMENTS_FILE_HEADER.splitlines():
-            f.write(f"# {header_line}\n")
-        f.write("\n")
-        seen = set()
-        for key, default_template in DEFAULT_ANNOUNCEMENTS.items():
-            template = templates.get(key, default_template)
-            placeholders = _ANNOUNCEMENT_DOCS.get(key, "")
-            if placeholders:
-                f.write(f"# placeholders: {placeholders}\n")
-            f.write(f"{key}: {_flatten_template(template)}\n\n")
-            seen.add(key)
-        for key, template in templates.items():
-            if key in seen:
-                continue
-            f.write(f"{key}: {_flatten_template(template)}\n\n")
-
-
-_BASELINE_FILENAME = "announcements_baseline.txt"
-
-_BASELINE_FILE_HEADER = """\
-This is the game's bookkeeping, not something you need to read or edit.
-
-It records the wording the GAME last shipped for each line, so we can tell
-your rewording apart from wording you simply never touched.
-
-Why: when we fix a clumsy or plain wrong sentence, that fix should reach you.
-But it must never step on a line you made your own. So on each launch:
-
-  - a line still exactly as the game wrote it  -> quietly updated to the new
-    wording, so you stop inheriting our old mistakes
-  - a line you have changed in any way         -> left alone, forever
-
-Delete this file and nothing breaks; the game just becomes cautious again and
-stops touching your announcements.txt at all until it has rebuilt its notes.
-
-Edit announcements.txt to change what the park says. This file is ignored.\
-"""
-
-
-def _write_baseline_file(path, templates):
-    """Record what the game shipped, so an untouched line can be told apart
-    from one the player has made their own. Same plain `key: template` shape
-    as announcements.txt -- everything in this park stays readable text.
-    """
-    with open(path, "w", encoding="utf-8") as f:
-        for header_line in _BASELINE_FILE_HEADER.splitlines():
-            f.write(f"# {header_line}\n")
-        f.write("\n")
-        for key, template in templates.items():
-            f.write(f"{key}: {_flatten_template(template)}\n")
-
-
-def _read_baseline_file(path):
-    """Read the shipped-wording notes back. Returns {} when the file is
-    absent or unreadable -- callers must treat "no notes" as "don't touch
-    anything", since without them we can't tell an edit from a leftover.
-    """
-    baseline = {}
+def _read_lines_file(path):
+    """{name: wording} from a 'name: wording' file; {} when there isn't one."""
+    out = {}
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            for raw in f:
-                line = raw.strip()
-                if not line or line.startswith("#") or ":" not in line:
-                    continue
-                key, _, template = line.partition(":")
-                key = key.strip()
-                if key:
-                    baseline[key] = _unflatten_template(template.strip())
-    except OSError:
-        return {}
-    return baseline
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return out
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, _, template = line.partition(":")
+        key = key.strip()
+        if key and " " not in key:
+            out[key] = _unflatten_template(template.strip())
+    return out
 
 
-def _write_default_announcements_file(path):
-    """Seed assets/text/announcements.txt with the shipped defaults.
-    First-run convenience wrapper around _write_announcements_file().
-    """
-    _write_announcements_file(path, DEFAULT_ANNOUNCEMENTS)
+def own_announcements(text_dir):
+    """The lines in announcements.txt that are the keeper's own wording.
+
+    A file from before 22 Dec 2026 is a full copy of what the game said then,
+    with announcements_baseline.txt beside it recording that. A line that still
+    says what the game says, or said, is the game's; only a line that differs
+    from both is theirs."""
+    theirs = _read_lines_file(text_dir / "announcements.txt")
+    once_ours = _read_lines_file(text_dir / "announcements_baseline.txt")
+    # (Compared without the spaces at either end: a line loses those on its way
+    # through a file, and that isn't a rewording.)
+    ours = {key: said.strip() for key, said in DEFAULT_ANNOUNCEMENTS.items()}
+    return {key: said for key, said in theirs.items()
+            if said != ours.get(key) and said != once_ours.get(key)}
 
 
 def load_announcements(text_dir):
-    """Merge user overrides from assets/text/announcements.txt into the
-    live ANNOUNCEMENTS dict, on top of the shipped defaults. Creates the
-    file (with all defaults) on first run so modders have a starting
-    point. Tolerant of malformed lines (skipped silently).
-    """
-    # Refill the live ANNOUNCEMENTS dict IN PLACE (clear + repopulate)
-    # rather than rebinding the name. The engine and the UI share this
-    # one dict object across the module boundary; reassigning it here
-    # would leave the other module pointing at the stale original.
+    """What the park says, with the keeper's own lines over it. Makes the file
+    for their lines, empty, if there isn't one; never writes to it otherwise."""
+    # In place, never rebound: the engine and the text layer share this dict.
     ANNOUNCEMENTS.clear()
     ANNOUNCEMENTS.update(DEFAULT_ANNOUNCEMENTS)
     path = text_dir / "announcements.txt"
-    if not path.exists():
-        try:
+    try:
+        if not path.exists():
             text_dir.mkdir(parents=True, exist_ok=True)
-            _write_default_announcements_file(path)
-            _write_baseline_file(text_dir / _BASELINE_FILENAME,
-                                 DEFAULT_ANNOUNCEMENTS)
-        except OSError:
-            pass
-        return []
-    file_keys = set()
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            for raw in f:
-                line = raw.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if ":" not in line:
-                    continue
-                key, _, template = line.partition(":")
-                key = key.strip()
-                template = template.strip()
-                if key:
-                    ANNOUNCEMENTS[key] = _unflatten_template(template)
-                    file_keys.add(key)
-    except OSError:
-        return []
-    # Refresh: a line the player never touched should follow the game, so a
-    # fix to clumsy or plain wrong wording actually reaches an existing park.
-    # Top-up alone can't do that -- it only ever ADDS missing keys, so a
-    # reworded line stayed stale forever (the "say it again" meter loop and a
-    # month of pre-den village-birth wording both lived here).
-    #
-    # We can only refresh what we can prove is untouched, so we compare against
-    # the wording we last shipped (the baseline file). Player's line still
-    # matches what we wrote -> ours to fix. Differs by so much as a comma ->
-    # theirs, hands off, permanently. No baseline (first run of this, or the
-    # player deleted it) means no proof, so nothing is touched this time round.
-    baseline_path = text_dir / _BASELINE_FILENAME
-    baseline = _read_baseline_file(baseline_path)
-    refreshed = []
-    for key, shipped_now in DEFAULT_ANNOUNCEMENTS.items():
-        if key not in file_keys:
-            continue                      # missing -> the top-up below adds it
-        theirs = ANNOUNCEMENTS[key]
-        if theirs == shipped_now:
-            continue                      # already current
-        if key in baseline and theirs == baseline[key]:
-            ANNOUNCEMENTS[key] = shipped_now
-            refreshed.append(key)
-    # Retire: a message the game no longer HAS should not sit in the player's
-    # file forever, unreachable, waiting to waste an afternoon of rewording.
-    # Until now nothing could remove a line -- the top-up only ever adds -- so
-    # consolidating two messages into one always left the loser behind as a
-    # dead entry, and the honest fix for a duplicate was unavailable.
-    #
-    # Same proof as the refresh, and it has to be: we may only take away a line
-    # we can show the player never touched. Still exactly as we last shipped it
-    # -> ours to retire. Differs by a comma -> theirs, and it stays, even
-    # though the game no longer says it. Their words outlive our tidying.
-    #
-    # No baseline means no proof, so nothing is removed -- the same cautious
-    # branch the refresh leans on, and load-bearing for the same reason.
-    retired = []
-    for key in sorted(file_keys):
-        if key in DEFAULT_ANNOUNCEMENTS:
-            continue
-        if key in baseline and ANNOUNCEMENTS.get(key) == baseline[key]:
-            ANNOUNCEMENTS.pop(key, None)
-            retired.append(key)
-    missing = any(k not in file_keys for k in DEFAULT_ANNOUNCEMENTS)
-    if missing or refreshed or retired:
-        try:
-            _write_announcements_file(path, dict(ANNOUNCEMENTS))
-        except OSError:
-            pass
-    # Re-record what we ship now, so today's wording is the yardstick next
-    # launch. Written even when nothing changed -- that's what bootstraps a
-    # park that predates this file, and what makes a player's later edit
-    # (which will differ from these notes) recognisable as theirs.
-    try:
-        _write_baseline_file(baseline_path, DEFAULT_ANNOUNCEMENTS)
+            path.write_text(_OWN_LINES_HEADER, encoding="utf-8")
     except OSError:
         pass
-    return refreshed
-
+    ANNOUNCEMENTS.update(own_announcements(text_dir))

@@ -84,9 +84,6 @@ def main():
               "'%s' is answered" % q)
 
     check(qpath.exists(), "questions.txt exists")
-    body = qpath.read_text(encoding="utf-8")
-    check("what can i build = list room types" in body,
-          "...and the shipped questions are visible in it, as editable lines")
 
     print("\n  the singular forms survived the move:")
     check(recognised("what critter can i get") == "list species",

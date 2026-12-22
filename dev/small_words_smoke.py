@@ -103,9 +103,6 @@ def main():
 
     # -- 4. the nickname verbs are real verbs ---------------------------------
     print("\nthe room-nickname words")
-    actions = (vd / "actions.txt").read_text(encoding="utf-8")
-    check("remember = nickname" in actions and "call = nickname" in actions,
-          "seeded into actions.txt as real lines")
     check(V.verb_word_map().get("remember") == "nickname",
           "'remember' is a verb the game knows")
     # The bug: with 'remember' unknown, a learned alias could hijack it.
@@ -137,8 +134,6 @@ def main():
 
     # -- 5. 'nursery' comes from places.txt -----------------------------------
     print("\n'nursery' for the den")
-    check("nursery = den" in (vd / "places.txt").read_text(encoding="utf-8"),
-          "places.txt already had it")
     r = t.command(save, "expand the nursery")
     check("den" in r.lower(), "and the code reads it now", r[:60])
     add("places.txt", "the nest = den")

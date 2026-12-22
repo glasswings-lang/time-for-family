@@ -217,9 +217,11 @@ def main():
 
     def set_line(key, value):
         p = E.TEXT_DIR / "announcements.txt"
-        txt = p.read_text(encoding="utf-8")
-        old = [ln for ln in txt.splitlines() if ln.startswith(key + ":")][0]
-        p.write_text(txt.replace(old, f"{key}:{value}"), encoding="utf-8")
+        # The file holds only the lines a keeper has written there.
+        kept = [ln for ln in p.read_text(encoding="utf-8").splitlines()
+                if not ln.startswith(key + ":")]
+        p.write_text("\n".join(kept + [f"{key}:{value}", ""]),
+                     encoding="utf-8")
         A2.load_announcements(E.TEXT_DIR)
 
     KEY, BACKUP = "meter_low_one", "{meter} is getting low in {room_name}."

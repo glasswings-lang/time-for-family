@@ -65,12 +65,7 @@ def head_of(text, words):
 def main():
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="littlewords-"))
     tff_play_core.set_vocab_dir(tmp)
-    path = tmp / "little_words.txt"
-
     words = tff_vocab.little_words(tmp)
-    check(path.exists(), "the file is created on first use")
-    check("the" in path.read_text(encoding="utf-8"),
-          "...with the shipped words in it, as editable lines")
 
     print("\n  the built-ins still work (control):")
     check(head_of("pet the grey cat", words) == "grey cat",
@@ -85,25 +80,6 @@ def main():
     check([o["head"] for o in two["objects"]] == ["Mittens", "pond"],
           "...and both halves of a two-object command are peeled")
 
-    print("\n  a word you add is yours:")
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write("\nze\n")
-    words = tff_vocab.little_words(tmp)
-    check("ze" in words, "the added word is in the set")
-    check(head_of("pet ze grey cat", words) == "grey cat",
-          "...and the parser peels it, same as 'the'")
-
-    print("\n  a word you turn off stops being peeled:")
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write("\nup = off\n")
-    words = tff_vocab.little_words(tmp)
-    check("the" in words and "up" not in words,
-          "the turned-off word has left the set")
-    check(head_of("look up the hill", words).startswith("up"),
-          "...and the parser keeps it as part of what you typed")
-    check("the" in words,
-          "turning one off did not disturb the others (control)")
-
     print("\n  and a room's own name still wins:")
     # 'the front yard' must survive as a name even though 'the' is a little
     # word -- the parser keeps the raw phrase alongside the peeled head.
@@ -112,28 +88,12 @@ def main():
     check("front yard" in raw,
           "the whole phrase is still available for name matching")
 
-    print("\n  and the joining words are a file too:")
-    jpath = tmp / "joining_words.txt"
+    print("\n  and the joining words split two objects:")
     joins = tff_vocab.joining_words(tmp)
-    check(jpath.exists(), "joining_words.txt is created on first use")
     p = tff_parse.parse("move Mittens to Indoor 1", joining_words=joins)
-    check(p["separator"] == "to", "'to' still splits two objects (control)")
-
-    with open(jpath, "a", encoding="utf-8") as fh:
-        fh.write("\nnach\n")
-    joins = tff_vocab.joining_words(tmp)
-    p = tff_parse.parse("move Mittens nach Indoor 1", joining_words=joins)
-    check(p["separator"] == "nach",
-          "a joining word you add splits a command the same way")
-    check([o["head"] for o in p["objects"]] == ["Mittens", "Indoor 1"],
-          "...and both sides come out whole")
-
-    with open(jpath, "a", encoding="utf-8") as fh:
-        fh.write("\nonto = off\n")
-    joins = tff_vocab.joining_words(tmp)
-    check("to" in joins and "onto" not in joins,
-          "a joining word you turn off is gone")
-    check("to" in joins, "...and the others are untouched (control)")
+    check(p["separator"] == "to"
+          and [o["head"] for o in p["objects"]] == ["Mittens", "Indoor 1"],
+          "'to' splits them, and both sides come out whole")
 
     print("\n  and the 'let X live in Y' frame reads the same files:")
     import tff_play
@@ -142,40 +102,6 @@ def main():
           "the shipped frame still splits species from room (control)")
     check(room.startswith("the "),
           "...keeping the room's article, so 'the mouse house' resolves")
-    species, room = tff_play._letlive_split("let ze mice live in the mouse house")
-    check(species == "mice",
-          "an article added to little_words.txt is peeled here too")
-
-    print("\n  and its own words are a file now, both directions:")
-    frame = tmp / "living_frame.txt"
-    tff_play._load_living_frame()
-    check(frame.exists(), "living_frame.txt is created on first use")
-
-    with open(frame, "a", encoding="utf-8") as fh:
-        fh.write("\nlass = start\n")
-    # Invalidate the cache where it LIVES. It moved from tff_play into
-    # tff_play_core on 2026-08-31 with `_load_living_frame`, its only reader,
-    # and is deliberately not re-exported upward -- a private mtime cache is
-    # nobody else's business. Poking the defining module is also the durable
-    # form: it keeps working wherever the reader moves next. (Same lesson as
-    # dig_finds_smoke and tff_engine.do_dig.)
-    tff_play_core._LIVING_FRAME_CACHE["mtime"] = None
-    species, _ = tff_play._letlive_split("lass the mice live in the mouse house")
-    check(species == "mice", "a start word you add begins the sentence")
-
-    # The reason removal matters: a word the sentence steps over is a word a
-    # room or creature cannot be found by inside that sentence. Turning it off
-    # is how a player gets their name back -- the same shape as the Wisp
-    # collision, one layer up, and until now there was no way out of it.
-    with open(frame, "a", encoding="utf-8") as fh:
-        fh.write("\nsome = off\n")
-    tff_play_core._LIVING_FRAME_CACHE["mtime"] = None
-    start, mid = tff_play._load_living_frame()
-    check("let" in start and "some" not in start,
-          "a word you turn off is no longer stepped over")
-    check("let" in start and "live" in mid,
-          "...and the rest of the frame is untouched (control)")
-
     tff_play_core.set_vocab_dir(None)
 
     print()

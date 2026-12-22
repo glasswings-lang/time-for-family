@@ -196,8 +196,6 @@ def mutable_names():
     that offers the choice, so no sentence has to know how many there are."""
     return [spec["name"] for spec in MUTABLE.values()]
 
-_MUTE_WORDS_CACHE = {"key": None, "data": None}
-
 
 def _mute_targets_seed():
     L = [
@@ -274,44 +272,6 @@ def on_words(vocab_dir, seed=True):
     out = frozenset(words or ON_TARGETS)
     _ON_WORDS_CACHE["key"], _ON_WORDS_CACHE["data"] = key, out
     return out
-
-
-
-def _off_words_seed():
-    lines = [
-        "# The words that mean 'take this one away'.",
-        "#",
-        "# Everywhere else in these files you can remove a word the game ships",
-        "# with by writing:",
-        "#",
-        "#   yard = off",
-        "#",
-        "# This file is the list of words allowed on the right-hand side. Any",
-        "# of them does the same job, so you can use whichever reads best:",
-        "#",
-        "#   yard = none      yard = remove      yard = -",
-        "#",
-        "# You can change this list too -- add your own word, or turn one of",
-        "# these off using another one:",
-        "#",
-        "#   weg             (add your own)",
-        "#   off = none      (stop 'off' meaning off, using 'none' to do it)",
-        "#",
-        "# THE ONE RULE: you cannot remove the last one. If a change here would",
-        "# leave no way of turning anything off, the game keeps the words it",
-        "# ships with instead -- otherwise you would have locked the door and",
-        "# posted the key through it.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The ones the game ships with ---",
-    ]
-    lines += sorted(OFF_TARGETS)
-    lines += ["#", "# --- Your own go below ---", "#   e.g.   weg", ""]
-    return "\n".join(lines)
-
-
-_OFF_WORDS_CACHE = {"key": None, "data": None}
 
 
 def off_words(vocab_dir, seed=True):
@@ -1084,24 +1044,6 @@ NUMBER_WORDS = {
 }
 
 
-def _numbers_seed():
-    lines = [
-        "# Number words -- YOUR words for counts. Hand-edit / translate freely.",
-        "#   trois = 3       (add your own word, another language, ...)",
-        "#   ten = off       (turn a shipped one off)",
-        "#",
-        "# Lines starting with # are ignored. One 'word = number' per line.",
-        "# (Plain digits like '3' always work; these are the WORDS for them.)",
-        "#",
-        "# --- The words the game ships with (change / translate / turn off) ---",
-    ]
-    for word, n in sorted(NUMBER_WORDS.items(), key=lambda kv: (kv[1], kv[0])):
-        lines.append(f"{word} = {n}")
-    lines += ["#", "# --- Your own number words go below ---",
-              "#   e.g.   dozen = 12", ""]
-    return "\n".join(lines)
-
-
 def number_words(vocab_dir, seed=True):
     """The number words, as shipped (NUMBER_WORDS)."""
     # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was numbers.txt.
@@ -1122,37 +1064,6 @@ CLOSENESS_WORDS = {
     "stranger": "stranger",
 }
 
-_CLOSENESS_CACHE = {"mtime": None, "data": None}
-
-
-def _closeness_seed():
-    L = [
-        "# Closeness words -- what the game CALLS how well an animal knows you.",
-        "# Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   stage = your word for it",
-        "# The stages go from just-met to closest:",
-        "#   stranger   -- hasn't met you yet",
-        "#   met        -- knows who you are",
-        "#   warming    -- getting comfortable with you",
-        "#   connected  -- properly knows you",
-        "#   beloved    -- the closest there is",
-        "#",
-        "#   beloved = adored        (change a word)",
-        "#   beloved = bien-aime     (or another language)",
-        "#",
-        "# You can't add stages or move the thresholds -- how fast a bond grows",
-        "# is a rule. What it's CALLED is yours.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for key, word in CLOSENESS_WORDS.items():
-        L.append(f"{key} = {word}")
-    L += ["#", ""]
-    return "\n".join(L)
-
 
 # What the park calls each part of the day. Same bargain as how_close.txt: a
 # fixed set of stretches (a rule -- morning starts at five o'clock), and what
@@ -1164,38 +1075,6 @@ TIME_OF_DAY_WORDS = {
     "evening": "evening",
     "night": "night",
 }
-
-_TIME_CACHE = {"mtime": None, "data": None}
-
-
-def _time_seed():
-    lines = [
-        "# What you call each part of the day.",
-        "#",
-        "# Each line is:   stretch = your word for it",
-        "#",
-        "# The park runs on real time -- the same clock you do -- so these",
-        "# follow your own day:",
-        "#   morning     from 5 in the morning",
-        "#   afternoon   from midday",
-        "#   evening     from 6 in the evening",
-        "#   night       from 10 at night, through to 5",
-        "#",
-        "#   evening = teatime          (change a word)",
-        "#   night   = nuit             (or another language)",
-        "#",
-        "# You can't add stretches or move where they begin -- when the",
-        "# evening starts is a rule. What it's CALLED is yours.",
-        "#",
-        "# Your moments can use these words too:  when: it is evening",
-        "# And an ambient line can say [time] to mean whichever it is.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    lines += ["%s = %s" % (k, w) for k, w in TIME_OF_DAY_WORDS.items()]
-    return "\n".join(lines) + "\n"
 
 
 def time_of_day_words(vocab_dir, seed=True):
@@ -1239,52 +1118,6 @@ NEED_LEVEL_WORDS = {
     "call a low one": "low on",
     "call an empty one": "empty",
 }
-
-_NEED_WORDS_CACHE = {"mtime": None, "data": None}
-
-
-def _need_words_seed():
-    L = [
-        "# Need words -- what the park CALLS how a need is doing.",
-        "# Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   the rung = your word for it",
-        "#",
-        "# There are two kinds of need, so there are two sets of words.",
-        "#",
-        "# Something you TEACH them only ever goes up. Its three rungs:",
-        "#   call an untaught one     -- you haven't started",
-        "#   call one coming along    -- they're getting it",
-        "#   call a learned one       -- they know it",
-        "#",
-        "# Something you keep TOPPED UP runs back down again. Its three:",
-        "#   call a full one          -- freshly done",
-        "#   call a low one           -- due soon",
-        "#   call an empty one        -- due now",
-        "#",
-        "#   call a learned one = knows it cold      (change a word)",
-        "#   call an empty one = vide                (or another language)",
-        "#",
-        "# 'look at <one of them>' says these, as 'Grooming: gleaming'.",
-        "#",
-        "# One species can have its OWN words instead, which win over these --",
-        "# write them into that critter's needs.txt:",
-        "#     Grooming",
-        "#     you say: brush",
-        "#     runs out after: 12 hours",
-        "#     when it is full: gleaming",
-        "#",
-        "# You can't add rungs or move where each one begins -- that's a rule.",
-        "# What each one is CALLED is yours.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for key, word in NEED_LEVEL_WORDS.items():
-        L.append(f"{key} = {word}")
-    L += ["#", ""]
-    return "\n".join(L)
 
 
 def need_words(vocab_dir, seed=True):
@@ -1524,67 +1357,11 @@ IRREGULAR_PAST = {
     "put": "put", "let": "let", "cut": "cut", "set": "set",
 }
 
-_PAST_CACHE = {"mtime": None, "data": None}
-
-
-def _past_tense_seed():
-    L = [
-        "# Past tenses -- the action words that DON'T just take an '-ed'.",
-        "#",
-        "# A species' needs.txt says what you call doing something:",
-        "#     you say: feed",
-        "# and the park has to say it back afterwards -- 'Fed the chickens'.",
-        "# Most work themselves out. These are the awkward ones.",
-        "#",
-        "# Each line is:   doing it = done it",
-        "#   feed = fed",
-        "#   sing = sang",
-        "#   feed = off        (go back to the plain '-ed' rule)",
-        "#",
-        "# You don't need a line for 'pet' (petted) or 'chat with'",
-        "# (chatted with) -- those follow rules the game already knows.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The ones the game ships with ---",
-    ]
-    for one, done in IRREGULAR_PAST.items():
-        L.append(f"{one} = {done}")
-    L += ["#", "# --- Your own go below ---", "#   e.g.   forage = foraged", ""]
-    return "\n".join(L)
-
 
 def past_tense_words(vocab_dir, seed=True):
     """{doing it: done it}, as shipped (IRREGULAR_PAST)."""
     # WORDS BACK IN CODE (7 Dec 2026, the keeper's call); was past_tense.txt.
     return dict(IRREGULAR_PAST)
-
-
-_PLURALS_CACHE = {"mtime": None, "data": None}
-
-
-def _plurals_seed():
-    L = [
-        "# Plurals -- the words that DON'T just take an '-s'. Hand-edit freely.",
-        "#",
-        "# Each line is:   one = more than one",
-        "#   leaf = leaves",
-        "#   fish = fish        (some words don't change at all)",
-        "#   mouse = mice       (add your own)",
-        "#   leaf = off         (go back to the plain '-s' rule)",
-        "#",
-        "# Anything not listed here gets the ordinary rule (+s, +es after s/sh/",
-        "# ch/x, y -> ies), so you only need a line for the awkward ones.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The ones the game ships with ---",
-    ]
-    for one, many in IRREGULAR_PLURALS.items():
-        L.append(f"{one} = {many}")
-    L += ["#", "# --- Your own plurals go below ---",
-          "#   e.g.   goose = geese", ""]
-    return "\n".join(L)
 
 
 def plural_words(vocab_dir, seed=True):
@@ -1823,27 +1600,6 @@ SETTING_KINDS = {k: kind for k, kind, _l, _c in SETTING_SPECS}
 SETTING_LABELS = {k: label for k, _kind, label, _c in SETTING_SPECS}
 SETTING_EVERYDAY = [k for k, _kind, _l, common in SETTING_SPECS if common]
 
-_SETTING_CACHE = {"mtime": None, "data": None, "labels": None}
-
-
-def _setting_seed():
-    L = ["# What the park's dials are called. Each line is:",
-         "#     your words = the dial",
-         "#",
-         "# Change a word, or add your own -- 'speed = lifecycle_pace' means you",
-         "# can say 'change speed'. Turn one off with 'yourword = off'.",
-         "#",
-         "# The FIRST word listed for a dial is the one the game says BACK to",
-         "# you in the settings list. Turn the shipped one off and yours takes",
-         "# over -- so translating a dial moves the list too.",
-         "#",
-         "# Say 'settings' in the game to see them all with their values.",
-         "#"]
-    for key, _kind, label, _common in SETTING_SPECS:
-        L.append("%s = %s" % (label, key))
-    L += ["#", ""]
-    return "\n".join(L)
-
 
 def setting_vocab(vocab_dir, seed=True):
     """(typed, labels) for the park's dials -- the same both-ways shape as
@@ -1907,18 +1663,6 @@ def setting_labels(vocab_dir, seed=True):
 # in it are its, like every other word in the game. Hard-coding them would have
 # locked the ONE feature whose whole point is that nothing is locked in code --
 # caught by vocab_surfacing_smoke on the first run, which is what it is for.
-FAMILY_FIELD_WORDS = {
-    # The two lines under a relation in park_words/family.txt. Surfaced for the
-    # same reason NEED_FIELD_WORDS was: vocab_surfacing_smoke caught these
-    # hard-coded, and the one feature whose whole point is that nothing is
-    # locked in code must not ship with its own vocabulary locked in code. A
-    # park playing in another language turns the English off and adds its own,
-    # and family.txt reads in that language.
-    "mine": ("this one", "this", "this animal"),
-    "theirs": ("the other", "the other one", "other", "the other animal"),
-}
-
-
 NEED_FIELD_WORDS = {
     "verb_present": ("you say", "you call it", "the word for doing it"),
     "verb_past": ("they say", "the park says", "done word"),
@@ -1950,35 +1694,7 @@ _FIELD_SETS = {
              "a room type", "change the pond's slots"),
     "need": ("needs_fields.txt", NEED_FIELD_WORDS,
              "a need", "you say: brush"),
-    "family": ("family_fields.txt", FAMILY_FIELD_WORDS,
-               "a relation", "this one: parents"),
 }
-
-
-def _field_seed(groups, what, example):
-    L = [
-        f"# Field words -- what you SAY to pick which part of {what} you want",
-        f"# to change ('{example}'). Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   your words = the part of it you mean",
-        "#   coat colours = colors     (add another way to say it)",
-        "#   colour = off              (turn a shipped one off)",
-        "#",
-        "# The FIRST word listed for something is the one the game says back to",
-        "# you when it offers the list. Turn that one off and the next takes",
-        "# over -- so translating means turning the English words off and adding",
-        "# yours, and the menu follows.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for key, words in groups.items():
-        L.append(f"# -- {key.replace('_', ' ')} --")
-        for w in words:
-            L.append(f"{w} = {key}")
-    L += ["#", "# --- Your own field words go below ---", ""]
-    return "\n".join(L)
 
 
 def field_words(vocab_dir, which, seed=True):
@@ -2100,29 +1816,6 @@ PICKING_WORDS = {
     "the second one": 2,
     "third": 3, "3rd": 3, "the third": 3, "third one": 3,
 }
-
-
-def _picking_seed():
-    L = [
-        "# Picking words -- how you choose one of the guesses the game offers.",
-        "#",
-        "# When it says 'did you mean Bramble, Bracken or Briar?', these let you",
-        "# say 'the first one' instead of typing the name back.",
-        "#",
-        "# Each line is:   your words = which one (1, 2, 3 ...)",
-        "#   le premier = 1      (add your own, any language)",
-        "#   top one = off       (turn a shipped one off)",
-        "#",
-        "# Counting starts at 1 -- the first one offered is 1.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for word, n in sorted(PICKING_WORDS.items(), key=lambda kv: (kv[1], kv[0])):
-        L.append(f"{word} = {n}")
-    L += ["#", "# --- Your own picking words go below ---", ""]
-    return "\n".join(L)
 
 
 def picking_words(vocab_dir, seed=True):

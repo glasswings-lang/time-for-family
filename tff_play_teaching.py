@@ -417,8 +417,6 @@ def vocab_files():
          str(_vocab_everywhere_path())),
         (_say("wordfile_living", "Let live — words that welcome a species to a room"),
          str(_vocab_living_path())),
-        (_say("wordfile_describing", "Describing — age / sex / mood / bond words"),
-         str(_vocab_describing_path())),
         (_say("wordfile_what_each_does",
               "What each does — the note under every line of help"),
          str(_vocab_what_each_does_path())),
@@ -577,9 +575,9 @@ def my_words(which=""):
             "words_where",
             "Your words live in plain text files here:\n  {folder}\n"
             "Edit any of them and it works on your very next line -- no "
-            "restart.\n\nThe two most useful:\n  actions.txt -- your word for "
-            "a thing the game does ('fuss = pet')\n  looking.txt -- your ways "
-            "of asking what's around you\n\nOr don't edit anything: type your "
+            "restart.\n\nThe most useful one is actions.txt -- your word for "
+            "a thing the game does ('fuss = pet').\n\n"
+            "Or don't edit anything: type your "
             "word at me, and when I don't know it I'll ask what it means and "
             "remember your answer.\n\nSay 'words all' for the full list of "
             "{n} files.", folder=folder, n=len(files))

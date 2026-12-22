@@ -27,13 +27,12 @@ from it or a ratchet number here stops matching the code.
 - `dev/typo_forgiveness_smoke.py` — the forgiveness rules.
 - `dev/did_you_mean_smoke.py` — every suggestion is answerable: contains "yes", and `yes` resolves it. Pins the invariant, not the wording.
 - `dev/question_forms_smoke.py` — politeness words and normalisation.
-- `dev/announcement_drift_smoke.py` — the top-up/refresh paths, and that a multi-line message survives the round trip. One entry is ONE line of `announcements.txt`.
+- `dev/own_sentences_smoke.py` — what the park says is in the code; `announcements.txt` holds only the keeper's own lines.
 - `dev/launcher_smoke.py` — `play.pyw` builds and each mode shows only its own fields.
 - `dev/orphan_messages_smoke.py` — messages the game can no longer SAY. RATCHET: `ALLOWED_ORPHANS` is **40** of 703, and may only go DOWN.
 - `dev/announcement_registry_smoke.py` — every `_say` key is shipped and documented, or it never reaches `announcements.txt`. RATCHET: must stay at **0**.
 - `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **69**, and may only go DOWN. Don't narrow the scan to lower it.
 - `dev/lonely_absence_smoke.py` — an absence check that travels alone can't tell 'correct' from 'nothing happened'. RATCHET: **0** — a rule now, not a ratchet.
-- `dev/two_way_words_smoke.py` — a word file must work in BOTH directions: taking your word in is half the job, the park has to say it back.
 - `dev/name_beats_species_smoke.py` — a creature answers to their own name, even when it's also a species' name.
 - `dev/species_questions_smoke.py` — making a critter asks about every one of the 24 editable fields. A field nobody is asked about is a field nobody knows exists.
 - `dev/sandbox_guard_smoke.py` — every smoke calls `_sandbox.install()`, and calls it BEFORE importing the game.
@@ -216,7 +215,6 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/adopt_browse_smoke.py` | The adoption list scales -- browse by first letter, no wall. |
 | `dev/age_in_your_hours_smoke.py` | A creature's age is printed in the hours the PLAYER lives in. |
 | `dev/amount_words_smoke.py` | How you say HOW MANY is a word in a file. |
-| `dev/announcement_drift_smoke.py` | Our wording fixes reach you; your wording is never touched. |
 | `dev/announcement_registry_smoke.py` | Every player-visible line the text layer speaks is reworkable in plain text. |
 | `dev/answer_words_smoke.py` | Yes and no belong to the player too. |
 | `dev/areas_reachable_smoke.py` | An area the park NAMES is an area you can go to. |
@@ -280,7 +278,9 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/new_shipped_species_smoke.py` | A species the game starts shipping reaches a park that already exists. |
 | `dev/nickname_reach_smoke.py` | Your own names for rooms shorten like real ones do. |
 | `dev/nickname_shadow_smoke.py` | A name you invented must never shadow a room the park actually has. |
+| `dev/no_private_strings_smoke.py` | No real person's name goes to GitHub. |
 | `dev/one_reader_smoke.py` | One reader, and it gives the same answers the hand-written ones did. |
+| `dev/own_sentences_smoke.py` | The park's sentences live in the game; the file holds only the keeper's own. |
 | `dev/open_room_smoke.py` | A room type nobody claims yet is OPEN, not a cat room. |
 | `dev/orphan_messages_smoke.py` | A RATCHET on messages the game can no longer say (`ALLOWED_ORPHANS` **40**) |
 | `dev/parser_smoke.py` | Unit smoke for tff_parse -- the scoped parser core (P4), tested in isolation. |
@@ -339,13 +339,10 @@ suite, which is what stopped this list falling 69 behind a second time.
 | `dev/thing_slot_smoke.py` | A phrasing rule that says <thing> actually fires. |
 | `dev/tidy_names_smoke.py` | Guard: 'tidy names' gives everyone their own name back, and nothing else. |
 | `dev/treasure_spend_smoke.py` | A treasure is worth keeping for something again. |
-| `dev/turning_off_smoke.py` | The words that mean "take this one away" are yours too. |
-| `dev/two_way_words_smoke.py` | A word file has to work in BOTH directions. |
 | `dev/typo_forgiveness_smoke.py` | Guard: a near-miss gets a guess you can act on -- whatever kind of word it is. |
 | `dev/ui_smoke.py` | UI smoke: build the launcher window (play.pyw) headlessly. |
 | `dev/verb_leak_smoke.py` | A DESIGN ratchet: nothing but the dispatcher may know (`MAX_LEAKS` **2**; `MAX_VERB_TABLES` **2**) |
 | `dev/vocab_surfacing_smoke.py` | The guard that stops player words getting trapped in code (`MAX_TODO` **0**) |
-| `dev/one_look_per_move_smoke.py` | Each word file is asked about once per move, and an edit still shows on the next one. |
 | `dev/solo_backend_smoke.py` | Playing on your own computer (the console's Solo mode) works for ordinary moves, nicknames included. |
 | `dev/where_you_stand_smoke.py` | The game keeping track of where you are. |
 | `dev/whole_sentence_phrasing_smoke.py` | A short rule must not eat a long sentence. |

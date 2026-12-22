@@ -133,47 +133,6 @@ def main():
           f"{parsed_all} needs, so the three checked above are a sample and "
           f"not the only ones that work", parsed_all)
 
-    print("\nand with the other rule family too")
-    # family.txt goes through the SAME reader. Compared against its own legacy
-    # parser on the shipped seed, plus a hand-written one with the sloppiness a
-    # person actually produces.
-    import tff_play_core as C
-    seed = C._family_template()
-    now = C._parse_family_text(seed)
-    check([r[0] for r in now] == [r[0] for r in C.FAMILY_TIERS] and len(now) >= 6,
-          f"the shipped family.txt round-trips through the shared reader back "
-          f"to exactly the table it was written from, in order ({len(now)} "
-          f"relations) -- both ways, which is the rule a word file lives by",
-          [r[0] for r in now])
-
-    # THE TWO HAND-WRITTEN PARSERS DISAGREED WITH EACH OTHER, and merging them
-    # is what surfaced it. needs.txt has always forgiven a trailing colon on a
-    # name -- `Grooming:` -- because `_parse_needs_text` did `.rstrip(":")`.
-    # family.txt silently did not: its own parser tested for a
-    # colon FIRST, so `Cousin:` read as a label line with no value, the name
-    # stayed unset, and the whole relation was dropped without a word. Same
-    # project, same file shape, same slip, two different answers.
-    #
-    # So this is a deliberate BEHAVIOUR CHANGE and it is the merge paying for
-    # itself on day one: one reader cannot be inconsistent with itself.
-    messy = ("# my own\n\nCousin:\n  THIS  ONE :  grandparents\n"
-             "the other: grandparents\n\n\nVibes\nthis one: nonsense\n"
-             "the other: grandparents\n")
-    now = C._parse_family_text(messy)
-    check(len(now) == 1 and now[0][0] == "cousin"
-          and now[0][1] == "grandparents" and now[0][2] == "grandparents",
-          "a relation named 'Cousin:' -- which the old family parser dropped "
-          "in silence -- works through the shared reader, with its shouty "
-          "spaced-out labels read correctly, the same slip needs.txt has "
-          "always forgiven", now)
-
-    check(len(now) == 1 and "vibes" not in [r[0] for r in now],
-          "...and the unusable entry beside it is still dropped, so the "
-          "reader got more forgiving about slips without getting careless "
-          "about nonsense -- paired, so 'it dropped Vibes' can't be satisfied "
-          "by dropping everything",
-          [r[0] for r in now])
-
     print("\nthe forgiving rules survived the move")
     fields = E._need_line_fields()
 
@@ -268,6 +227,7 @@ def main():
     print("\nand you can ask the park about your own files")
     import tempfile
     import tff_play
+    import tff_play_core as C
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="onereader-"))
     C.set_vocab_dir(tmp)
     save = str(tmp / "park.json")

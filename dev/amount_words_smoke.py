@@ -58,19 +58,6 @@ def main():
 
     E.STATE_FILE = pathlib.Path(save)
 
-    print("\nthe file exists, and says what it is")
-    path = E.TEXT_DIR / "park_words" / "amounts.txt"
-    # getattr, not a plain call, so this smoke still RUNS against code that
-    # predates the file -- and then fails on the behaviour, which is the
-    # evidence worth having. Blowing up on a missing attribute proves only
-    # that a function is new. CLAUDE.md rule 1.
-    loader = getattr(P, "_load_amount_words", None)
-    if loader:
-        loader()
-    body = path.read_text(encoding="utf-8") if path.exists() else ""
-    check(path.exists() and "by = add" in body and "to = total" in body,
-          "amounts.txt is seeded with the words the game ships", body[:90])
-
     print("\nthe amount is the amount, whatever else is in the line")
     for phrase, want in (("expand the nook by 5", 5),
                          ("expand the nook by 4 using treasures", 4),
@@ -90,6 +77,7 @@ def main():
           f"{before} -> {slots()}")
 
     print("\nyour own word works, which is the point of the file")
+    path = E.TEXT_DIR / "park_words" / "amounts.txt"
     path.write_text(path.read_text(encoding="utf-8") + "\nplus = add\n",
                     encoding="utf-8")
     before = slots()

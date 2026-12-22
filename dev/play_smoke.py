@@ -1171,16 +1171,17 @@ def main():
           "the meter 'did you mean' line is editable in the words file", r[:60])
     _A.ANNOUNCEMENTS["dym_meter"] = _saved_dym    # restore for later checks
 
-    # A stale words file (from before new lines shipped) gets the new lines
-    # ADDED on load, while any wording the player already changed is kept -- the
-    # mechanism that keeps 'every word lives in a file you can edit' true.
+    # A file with one line of the player's own keeps it, is not written to, and
+    # the park still has everything else to say.
     _tt = pathlib.Path(tempfile.mkdtemp())
     (_tt / "announcements.txt").write_text(
         "# my file\nwelcome_home: Welcome back, dear!\n", encoding="utf-8")
     tff_engine.load_announcements(_tt)
     _after = (_tt / "announcements.txt").read_text(encoding="utf-8")
-    check("dym_meter:" in _after and "Welcome back, dear!" in _after,
-          "a stale words file gains new lines on load, keeping the player's edits",
+    check(_after == "# my file\nwelcome_home: Welcome back, dear!\n"
+          and _A.ANNOUNCEMENTS["welcome_home"] == "Welcome back, dear!"
+          and _A.ANNOUNCEMENTS["dym_meter"],
+          "the player's one line is used, their file is left as they wrote it",
           "")
     tff_engine.load_announcements(_td)            # restore the smoke's own words
 

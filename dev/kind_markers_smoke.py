@@ -67,8 +67,6 @@ def main():
     check(path.exists(), "create.txt is created on first use")
     check({"new", "kind of", "type of", "sort of"} <= set(markers),
           "the shipped markers are live (control)")
-    check("kind of = marker" in path.read_text(encoding="utf-8"),
-          "...and visible in the file as editable lines")
 
     print("\n  a marker you add:")
     with open(path, "a", encoding="utf-8") as fh:

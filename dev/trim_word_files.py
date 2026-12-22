@@ -35,6 +35,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 
+# Read when first needed, so the park may not have made them on one look.
+_STILL_READ = {"rooms.txt", "relations.txt", "leaving.txt", "settings.txt",
+               "answers.txt", "beside_the_park.txt", "mute_targets.txt"}
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
@@ -70,6 +75,31 @@ def main(argv):
         backup = folder.with_name(folder.name + ".before-trim-" + stamp)
         shutil.copytree(folder, backup)
         print("Backed up to %s" % backup)
+
+    # The sentences file beside the folder: only the keeper's own wording
+    # stays. The game's record of what it once wrote there goes with the copy.
+    import tff_announcements as A
+    said = folder.parent / "announcements.txt"
+    record = folder.parent / "announcements_baseline.txt"
+    if said.exists():
+        mine = {k: v for k, v in A.own_announcements(folder.parent).items()
+                if k in A.DEFAULT_ANNOUNCEMENTS}
+        print("%-28s keeps %3d line(s)" % (said.name, len(mine)))
+        if not dry:
+            shutil.copy2(said, backup / said.name)
+            said.write_text(A._OWN_LINES_HEADER + "".join(
+                "\n%s: %s\n" % (k, v.replace("\n", "\\n"))
+                for k, v in mine.items()), encoding="utf-8")
+            if record.exists():
+                shutil.move(str(record), str(backup / record.name))
+
+    # Word files the park doesn't read any more: into the copy, out of the way.
+    for f in sorted(folder.glob("*.txt")):
+        if str(f) in tff_vocab._TEMPLATES or f.name in _STILL_READ:
+            continue
+        print("%-28s put away: the park doesn't read it" % f.name)
+        if not dry:
+            f.unlink()        # it's in the copy made above
 
     header = tff_play_core._LEARNED_HEADER
     for f in sorted(folder.rglob("*.txt")):

@@ -182,10 +182,8 @@ goes quiet again rather than re-adding anything.
 
 This covers `treasures.txt`, `objects.txt`, `items_common.txt`,
 `items_uncommon.txt`, `ambient.txt`, `closeness.txt`, the two
-`names_common_*.txt` pools, every species' six text files, and every
-file in `park_words/`. Announcements have their own, older version of
-the same idea (`announcements_baseline.txt`) — see *Customising the
-announcement messages*.
+`names_common_*.txt` pools, and every species' six text files. The
+files in `park_words/`, and `announcements.txt`, hold only your own words.
 
 ## Doing it from inside the game
 
@@ -390,8 +388,7 @@ time-for-family/
 │   │   ├── ambient.txt            # park-wide: the park talking to itself
 │   │   ├── closeness.txt          # park-wide: how any two animals are close
 │   │   ├── names_common_*.txt     # names any species can draw on
-│   │   ├── announcements.txt      # every line the game can say
-│   │   └── announcements_baseline.txt   # bookkeeping for the line above
+│   │   └── announcements.txt      # lines you want said your own way
 │   ├── <save>.json                # a multiplayer park
 │   ├── <save>.feed.jsonl          # what happened, for everyone playing
 │   ├── <save>.play.jsonl          # every command typed, and whether it worked
@@ -568,9 +565,6 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   match wins, so `turn off ambient` reaches *mute* even though `turn` on its own
   belongs to *change*. (Before 2026-08-18 the game read only the first word of a
   line, so a two-word verb could be taught and never fired.)
-- **`emotes.txt`** — things you DO that aren't moves: `purr`, `smile`, `yawn`.
-  They change nothing in the park; they just get a warm little reply. One word
-  per line; add your own, or `yawn = off`.
 - **`answers.txt`** — your yes/no words (`mhm = yes`, `nuh uh = no`). These are
   what answer a "did you mean…?" question. You can turn a shipped one off
   (`aye = off`), move a word to the other side (`nope = yes`), or translate the
@@ -584,38 +578,12 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 - **`session_words.txt`** — words that mean done / cancel / skip / back inside
   a step-by-step walkthrough, plus `= yes` for accepting an offer
   ("shall I make them a room?").
-- **`picking.txt`** — how you choose one of the guesses the game offers
-  (`the first one`, `that one`). Counts from 1, like a person does.
 - **`leaving.txt`** — how you say you're done (`quit`, `bye`, `ciao`). Works in
   the console *and* at a plain terminal — they read this same file.
-- **`time_words.txt`** — `sec` / `min` / `hour` / `day`, for "how long should
-  this take". How long an hour *is* stays fixed; what you call it is yours.
-- **`growing.txt`** — `fast` / `normal` / `slow`, for how quickly a new animal
-  grows up.
-- **`how_close.txt`** — what the game *calls* how well an animal knows you
-  (`stranger` → `met` → `warming` → `connected` → `beloved`).
-- **`needs_words.txt`** — what the park *calls* how one of a species' needs
-  is doing. Two sets, because there are two kinds of need: something you
-  **teach** only ever goes up (`call an untaught one` → `call one coming
-  along` → `call a learned one`), and something you keep **topped up** runs
-  back down (`call a full one` / `call a low one` / `call an empty one`).
-  A single animal's page says these, as *Grooming: gleaming*. One species can
-  have its own words instead — put `when it is full: gleaming` in that
-  critter's `needs.txt` and it wins over this file for that one need.
-- **`plurals.txt`** — the words that don't just take an "s" (`leaf = leaves`,
-  `fish = fish`). Everything else gets the ordinary rule.
 - **`paging.txt`** — words for "show me more" (`next`, `back`, `all`).
-- **`past_tense.txt`** — the action words that don't just take an `-ed`
-  (`feed = fed`). A species' `needs.txt` says what you call *doing* something
-  and the park has to say it back afterwards; most work themselves out, and
-  this is where the awkward ones go. Rules stay in code, words stay here —
-  the same bargain as `plurals.txt`.
 - **`what_each_does.txt`** — the little note printed under each command in
   `help` (`look = with nothing after it, the room you're standing in`).
   Reword any of them, or `look = off` for no note at all.
-- **`needs_fields.txt`** — the words down the left of a species' `needs.txt`
-  (`you say`, `runs out after`, `when it is full`). Turn the English ones off,
-  add your own, and your `needs.txt` files read in your language.
 
 ### The words for WHAT and WHERE
 
@@ -644,26 +612,9 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 - **`paying.txt`** — how you say what you're paying **with** when you spend a
   dig find on a room: *expand the nook **with** a treasure*, *…**using** the
   old key*.
-- **`looking.txt`** — what a plain `look` shows, and how you ask where you are:
-  `word = park` (the whole park), `= here` (just this room), or `= whereami`
-  (the question "where am I?"). Translate freely — `partout = park`.
-- **`going.txt`** — the phrases for moving: `phrase = in` (stepping into
-  somewhere) or `= out` (back to the park). Add `wander to = in` if you like.
 - **`creatures/<species>.txt`** — nicknames per species, one per line
   (`kitty`, `kitties`). The filename says which species.
 - **`meters.txt`** — your names for a room's meters (`grub = food`).
-- **`critter_fields.txt`** — the words for WHICH part of an animal you're
-  changing, when you say `edit the cat` (`coat colours = colors`,
-  `cuddle words = pet_responses`). **The first word listed for something is
-  also the one the game says back to you** in the little menu of what you can
-  change — so turn the English one off, add yours, and the menu follows.
-- **`room_fields.txt`** — the same for a room type (`how big = default_slots`,
-  `cout = treasure_cost`). Includes **`which animals live here`**, which is how
-  you say from the room's own side who it's for. That writes to the *species*
-  files (a species' `compatible_room_types` is the single source of truth), so
-  it does exactly what `let mice live in the mouse house` does. A species whose
-  only home is this room keeps it even if you leave it out — nothing here can
-  strand an animal in the village.
 
 ### The words for WHO (groups and filters)
 
@@ -672,21 +623,11 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   every built-in group word**, generated from the game so it can't go stale.
   Then `care for the oldies`, `list the wee bairns` both work, with or
   without "the".
-- **`describing.txt`** — the filter words themselves: life stage (baby / adult
-  / elder), sex, mood, and bond.
 - **`settings.txt`** — what the park's own dials are called. Say `settings` in
   the game to see them with their values in plain words ("how fast life goes:
   4x — 4 times SLOWER than the numbers say"), `settings all` for the rest, and
   `change <the one you mean>` to turn one. Add `speed = lifecycle_pace` to use
   your own word, or `yourword = off` to drop one.
-- **`little_words.txt`** — the small words the game steps over when it reads
-  what you typed: `the`, `a`, `into`, `at`, `my` and about twenty more. They
-  are why `pet the grey cat` and `pet grey cat` mean the same thing, and why
-  `look at the memorial` finds the memorial. **This is the file to open if you
-  want the game to understand another language** — turn the English ones off
-  and put your own in, one per line. A room's own name always wins over
-  anything on this list, so a room called `the front yard` stays findable
-  whatever you do here.
 - **`room_wordiness.txt`** — extra words you can put in front of a room's
   name. A room called `Indoor 1` is also found as `the indoor room Indoor 1`
   or `the room Indoor 1`. Add your own, or turn one off. The room's real name
@@ -707,18 +648,6 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   reach the same switch.
 - **`turning_on.txt`** — the words that mean "switch this on", for a dial
   that's simply on or off (`change sound cues to on`). Its twin is below.
-- **`turning_off.txt`** — the words that mean "take this one away". Every
-  other file lets you remove something the game ships with by writing
-  `yard = off`; this is the list of words allowed on the right. Add your own,
-  or swap them for your language's. **You cannot remove the last one** — if a
-  change here would leave no way of turning anything off, the game keeps the
-  words it ships with instead.
-- **`joining_words.txt`** — the words that join two things in one command:
-  `move Mittens TO Indoor 1`, `convert the pond INTO a glade`. Without one of
-  these the game only sees a single thing. Along with `little_words.txt`, this
-  is what has to change for the game to read sentences in another language.
-  The command splits on the *last* joining word, so a room called `the room to
-  the left` still works.
 - **`placeholders.txt`** — the fill-in words (`name`, `other`, `color`,
   `color2`) you can write inside a reaction, description or closeness line.
   **Curly, square and angle brackets all work** — `{name}`, `[name]` and
@@ -728,12 +657,6 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
   bracketed emote like `[laughs]` is left alone because it isn't a fill-in word.
   Add `yourword = name` to use another language, or `yourword = off` to stop
   one being filled in.
-- **`room_fields.txt`** — what `edit <a room type>` can change, including
-  **what it takes to build** (`recipe`, `materials`, `build recipe`). Say a
-  recipe as `moss 5, dewdrop 4, pinecone 2`; the number can come either side of
-  the word, and a part with no number means one of it. Materials are checked
-  against what's actually diggable, so a typo is caught with a suggestion
-  instead of being written into a room nobody can build.
 - **`everyone.txt`** — words meaning the WHOLE park (`care for the gang`).
 - **`everywhere.txt`** — words meaning every room.
 - **`grouping.txt`** — the "all / every / each" determiners.
@@ -741,8 +664,6 @@ Lines starting with `#` are ignored; changes take effect next turn (or after
 
 ### The little words
 
-- **`numbers.txt`** — number words (`three`, `few`, `several`), translatable;
-  add your own (`dozen = 12`). Plain digits always work regardless.
 - **`politeness.txt`** — words peeled off and ignored (`please`, `thanks`).
 - **`spellings.txt`** — your common slips, mended automatically (`fro = for`).
 - **`phrasings.txt`** / **`questions.txt`** — whole phrasings rewritten to a
@@ -1609,22 +1530,11 @@ are yours like everything else:
 > they only reached a shared one — the code that put them into words lived in
 > the server, so a solo park worked all of it out every turn and said nothing.
 
-### When the game changes its own wording
+### What the file holds
 
-`announcements_baseline.txt` next to it records what the game **last shipped**.
-That's what lets a new version improve a message without stepping on yours:
-
-- a line still **exactly** as the game wrote it follows the game and gets the
-  new wording;
-- a line you changed by so much as a comma is **yours, permanently**, and is
-  never touched again;
-- with **no** baseline — first run after this arrived, or you deleted it —
-  nothing is refreshed at all. Without proof a line is untouched, staying out
-  of the way beats being helpful.
-
-A message the game stops having is retired from your file too, on the same
-proof: only a line still exactly as shipped is removed. Reworded, it stays,
-game or no game.
+The game's own wording is built in. `announcements.txt` holds only the lines you
+put there: `name_of_the_line: what you'd like it to say`. Delete your line and
+the game's comes back. The names of the lines are in `tff_announcements.py`.
 
 Save the file and say `reload` to pick up changes.
 

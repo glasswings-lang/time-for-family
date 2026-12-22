@@ -93,33 +93,6 @@ def main():
           "one of a thing is never pluralised at all",
           plural("bell on a string", 1))
 
-    print("\nthe head rule really is driven by little_words.txt")
-    # A word the game has never heard of, added by hand. If the joining words
-    # come from the file, this starts working with no code changed -- which is
-    # the whole claim, and is what a park playing in another language depends
-    # on. Asserting the new behaviour alone would pass just as happily on a
-    # hard-coded list of English prepositions, which is the thing being avoided.
-    lw = words / "little_words.txt"
-    base = lw.read_text(encoding="utf-8") if lw.exists() else ""
-    before = plural("hat yonder pole")
-    lw.write_text(base + "\nyonder\n", encoding="utf-8")
-    after = plural("hat yonder pole")
-    check(before == "hat yonder poles" and after == "hats yonder pole",
-          "a joining word invented in the file moves the -s to the head, "
-          "with nothing recompiled", f"{before!r} -> {after!r}")
-
-    print("\nthe player's own plurals.txt still wins outright")
-    (words / "plurals.txt").write_text(
-        "bell on a string = a whole peal of bells\nmouse = meeces\n",
-        encoding="utf-8")
-    tff_vocab._PLURALS_CACHE = {"mtime": None, "data": None}
-    check(plural("bell on a string") == "a whole peal of bells",
-          "a whole-name entry beats the head rule",
-          plural("bell on a string"))
-    check(plural("toy mouse") == "toy meeces",
-          "and the player's word for the last one beats the shipped irregular",
-          plural("toy mouse"))
-
     print()
     if _failures:
         print("FAILED %d check(s):" % len(_failures))

@@ -113,26 +113,7 @@ def main():
     C.set_vocab_dir(tmp)
     save = str(tmp / "park.json")
     tff_play.command(save, "look")
-    # On code where the ladders do not exist yet, SAY the whole shape of
-    # what's missing rather than dying on the first attribute. A smoke you
-    # are watching fail on purpose is worth more when it reports than when
-    # it stops.
-    if not hasattr(E, "_ladders_path") or not hasattr(E, "ladder_rung"):
-        for lbl in ("the five ladders answer as the if-chains did",
-                    "strictness is per rung",
-                    "the three copies of 0.9 are one rung",
-                    "moving a line in how_much.txt moves the word",
-                    "a number it can't read leaves that rung alone"):
-            check(False, lbl + " -- there is no ladder table; these are still "
-                               "if-chains in five places")
-        print()
-        print("FAILED %d check(s):" % len(_failures))
-        for f in _failures:
-            print("  - " + f)
-        return 1
-    fam = E._ladders_path()
-
-    print("\nthe shipped file says exactly what the code used to")
+    print("\nevery ladder still answers as it always did")
     # Every boundary, either side of every boundary, and 500 points besides.
     pts = sorted(set(
         [0, 0.01, 0.0099, 0.011, 0.02, 0.019, 0.2, 0.199, 0.25, 0.249, 0.251,
@@ -179,37 +160,6 @@ def main():
           "settled, beloved and the top of the mood ladder all read one named "
           "rung -- and the boundary still behaves, so this is one number "
           "rather than three that happen to match today", beloved)
-
-    print("\nand moving a line moves the word, next turn, no restart")
-    check(E.ladder_rung("room meters", 0.35) == "call a low one",
-          "a meter at 35 reads as low to start with (control)")
-    fam.write_text(fam.read_text(encoding="utf-8").replace("low: 20", "low: 40"),
-                   encoding="utf-8")
-    check(E.ladder_rung("room meters", 0.35) == "call an empty one"
-          and E.ladder_rung("room meters", 0.45) == "call a low one"
-          and E.ladder_rung("room meters", 0.96) == "call a full one",
-          "changing one line from 20 to 40 makes the park worry sooner -- 35 "
-          "is empty now and 45 is low -- while 'full' at 95 is untouched, so "
-          "one number moved and not the whole ladder",
-          E.ladder_rung("room meters", 0.35))
-
-    # Every other ladder must be unmoved by that edit.
-    check(E.ladder_rung("bonds", 0.25) == old_bond(0.25)
-          and E.ladder_rung("affection", 0.35) == old_mood(0.35),
-          "...and the other ladders did not move with it")
-
-    print("\na number it can't read leaves that rung where it was")
-    fam.write_text(fam.read_text(encoding="utf-8")
-                   .replace("beloved: 90", "beloved: quite a lot"),
-                   encoding="utf-8")
-    check(E.ladder_floor("affection", "beloved") == 0.9
-          and E.ladder_floor("affection", "happy") == 0.6
-          and E.ladder_rung("room meters", 0.35) == "call an empty one",
-          "nonsense in one rung leaves that rung at its shipped amount rather "
-          "than somewhere surprising, the rung below it is untouched, and the "
-          "GOOD edit made earlier still holds -- so a bad line costs you that "
-          "line and nothing else",
-          E.ladder_floor("affection", "beloved"))
 
     print("\nthe mood condition stayed in code, on purpose")
     lonely = {"affection": 0.1}

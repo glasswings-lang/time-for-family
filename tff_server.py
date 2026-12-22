@@ -223,7 +223,7 @@ _den_feed_lines = P._den_feed_lines
 _expecting_no_room_lines = P._expecting_no_room_lines
 
 
-def _tick_world_unwrapped(state, now, timescale=1.0):
+def tick_world(state, now, timescale=1.0):
     """Advance the shared world by the real time elapsed since state['last_tick']
     (x timescale): age everyone, bond pairs, auto-breed on the game's interval,
     deliver babies, move life stages, let elders produce. Mirrors the desktop
@@ -437,12 +437,6 @@ class Heartbeat(threading.Thread):
 MAX_BODY_BYTES = 64 * 1024
 
 
-
-def tick_world(state, now, timescale=1.0):
-    """One heartbeat (see _tick_world_unwrapped), counted as one move for the
-    word files: each is asked about once (tff_engine.one_move)."""
-    with E.one_move():
-        return _tick_world_unwrapped(state, now, timescale)
 
 def make_handler(park, password):
     pw_bytes = password.encode("utf-8")

@@ -4,6 +4,9 @@
 > prose are Claude's. **Not built.** One real bug is described here and is
 > still live in the repo.
 
+> **22 Dec 2026:** the two animals described here, breistinn and labrithou, were
+> taken out at the keeper's word. The rest of the page still holds.
+
 ## What exists
 
 `C:\git-src\lifesim` grows creatures nobody designed — a whole universe from a

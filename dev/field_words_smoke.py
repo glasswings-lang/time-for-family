@@ -51,22 +51,6 @@ def main():
     t._edit_field_key("colours")          # force the seed
     t._edit_room_field_key("slots")
 
-    vocab = pathlib.Path(t.vocab_path())
-    crit, room = vocab / "critter_fields.txt", vocab / "room_fields.txt"
-
-    def add(path, line):
-        path.write_text(path.read_text(encoding="utf-8") + "\n" + line + "\n",
-                        encoding="utf-8")
-
-    # -- 1. the files exist, with the shipped words as real lines -------------
-    print("\nthe words are in a file a person can open")
-    check(crit.exists() and room.exists(), "both field-word files were seeded")
-    craw = crit.read_text(encoding="utf-8")
-    check("colours = colors" in craw and "twins = twin_chance" in craw,
-          "critter words are real editable lines")
-    check("slots = default_slots" in room.read_text(encoding="utf-8"),
-          "room words are real editable lines")
-
     # -- 2. shipped words still resolve --------------------------------------
     print("\nshipped words reach their field")
     for phrase, key in (("colours", "colors"), ("colour", "colors"),
@@ -83,72 +67,19 @@ def main():
         check(t._edit_room_field_key(phrase) == key, f"room {phrase!r} -> {key}",
               t._edit_room_field_key(phrase))
 
-    # -- 3. the printed menu comes from the same file ------------------------
-    print("\nwhat the game says back comes from the file too")
+    # -- 3. the printed menu comes from the same words -----------------------
+    print("\nwhat the game says back comes from the same words")
     labels = dict(t._critter_field_words()[1])
     check(labels.get("colors") == "colours", "the menu calls it 'colours'",
           labels.get("colors"))
     check(labels.get("description") == "what they are",
           "the species blurb is called 'what they are'", labels.get("description"))
 
-    # -- 4. a word you add works ---------------------------------------------
-    print("\na word you add works")
-    add(crit, "coat colours = colors")
-    check(t._edit_field_key("coat colours") == "colors",
-          "'coat colours = colors' reaches the colours",
-          t._edit_field_key("coat colours"))
-    add(room, "how big = default_slots")
-    check(t._edit_room_field_key("how big") == "default_slots",
-          "'how big = default_slots' reaches the slots",
-          t._edit_room_field_key("how big"))
-
-    # -- 5. turn the label off and the NEXT word becomes the label ------------
-    # This is the bit that makes translation real: the menu has to follow the
-    # file, or you can rename a field for typing and still hear the English.
-    print("\nturning a word off moves the label on")
-    add(crit, "colours = off")
-    labels = dict(t._critter_field_words()[1])
-    check(labels.get("colors") == "colors",
-          "with 'colours' off the menu says 'colors'", labels.get("colors"))
-    # 'colours' still RESOLVES here, and should: 'colour' is still on and sits
-    # inside it. Turning one spelling off moves the label; it takes the whole
-    # family off to stop the word being understood. That's the forgiving
-    # behaviour we want -- a player who turns off one spelling hasn't
-    # accidentally made their own typo un-typeable.
-    check(t._edit_field_key("colours") == "colors",
-          "'colours' still resolves via 'colour', which is still on",
-          t._edit_field_key("colours"))
-    for w in ("colors", "colour", "color", "colour list"):
-        add(crit, f"{w} = off")
-    check(t._edit_field_key("names") is not None
-          and t._edit_field_key("colours") is None,
-          "with the whole family off, 'colours' stops resolving -- while "
-          "another field beside it still does",
-          t._edit_field_key("colours"))
-    check(t._edit_field_key("coat colours") == "colors",
-          "the word you added still reaches it",
-          t._edit_field_key("coat colours"))
-    check(dict(t._critter_field_words()[1]).get("colors") == "coat colours",
-          "and the menu now says your word",
-          dict(t._critter_field_words()[1]).get("colors"))
-
-    # -- 6. a full translation -----------------------------------------------
-    print("\ntranslation (turn the English words off, add your own)")
-    for w in ("cost", "treasure", "treasure cost"):
-        add(room, f"{w} = off")
-    add(room, "cout = treasure_cost")
-    check(t._edit_room_field_key("cout") == "treasure_cost",
-          "'cout = treasure_cost' reaches the cost",
-          t._edit_room_field_key("cout"))
-    check(dict(t._room_field_words()[1]).get("treasure_cost") == "cout",
-          "and the menu now says 'cout'",
-          dict(t._room_field_words()[1]).get("treasure_cost"))
-
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} check(s)")
         sys.exit(1)
-    print("ALL PASS -- the field words belong to the player.")
+    print("ALL PASS -- every field answers to its words.")
 
 
 if __name__ == "__main__":

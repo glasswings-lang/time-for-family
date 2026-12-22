@@ -381,29 +381,6 @@ def check_rules(save_path, phrase="", who=""):
                               where=_species_word(sid),
                               what=p.message, fix=p.suggestion).strip())
 
-    # And the park's own family.txt.
-    fam = _vocab_family_path()
-    if fam.exists():
-        checked += 1
-        fam_fields = _family_field_words()
-
-        def _handle_check(field, value):
-            if value.strip().lower() in FAMILY_HANDLES:
-                return None
-            return _say("check_rules_bad_handle",
-                        "I can't take '{word}' off an animal. Try: {words}.",
-                        word=value.strip(),
-                        words=_join_readable(sorted(FAMILY_HANDLES)))
-
-        for p in tff_rules.problems(fam.read_text(encoding="utf-8"), fam_fields,
-                                    required=("mine", "theirs"),
-                                    check_value=_handle_check,
-                                    kind="relation"):
-            bad.add("family")
-            lines.append(_say("check_rules_problem", "{where}: {what} {fix}",
-                              where=_say("check_rules_family_file", "family"),
-                              what=p.message, fix=p.suggestion).strip())
-
     # And the keeper's own moments -- the one rule file where a mistake is
     # invisible without this, because a moment that cannot be read simply
     # never fires and looks exactly like one whose condition is not true yet.

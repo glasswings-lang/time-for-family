@@ -63,21 +63,11 @@ def main():
     t.command(save, "look")                   # seeds every word file at once
 
     vd = pathlib.Path(t.vocab_path())
-    close_f, plur_f = vd / "how_close.txt", vd / "plurals.txt"
     actions = vd / "actions.txt"
 
     def add(path, line):
         path.write_text(path.read_text(encoding="utf-8") + "\n" + line + "\n",
                         encoding="utf-8")
-
-    # -- 1. both files exist and are seeded together --------------------------
-    print("\nthe spoken-word files")
-    check(close_f.exists() and plur_f.exists(),
-          "how_close.txt and plurals.txt seeded on the first turn")
-    check("beloved = beloved" in close_f.read_text(encoding="utf-8"),
-          "closeness words are real editable lines")
-    check("leaf = leaves" in plur_f.read_text(encoding="utf-8"),
-          "plurals are real editable lines")
 
     # -- 2. closeness: the shipped words, then a translation ------------------
     print("\nhow close an animal is to you")
@@ -85,16 +75,9 @@ def main():
                       (0.7, "connected"), (0.95, "beloved")):
         check(E.bond_word(val) == word, f"{val} reads as {word!r}",
               E.bond_word(val))
-    add(close_f, "beloved = adored")
-    check(E.bond_word(0.95) == "adored", "'beloved = adored' changes what you hear",
-          E.bond_word(0.95))
-    # The KEY must not move -- code compares tiers, and a reworded 'stranger'
-    # that changed its key would start showing a bond line for every animal.
-    check(E.bond_tier(0.95) == "beloved",
-          "but the stable tier key is unchanged", E.bond_tier(0.95))
-    add(close_f, "stranger = a new face")
-    check(E.bond_word(0.0) == "a new face" and E.bond_tier(0.0) == E.BOND_STRANGER,
-          "same for the bottom tier, which code compares against")
+    check(E.bond_tier(0.95) == "beloved"
+          and E.bond_tier(0.0) == E.BOND_STRANGER,
+          "and the tiers code compares against agree", E.bond_tier(0.95))
 
     # -- 3. plurals: shipped, the ordinary rule, and one you add --------------
     print("\nthe awkward plurals")
@@ -104,12 +87,6 @@ def main():
     check(E.pluralize("stick", 2) == "sticks" and E.pluralize("berry", 2) == "berries",
           "the ordinary rule still applies to everything else")
     check(E.pluralize("leaf", 1) == "leaf", "one of something stays singular")
-    add(plur_f, "goose = geese")
-    check(E.pluralize("goose", 2) == "geese", "'goose = geese' works",
-          E.pluralize("goose", 2))
-    add(plur_f, "leaf = off")
-    check(E.pluralize("leaf", 2) == "leafs",
-          "'leaf = off' falls back to the plain rule", E.pluralize("leaf", 2))
 
     # -- 4. the offered verbs follow the live vocabulary ----------------------
     print("\nthe verbs the game offers you")

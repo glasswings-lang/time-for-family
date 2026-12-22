@@ -360,11 +360,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     # picks it up on reload -- the questions live in the editable text layer now,
     # not hard-coded, so a non-coder owns that wording too.
     ann = text_dir / "announcements.txt"
-    body = ann.read_text(encoding="utf-8")
-    reworded = re.sub(r"make_species_ask_name: .*",
-                      "make_species_ask_name: What shall we call the wee beastie?",
-                      body)
-    ann.write_text(reworded, encoding="utf-8")
+    ann.write_text("make_species_ask_name: What shall we call the wee "
+                   "beastie?\n", encoding="utf-8")
     do("reload")
     r = do("make a new critter")
     check("wee beastie" in r.lower(),

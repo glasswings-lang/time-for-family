@@ -91,15 +91,16 @@ def main():
                                  or "your rooms are" in r),
               "'what can live in <no such room>' -> a helpful miss, not the wall")
 
-        # 5. answer padding is read from politeness.txt, not frozen in code
+        # 5. a word of yours in politeness.txt joins the answer padding
         pol = vocab / "politeness.txt"
         t._answer_padding()                      # force the seed
         shipped = t._answer_padding()
         check("i" in shipped and "meant" in shipped,
-              "politeness.txt seeds the shipped answer padding")
-        pol.write_text("please = command\nwell = answer\n", encoding="utf-8")
-        check(t._answer_padding() == {"well"},
-              "editing politeness.txt changes the answer padding")
+              "the shipped answer padding is there")
+        pol.write_text("righto = answer\n", encoding="utf-8")
+        check(t._answer_padding() == set(shipped) | {"righto"},
+              "a word added to politeness.txt joins it, and the rest stay",
+              )
 
         # 6. politeness is peeled by the WORD, never off the end of a real one.
         # 'ty' (thank-you shorthand) was stripped without a word boundary, so

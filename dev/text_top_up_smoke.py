@@ -234,12 +234,7 @@ def main():
     check("Bramblewick" in (tff_engine.SPECIES_DATA["cat"]["name_pool_f"]),
           "...same for the species pool")
 
-    # --- every word file gets its snapshot on the FIRST load -----------
-    # The subtle one. If a file only records its baseline when some command
-    # happens to read it, a file read on rare turns takes its snapshot months
-    # late -- by then the shipped addition is already in it, gets recorded as
-    # "always been there", and is never offered to anyone. So the snapshot has
-    # to be taken for all of them at once, as content loads.
+    # --- the word files hold the player's words, none of the game's ------
     import tff_play
     import tff_play_core
     pw_home = pathlib.Path(tempfile.mkdtemp(prefix="tff_topup_words_"))
@@ -261,15 +256,13 @@ def main():
     tff_play.command(str(pw_home / "park.json"), "look", who="T")
 
     words_dir = pud / "text" / "park_words"
-    base_dir = pud / "text" / tff_engine.SHIPPED_BASELINE_DIRNAME / "park_words"
     on_disk = sorted(words_dir.rglob("*.txt"))
-    no_baseline = [f.name for f in on_disk
-                   if not (base_dir / f.relative_to(words_dir)).exists()]
-    check(len(on_disk) > 20, "the park seeded its word files",
+    ours = ["%s: %s" % (f.name, ln) for f in on_disk
+            for ln in f.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.startswith("#")]
+    check(len(on_disk) > 20, "the park makes its word files",
           "%d files" % len(on_disk))
-    check(not no_baseline,
-          "every word file records its baseline on the first load, not when "
-          "something happens to read it", str(no_baseline))
+    check(not ours, "and puts none of its own words in them", str(ours[:5]))
 
     print("\n" + "=" * 48)
     if _failures:
