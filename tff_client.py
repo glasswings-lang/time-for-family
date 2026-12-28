@@ -18,6 +18,7 @@ from urllib.parse import quote
 import tff_play
 import tff_feed
 import tff_aliases
+import tff_lock
 
 def _is_look(text):
     """Delegates to the text layer — same answer for every co-op player.
@@ -41,9 +42,10 @@ class LocalBackend:
             self.save_path, self._store, self.name, text)
         if remembered is not None:
             return remembered
-        text = tff_aliases.translate(self._store, self.name, text,
-                                     save_path=self.save_path)
-        reply = tff_play.command(self.save_path, text, who=self.name)
+        text = tff_play.real_room_names(self.save_path, self._store, self.name,
+                                        text)
+        with tff_lock.save_lock(self.save_path):
+            reply = tff_play.command(self.save_path, text, who=self.name)
         if not _is_look(text):
             body = ("%s\n> %s\n%s" % (say, text, reply)) if say else (
                 "> %s\n%s" % (text, reply))

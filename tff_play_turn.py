@@ -120,7 +120,7 @@ def forget_kept(path=None):
     if path is None:
         _KEPT.clear()
     else:
-        _KEPT.pop(str(path), None)
+        _KEPT.pop(str(Path(path)), None)
 
 
 def begin_turn():
@@ -162,8 +162,8 @@ def end_turn():
 def forget_parks():
     """Drop every cached park. `reset` needs this: it replaces the save on
     disk, so anything held from before is a park that no longer exists."""
-    _LOADED.clear()
-    _KEPT.clear()
+    for held in (_LOADED, _KEPT, _DEFERRED, _DEFERRED_IDLE):
+        held.clear()
 
 
 def _load(save_path):
@@ -188,7 +188,10 @@ def _load(save_path):
     every time, exactly as it always did. A cache with no turn around it has
     nothing to bound it, and would hand back a park that stopped being true the
     moment someone else's move landed."""
-    key = str(save_path)
+    # The same spelling everywhere: written 'a/park.json' here and 'a\\park.json'
+    # in _save_later, an old copy waiting to be written was never dropped, and
+    # typing 'help' could put it over a newer park.
+    key = str(Path(save_path))
     if _LOAD_DEPTH > 0:
         cached = _LOADED.get(key)
         if cached is not None:
@@ -210,7 +213,12 @@ def _load(save_path):
     # and with the write deferred and the pending copy dropped below, a solo
     # park delivered a batch of litters into memory and threw them away, every
     # turn, forever. The queue sat at 1,082 and never moved.
-    if any(state.get(k) for k in _WORLD_MOVED_KEYS):
+    #
+    # "Nothing happened" comes back as ([], []) or {"young_ready": []}, which
+    # Python counts as something, so every look wrote the whole park.
+    if any(any(v.values() if isinstance(v, dict) else v)
+           if isinstance(v, (dict, tuple)) else v
+           for v in map(state.get, _WORLD_MOVED_KEYS)):
         _WORLD_MOVED.add(key)
     # Anything still pending for this park is bookkeeping about a copy we have
     # just replaced. Writing it later would push a stale park over a fresh one
@@ -323,7 +331,7 @@ def flush_park(save_path=None):
     it shuts down, so a park that has only been LOOKED at still lands on disk
     rather than waiting for a next turn that isn't coming.
     """
-    key = str(save_path) if save_path is not None else None
+    key = str(Path(save_path)) if save_path is not None else None
     if key is not None and key not in _DEFERRED and key not in _DEFERRED_IDLE:
         return
     _flush_deferred_saves(force=True)

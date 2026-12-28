@@ -67,11 +67,12 @@ from tff_play_looking import *       # noqa: F401,F403
 # here and this module quietly calls the old one.
 
 __all__ = [
-    "_away_report", "_park_news", "_departure_note", "_drop_news",
+    "_away_report", "_park_news", "_departure_note", "FOR_THE_FEED",
+    "_snapshot_details", "_format_arrivals", "_save_trouble", "_babies_born",
     "_remembered_count", "_need_feed_lines", "_life_feed_lines",
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
-    "NEWS_SEP", "_NEWS_KEYS", "_AWAY_REPORT_MIN_SECONDS",
+    "NEWS_SEP", "_AWAY_REPORT_MIN_SECONDS",
     "_sanctuary_count", "_sanctuary_note", "_expecting_no_room_lines",
 ]
 
@@ -86,10 +87,10 @@ __all__ = [
 _AWAY_REPORT_MIN_SECONDS = 600
 
 
-_NEWS_KEYS = ("_offline_pairs", "_offline_births", "_offline_life_stages",
-              "_offline_sanctuary", "_offline_den_home", "_offline_friends",
-              "_offline_production", "_offline_dep_cleared",
-              "_offline_breeding")
+# What a shared park's feed is owed from the command just run. A command moves
+# time along like the heartbeat does, and what happened in it used to be thrown
+# away on the belief that the heartbeat would say it. It never could.
+FOR_THE_FEED = []
 
 
 # These arrive unasked, beside the answer to something you did ask, and NVDA
@@ -127,19 +128,6 @@ def _litter_word(rec):
         return spec.get("litter_label") or "litter"
     except Exception:
         return "litter"
-
-
-def _drop_news(pop):
-    """Consume this turn's event keys without saying anything, and return ''.
-
-    For a HOSTED park, where the feed has already said all of it. The keys
-    still have to go: the engine writes them onto the state every turn, and a
-    key nobody pops is a key that gets saved to the park and read again next
-    turn, so silence has to mean cleared rather than skipped.
-    """
-    for key in _NEWS_KEYS:
-        pop(key)
-    return ""
 
 
 def _remembered_count(save_path):
@@ -565,11 +553,9 @@ def _departure_note(save_path, before_count):
     `before_count` -- the memorial is append-only, so entries past that index
     are this turn's departures. Aggregated (never a per-creature flood), and it
     points at 'look memorial' so the player learns they can see who's gone."""
-    try:
-        with open(save_path, encoding="utf-8") as f:
-            rem = json.load(f).get("remembered", [])
-    except (OSError, ValueError):
-        return ""
+    # The live park, for the reason _sanctuary_note gives: a `look` hasn't
+    # written it yet, so read off the disk nobody had left.
+    rem = _load(save_path).get("remembered", [])
     new = rem[before_count:]
     if not new:
         return ""
@@ -612,7 +598,60 @@ def _departure_note(save_path, before_count):
         " (You can see everyone who's left with 'look memorial'.)")
 
 
-def _park_news(state, pop):
+def _snapshot_details(state):
+    """{id: (name, what they are, where they live)} for everybody, so an arrival
+    can be announced as WHO, WHAT, and WHERE -- not just a bare list of names."""
+    places = [(r.get("name", "a room"), r.get("creatures", []))
+              for r in state.get("rooms", [])]
+    places += [("the village", state.get("village", [])),
+               ("the den", state.get("den", []))]
+    return {c.get("id"): (c.get("name", "a little one"),
+                          _species_word(c.get("species", "")) + born_with(c),
+                          where)
+            for where, there in places for c in there}
+
+
+def _format_arrivals(records):
+    """Turn (name, species, where) tuples into a feed-ready phrase grouped by
+    room: 'Pepper (cat) and Sage (cat) in Cozy Room; Rue (rabbit) in the den'.
+    Says what each newcomer is and where they landed, keeping the names."""
+    by_where = {}
+    for name, species, where in records:
+        by_where.setdefault(where, []).append(
+            "%s (%s)" % (name, species))
+    return "; ".join("%s in %s" % (_join_names(who), where)
+                     for where, who in by_where.items())
+
+
+def _babies_born(pop):
+    """Everybody born since it was last said, once each. Auto-breeding's own
+    catch-up delivers babies too: a birth is a birth however it was started."""
+    breeding = pop("_offline_breeding") or ([],)
+    return list({b.get("id") or b.get("name"): b
+                 for rec in (pop("_offline_births") or []) + list(breeding[0])
+                 for b in rec.get("babies") or [] if b.get("name")}.values())
+
+
+def _save_trouble(pop):
+    """The park couldn't be read when it was opened: what was opened instead,
+    said once, wherever this park says things."""
+    kept, when = pop("_unreadable_backup"), pop("_copy_from")
+    if not kept:
+        return []
+    if when:
+        return [_say(
+            "save_opened_a_copy",
+            "I couldn't read your park when I opened it, so I've opened the "
+            "newest good copy, from {when}. Anything after that is missing. I "
+            "kept the one I couldn't read, as {kept}.", when=when, kept=kept)]
+    return [_say(
+        "save_was_unreadable",
+        "I couldn't read your park when I opened it, so I've started a "
+        "fresh one and kept the old file as {kept}. Say 'backups' to see "
+        "what copies you have, or 'bring back' to put one back.", kept=kept)]
+
+
+def _park_news(state, pop, who=""):
     """What the park did during an ordinary turn, or ''.
 
     The live twin of _away_report: same events, but worded as things that just
@@ -625,7 +664,17 @@ def _park_news(state, pop):
     only when it genuinely recovers -- so an ordinary turn adds nothing at all
     and this stays out of the way of the reply you asked for.
     """
-    lines = []
+    lines = _save_trouble(pop)
+    born = _babies_born(pop)
+    if born:
+        there = _snapshot_details(state)
+        born = [there[b["id"]] for b in born if b.get("id") in there]
+    if born:
+        lines.append(tff_announcements.format_announcement(
+            "world_voice_arrival", arrivals=_format_arrivals(born),
+            names=", ".join(name for name, _, _ in born)))
+    lines.extend(_autobreed_feed_lines(
+        state, pop("_offline_conceptions"), time.time()))
     try:
         lines.extend(_life_feed_lines(pop("_offline_pairs") or [],
                                       pop("_offline_life_stages") or None,
@@ -637,8 +686,9 @@ def _park_news(state, pop):
     # line that is worth a turn's attention.
     try:
         den = pop("_offline_den_home")
-        if den:
-            lines.extend(_den_feed_lines(state, den) or [])
+        if den:                 # who set off is said by _departure_note
+            lines.extend(_den_feed_lines(
+                state, dict(den, young_to_wild=[])) or [])
     except Exception:                       # pragma: no cover
         pass
     try:
@@ -655,7 +705,7 @@ def _park_news(state, pop):
     # neighbours so a moments file that somehow breaks costs you a line of
     # flavour and never a turn.
     try:
-        lines.extend(tff_engine.moments_pass(state) or [])
+        lines.extend(tff_engine.moments_pass(state, who) or [])
     except Exception:                       # pragma: no cover
         pass
     # Elder production: computed, and its own docstring says it exists "so
@@ -672,21 +722,9 @@ def _park_news(state, pop):
                               summary=summary))
     lines.extend(_expecting_no_room_lines(
         state, pop("_offline_expecting_no_room")) or [])
-    # The park could not be read when it was opened, and load_state kept the
-    # old file rather than throwing it away. Said HERE because this is where
-    # a turn already says what happened while you were gone, and popped like
-    # everything else here so it is said once and not on every turn after.
-    _kept = pop("_unreadable_backup")
-    if _kept:
-        lines.append(_say(
-            "save_was_unreadable",
-            "I couldn't read your park when I opened it, so I've started a "
-            "fresh one and kept the old file as {kept}. Say 'backups' to see "
-            "what copies you have, or 'bring back' to put one back.", kept=_kept))
     # Everything else this turn computed and nobody is saying yet. Popped, not
     # left: an unread key is re-read on the next turn and said twice.
-    for _k in ("_offline_births", "_offline_sanctuary",
-               "_offline_dep_cleared", "_offline_breeding"):
+    for _k in ("_offline_sanctuary", "_offline_dep_cleared"):
         pop(_k)
     # One per line, and NO trailing one: the caller already puts a blank line
     # between the news and your reply, and a third newline reads as a gap
@@ -695,7 +733,7 @@ def _park_news(state, pop):
     return NEWS_SEP.join(lines) if lines else ""
 
 
-def _away_report(state, speak=True):
+def _away_report(state, who=""):
     """What happened while you weren't here, as one short block -- or ''.
 
     The engine has always worked this out. apply_elapsed_time runs every offline
@@ -733,11 +771,9 @@ def _away_report(state, speak=True):
         # the den's young came of age with nothing ever said. A hosted park
         # said all of it, every five seconds, in the feed. Same events, same
         # words, and only one of the two was allowed to speak them.
-        return _park_news(state, pop) if speak else _drop_news(pop)
+        return _park_news(state, pop, who)
 
-    if not speak:
-        return _drop_news(pop)
-
+    lines.extend(_save_trouble(pop))
     # New pairs -- (cat_a, cat_b, room_name)
     pairs = pop("_offline_pairs") or []
     if pairs:
@@ -757,45 +793,18 @@ def _away_report(state, speak=True):
                     ["%s and %s" % (a.get("name", "one"), b.get("name", "another"))
                      for a, b, _r in pairs], "pair")))
 
-    # Births placed while away -- process_expecting's records.
-    births = pop("_offline_births") or []
-    # Auto-breeding's own catch-up delivers babies too, and its results were
-    # popped and discarded further down as "not news". They are the same news:
-    # `_offline_births` is a FINAL sweep whose own comment says that when
-    # auto-breeding is on it "usually finds nothing", because the catch-up loop
-    # already matured those records. So with auto-breeding on, litters born
-    # while you were away were reported by nobody -- you came back to a fuller
-    # park and no line about it.
-    #
-    # Folded into the same line rather than given one of its own: a birth is a
-    # birth however it was started, and two lines for one event is how a report
-    # meant to be heard turns into a wall. Deduped by baby id, since a record
-    # can legitimately be reached by both passes.
-    breeding = pop("_offline_breeding") or []
-    if isinstance(breeding, (list, tuple)) and len(breeding) == 2:
-        room_births = breeding[0] or []
-        if isinstance(room_births, list):
-            births = list(births) + [r for r in room_births
-                                     if isinstance(r, dict)]
-    if births:
-        _names, _seen = [], set()
-        for rec in births:
-            if isinstance(rec, dict):
-                for baby in (rec.get("babies") or []):
-                    if not isinstance(baby, dict) or not baby.get("name"):
-                        continue
-                    key = baby.get("id") or (baby["name"], id(baby))
-                    if key in _seen:
-                        continue
-                    _seen.add(key)
-                    _names.append(baby["name"] + born_with(baby))
-        if _names:
-            lines.append(_say(
-                "away_births",
-                "While you were away, {n} {word} born: {names}.",
-                n=len(_names), word=("baby was" if len(_names) == 1
-                                     else "babies were"),
-                names=_cap_and_tally(_names, "baby")))
+    # Born while away, and whoever started expecting.
+    born = _babies_born(pop)
+    if born:
+        lines.append(_say(
+            "away_births",
+            "While you were away, {n} {word} born: {names}.",
+            n=len(born), word=("baby was" if len(born) == 1
+                               else "babies were"),
+            names=_cap_and_tally([b["name"] + born_with(b) for b in born],
+                                 "baby")))
+    lines.extend(_autobreed_feed_lines(
+        state, pop("_offline_conceptions"), time.time()))
 
     # Life stages -- (new_elders, new_retirees, new_settled), each (name, species)
     stages = pop("_offline_life_stages") or []
@@ -826,53 +835,16 @@ def _away_report(state, speak=True):
                 lines.append(_say(many_key, many_dflt,
                                   names=_cap_and_tally(names, noun)))
 
-    # Emigration / sanctuary -- (emigrants, sanctuary_arrivals), each a list
-    # of (name, species_id) tuples -- see wild_emigration_pass. This used to
-    # read `isinstance(n, str)` against those tuples, which is never true,
-    # so wild_names was always empty and this whole block silently said
-    # nothing -- invisible until 2026-09-02 because the chance that fed it
-    # was ALSO always zeroed at the call site (see apply_elapsed_time).
-    # Fixed together: real names extracted, and the village half (which
-    # wasn't even attempted before) now reported too.
-    sanct = pop("_offline_sanctuary") or []
-    if len(sanct) == 2:
-        to_wild, to_village = sanct
-        wild_names = [t[0] for t in (to_wild or [])
-                      if isinstance(t, (list, tuple)) and t]
-        if wild_names:
-            if len(wild_names) == 1:
-                lines.append(_say(
-                    "wild_emigration_offline_one",
-                    "While you were away, {name} went to live in the wild.",
-                    name=wild_names[0]))
-            else:
-                lines.append(_say(
-                    "wild_emigration_offline_many",
-                    "While you were away, some went to live in the wild: "
-                    "{names}.",
-                    names=_cap_and_tally(wild_names, "one")))
-        # The village half is deliberately NOT reported here. This branch
-        # only runs on a genuine long absence (see the threshold above);
-        # ordinary continuous play falls through to _park_news instead,
-        # which never saw this key at all. Reporting it only here would
-        # mean a sanctuary arrival during ordinary play was never announced
-        # -- exactly the original bug, just moved. It's reported once,
-        # every turn either way, from sanctuary_log via _sanctuary_note
-        # (mirrors how wild emigration already works through `remembered`
-        # and _departure_note) -- see tff_play.py's dispatcher.
+    # Who left for the wild, and who retired to the village, isn't reported
+    # here: _departure_note and _sanctuary_note say it once, every turn.
+    pop("_offline_sanctuary")
 
-    # The den's overflow nursery -- who is now waiting, and who ran out of time.
+    # The den's overflow nursery -- who is now waiting for a room. This looked
+    # for something the engine never sent and had never once been said, and it's
+    # the one line here worth acting on.
     den = pop("_offline_den_home") or {}
     if isinstance(den, dict):
-        ready = [c.get("name") for c in (den.get("young_ready") or [])
-                 if isinstance(c, dict) and c.get("name")]
-        if ready:
-            lines.append(_say(
-                "away_den_ready",
-                "While you were away, {n} at {den_name} grew big enough to "
-                "need a room: {names}.",
-                n=len(ready), den_name=_den_name(state),
-                names=_cap_and_tally(ready, "one")))
+        lines.extend(_den_feed_lines(state, dict(den, young_to_wild=[])) or [])
 
     # Elder production, fixed 2026-09-02 alongside its live twin in
     # _park_news -- see that comment. "Shown by the inventory" never held

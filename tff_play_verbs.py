@@ -58,7 +58,7 @@ from tff_play_frontdoor import _strip_front_tokens
 
 __all__ = ["_welcome_home", "adopt", "dig", "_a_few_things", "give", "keep", "take", "let_live", "things", "convert",
            "backups", "_backup_summary", "restore",
-           "maybe_auto_backup", "_auto_backups", "_backup_places",
+           "maybe_auto_backup", 
            "_backup_files", "_backup_row",
            "_split_placement", "_placement_splits", "_find_placed_thing",
            "check_rules", "room_accepts", "_letlive_split", "_letlive_intent"]
@@ -83,7 +83,8 @@ def room_accepts(save_path, room):
     if target is None:
         return _did_you_mean_room(state, room)
     tid = target.get("type", "indoor")
-    house = sorted(_species_word(s) for s in tff_engine.room_type_compatible_species(tid))
+    house = sorted(_species_word(s) for s in tff_engine.room_type_compatible_species(tid)
+                   if tff_engine.room_allows_species(target, s))
     free = int(target.get("slot_count", 0)) - len(target.get("creatures", []))
     if not house:
         return _say("room_takes_nobody",
@@ -221,7 +222,10 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
                     word_pl=word_pl, word_cap=word_pl.capitalize(),
                     good=(_join_readable(good) if good
                           else "a room type of their own"))
-    allowed = list(room.get("allowed_species") or [])
+    # No list means anybody, so whoever lives there now stays welcome: starting
+    # one with only the newcomer on it put everybody else out.
+    allowed = list(room.get("allowed_species") or dict.fromkeys(
+        c.get("species") for c in room["creatures"]))
     if sid in allowed:
         return _say("letlive_already",
                     "{word_pl} can already live in {room_name}. Welcome a pair "
@@ -237,7 +241,8 @@ def let_live(save_path, species_phrase, room_phrase, who=""):
     # that is where the claim has to be written.
     if not _type_compat:
         import tff_room_author
-        tff_room_author.add_room_type_to_species(sid, room.get("type"))
+        for one in allowed + [sid]:
+            tff_room_author.add_room_type_to_species(one, room.get("type"))
         tff_engine.load_types()
         _type_compat = tff_engine.room_type_compatible_species(room.get("type"))
     plan = tff_engine.plan_room_retype(state, room["id"], allowed_species=allowed + [sid])
@@ -869,6 +874,9 @@ def adopt(save_path, species, who=""):
     count, words = _peel_count(words)
     sex = _sexw().get(words[0].lower()) if len(words) > 1 else None
     species = " ".join(words)
+    if count == 0:
+        return _say("adopt_none", "That would be nobody. Say 'adopt cat' for a "
+                    "pair, or a number, like 'adopt 3 cats'.")
     sexes = ([sex] * (count or 1) if sex else ["F", "M"] if count is None else
              [random.choice("FM")] if count == 1 else
              ["FM"[i % 2] for i in range(count)])
@@ -1013,52 +1021,6 @@ def _backup_summary(path):
 
 
 
-_AUTO_MARK = ".auto-"
-
-
-def _backup_places(save_path):
-    """Every folder a copy of this park might be in, park's own folder first.
-
-    Two, because a keeper who points the copies at another drive must not
-    then find that `backups` has stopped seeing the older ones sitting beside
-    the park -- a list that quietly drops half of what exists is worse than
-    no list, and this whole feature was written because somebody could not
-    tell what they had.
-    """
-    src = pathlib.Path(save_path)
-    places = [src.parent]
-    chosen = str(SETTINGS.get("backup_folder", "") or "").strip()
-    if chosen:
-        try:
-            other = pathlib.Path(chosen).expanduser()
-            if other.resolve() != src.parent.resolve():
-                places.append(other)
-        except (OSError, ValueError):
-            pass
-    return places
-
-
-def _auto_backups(save_path):
-    """Just the copies this park made on a schedule, oldest last.
-
-    Kept separate from every other copy on purpose. `reset`, `restore` and an
-    unreadable save each leave a copy behind because something happened; those
-    are evidence and are never pruned. Only the ones the clock made are the
-    clock's to tidy away.
-    """
-    src = pathlib.Path(save_path)
-    found = []
-    for place in _backup_places(save_path):
-        try:
-            found += [p for p in place.iterdir()
-                      if p.name.startswith(src.name + _AUTO_MARK)
-                      and p.suffix == ".bak"]
-        except OSError:
-            continue
-    found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    return found
-
-
 def maybe_auto_backup(save_path):
     """Keep a copy of the park if one is due. Returns its name, or "".
 
@@ -1082,7 +1044,7 @@ def maybe_auto_backup(save_path):
     try:
         if not src.exists():
             return ""
-        existing = _auto_backups(save_path)
+        existing = tff_engine.copies_of(save_path, tff_engine.AUTO_MARK)
         if existing and (time.time() - existing[0].stat().st_mtime) < every:
             return ""
         # Stamped to the second, and then made unique anyway. Two copies in
@@ -1096,68 +1058,65 @@ def maybe_auto_backup(save_path):
         # Falls back to beside the park rather than refusing -- a backup that
         # declines to happen because a drive is unplugged is the worst of
         # both worlds.
-        where = _backup_places(save_path)[-1]
+        where = tff_engine.backup_places(save_path)[-1]
+        # An empty park, or one that can't be read, isn't worth pushing a good
+        # copy out for.
+        _when, _kind, n = _backup_summary(src) or ("", "", None)
+        if not n or not (n["rooms"] or n["village"]):
+            return ""
         try:
             where.mkdir(parents=True, exist_ok=True)
         except OSError:
             where = src.parent
-        dst = where / ("%s%s%s.bak" % (src.name, _AUTO_MARK, stamp))
+        dst = where / ("%s%s%s.bak" % (src.name, tff_engine.AUTO_MARK, stamp))
         bump = 1
         while dst.exists():
             bump += 1
             dst = where / ("%s%s%s-%d.bak"
-                           % (src.name, _AUTO_MARK, stamp, bump))
-        shutil.copy2(str(src), str(dst))
+                           % (src.name, tff_engine.AUTO_MARK, stamp, bump))
+        tff_engine.copy_whole(src, dst)
     except OSError:
         return ""
     try:
-        keep = max(1, int(SETTINGS.get("backup_keep", 8) or 8))
+        keep = max(1, int(SETTINGS.get("backup_keep", 8)))
     except (TypeError, ValueError):
         keep = 8
     try:
-        for old in _auto_backups(save_path)[keep:]:
+        for old in tff_engine.copies_of(save_path, tff_engine.AUTO_MARK)[keep:]:
             old.unlink()
     except OSError:
         pass                               # a copy we cannot tidy is not a bug
     return dst.name
 
 def _backup_files(save_path):
-    """Every copy of this park beside it, newest first. Shared by `backups`
-    and `restore` so the two can never disagree about what exists."""
-    src = pathlib.Path(save_path)
-    found = []
-    for place in _backup_places(save_path):
-        try:
-            found += [p for p in place.iterdir()
-                      if p.name.startswith(src.name + ".")
-                      and p.suffix == ".bak"]
-        except OSError:
-            continue
-    found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    """Every copy of this park, newest first: (its number, where it is, when,
+    what kind, what's in it). Shared by `backups` and `restore` so the two can
+    never disagree about what exists, or which number it is."""
     out = []
-    for path in found:
+    for path in tff_engine.copies_of(save_path):
         try:
             got = _backup_summary(path)
         except OSError:
             continue
         if got is not None:
-            out.append((path,) + got)
+            out.append((len(out) + 1, path) + got)
     return out
 
 
-def _backup_row(when, kind, n):
+def _backup_row(num, _path, when, kind, n):
     """One line of the copies list, in the keeper's words."""
     if kind == "unreadable":
         return _say("backups_unreadable_row",
-                    "  - {when} - this one can't be read either", when=when)
+                    "  {num}. {when} - this one can't be read either", num=num,
+                    when=when)
     village = ""
     if n["village"]:
         village = _say("backups_village", ", {n} in {village_name}",
                        n=n["village"], village_name=n["village_name"])
     return _say(
         "backups_row",
-        "  - {when} - {rooms} {roomword}, {animals} {animalword}{village}",
-        when=when, rooms=n["rooms"], animals=n["animals"], village=village,
+        "  {num}. {when} - {rooms} {roomword}, {animals} {animalword}{village}",
+        num=num, when=when, rooms=n["rooms"], animals=n["animals"], village=village,
         roomword=("room" if n["rooms"] == 1 else "rooms"),
         animalword=("animal" if n["animals"] == 1 else "animals"))
 
@@ -1182,27 +1141,28 @@ def restore(save_path, phrase):
                     "No copies of this park yet. One is kept whenever you say "
                     "'reset', and whenever the park finds a save it can't "
                     "read.")
-    listing = NEWLINE.join(_backup_row(w, k, n) for _p, w, k, n in rows)
+    listing = NEWLINE.join(_backup_row(*r) for r in rows)
     typed = (phrase or "").strip()
     if not typed:
         return _say("restore_which",
-                    "Bring back which copy? Say the date, like 'bring "
-                    "back 19 August'. What you have:") + NEWLINE + listing
+                    "Bring back which copy? Say its number, like 'bring "
+                    "back 2', or the date. What you have:") + NEWLINE + listing
 
     want = typed.lower()
-    hits = [r for r in rows
-            if want in r[1].lower() or want in r[0].name.lower()]
+    # By number first: two from the same minute had nothing to tell them apart.
+    hits = [r for r in rows if want.lstrip("number ") == str(r[0])] or [
+        r for r in rows if want in r[2].lower() or want in r[1].name.lower()]
     if not hits:
         return _say("restore_no_match",
                     "I couldn't find a copy from '{typed}'. What you have:",
                     typed=typed) + NEWLINE + listing
     if len(hits) > 1:
-        more = NEWLINE.join(_backup_row(w, k, n) for _p, w, k, n in hits)
+        more = NEWLINE.join(_backup_row(*r) for r in hits)
         return _say("restore_several",
-                    "More than one copy matches '{typed}'. Say a bit more:",
+                    "More than one copy matches '{typed}'. Which number?",
                     typed=typed) + NEWLINE + more
 
-    path, when, kind, n = hits[0]
+    _num, path, when, kind, n = hits[0]
     if kind == "unreadable":
         # Refused, not attempted. Writing an unreadable file over a park is
         # the exact accident this whole feature was written after.
@@ -1216,9 +1176,9 @@ def restore(save_path, phrase):
         if src.exists():
             stamp = time.strftime("%Y%m%d-%H%M%S")
             dst = src.with_name("%s.before-restore-%s.bak" % (src.name, stamp))
-            shutil.copy2(str(src), str(dst))
+            tff_engine.copy_whole(src, dst)
             kept = dst.name
-        shutil.copy2(str(path), str(src))
+        tff_engine.copy_whole(path, src)
     except OSError as exc:
         return _say("restore_failed",
                     "I couldn't put that copy back, so nothing has changed. "
@@ -1258,7 +1218,7 @@ def backups(save_path):
                     "No copies of this park yet. One is kept whenever you say "
                     "'reset', and whenever the park finds a save it can't "
                     "read.")
-    lines = [_backup_row(w, k, n) for _p, w, k, n in rows]
+    lines = [_backup_row(*r) for r in rows]
     head = _say("backups_header",
                 "Copies of your park, newest first ({count}):",
                 count=len(lines))

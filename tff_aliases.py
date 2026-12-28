@@ -67,12 +67,16 @@ def _save(store_path, data):
         pass
 
 
-def _room_names(save_path):
+def _room_names(save_path, creatures=False):
     try:
         data = json.loads(Path(save_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [r.get("name", "") for r in data.get("rooms", []) if r.get("name")]
+    there = data.get("rooms", [])
+    if creatures:
+        there = [c for r in there for c in r.get("creatures", [])] + data.get(
+            "village", []) + data.get("den", [])
+    return [r.get("name", "") for r in there if r.get("name")]
 
 
 def _resolve_room_name(save_path, ref):
@@ -113,6 +117,17 @@ def handle_remember(save_path, store_path, player, text):
         return my_nicknames(save_path, store_path, player)
     m = _REMEMBER.match(text or "")
     if not m:
+        # The list says 'forget <name>', and nothing did it.
+        drop = re.match(r"\s*forget\s+(.+?)[\s.!?]*$", text or "", re.I)
+        data = _load(store_path)
+        key = _LEAD_ARTICLE.sub("", drop.group(1).lower()) if drop else ""
+        for nick in list(data.get(player) or ()):
+            if key and _LEAD_ARTICLE.sub("", nick) == key:
+                room = data[player].pop(nick)
+                _save(store_path, data)
+                return _line("nickname_forgotten",
+                             'Forgotten. "{nickname}" doesn\'t mean {room} any '
+                             "more.", nickname=nick, room=room)
         return None
     room_ref, nickname = m.group(1).strip(), m.group(2).strip()
     canonical, err = _resolve_room_name(save_path, room_ref)
@@ -177,8 +192,9 @@ def translate(store_path, player, text, save_path=None):
         core = _LEAD_ARTICLE.sub("", nick.strip())
         if not core:
             continue
-        pat = r"(?:\b(?:the|a|an)\s+)?" + re.escape(core)
-        out = re.sub(pat, mine[nick], out, flags=re.I)
+        # Whole words: 'the pen' isn't the start of Penny.
+        pat = r"(?:\b(?:the|a|an)\s+)?(?<!\w)%s(?!\w)" % re.escape(core)
+        out = re.sub(pat, lambda _m, nick=nick: mine[nick], out, flags=re.I)
     if out != text:
         return out
     # Nothing matched in full. If this is 'go <something>' and that something is

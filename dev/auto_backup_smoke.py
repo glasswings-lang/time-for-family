@@ -132,7 +132,7 @@ def main():
 
     # --- 6: they show up in the list like any other ------------------------
     r = P.command(sp, "backups", who="T")
-    check("copies of your park" in r.lower() and r.lower().count("  - ") >= 6,
+    check("copies of your park" in r.lower() and "\n  6. " in r,
           "the scheduled copies are listed alongside the event ones", r[:200])
 
     # --- 5: off means off ---------------------------------------------------
@@ -161,7 +161,7 @@ def main():
           "a copy goes to the folder you chose, made if it wasn't there",
           [p.name for p in away.iterdir()] if away.is_dir() else "no folder")
     r = P.command(sp, "backups", who="T")
-    check("copies of your park" in r.lower() and r.lower().count("  - ") >= 7,
+    check("copies of your park" in r.lower() and "\n  7. " in r,
           "and `backups` still lists the ones beside the park as well",
           r[:160])
 

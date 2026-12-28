@@ -148,12 +148,11 @@ def main():
         check("Meters getting low" not in r3 and "Rooms (1)" in r3,
               "hosted=True suppresses the news, and the reply is unaffected",
               r3[:200])
-    # Paired with the above: prove the park really WAS about to say something,
-    # so this check can tell 'suppressed' from 'nothing was going to happen'.
-    r4 = do("look")
+    # Paired with the above: it wasn't dropped, it's waiting for the feed. It
+    # used to be thrown away, on the belief the heartbeat would say it.
+    r4 = " ".join(tff_play.FOR_THE_FEED)
     check("Meters getting low" in r4,
-          "and the very next solo turn says it -- so the hosted turn "
-          "suppressed real news rather than there being none", r4[:200])
+          "and the feed is handed it, for everybody", r4[:200])
 
     print("\nthe den's young are announced -- the one that costs something")
     st = E.load_state()
@@ -191,21 +190,22 @@ def main():
           "naming BOTH of them", built[:120])
     do("edit type indoor")
     do("what you look after")
-    r = do("instead Food, Water, Warmth")
+    r = do("add Warmth")
     # "the cottage", not "the parlour": this player gave it a name of their own
     # a few lines up, and the news speaks in their names like everything else.
     check("Warmth" in r and "the cottage" in r and "the snug" in r,
           "it names the rooms that gained a meter -- in the player's own name "
           "for one of them", r[:300])
+    r = do("remove Litter")
     check("Litter" in r and "no longer" in r,
           "and the ones that lost one", r[:300])
-    check("Warmth" in r and "Anything else" in r
-          and r.index("Warmth") < r.index("Anything else"),
+    check("Litter" in r and "Anything else" in r
+          and r.index("Litter") < r.index("Anything else"),
           "the news comes before the prompt -- the last thing read out should "
           "be the thing you have to answer", r[:300])
     r = do("name")
     r = do("The Sitting Room")
-    check("Lovely" in r and "no longer" not in r and "starting full" not in r,
+    check("I changed the" in r and "no longer" not in r and "starting full" not in r,
           "and an edit that wasn't about meters says nothing extra", r[:200])
 
     print()

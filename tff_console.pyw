@@ -338,10 +338,17 @@ class ConsoleFrame(wx.Frame):
         Trimming still happens, just from the front and only when it's actually
         needed, so the common message costs one append and nothing else.
         """
+        # Somebody reading back through it stays where they are. It used to
+        # throw them to the bottom each time anybody else did something.
+        reading = self.transcript.HasFocus()
+        at = self.transcript.GetInsertionPoint()
         self.transcript.AppendText("%s\n%s\n\n" % (echo, reply))
         over = self.transcript.GetLastPosition() - self.SCROLLBACK
         if over > 0:
             self.transcript.Remove(0, over)
+        if reading:
+            self.transcript.SetInsertionPoint(max(0, at - max(0, over)))
+            return
         self.transcript.SetInsertionPointEnd()
         self.transcript.ShowPosition(self.transcript.GetLastPosition())
 

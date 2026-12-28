@@ -122,7 +122,7 @@ check("Salt and Pepper is now Quennell." in r, "call: the whole old name goes", 
 r = say("go the pool; pet")
 check("You step into The Pool" in r and "In The Pool:" in r, "two moves on one line: both happen", r)
 r = say("pet; zorpy")
-check(r.startswith("I don't know the word"), "control: a second half that isn't a move: nothing half-done", r)
+check("I don't know how to do 'zorpy'" in r and "In The Pool" not in r, "control: a second half that isn't a move: nothing half-done", r)
 
 say("make a new critter")
 for _ in range(60):
@@ -210,7 +210,7 @@ say("out")
 say("autobreed on")
 say("go cat house")
 r = say("autobreed off here")
-check(rooms() == [False, None] and "autobreed park" in r, "one room off, and how to undo it", r)
+check(rooms() == [False, None] and "'autobreed Cat House park'" in r, "one room off, and how to undo it", r)
 r = say("autobreed park")
 check(rooms() == [None, None] and "follows the park again" in r, "autobreed park, in the room: back with the rest", r)
 say("autobreed on here")

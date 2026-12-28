@@ -54,6 +54,18 @@ app = wx.App(False)
 dlg = play.LauncherDialog()
 check(True, "the launcher dialog builds")
 
+# It opens on a box that's there. Joining hides the park file, and that's where
+# it used to put you.
+landed = []
+wx.Window.SetFocus = lambda self: landed.append(self)
+play.SETTINGS.write_text('{"mode": "join"}', encoding="utf-8")
+joining = play.LauncherDialog()
+check(landed[-1:] == [joining.addr] and joining.addr.IsShown(),
+      "remembering 'join', it opens on the address")
+joining.Destroy()
+play.SETTINGS.unlink()
+wx.Window.SetFocus = lambda self: None
+
 # What each mode must show, and by omission what it must hide.
 WANT = {
     "solo": {"l_park", "park", "browse", "l_name", "name"},

@@ -322,7 +322,7 @@ Pet: content and well-loved. Sunning: stretched out and warm. Coming when called
   You and Pepper: met.
 
 > pet Pepper
-Pepper stretches and yawns.
+Pepper stretches and yawns. You and Pepper are warming now.
 
 > expand indoor 1 by 2
 Added 2 slots to Indoor 1 - it now holds 6.
@@ -345,7 +345,6 @@ The park's settings:
   - how well kept a room must be to breed: 30%.
   - how long before two become a pair: 30 minutes.
   - how long before two become friends: 1 hour 30 minutes.
-  - when a meter counts as low: 50%.
   - how long a full meter lasts: 6 hours.
   - how long affection lasts: 6 hours.
   - how often the park says something: 20 minutes.

@@ -142,7 +142,9 @@ class LauncherDialog(wx.Dialog):
         {MODE_SOLO: self.r_solo, MODE_HOST: self.r_host,
          MODE_JOIN: self.r_join}.get(s.get("mode"), self.r_solo).SetValue(True)
         self._on_mode(None)
-        self.park.SetFocus()
+        # The first box that's really there: joining somebody else's park hides
+        # the park file, and focus on a hidden box is silence.
+        (self.addr if self.mode() == MODE_JOIN else self.park).SetFocus()
 
     def mode(self):
         if self.r_host.GetValue():

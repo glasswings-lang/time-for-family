@@ -73,11 +73,12 @@ def main():
     # The scheduled copies are auto_backup_smoke's business. Off here, so
     # this file is testing the list and nothing else -- otherwise a copy
     # taken mid-run joins the list and the counts move under it.
-    E.SETTINGS["backup_every_seconds"] = 0
+    # (In the park: opening it reads its own settings.)
+    off = {"backup_every_seconds": 0}
 
     tmp = pathlib.Path(tempfile.mkdtemp())
     save = tmp / "park.json"
-    save.write_text(json.dumps(park(1, 1)), encoding="utf-8")
+    save.write_text(json.dumps(dict(park(1, 1), settings=off)), encoding="utf-8")
     sp = str(save)
 
     # --- 2: nothing kept yet, and it says so ------------------------------

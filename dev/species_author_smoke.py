@@ -220,7 +220,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "home answered -> asks how you care for them", r[:70])
 
     r = do("greet")
-    check("anything else need doing" in r.lower() or "need doing for them" in r.lower(),
+    check("need anything else" in r.lower(),
           "care verb answered -> asks what ELSE needs doing for them", r[:70])
 
     # Needs, added 2026-08-19: petting first, then everything else a species
@@ -346,8 +346,11 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     print("\n3) One-shot seed + cancel:\n")
 
     r = do("invent an axolotl")
-    check("axolotl" in r.lower() and ("colour" in r.lower() or "color" in r.lower()),
-          "'invent an axolotl' names it up front and jumps to colours", r[:80])
+    check("axolotl" in r.lower() and "what they are" in r.lower(),
+          "'invent an axolotl' names it up front and asks the next thing", r[:80])
+    # It asked for colours and filed them as what the animal is.
+    r = do("a pink one with frills")
+    check("colours" in r.lower(), "...and hears the answer as that", r[:80])
     r = do("cancel")
     check("put the axolotl aside" in r and "discard axolotl" in r,
           "'cancel' leaves the in-progress species, and keeps it", r[:70])
@@ -427,7 +430,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         # The question AFTER the care verb is now "what else needs doing",
         # so that is what moving on looks like. What is being tested here is
         # unchanged: a bare verb answer isn't read as walking out.
-        check("need doing for them" in r.lower(),
+        check("need anything else" in r.lower(),
               "...it's taken as the answer and moves on", r[:70])
         do("cancel")
 

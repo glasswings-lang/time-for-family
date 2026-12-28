@@ -62,9 +62,9 @@ __all__ = [
     "_left_behind", "go_to_room", "leave_room", "where_am_i", "where_can_i_go", "move",
     "set_room_area",
     "_move_group", "_parse_move", "_move_refusal", "_swap_here_for_room",
-    "_summarize_group_move", "_leave_den", "_first_room_name",
+    "_summarize_group_move", "_first_room_name",
     "_area_rooms", "_area_map", "_write_room_area", "_load_room_areas",
-    "_strip_area_filler", "_load_area_phrasings", "_room_nicknames_around",
+    "_strip_area_filler", "_load_area_phrasings",
     "_means_a_direction", "_load_direction_words", "_going_verbs",
     "_lines",
     "_HERE_IS_A_DESTINATION", "_HERE_IS_A_SCOPE",
@@ -405,39 +405,6 @@ def _area_rooms(state, phrase):
                   if _name_key(a) == key and rid in by_id]
 
 
-def _room_nicknames_around(save_path, text, who, run):
-    """Run one turn with this player's own room names understood and spoken.
-
-    Three things, in order: a "remember <room> as <name>" is stored and never
-    reaches the game; the player's nicknames in what they typed are rewritten
-    to real room names before the engine sees a word of it; and real room
-    names in the reply are rewritten back into theirs.
-
-    **This used to live only in the server**, which meant a solo park printed
-    the instructions for `remember Indoor 1 as the cottage` -- its own worked
-    example -- and then did nothing with it. Two players sharing a park had
-    private names for rooms; one player alone did not, and was told otherwise.
-
-    The server still does its own, and passes `aliases=False` so this stays
-    out of the way: its feed has to carry the REAL room names (they are
-    everyone's common ground) while each player's reply speaks in theirs, so
-    it needs the two halves separately and this helper hands back only the
-    finished one.
-    """
-    try:
-        import tff_aliases
-        store = tff_aliases._store_path(save_path)
-        said = tff_aliases.handle_remember(save_path, store, who, text)
-        if said is not None:
-            return said
-        text = tff_aliases.translate(store, who, text, save_path=save_path)
-        return tff_aliases.untranslate(store, who, run(text))
-    except Exception:
-        # A nickname store that can't be read is a park without nicknames,
-        # never a park that won't take a command.
-        return run(text)
-
-
 def _first_room_name(save_path):
     """A real room name for an example line, so the hint is copy-pasteable
     rather than naming a room they don't have."""
@@ -448,14 +415,6 @@ def _first_room_name(save_path):
     except Exception:
         pass
     return ""
-
-
-def _leave_den(cat):
-    """Strip the den bookkeeping when a player moves an overflow youngster into
-    a room, so den_homecoming_pass no longer tracks it (it's been kept)."""
-    for k in ("litter_id", "den_role", "in_den_since", "ready_since",
-              "den_announced", "dependent_on", "dependent_until"):
-        cat.pop(k, None)
 
 
 def _move_refusal(cat, reason):
@@ -544,6 +503,17 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
     if not words:
         return rest
     here_words = _looking_words("here")
+    if group in ("teach", "forget"):
+        return rest                     # their word, not where they're standing
+    # 'my' and 'this' are where you're standing only when that's all there is,
+    # or in 'this room'. 'rename Otis to My Love' made him 'the pond Love'.
+    at = {i for i, w in enumerate(words)
+          if w.strip(" .,!?").lower() in here_words and (
+              w.strip(" .,!?").lower() not in ("my", "this", "current")
+              or len(words) == 1
+              or words[i + 1:i + 2] and words[i + 1].lower().strip(".,!?") == "room")}
+    if group == "rename":               # only who it is, never the new name
+        at = {i for i in at if i == 0}
     # A bare 'adopt here' names a place and no animal. Substituting the room in
     # would hand the species resolver a room name -- "I don't know 'mouse house'
     # yet ... tell me which animal" -- which invites the player to teach the
@@ -552,7 +522,7 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
     if (group in _HERE_IS_A_DESTINATION and len(words) == 1
             and words[0].strip(" .,!?").lower() in here_words):
         return ""
-    if not any(w.strip(" .,!?").lower() in here_words for w in words):
+    if not at:
         return rest
     state = _load(save_path)
     where = _here_place_name(state, who)
@@ -563,7 +533,9 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
     out = []
     for i, w in enumerate(words):
         bare = w.strip(" .,!?").lower()
-        if bare in here_words and _name_key(bare) not in keys:
+        if i - 1 in at and bare == "room":
+            continue
+        if i in at and _name_key(bare) not in keys:
             # Trailing 'here' after something else is a scope, so it has to
             # arrive as 'in <room>' -- see _HERE_IS_A_SCOPE. Leading 'here'
             # ('here' / 'look here') IS the subject and takes the bare name,
@@ -653,50 +625,21 @@ def _move_group(state, save_path, group, destination):
     moved, skipped, went = [], [], []
     for cat, where in pairs:
         name = cat.get("name", "a creature")
-        # A nursing baby whose mother is in the same source room rides along
-        # when the mother moves -- don't move or refuse it on its own.
-        offstage = where in ("village", "den")
-        dep_on = cat.get("dependent_on")
-        if dep_on and not offstage:
-            if any(c.get("id") == dep_on for c in where.get("creatures", [])):
-                continue
-        # Skip anything already relocated this pass (e.g. carried as a
-        # dependent before we reached its own turn in the list).
-        if offstage:
-            if cat not in state.get(where, []):
-                continue
-        elif cat not in where.get("creatures", []):
+        there = (state.get(where, []) if isinstance(where, str)
+                 else where.get("creatures", []))
+        ids = {c.get("id") for c in there}
+        # A nursing baby whose mother is there too rides along when she moves --
+        # don't move or refuse it on its own. And skip anybody already moved
+        # this pass, carried as one before their own turn came.
+        if (cat.get("dependent_on") in ids or cat.get("id") not in ids
+                or where == ("village" if to_village else dest_room)):
             continue
-
-        if to_village:
-            if where == "village":
-                continue
-            if where == "den":
-                _leave_den(cat)
-                state.get("den", []).remove(cat)
-                cat["moved_to_village_at"] = time.time()
-                state.setdefault("village", []).append(cat)
-                m, reason = cat, None
-            else:
-                m, reason = tff_engine.move_creature_to_village(state, where["id"], cat["id"])
-        else:
-            if where == dest_room:
-                continue
-            if not tff_engine.room_allows_species(dest_room, cat.get("species")):
-                skipped.append((name, "species"))
-                continue
-            if offstage:
-                if len(dest_room.get("creatures", [])) >= dest_room.get("slot_count", 0):
-                    skipped.append((name, "dest_full"))
-                    continue
-                if where == "den":
-                    _leave_den(cat)
-                state.get(where, []).remove(cat)
-                dest_room["creatures"].append(cat)
-                m, reason = cat, None
-            else:
-                m, reason = tff_engine.move_creature_to_room(
-                    state, where["id"], dest_room["id"], cat["id"])
+        if not to_village and not tff_engine.room_allows_species(
+                dest_room, cat.get("species")):
+            skipped.append((name, "species"))
+            continue
+        m, reason = tff_engine.relocate(state, cat, where,
+                                        "village" if to_village else dest_room)
         if m is not None:
             moved.append(name)
             went.append(cat)
@@ -939,7 +882,7 @@ def move(save_path, creature, destination, who=""):
         # emptied the pond (27 Dec 2026). Naming a place still reaches it.
         if (_here is not None and "park" not in creature.lower().split()
                 and len(group.get("rooms") or []) == len(state["rooms"])
-                and _explicit_creature_list(state, creature) is None):
+                and not group.get("named")):
             others = [loc for _c, loc in group["pairs"] if loc is not _here]
             group = dict(group, pairs=[p for p in group["pairs"]
                                        if p[1] is _here])
@@ -952,7 +895,9 @@ def move(save_path, creature, destination, who=""):
                     label=group["label"][:1].upper() + group["label"][1:],
                     label_low=group["label"], here=_here["name"],
                     rooms=_cap_and_tally(list(dict.fromkeys(
-                        r["name"] for r in others)), "room"), dest=destination)
+                        r["name"] if isinstance(r, dict) else _village_name(state)
+                        if r == "village" else _den_name(state)
+                        for r in others)), "room"), dest=destination)
         return _move_group(state, save_path, group, destination)
     cat, where = src.value("creature") or (None, None)
     if cat is None:
@@ -965,17 +910,7 @@ def move(save_path, creature, destination, who=""):
             return _say("move_already_in_village",
                         "{name} is already in {place}.",
                         name=cat["name"], place=_village_name(state))
-        if where == "den":
-            _leave_den(cat)
-            state.get("den", []).remove(cat)
-            cat["moved_to_village_at"] = time.time()
-            state.setdefault("village", []).append(cat)
-            _save(state)
-            return _say("creature_to_village",
-                        "{name} has gone to live in {village_name}. You can "
-                        "visit them any time.",
-                        name=cat["name"], village_name=_village_name(state))
-        moved, reason = tff_engine.move_creature_to_village(state, where["id"], cat["id"])
+        moved, reason = tff_engine.relocate(state, cat, where, "village")
         if moved:
             _save(state)
             return _say("creature_to_village",
@@ -1021,19 +956,14 @@ def move(save_path, creature, destination, who=""):
     # creature directly (mirrors how the engine seeds creatures into rooms).
     # Claiming a youngster out of the den is the "keep this one" path — it
     # sheds the den tags so the homecoming pass leaves it be.
-    if where in ("village", "den"):
-        if where == "den":
-            _leave_den(cat)
-        state.get(where, []).remove(cat)
-        dest_room["creatures"].append(cat)
+    moved, reason = tff_engine.relocate(state, cat, where, dest_room)
+    if moved and where in ("village", "den"):
         _save(state)
         src_label = _den_name(state) if where == "den" else _village_name(state)
         return _say("move_welcomed_in",
                     "Welcomed {name} from {place} into {room_name}.",
                     name=cat["name"], place=src_label,
                     room_name=dest_room["name"])
-    moved, reason = tff_engine.move_creature_to_room(
-        state, where["id"], dest_room["id"], cat["id"])
     if moved:
         _save(state)
         return _say("creature_moved", "{name} moved to {room_name}.",

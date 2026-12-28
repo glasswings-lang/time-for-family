@@ -255,6 +255,20 @@ TODO_SURFACE = {
 }
 
 INTERNAL = {
+    # What may follow 'leave', 'pause' and 'reset' without being something else.
+    "tff_play.py:_LEAVE_WORDS": "filler after a word that's already surfaced",
+    "tff_play.py:_PAUSE_WORDS": "filler after a word that's already surfaced",
+    "tff_play.py:and confirm|confirm|confirmed": "the one word a wipe asks for, in full",
+    "tff_play.py:from|here|in": "joining words on the end of a group",
+    "tff_play.py:what|whats|which": "question words, so they aren't read as a room",
+    "tff_play_authoring.py:add|change|delete": "the doing words of _walk_op, already surfaced",
+    "tff_play_authoring.py:id|name|name_plural": "field names in an animal's file",
+    "tff_play_going.py:current|my|this": "here-words that need 'room' after them; surfaced in looking.txt",
+    "tff_play_settings.py:_OWN_ANSWERS": "setting keys, not words typed",
+    "tff_play_who.py:_NOBODY_BY_NAME": "pronouns, so they're never part of a name",
+    "tff_play_care.py:everybody|her|here": "said about whoever is in the room",
+    "tff_vocab.py:NEED_PART_WORDS": "said in full in the question it asks",
+    "tff_vocab.py:YOUNG_WORDS": "an animal's own word for its young; babies is surfaced",
     # Changing one thing in a list while editing: the doing words, and which
     # lists are sentences.
     "tff_vocab.py:ONE_EDIT_WORDS": "said in full in the question it asks",
@@ -400,7 +414,6 @@ INTERNAL = {
     # Moved tff_play.py -> tff_play_core.py 2026-08-31 with _session_words and
     # _top_up_session_file, its only two users.
     "tff_play_core.py:_SESSION_CACHE": "mtime/data cache dict",
-    "tff_play_news.py:_NEWS_KEYS": "state keys the engine stamps, not words -- see _drop_news",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_BESIDE_WORDS_CACHE": "mtime/data cache dict",

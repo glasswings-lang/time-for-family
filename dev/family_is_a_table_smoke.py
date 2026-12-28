@@ -169,10 +169,10 @@ def main():
               labels.get(("kin", "grandparent")))
 
         # The whole point, said as the player would meet it.
-        check(tff_play._relation_to(kid2, gran) == "grandparent",
+        check(C.describing_labels()[("kin", C.relation_tier(kid2, gran))] == "grandparent",
               "so the park can say what Gran is to Kid2, which it could not "
               "do at all before this table existed",
-              tff_play._relation_to(kid2, gran))
+              C.describing_labels()[("kin", C.relation_tier(kid2, gran))])
     finally:
         C.FAMILY_TIERS = original
 

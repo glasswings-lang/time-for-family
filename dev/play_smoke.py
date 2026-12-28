@@ -81,7 +81,7 @@ def main():
     tff_play_core._content_loaded = True
 
     save = pathlib.Path(tempfile.gettempdir()) / ("tff_play_smoke_state_%d.json" % os.getpid())
-    atexit.register(lambda: save.unlink(missing_ok=True))
+    atexit.register(save.unlink, missing_ok=True)
     if save.exists():
         save.unlink()
     save = str(save)
@@ -151,7 +151,7 @@ def main():
     # Put a creature in the village (the sanctuary) so we can test moving one
     # into a room. Adoption no longer seeds the village, so seed it directly.
     st = tff_engine.load_state()
-    tff_engine.seed_village_pair(st, "cat")
+    _sandbox.village_pair(st, "cat")
     # Give the villager a unique sentinel name so `move <name>` can't collide
     # with a random-named cat already in Cozy Room (that collision made this
     # test flaky ~1 run in 3 -- random names aren't seeded here).
@@ -179,7 +179,9 @@ def main():
     tff_engine.save_state(_snap)
 
     r = do(f"move {villager} to Cozy Room")
-    check(("moved" in r.lower() or "welcom" in r.lower())
+    # By name: the line used to be read as the answer to the 'did you mean Cozy
+    # Room?' above, and welcomed two new cats instead.
+    check(villager in r and ("moved" in r.lower() or "welcom" in r.lower())
           and "cozy room" in r.lower(),
           f"'move {villager} to Cozy Room'", r[:80])
 
@@ -778,7 +780,7 @@ def main():
     # actually paints the marker. Prove the override path via ANNOUNCEMENTS.
     import tff_announcements as _A_status
     _st_ov = tff_engine.load_state()
-    for _v in _st_ov.get("village", []):
+    for _v in tff_engine.all_creatures(_st_ov):
         if _v.get("name") == villager:
             _v["affection"] = 0.95
             _v["age_seconds"] = 3600 * 24 * 5
@@ -847,7 +849,7 @@ def main():
             + "\nthe meadow = village\n", encoding="utf-8")
         # Need at least one villager to have something to tend.
         _st = tff_engine.load_state()
-        tff_engine.seed_village_pair(_st, "cat")
+        _sandbox.village_pair(_st, "cat")
         tff_engine.save_state(_st)
         r = do("care for the meadow")
         check("don't know" not in r.lower()
@@ -954,7 +956,7 @@ def main():
     # 'pet and pet and never see it get 100' (village affection doesn't decay,
     # so patience always pays off; the reply just has to show it).
     st = tff_engine.load_state()
-    tff_engine.seed_village_pair(st, "cat")
+    _sandbox.village_pair(st, "cat")
     tff_engine.save_state(st)
     vname = st["village"][-1]["name"]
     seen_beloved = False
@@ -1073,16 +1075,18 @@ def main():
 
     # --- 'edit a critter': change what you made, right in the game (no files) ---
     r = do("edit cat")
-    check("editing cats" in r.lower() and "colours" in r.lower(),
+    check("change about cats" in r.lower() and "how they look" in r.lower(),
           "'edit cat' -> opens the change-a-critter menu", r[:80])
     r = do("colours")
     check("colour" in r.lower() and "right now" in r.lower(),
           "picking 'colours' -> asks the new value, shows the current one", r[:80])
-    r = do("instead midnight, ginger, frost")
-    check("changed" in r.lower() and "cat" in r.lower(),
+    do("add midnight")
+    r = do("remove black")
+    check("i took away black" in r.lower() and "anything else" in r.lower(),
           "giving a value -> saves it and offers another change", r[:80])
     cat_colors = list(tff_engine.SPECIES_DATA["cat"].get("colors") or [])
-    check(cat_colors == ["midnight", "ginger", "frost"],
+    check("midnight" in cat_colors and "ginger" in cat_colors
+          and "black" not in cat_colors,
           "the edit actually persisted to the cat's colour pool", str(cat_colors))
     r = do("name style")
     r = do("whole names please")
@@ -1101,13 +1105,13 @@ def main():
           "love + home boost dials are editable in the text game (no files)",
           f"aff={_spec.get('affection_litter_bonus')} cond={_spec.get('condition_litter_bonus')}")
     # the freshly-wired critter fields: where they live, twins, disabilities, sex words
-    do("where they live"); do("instead indoor")
+    do("where they live"); do("add outdoor")
     do("twins");           do("25")
     do("disabilities");    do("add moves a little slower, three-legged")
     do("boy/girl words");  do("they, he")
     _s3 = tff_engine.SPECIES_DATA["cat"]["spec"]
     _d3 = tff_engine.SPECIES_DATA["cat"]
-    check("indoor" in (_s3.get("compatible_room_types") or [])
+    check("outdoor" in (_s3.get("compatible_room_types") or [])
           and abs(_s3.get("twin_chance", 0) - 0.25) < 0.001
           and len(_d3.get("disabilities") or []) >= 1
           and _s3.get("sex_label_female") == "they",
@@ -1142,9 +1146,9 @@ def main():
     do("name"); do("Fish Tank")
     check(tff_engine.ROOM_TYPES["aquatic"].get("name") == "Fish Tank",
           "a room's name is editable by typing", tff_engine.ROOM_TYPES["aquatic"].get("name"))
-    do("what you look after"); do("instead food, water, plants")
+    do("what you look after"); do("add plants")
     _mk = [m["key"] for m in tff_engine.ROOM_TYPES["aquatic"].get("meters", [])]
-    check(_mk == ["food", "water", "plants"],
+    check(_mk == ["food", "water_quality", "plants"],
           "a room's care meters are editable by typing", str(_mk))
     r = do("done")
     check("done" in r.lower() or "set" in r.lower(),
@@ -1155,11 +1159,11 @@ def main():
     # verb flexibility -- lots of words open the editor; 'change X into Y' still
     # means convert (routed by ' into ').
     r = do("change cat")
-    check("editing cat" in r.lower(),
+    check("change about cats" in r.lower(),
           "'change cat' (no 'into') opens the editor", r[:70])
     do("done")
     r = do("modify cat")
-    check("editing cat" in r.lower(),
+    check("change about cats" in r.lower(),
           "'modify cat' opens the editor (a synonym verb)", r[:70])
     do("done")
 
@@ -3121,7 +3125,8 @@ def main():
           "the recipe you gave is what gets saved", str(_recipe("moss_hollow")))
 
     # The half that matters for rooms that already exist: changing it after.
-    _R("edit moss hollow"); _R("recipe"); _R("instead dewdrop 9, 2 moss")
+    _R("edit moss hollow"); _R("recipe"); _R("change dewdrop to dewdrop 9")
+    _R("change moss to 2 moss"); _R("remove pinecone")
     check(_recipe("moss_hollow") == {"dewdrop": 9, "moss": 2},
           "it can be changed afterwards, so old rooms needn't be remade",
           str(_recipe("moss_hollow")))

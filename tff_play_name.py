@@ -40,7 +40,7 @@ import tff_engine
 from tff_engine import SPECIES_DATA
 from tff_play_core import *          # noqa: F401,F403
 from tff_play_turn import _load, _save, _save_later
-from tff_play_where import _here_room, _resolve_place
+from tff_play_where import _here_room, _load_place_words, _resolve_place
 
 # tff_aliases is pure (json, re, pathlib -- nothing of ours), so it belongs at
 # the top rather than deferred inside rename. It was written inside the
@@ -63,7 +63,7 @@ __all__ = [
     "where_the_name_ends", "rename", "tidy_names", "clean_name",
     "_NAME_MAX", "_FRESH_NAME_TRIES",
     "_name_taken", "_reserved_name_keys", "_tidy_sweep", "_fresh_name_for",
-    "_pluralize_word",
+    "_pluralize_word", "_rename_in_areas",
 ]
 
 
@@ -130,6 +130,10 @@ def _name_taken(state, name, *, kind, ignore_id=None):
                         "There's already someone called {name} here. Pick "
                         "another so commands stay unambiguous.",
                         name=c.get("name"))
+    if low in {_name_key(_village_name(state)), _name_key(_den_name(state)),
+               *_load_place_words()}:
+        return _say("name_is_a_place", "'{name}' is somewhere in the park "
+                    "already. Pick something else.", name=name)
     if _resolve_species(low) is not None:
         return _say("name_is_a_species",
                     "'{name}' is a kind of animal, so it would confuse "
@@ -147,6 +151,16 @@ def _name_taken(state, name, *, kind, ignore_id=None):
                     "would confuse things like 'care for {word}'. Pick "
                     "something else.", name=name, word=low)
     return None
+
+
+def _rename_in_areas(old, new):
+    """The areas file knows rooms by name, so a renamed one fell out of its
+    area without a word."""
+    path = _vocab_area_phrasings_path().with_name("areas.txt")
+    if path.exists():
+        raw = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r"(?mi)^(\s*)%s(\s*=)" % re.escape(old),
+                               lambda m: m[1] + new + m[2], raw), encoding="utf-8")
 
 
 def where_the_name_ends(save_path, old, joiner, new):
@@ -227,6 +241,7 @@ def rename(save_path, creature, new_name):
             # became renameable, because the play log records the line AFTER
             # rewriting -- the evidence said they'd typed it.
             try:
+                _rename_in_areas(old, new_name)
                 tff_aliases.rename_room(save_path, old, new_name)
             except Exception:
                 pass          # a nickname must never cost you the rename

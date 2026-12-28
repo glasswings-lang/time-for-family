@@ -61,6 +61,7 @@ from tff_play_switches import _learn_mute_word
 __all__ = ["teach", "forget", "taught", "my_words", "vocab_files", "vocab_path",
            "known_verbs", "known_targets", "known_command_starts", "_ask_learn_verb", "_teach_refused",
            "_learn_alias", "_word_taken", "_means_a_fuss", "words_that_cannot_work", "_forget_from_actions", "_player_added_words",
+           "_forget_from_creatures", "_taught_creature_words",
            "_verb_suggestions", "_write_aliases", "_shipped_action_words",
            "_making_lead_words", "_session_lead_words", "_vocab_answers_path"]
 
@@ -283,12 +284,12 @@ def _player_added_words():
     live = _load_vocab_actions()
     base = _load_aliases()
     out = {"verbs": dict(base.get("verbs", {})),
-           "species": dict(base.get("species", {}))}
+           "species": dict(_taught_creature_words(), **base.get("species", {}))}
     known = _shipped_action_words()
     for kind in ("verbs", "species"):
         for word, target in live.get(kind, {}).items():
             if word.lower() not in known:
-                out[kind].setdefault(word, target)
+                out[kind][word] = target
     return out
 
 
@@ -347,7 +348,9 @@ def _learn_alias(kind, token, canonical):
 
     Both kinds already had a natural home in the shape the files use:
         verbs   -> park_words/actions.txt          'pett = pet'
-        species -> park_words/creatures/<sid>.txt  one bare nickname per line
+        species -> the same file                   'boop = cat'
+    (Animals' words went to park_words/creatures/<sid>.txt until 28 Dec 2026.
+    Those still work; 'taught' never showed them and 'forget' couldn't.)
 
     Still writes the JSON as a fallback when the file write fails, so a
     read-only or full disk loses nothing it used to keep.
@@ -355,30 +358,19 @@ def _learn_alias(kind, token, canonical):
     token = (token or "").strip().lower()
     if not token or not canonical:
         return False
-    if kind == "verbs" and _unteachable(token):
+    if _unteachable(token):
         return False
-
-    wrote = False
-    try:
-        if kind == "verbs":
-            wrote = _append_learned_line(_vocab_actions_path(),
-                                         f"{token} = {canonical}")
-        elif kind == "species":
-            sid = _species_id_only(canonical) or canonical
-            path = _vocab_creature_path(sid)
-            if path is not None:
-                wrote = _append_learned_line(path, token)
-    except Exception:
-        wrote = False                 # never let vocabulary break a turn
-
-    if not wrote:
+    # One line for one word, whatever it means: what it used to mean goes, or
+    # teaching it back again said "Got it" and changed nothing.
+    _forget_from_actions(token, ours_too=True)
+    if not _append_learned_line(_vocab_actions_path(), f"{token} = {canonical}"):
         data = _load_aliases()
         data.setdefault(kind, {})[token] = canonical
         _write_aliases(data)
     return True
 
 
-def _forget_from_actions(word):
+def _forget_from_actions(word, ours_too=False):
     """Drop a player-added line for `word` from actions.txt. True if it went.
 
     Only a line the player added: a word the game ships is refused higher up
@@ -389,17 +381,30 @@ def _forget_from_actions(word):
         lines = path.read_text(encoding="utf-8").splitlines(True)
     except OSError:
         return False
-    if word in _shipped_action_words():
+    if word in _shipped_action_words() and not ours_too:
         return False           # ours, not yours -- forget() says so plainly
-    kept, dropped = [], False
-    for line in lines:
-        if tff_engine.entry_key(line) == word:
-            dropped = True
-            continue
-        kept.append(line)
-    if dropped:
+    kept = [line for line in lines if tff_engine.entry_key(line) != word]
+    if kept != lines:
         path.write_text("".join(kept), encoding="utf-8")
-    return dropped
+    return kept != lines
+
+
+def _forget_from_creatures(word):
+    """Drop a word taught as an animal's, from before those went with the rest."""
+    sid = _taught_creature_words().get(word)
+    if not sid:
+        return False
+    path = _vocab_creature_path(sid)
+    lines = path.read_text(encoding="utf-8").splitlines(True)
+    path.write_text("".join(ln for ln in lines if ln.strip().lower() != word),
+                    encoding="utf-8")
+    return True
+
+
+def _taught_creature_words():
+    """{word: animal} from the animals' own files, less the ones we shipped."""
+    ours = {w for words in _DEFAULT_CREATURE_NICKNAMES.values() for w in words}
+    return {w: sid for w, sid in _load_vocab_creatures().items() if w not in ours}
 
 
 def known_verbs():
@@ -743,7 +748,7 @@ def forget(word):
     # could add a word by asking and only take it back by hand-editing a file.
     # An undo that works for half the cases is the shape of trap this park is
     # meant not to have.
-    if _forget_from_actions(word):
+    if _forget_from_actions(word) or _forget_from_creatures(word):
         removed = True
     if removed:
         return _say("forget_done",
@@ -766,8 +771,8 @@ def teach(word, meaning):
     is a verb or animal the game already knows. Used by park mode's teaching
     lane ('teach grooms = pet') so a brand-new emote verb slots in during play,
     without the kin ever seeing the plumbing. Returns a short confirmation."""
-    word = (word or "").strip().lower()
-    meaning = (meaning or "").strip().lower()
+    word, meaning = ((said or "").strip().strip("'\"\u201c\u201d").strip().lower()
+                     for said in (word, meaning))
     if not word or not meaning:
         return _say("teach_syntax",
                     "Say: teach <word> = <a verb or animal I know>.")
@@ -783,6 +788,12 @@ def teach(word, meaning):
     if (_head in _KNOWN_VERB_TOKENS and meaning not in _KNOWN_VERB_TOKENS
             and _tail in _little_words()):
         meaning = _head
+    # An animal's own word, like 'beckon', is as good a meaning as any.
+    if meaning in tff_engine.data_declared_verbs():
+        return (_say("teach_verb_done",
+                     "Got it -- '{word}' now counts as '{means}'.", word=word,
+                     means=meaning) if _learn_alias("verbs", word, meaning)
+                else _teach_refused(word))
     if meaning in _KNOWN_VERB_TOKENS or _effective_aliases().get("verbs", {}).get(meaning):
         canon = meaning if meaning in _KNOWN_VERB_TOKENS \
             else _effective_aliases()["verbs"][meaning]

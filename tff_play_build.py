@@ -50,8 +50,9 @@ import tff_engine
 from tff_engine import ROOM_TYPES, SETTINGS
 from tff_play_core import *          # noqa: F401,F403
 from tff_play_turn import _load, _save
+from tff_play_name import _name_taken, clean_name
 from tff_play_where import _set_pending, _here_kind, _here_room, _load_place_words
-from tff_play_who import (_did_you_mean_room, _near_rooms, _read_one,
+from tff_play_who import (_did_you_mean_room, _near_rooms, _peel_count, _read_one,
                           _resolve_room_type)
 
 # Engine FUNCTIONS go through the MODULE, never bound in with
@@ -110,14 +111,20 @@ def build(save_path, room_type, name="", who=""):
                     kind_phrase="%s %s" % (_an(_tn), _tn),
                     reason=tff_engine.format_shortfall(missing),
                     recipe=tff_engine.format_recipe(recipe, type_spec=type_spec))
-    # Treasure-gated types (the Glade) need a treasure picked; for the AI
-    # we just spend any available one of the cheapest kind.
-    treasure_name = None
-    if tff_engine.get_treasure_cost(type_spec) > 0:
-        treasures = (state.get("inventory") or {}).get("treasures") or {}
-        treasure_name = next(iter(treasures), None)
+    # The same rules a renamed room has: two rooms called Snug, and nothing
+    # could tell which one you meant.
+    name = clean_name(name)
+    taken = name and _name_taken(state, name, kind="room")
+    if taken:
+        return taken
+    # Treasure-gated types (the Glade) need a treasure picked: the kind there's
+    # most of, never the only one of something -- and it's said, below.
+    treasure_name, treasures = None, _collectible_choices(state, "treasures")
+    if tff_engine.get_treasure_cost(type_spec) > 0 and treasures:
+        treasure_name = treasures[0][0]
+        about = state["inventory"]["treasures"][treasure_name].get("description", "")
     room, _taken = tff_engine.build_new_room(
-        state, tid, name.strip() or None,
+        state, tid, name or None,
         add_starters=False, treasure_name=treasure_name,
     )
     if room is None:
@@ -130,7 +137,8 @@ def build(save_path, room_type, name="", who=""):
     # not something that needs recording per-room), but WHICH treasure was
     # spent is a per-build choice with no other record of it.
     if treasure_name:
-        room["build_treasure"] = treasure_name
+        room.update(build_treasure=treasure_name, build_treasure_about=about)
+    room["built_from"] = dict(recipe)   # converting it later changes the recipe
     _save(state)
     compat = ", ".join(_species_word(s) for s in tff_engine.room_type_compatible_species(tid))
     return _say("build_success",
@@ -140,7 +148,9 @@ def build(save_path, room_type, name="", who=""):
                 room_name=room["name"],
                 kind_phrase="%s %s" % (_an(tid), tid),
                 slots=room.get("slot_count", 4),
-                species=(compat or "no species yet"))
+                species=(compat or "no species yet")) + (
+        " " + _say("build_spent_treasure", "It took a treasure: {thing}.",
+                   thing=treasure_name) if treasure_name else "")
 
 
 def _parse_build(rest):
@@ -359,7 +369,7 @@ def _refund_slots(state, target, count):
     return refunded
 
 
-def remove(save_path, room, who=""):
+def remove(save_path, room, who="", sure=False):
     """Remove a room entirely -- 'remove the old aviary'.
 
     Refuses if anyone lives there; removing a room can never evict a
@@ -381,10 +391,15 @@ def remove(save_path, room, who=""):
     if not (room or "").strip():
         return _say("remove_which_room",
                     "Remove which room? Say 'remove <room>'.")
-    target = _resolve_room(state, room)
+    # Its own name, whole, before anything looser: a yes to 'the pond garden'
+    # took Pond.
+    said = re.sub(r"\s+for good$", "", room, flags=re.I)
+    sure = sure or said != room
+    target = next((r for r in state["rooms"] if r["name"].lower() in (
+        said.lower(), "the " + said.lower())), None) or _resolve_room(state, said)
     if target is None:
         return _say("miss_room_simple",
-                    "There's no room called '{token}'.", token=room)
+                    "There's no room called '{token}'.", token=said)
     living = len(target.get("creatures") or [])
     if living:
         return _say("remove_occupied",
@@ -392,20 +407,20 @@ def remove(save_path, room, who=""):
                     "removed. Move them somewhere else first.",
                     room=target["name"], living=living)
     # Asked first, since 28 Dec 2026: 'remove here' took the room you were
-    # standing in, at once. A yes comes back through the park's own "did you
-    # mean" answer, as the same line with this on the end.
-    if not room.lower().endswith(" for good"):
+    # standing in, at once. Only a yes will do: see _resolve_pending.
+    if not sure:
         name = target["name"]
-        _set_pending(save_path, {"kind": "retry", "orig": "remove " + name,
-                                 "miss": name, "options": [name + " for good"]},
-                     who)
+        _set_pending(save_path, {"kind": "remove", "room": name}, who)
         return _say("remove_sure",
                     "Remove {room} for good? It's empty, and you'd get back "
                     "what it's made of. Say yes, or no.", room=name)
     type_spec = ROOM_TYPES.get(target.get("type"), {})
-    recipe = tff_engine.get_room_recipe(type_spec)
+    recipe = target.get("built_from") or tff_engine.get_room_recipe(type_spec)
     inventory = state.setdefault("inventory", {})
     refunded = {}
+    kept = [t["item"] for t in tff_engine.things_in(target)]
+    for item in kept:                   # what you put in it was still yours
+        tff_engine.unkeep_item(state, item, target)
     for name, n in recipe.items():
         if name == "_any_common":
             section, item_name = "common", "materials"
@@ -419,7 +434,8 @@ def remove(save_path, room, who=""):
     treasure_name = target.get("build_treasure")
     if treasure_name:
         tsec = inventory.setdefault("treasures", {})
-        slot = tsec.setdefault(treasure_name, {"count": 0, "description": ""})
+        slot = tsec.setdefault(treasure_name, {
+            "count": 0, "description": target.get("build_treasure_about", "")})
         slot["count"] = slot.get("count", 0) + 1
         refunded[treasure_name] = refunded.get(treasure_name, 0) + 1
     for r in _refund_slots(state, target, len(target.get("slot_spend") or [])):
@@ -431,7 +447,9 @@ def remove(save_path, room, who=""):
          for n, c in sorted(refunded.items())])
     return _say("remove_done",
                 "{room} is gone. You get back: {names}.",
-                room=target["name"], names=names or "nothing")
+                room=target["name"], names=names or "nothing") + (
+        " " + _say("remove_kept_things", "And what you'd put in it: {things}.",
+                   things=_join_readable(kept)) if kept else "")
 
 
 def shrink(save_path, room, by=1, to=None):
@@ -536,6 +554,17 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
         pay_with = pay_with_override
     if _m_with:
         room, pay_with = _m_with.group(1).strip(), _m_with.group(2).strip()
+        _count, _what = _peel_count(pay_with.split())   # 'with 3 treasures'
+        if _count and _what:
+            by, pay_with = _count, " ".join(_what)
+        for _pile in ("common", "uncommon"):
+            for _item in (state.get("inventory") or {}).get(_pile) or {}:
+                if pay_with.lower() in (_item.lower(), tff_engine.pluralize(
+                        _item, 2).lower()):
+                    return _say("expand_any_common",
+                                "More space takes any common things you have, "
+                                "not one kind. Say 'expand {room}' and I'll use "
+                                "what there's plenty of.", room=room)
         # 'expand Indoor 2 BY 6 with treasure' -- the amount sits between the
         # room and the payment, so it has to be peeled here. The generic
         # trailing-number peel further down never sees it: after the 'with'
@@ -603,7 +632,8 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
     # AMOUNT ('by N') when what's left still names one room. Guard against eating
     # a room's OWN number: 'expand indoor 2' must stay Indoor 2, not "indoor by
     # 2", so only peel when the remainder resolves to exactly one room.
-    if to is None and by == 1:
+    if (to is None and by == 1 and _name_key(room) not in {
+            _name_key(r.get("name", "")) for r in state["rooms"]}):
         m = re.search(r"^(.*?)\s+(\d+)\s*$", room.strip())
         if m:
             head, n = m.group(1).strip(), int(m.group(2))
@@ -672,7 +702,10 @@ def expand(save_path, room, by=1, to=None, pay_with_override=None, who=""):
                         "{room_name} already holds {count} - no need to "
                         "expand.",
                         room_name=target["name"], count=current)
-    by = max(1, by)
+    if by <= 0:
+        return _say("expand_already_that_big", "{room_name} already holds "
+                    "{count} - no need to expand.", room_name=target["name"],
+                    count=current)
     if pay_with is not None:
         low = pay_with.lower()
         # Which pile they meant. A named item that is in neither pile falls to
@@ -787,6 +820,8 @@ def _expand_every_room(save_path, type_word, by, to, pay_with=None, who=""):
         # sweep that decided "did that work?" by looking for words in them
         # would quietly stop working the day they edited one.
         before = _slots(name)
+        if to is not None and before >= to and r is not rooms[-1]:
+            continue                    # big enough already; on to the next
         reply = expand(save_path, name, by=by, to=to,
                        pay_with_override=pay_with, who=who)
         if _slots(name) > before:

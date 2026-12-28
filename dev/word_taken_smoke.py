@@ -63,17 +63,18 @@ say("make a new critter")
 for line in ("newtling / newtlings", "a small wet one", "green", "quick; shy",
              "Pip, Dot", "you pick", "you pick", "you pick"):
     said = say(line)
-check("How do you care" in said, "making one, up to the care word", said)
+check("How do you give them a fuss" in said, "making one, up to the care word", said)
 said = say("dig")
 check("can't use that word" in said and "help dig" in said,
       "the care word can't be a command", said)
 said = say("greet")
-check("need doing for them" in said, "a word another animal uses is fine", said)
-said = say("Mud, build, 3 hours; Splashing, splash, never")
+check("Do they need anything else" in said, "a word another animal uses is fine", said)
+say("mud")
+said = say("build")
 check("can't use 'build' for mud" in said and "help build" in said,
       "a need can't be met with a command's word", said)
 for word, why in (("give mud", "help give"), ("sit nicely", "a fuss"),
-                  ("splash", "do for their splashing"), ("greet", "a fuss")):
+                  ("greet", "a fuss")):
     said = say(word)
     check("can't use '%s'" % word in said and why in said
           and "for mud" in said,
@@ -83,9 +84,14 @@ said = say("carry on")
 check("What else could you call it" in said, "left there, it carries on there", said)
 answers = lambda: P._load(save)["_unfinished"][0]["session"]["answers"]
 say("wallow in")
-check([n["verb_present"] for n in answers()["needs"]] in (
-          ["wallow in", "splash"], ["splash", "wallow in"]),
-      "the rest of the list is kept", answers())
+say("3 hours")
+say("splashing")
+said = say("wallow in")
+check("already what you do for their mud" in said, "one word can't do two needs", said)
+say("splash")
+say("never")
+check([n["verb_present"] for n in answers()["needs"]] == ["wallow in", "splash"],
+      "each one is kept as it's given", answers())
 say("cancel")
 
 # The otter, as it was promised.
@@ -97,13 +103,17 @@ for line in ("otter / otters", "a sleek one that floats on its back", "brown",
 said = say("splash with")
 check(answers()["care_action_label"] == "Splash with",
       "a two-word fuss word is kept whole", answers())
-said = say("swimming, swim, 6 hours; juggling, splash with, never")
+for line in ("swimming", "swim", "6 hours", "juggling"):
+    say(line)
+said = say("splash with")
 check("can't use 'splash with' for juggling" in said
       and "already how you give them a fuss" in said,
       "one word can't do two jobs for one animal", said)
-said = say("toss pebbles to")
-check("How much of a room's care" in said, "the new word is taken, and on it goes",
+say("toss pebbles to")
+said = say("never")
+check("What else do they need" in said, "the new word is taken, and on it goes",
       said)
+say("that's all")
 for _ in range(20):
     said = say("you pick")
     if "Done --" in said:
@@ -133,13 +143,15 @@ check(after > before, "a fuss by its own word lets it get to know you",
 
 say("edit cat")
 said = say("what they need")
-check("Sunning: you type 'sun', and it lasts 2 days" in said,
+check("sunning" in said and "coming when called" in said,
       "changing one, it says what they are now", said)
-said = say("instead Sunning, look, 2 days; Naps, doze by, never")
-check("can't use 'look' for sunning" in said, "the same when changing one", said)
+say("sunning")
+say("what you do")
+said = say("dig")
+check("can't use 'dig' for sunning" in said, "the same when changing one", said)
 said = say("bask")
-check("you type 'bask'" in said and [n["verb_present"] for n in
-      E.declared_needs("cat")] == ["bask", "doze by"], "with just the word", said)
+check("you bask them" in said and [n["verb_present"] for n in
+      E.declared_needs("cat")] == ["bask", "beckon"], "with just the word", said)
 check(E.declared_needs("cat")[0].get("full_word") == "stretched out and warm",
       "and what it says about itself is kept", E.declared_needs("cat")[0])
 say("care word")
@@ -147,7 +159,7 @@ said = say("bask")
 check("already what you do for their sunning" in said,
       "and its fuss word can't be one of its needs' words", said)
 said = say("greet")
-check("changed cat's" in said, "a word like 'greet' is an answer there", said)
+check("I changed the word for a fuss" in said, "a word like 'greet' is an answer there", said)
 say("done")
 
 # A fuss word is a fuss for everybody, and what was taught stays taught. The
@@ -181,11 +193,13 @@ for line in ("scooter / scooters", "small", "red", "quick", "Zip", "you pick",
              "you pick", "you pick"):
     say(line)
 said = say("scoot up to")
-check("need doing for them" in said, "an animal can be made with a taught fuss word",
+check("need anything else" in said, "an animal can be made with a taught fuss word",
       said)
-said = say("racing, scoot up to, 3 hours")
+say("racing")
+said = say("scoot up to")
 check("can't use 'scoot up to' for racing" in said, "but not for a need", said)
-said = say("race")
+for line in ("race", "3 hours", "that's all"):
+    said = say(line)
 for _ in range(20):
     said = say("you pick")
     if "Done --" in said:

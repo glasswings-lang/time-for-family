@@ -23,6 +23,7 @@ body. See dev/server_body_limit_smoke.py for what that prevents.
 import hmac
 import io
 import json
+import os
 import sys
 import socket
 import threading
@@ -111,8 +112,7 @@ class Park:
                 return remembered
             # Rewrite this player's own room nicknames to real names before the
             # game sees them. Their private names never reach the engine.
-            text = tff_aliases.translate(self.store_path, who, text,
-                                         save_path=self.save_path)
+            text = P.real_room_names(self.save_path, self.store_path, who, text)
             # Cross-PROCESS lock. self.lock above only serializes this
             # server's own threads; a Hearthkin kin, its cron subprocess,
             # the console or the standalone GUI can all be pointed at this
@@ -125,6 +125,10 @@ class Park:
                 # player's reply gets theirs; and the park's news goes to the
                 # feed on every heartbeat, where everyone sees it.
                 reply = P.command(self.save_path, text, who=who, hosted=True)
+            while P.FOR_THE_FEED:
+                self.feed.append({
+                    "who": A.format_announcement("world_voice_name"),
+                    "text": P.FOR_THE_FEED.pop(0)})
             parts = text.strip().split()
             # A pure 'look' is a player reading the room, not a move -- don't
             # broadcast it, or the feed drowns in everyone's looking.
@@ -171,38 +175,9 @@ def _snapshot_ids(state):
     return ids
 
 
-def _snapshot_details(state):
-    """Like _snapshot_ids, but carries each creature's species and where it
-    lives too, so an arrival can be announced as WHO, WHAT, and WHERE -- not
-    just a bare list of names."""
-    places = [(r.get("name", "a room"), r.get("creatures", []))
-              for r in state.get("rooms", [])]
-    places += [("the village", state.get("village", [])),
-               ("the den", state.get("den", []))]
-    out = {}
-    for where, there in places:
-        for c in there:
-            out[c.get("id")] = (c.get("name", "a little one"),
-                                _species_word(c.get("species", ""))
-                                + P.born_with(c), where)
-    return out
-
-
 def _species_word(species):
     spec = E.SPECIES_DATA.get(species, {}).get("spec", {})
     return spec.get("name", "creature").lower()
-
-
-def _format_arrivals(records):
-    """Turn (name, species, where) tuples into a feed-ready phrase grouped by
-    room: 'Pepper (cat) and Sage (cat) in Cozy Room; Rue (rabbit) in the den'.
-    Says what each newcomer is and where they landed, keeping the names."""
-    by_where = {}
-    for name, species, where in records:
-        by_where.setdefault(where, []).append(
-            "%s (%s)" % (name, species))
-    return "; ".join("%s in %s" % (_join_names(who), where)
-                     for where, who in by_where.items())
 
 
 # These moved into tff_play on 2026-08-21 so a SOLO park can say the same
@@ -210,6 +185,8 @@ def _format_arrivals(records):
 # stay bound here so every call site in this file, and every test that reaches
 # for one, goes on working.
 _join_names = P._join_names
+_snapshot_details = P._snapshot_details
+_format_arrivals = P._format_arrivals
 _FEED_NAME_CAP = P._FEED_NAME_CAP
 _cap_names = P._cap_names
 _autobreed_feed_lines = P._autobreed_feed_lines
@@ -236,7 +213,7 @@ def tick_world(state, now, timescale=1.0):
         # Same rule as apply_elapsed_time: the clock doesn't run while
         # paused, and last_tick still moves so the paused stretch is never
         # replayed as a catch-up window on resume. Two clocks, one rule.
-        state["last_tick"] = now
+        E.hold_still(state, now)
         return []
     last = state.get("last_tick", now)
     delta = max(0.0, now - last) * max(0.0, timescale)
@@ -259,21 +236,10 @@ def tick_world(state, now, timescale=1.0):
             c["age_seconds"] = E.cat_age_seconds(c) + age_delta
             c.pop("age_days", None)
     # Meter decay, so 'care for' keeps meaning.
-    for room in state.get("rooms", []):
-        spec = E.ROOM_TYPES.get(room.get("type", "indoor"), {})
-        ml = {m["key"]: m for m in spec.get("meters", [])}
-        # Scaled by who's actually in the room, exactly as apply_elapsed_time
-        # does it -- two copies of this loop exist and they must not drift.
-        counts = E.room_species_counts(room)
-        for meter in list(room.get("meters", {}).keys()):
-            dec = (delta / E.meter_decay_seconds_for(ml.get(meter, {}))
-                   * E.room_meter_load(room, meter, counts))
-            room["meters"][meter] = max(0.0, room["meters"][meter] - dec)
+    E.drain_meters(state, delta)
     # Everything each species needs looking after, PETTING INCLUDED.
     # Deliberately the SAME function apply_elapsed_time calls, not a mirror of
-    # it: the meter loop above is a hand-copy and carries a comment begging it
-    # not to drift, which is a rule a shared call enforces instead of asking
-    # for.
+    # it.
     #
     # Affection used to be a hand-copy here too -- a second decay loop written
     # out beside apply_elapsed_time's, needed because the heartbeat ate the
@@ -323,9 +289,6 @@ def tick_world(state, now, timescale=1.0):
                 # and had simply never had a caller.
                 if res and res[0] == "conceived" and res[1]:
                     conceived.append((room, res[1]))
-            # A no-op by design: the village is a sanctuary and nothing breeds
-            # there. Kept as the stable seam its own docstring describes.
-            _safe(lambda: E.auto_breed_village(state))
     # Settle a batch of whatever is still nesting. This is what makes a big
     # `breed` stop being a wait: the command starts the litters, the world
     # brings them in while the player carries on.
@@ -355,6 +318,8 @@ def tick_world(state, now, timescale=1.0):
             lines.append(A.format_announcement(
                 "elders_produced", summary=summary))
     lines.extend(_expecting_no_room_lines(state, expecting_warned) or [])
+    # The keeper's own moments. They only ever spoke in a park played alone.
+    lines.extend(_safe(lambda: E.moments_pass(state, None)) or [])
     return lines
 
 
@@ -380,9 +345,13 @@ class Heartbeat(threading.Thread):
 
     def beat(self):
         park = self.park
-        with park.lock:
+        # Both locks, like a command: the park's own threads, and any other
+        # program (a kin, a console) that has the same park open. Without the
+        # second, a room a kin had just built was written over and gone.
+        with park.lock, tff_lock.save_lock(park.save_path):
             E.STATE_FILE = Path(park.save_path)
             state = E.load_state()
+            trouble = P._save_trouble(lambda k: state.pop(k, None))
             before = _snapshot_ids(state)
             events = tick_world(state, time.time(), self.timescale)
             E.save_state(state)
@@ -410,7 +379,7 @@ class Heartbeat(threading.Thread):
             # The rich den lines (ready-to-leave / send-offs) are already
             # composed by the engine's own announcement calls, so they flow
             # verbatim -- only the author name needs the file-edit hook.
-            for line in events:
+            for line in trouble + events:
                 park.feed.append({"who": _voice, "text": line})
             # A quiet observation, on its own, without being asked. This is
             # what an ambient moment was always meant to be: hanging it off a
@@ -444,6 +413,8 @@ def make_handler(park, password):
             pw.encode("utf-8"), pw_bytes)
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15        # somebody who never finishes asking is let go
+
         def log_message(self, *a):
             pass                                   # keep the console quiet
 
@@ -528,7 +499,14 @@ def make_handler(park, password):
     return Handler
 
 
-class _DualStackServer(ThreadingHTTPServer):
+class _OneServer(ThreadingHTTPServer):
+    """On Windows, "reuse the address" lets a second park open on the same door,
+    and the two write over each other. Elsewhere it only means a quick restart."""
+
+    allow_reuse_address = os.name != "nt"
+
+
+class _DualStackServer(_OneServer):
     """A server reachable at BOTH kinds of address a machine has.
 
     A computer has two families of address -- IPv4 (127.0.0.1) and IPv6 (::1)
@@ -576,7 +554,7 @@ def _make_httpd(host, port, handler):
             return _DualStackServer(("::", port), handler)
         except OSError:
             pass                     # no usable IPv6 here -- fall through
-    return ThreadingHTTPServer((host, port), handler)
+    return _OneServer((host, port), handler)
 
 
 def build_server(save_path, password, host="127.0.0.1", port=8765,

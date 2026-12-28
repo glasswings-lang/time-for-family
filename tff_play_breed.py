@@ -59,7 +59,7 @@ __all__ = [
 
 def _park_population(state):
     return (sum(len(r.get("creatures", [])) for r in state.get("rooms", []))
-            + len(state.get("village", [])))
+            + len(state.get("village", [])) + len(state.get("den", [])))
 
 
 def _newcomers(state, known_ids):
@@ -85,7 +85,9 @@ def _breed_one(state, target, only=None):
         for key, empty in (("expecting", []), ("nesting", []),
                            ("last_breed_per_pair", {})):
             state.setdefault(key, empty)
-        seen = dict(state, rooms=[dict(r, creatures=only) if r is target else r
+        # The others still have their names (and 'remembered' is only read).
+        seen = dict(state, remembered=state.get("remembered", [])
+                    + target["creatures"], rooms=[dict(r, creatures=only) if r is target else r
                                   for r in state["rooms"]])
     results, blocking, nesting = tff_engine.attempt_breed_all(
         seen, target["id"], limit=SETTINGS.get("breed_batch_size"))
@@ -235,6 +237,12 @@ def _breed_one(state, target, only=None):
         body = head + (chr(10) + chr(10).join(
             "  - " + _meet_line(c) for c in fresh) if fresh else "")
         tail = (retry.strip() + nest_line).strip()
+        waiting = [c["name"] for c in fresh if c in state.get("den", [])]
+        if waiting:
+            tail = _say("breed_some_in_den", "There was no room for {names}, so "
+                        "they're waiting in {den}.", names=_cap_and_tally(
+                            waiting, "baby"), den=_den_name(state)) + (
+                                " " + tail if tail else "")
         return body + (chr(10) + tail if tail else "")
     return (f"{n_litters} {litter_word} on the way in {target['name']} - the "
             f"babies will arrive after their gestation.{retry}{nest_line}")
@@ -388,10 +396,10 @@ def _autobreed_exceptions_line(state):
     parts = []
     if on:
         parts.append(_say("autobreed_rooms_on", "breeding on their own: {rooms}",
-                          rooms=_join_readable(on[:_ROLL_CALL_MAX])))
+                          rooms=_cap_and_tally(on, "room")))
     if off:
         parts.append(_say("autobreed_rooms_off", "held still: {rooms}",
-                          rooms=_join_readable(off[:_ROLL_CALL_MAX])))
+                          rooms=_cap_and_tally(off, "room")))
     return _say("autobreed_exceptions",
                 "Rooms with their own answer — {parts}. To put one back with "
                 "the rest, say 'autobreed {room} park'.",
@@ -464,12 +472,12 @@ def autobreed(save_path, on, room=None):
             return _say("autobreed_room_on",
                         "Auto-breeding is ON in {room} — its pairs will have "
                         "babies on their own, whatever the rest of the park "
-                        "is doing. Say 'autobreed park' in here to put it back "
+                        "is doing. Say 'autobreed {room} park' to put it back "
                         "with the rest.", room=name)
         return _say("autobreed_room_off",
                     "Auto-breeding is OFF in {room} — nothing there will "
                     "breed unless you say 'breed {room}'. The rest of the "
-                    "park is unaffected. Say 'autobreed park' in here to put "
+                    "park is unaffected. Say 'autobreed {room} park' to put "
                     "it back with the rest.", room=name)
     tff_engine.set_auto_breeding(state, on)
     _save(state)
@@ -544,8 +552,8 @@ def _autobreed_parse(state, rest, here=None):
     # a mistyped room name. Say so rather than quietly doing it park-wide --
     # switching the whole park because a name was misspelled is the worst
     # place this could land.
-    if room is None and leftover:
-        return "unknown", " ".join(leftover)
+    if leftover and (room is None or leftover[0].isdigit()):
+        return "unknown", " ".join([best_key] * bool(room) + leftover)
     if follow and not ((on or off) and follow == {"park"}):
         room = room or here
         return room, (None if room is not None else "status")

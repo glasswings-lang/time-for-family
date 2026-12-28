@@ -9,7 +9,7 @@ by playing, for EVERY list an animal or a kind of room has:
   * a plain answer never throws the rest away without asking;
   * one need: its word, its time or its name, alone, with what the animals have
     had of it, and what the need says about itself, kept;
-  * the whole thing can be said in one line.
+  * and it's all small questions: no way of typing to know.
 
 Run from the project root:   python dev/edit_one_smoke.py
 """
@@ -36,6 +36,12 @@ def check(ok, label, detail=""):
 
 save = _sandbox.save_path("one.json")
 say = lambda line: P.command(save, line, who="Moss")
+
+
+def play(*lines):
+    return [say(line) for line in lines][-1]
+
+
 for _ in range(9):
     say("dig 50")
 say("build indoor")
@@ -55,7 +61,9 @@ for field, said, new, newer in (
     had = P._edit_items(cat, field)
     fold = lambda items: [i.casefold() for i in items]
     say("edit cat")
-    check("right now" in say(said), "%s: it says what's there" % field)
+    r = say(said)
+    check("right now" in r if had else "don't have any yet" in r,
+          "%s: it says what's there" % field, r)
     out = say("add " + new)
     now = P._edit_items(cat, field)
     check(fold(now)[:len(had)] == fold(had)[:len(now)] or set(fold(had)) < set(fold(now)),
@@ -73,6 +81,7 @@ for field, said, new, newer in (
     out = say("remove zorp")
     check("couldn't find 'zorp'" in out and P._edit_items(cat, field) == now,
           "%s: one that isn't there changes nothing" % field, out)
+    say("back")
     out = say(new)
     check((new.rstrip(".").replace("{name}", "the cat") in out
            and "Would you like me to add" in out
@@ -98,10 +107,12 @@ needs = lambda: {n["label"]: n for n in E.declared_needs("cat")}
 was = needs()
 taught = lambda: P._load(save)["rooms"][0]["creatures"][0]["needs"]
 had = dict(taught())
-out = say("edit cat sunning to bask")
+say("edit cat sunning")
+say("what you do")
+out = say("I bask them")
 check(needs()["Sunning"]["verb_present"] == "bask" and "you bask them" in out
       and needs()["Coming when called"] == was["Coming when called"],
-      "one need's word, in one line, and the other isn't touched", (needs(), out))
+      "one need's word, and the other isn't touched", (needs(), out))
 check(needs()["Sunning"].get("low_word") == was["Sunning"]["low_word"],
       "what it says about itself is kept", needs())
 say("what they need")
@@ -119,15 +130,13 @@ out = say("Recall")
 check("Recall" in needs() and "Coming when called" not in needs()
       and taught().get("recall") == had["coming_when_called"],
       "a new name, and what they'd learned of it stays learned", (needs(), taught()))
-out = say("add naps, doze by, 4 hours")
+out = play("add naps", "I doze by them", "it wears off", "4 hours")
 check(sorted(needs()) == ["Naps", "Recall", "Sunning"], "adding one", (needs(), out))
+say("what they need")
 out = say("remove naps")
 check(sorted(needs()) == ["Recall", "Sunning"] and "I took away naps" in out,
       "removing one", (needs(), out))
-say("what they need")
-out = say("naps, doze by, 4 hours")
-check(sorted(needs()) == ["Naps", "Recall", "Sunning"],
-      "one given whole is added; the others aren't lost", (needs(), out))
+play("what they need", "add naps", "I doze by them", "it wears off", "4 hours")
 say("what they need")
 say("naps")
 say("what you do")
@@ -141,8 +150,6 @@ say("done")
 # The way somebody little would do it: one small answer at a time, and no way of
 # typing to know. The keeper: "wtf is that jank sintax ... this is meant to be
 # playable by littles!"
-def play(*lines):
-    return [say(line) for line in lines][-1]
 
 
 asked = []
@@ -215,7 +222,8 @@ for field, said, new, newer in (
     say("done")
 recipe = dict(E.ROOM_TYPES["indoor"]["build_recipe"])
 first = next(iter(recipe))
-out = say("edit type indoor what it takes to build change %s to 9" % first)
+say("edit type indoor what it takes to build")
+out = say("change %s to 9" % first)
 now = E.ROOM_TYPES["indoor"]["build_recipe"]
 check(now[first] == 9 and {k: v for k, v in now.items() if k != first}
       == {k: v for k, v in recipe.items() if k != first},

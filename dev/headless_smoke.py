@@ -190,8 +190,9 @@ def main():
     check(not state["village"], "new park has no villagers")
 
     # --- Adopt ---
-    print("\nAdopt a cat pair (seed_village_pair):")
-    tff.seed_village_pair(state, "cat")
+    print("\nAdopt a cat pair :")
+    import _sandbox             # load_core() has set it up by now
+    _sandbox.village_pair(state, "cat")
     villagers = list(state["village"])
     check(len(villagers) >= 2, f"village grew to {len(villagers)}")
     check(all(c.get("species") == "cat" for c in villagers),
@@ -219,7 +220,7 @@ def main():
           "creatures aged after elapsed time")
 
     # --- Village is a PURE sanctuary now: nothing breeds there ---
-    print("\nVillage no longer breeds (auto_breed_village is a no-op):")
+    print("\nVillage no longer breeds (auto-breeding on, for hours):")
     for c in state["village"]:
         c["age_seconds"] = 30000.0  # ~8.3h: mature, not elder for cats
         c["mature_at"] = time.time() - 1
@@ -228,9 +229,9 @@ def main():
     tff.SETTINGS["breed_min_care"] = 0.0
     den_before = len(state.get("den", []))
     village_before = len(state["village"])
-    produced = []
-    for _ in range(50):
-        produced += tff.auto_breed_village(state)
+    state["auto_breeding"] = True
+    produced = tff.auto_breed_offline_catchup(state, 50 * 3600)[1]
+    state["auto_breeding"] = False
     check(produced == []
           and len(state.get("den", [])) == den_before
           and len(state["village"]) == village_before,
@@ -350,15 +351,11 @@ def main():
     print("\nPlayer action cores:")
     # The breeding canary above sent the village pair off to the den to
     # raise their litter, so seed a fresh villager to rename here.
-    tff.add_villager(state, "cat", "F")
+    _sandbox.village_pair(state, "cat")
     v = state["village"][0]
     old = tff.rename_creature(state, v["id"], "Testname")
     check(old is not None and v["name"] == "Testname",
           "rename_creature renamed a villager")
-    n0 = len(state["village"])
-    nv = tff.add_villager(state, "cat", "F")
-    check(nv is not None and len(state["village"]) == n0 + 1,
-          "add_villager added a cat to the village")
     tff.set_auto_breeding(state, True)
     check(state.get("auto_breeding") is True,
           "set_auto_breeding wrote the save flag")
@@ -374,28 +371,6 @@ def main():
         tff.apply_room_retype(state, rid, plan)
         check(state["rooms"][-1]["name"] == "Renamed Room",
               "apply_room_retype applied the rename")
-
-    # --- Room-type delete guard ---
-    print("\nRoom-type delete guard (room_type_delete_impact):")
-    saved_species = dict(tff.SPECIES_DATA)
-    try:
-        tff.SPECIES_DATA["only_here"] = {
-            "spec": {"name": "Onlyhere",
-                     "compatible_room_types": ["testroom"]}}
-        tff.SPECIES_DATA["also_else"] = {
-            "spec": {"name": "Alsoelse",
-                     "compatible_room_types": ["testroom", "indoor"]}}
-        strand, also = tff.room_type_delete_impact("testroom")
-        check("Onlyhere" in strand,
-              "single-home species flagged as would-strand (delete refused)")
-        check("Alsoelse" not in strand and "also_else" in also,
-              "multi-home species is safe + marked for tidy-up, not stranded")
-        strand2, also2 = tff.room_type_delete_impact("unreferenced_type")
-        check(not strand2 and not also2,
-              "deleting an unreferenced room type strands no one")
-    finally:
-        tff.SPECIES_DATA.clear()
-        tff.SPECIES_DATA.update(saved_species)
 
     # --- Friendship: the bond that isn't breeding -------------------------
     # Creatures keep each other company. Before this, "lonely" meant nothing

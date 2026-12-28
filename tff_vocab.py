@@ -1540,7 +1540,7 @@ CRITTER_FIELD_WORDS = {
                     "about", "species description", "blurb"),
     "descriptions": ("what they're like", "description", "describe", "profile"),
     "colors": ("colours", "colors", "colour", "color", "colour list"),
-    "names": ("names", "name pool"),
+    "names": ("names", "name pool", "their names"),
     "pet_responses": ("what they do when you fuss them", "reactions", "cuddles", "reaction"),
     "babies_word": ("the word for a group of babies", "babies word", "babies", "baby word"),
     "care_action_label": ("the word for a fuss", "care word", "fuss word", "fuss", "care", "care action"),
@@ -1632,7 +1632,6 @@ SETTING_SPECS = [
     ("breed_min_care", "chance", "how well kept a room must be to breed", True),
     ("pair_formation_seconds", "duration", "how long before two become a pair", True),
     ("friendship_formation_seconds", "duration", "how long before two become friends", True),
-    ("low_meter_threshold", "chance", "when a meter counts as low", True),
     ("full_decay_seconds", "duration", "how long a full meter lasts", True),
     ("affection_decay_seconds", "duration", "how long affection lasts", True),
     ("ambient_interval_seconds", "duration", "how often the park says something", True),
@@ -1663,7 +1662,6 @@ SETTING_SPECS = [
     ("dig_chance_uncommon", "chance", "chance a dig finds something uncommon", False),
     ("dig_chance_object", "chance", "chance a dig finds an object", False),
     ("dig_chance_treasure", "chance", "chance a dig finds treasure", False),
-    ("ambient_quiet_seconds", "duration", "quiet needed before the park speaks", False),
     ("breed_batch_size", "count", "pairs settled per breeding turn", False),
     ("friendship_samples_per_room", "count", "how many friendships are checked at once", False),
 ]
@@ -1828,7 +1826,7 @@ def resolve_field(phrase, typed, labels, exact_only=False):
 # worked depended on which way you'd opened the game. Seeds
 # park_words/leaving.txt; both read the same file now.
 LEAVING_WORDS = ("quit", "exit", "q", "bye", "goodbye", "bye for now",
-                 "see you", "night", "done for now")
+                 "see you", "goodnight", "good night", "done for now")
 
 
 def _leaving_seed():

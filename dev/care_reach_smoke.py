@@ -71,7 +71,7 @@ def build(save):
                  if any(c.get("species") == "cat" for c in r["creatures"])), None)
     if room is None:
         return None, None
-    E.seed_village_pair(st, "cat")          # cats in the village too
+    _sandbox.village_pair(st, "cat")          # cats in the village too
     tff_play._save(st)
     return room["name"], len(room["creatures"])
 

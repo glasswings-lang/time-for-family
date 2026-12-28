@@ -63,7 +63,7 @@ from tff_play_settings import _setting_words
 __all__ = [
     "_normalize_input", "_phrase_rewrite", "_phrase_check",
     "_load_phrasing_rewrites", "_phrase_pattern", "_whole_line_phrasings",
-    "_raw_phrasing_pairs", "_multiword_verb", "_load_question_map",
+    "_raw_phrasing_pairs", "_multiword_verb", "_starts_with_a_move", "_load_question_map",
     "_load_politeness_re", "_load_spelling_fixes", "_strip_front_tokens",
     "_parse_count_suffix",
     "_POLITENESS_CACHE", "_QUESTIONS_CACHE",
@@ -326,6 +326,15 @@ def _multiword_verb(text):
     return None
 
 
+def _starts_with_a_move(text):
+    """Is this line somebody doing something? Shipped words, taught ones and
+    the ones more than a word long. An answer to a question isn't."""
+    first = ((text or "").split() or [""])[0].lower().strip(".,!?;")
+    return (first in _known_verb_tokens_now()
+            or first in _effective_aliases().get("verbs", {})
+            or _multiword_verb(text) is not None)
+
+
 def _strip_front_tokens(phrase, tokens):
     """Peel leading whitespace-split tokens off `phrase` while they're in
     `tokens` (a lowercase set/tuple). Returns the remainder, stripped."""
@@ -348,10 +357,13 @@ def _parse_count_suffix(text):
     the file got it working in one phrasing and not the other. One rule, one
     place to read it from."""
     amounts = _load_amount_words()
-    m = re.search(r"\s+(%s)\s+(\d+)\s*$"
-                  % "|".join(re.escape(w) for w in amounts), text, re.I)
+    numbers = _number_words()
+    m = re.search(r"\s+(%s)\s+(\d+|%s)\s*$"
+                  % tuple("|".join(map(re.escape, ws)) for ws in (amounts, numbers)),
+                  text, re.I)
     if m:
-        n = int(m.group(2))
+        n = m.group(2).lower()
+        n = numbers[n] if n in numbers else int(n)
         head = text[:m.start()].strip()
         if amounts.get(m.group(1).lower()) == "total":
             return head, 1, n
@@ -516,8 +528,13 @@ def _normalize_input(text):
     # real word and quietly ate it -- 'rename Bob to Verity' stored "Veri",
     # and Misty/Kitty/Rusty/Dusty/Trinity/Beauty all lost their tails. Silent,
     # because the command still succeeded; only the name came out wrong.
-    t = re.sub(r"(?:[\s,]+(?:please|thanks|thank\s+you|ty))?[\s.!?]*$", "", t,
-               flags=re.I).strip()
+    #
+    # And 'ty' can be a whole NAME: 'pet Ty' petted everybody, and 'rename Otis
+    # to Miss Ty' made him Miss.
+    _ty = ("" if len(t.split()) < 3 or tff_vocab.verb_word_map().get(
+        t.split()[0].lower()) == "rename" else "|ty")
+    t = re.sub(r"(?:[\s,]+(?:please|thanks|thank\s+you%s))?[\s.!?]*$" % _ty,
+               "", t, flags=re.I).strip()
     # Whole-line "what can I build / adopt" questions -> a catalog command.
     # Every one of them, shipped and player-added alike, comes from
     # park_words/questions.txt now (see _load_question_map). Whole-line match,
@@ -530,6 +547,11 @@ def _normalize_input(text):
     # prefix pass below would otherwise eat its front -- see
     # _whole_line_phrasings for the sentence that caught this.
     if t.strip().lower().strip(" .,!?") in _whole_line_phrasings():
+        return t
+    # So does a line that starts with something they taught: 'visit with' means
+    # what they said it means, not 'go'.
+    _said = _multiword_verb(t)
+    if _said and _said[0] in _effective_aliases().get("verbs", {}):
         return t
     # Simple prefix rewrites first (park_words/phrasings.txt), then the
     # complex whole-line question forms that still live in code.

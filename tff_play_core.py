@@ -37,7 +37,7 @@ from tff_engine import (
     state_is_fresh, all_creatures, find_room, find_creature_by_id,
     cat_age_seconds, cat_age_real_seconds, is_mature, is_elder,
     format_age_for_list,
-    seed_village_pair, seed_room_pair, find_room_for_pair,
+    seed_room_pair, find_room_for_pair,
     has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
     process_expecting,
     move_creature_to_room, move_creature_to_village,
@@ -2070,14 +2070,14 @@ def _species_id_only(name):
                 return sid
     return None
 
-def _resolve_action_meaning(meaning):
+def _resolve_action_meaning(meaning, own=()):
     """Resolve an actions-file right-hand-side ('pet') to ('verbs', token) or
     ('species', sid). Uses built-ins + chat-taught JSON only, never the vocab
     files -- so the loaders can't recurse. None for an unknown meaning."""
     m = (meaning or "").strip().lower()
     if not m:
         return None
-    if m in _KNOWN_VERB_TOKENS:
+    if m in _KNOWN_VERB_TOKENS or m in own:
         return ("verbs", m)
     jverbs = _load_aliases().get("verbs", {})
     if jverbs.get(m) in _KNOWN_VERB_TOKENS:
@@ -2098,6 +2098,7 @@ def _load_vocab_actions():
         raw = tff_vocab.word_text(path)
     except OSError:
         return out
+    own = tff_engine.data_declared_verbs()  # once: 'tidy names' asks this a lot
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -2106,7 +2107,7 @@ def _load_vocab_actions():
         word = word.strip().lower()
         if not word:
             continue
-        resolved = _resolve_action_meaning(meaning)
+        resolved = _resolve_action_meaning(meaning, own)
         if resolved:
             out[resolved[0]][word] = resolved[1]
     return out
@@ -2683,7 +2684,7 @@ def _cap_and_tally(names, noun):
     # what a person says.
     if not noun or noun == "one":
         return f"{shown}, and {extra} more"
-    plural = noun if extra == 1 else noun + "s"
+    plural = tff_engine.pluralize(noun, extra)
     return f"{shown}, and {extra} more {plural}"
 
 def _name_key(name):
@@ -2843,9 +2844,11 @@ def _strip_lead(text, leads):
     return " ".join(words)
 
 def _first_int(text, default=1):
-    for tok in text.replace(",", " ").split():
-        if tok.isdigit():
-            return int(tok)
+    said = text.lower().replace(",", " ").split()
+    words = _number_words()
+    for tok in said:
+        if tok.isdigit() or (tok in words and tok not in ("a", "an")):
+            return int(tok) if tok.isdigit() else words[tok]
     return default
 
 _DEFAULT_SPECIES_SKIP_WORDS = frozenset((

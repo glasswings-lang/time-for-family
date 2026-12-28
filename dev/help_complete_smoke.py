@@ -96,7 +96,8 @@ for page, text in pages.items():
         if said.startswith("resume"):
             say("pause", park)
         reply = say(said, park)
-        low = reply.lower().splitlines()[0]
+        # Editing asks which one: that's the walkthrough, not a miss.
+        low = reply.lower().splitlines()[0].replace("which one would you like", "")
         check(reply.strip() and not any(m in low for m in MISSED), "[%s] %s" % (page, said), reply)
         print("  %-10s %-46s %s" % (page, said, reply[:70].replace("\n", " / ")))
 

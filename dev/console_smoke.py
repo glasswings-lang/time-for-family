@@ -162,6 +162,21 @@ check("command 59" in tail and "reply 59" in tail,
 check("command 59" in tail and "command 0" not in tail,
       "trimming takes from the front")
 
+# Reading back through it: somebody else's move used to throw you to the bottom.
+frame.transcript.HasFocus = lambda: True
+# (Windows counts a line's end as two, and GetValue hands back one.)
+frame.transcript.SetInsertionPoint(
+    tail.replace("\n", "\r\n").index("> command 40"))
+frame._append("> somebody else", "did something")
+at = frame.transcript.GetInsertionPoint()
+check(frame.transcript.GetRange(at, at + 12) == "> command 40"  # still on it
+      and "somebody else" in frame.transcript.GetValue(),
+      "somebody reading back stays on the line they were on")
+frame.transcript.HasFocus = lambda: False
+frame._append("> mine", "answer")
+check(frame.transcript.GetInsertionPoint() == frame.transcript.GetLastPosition(),
+      "and otherwise it follows the newest")
+
 frame.Destroy()
 
 print()

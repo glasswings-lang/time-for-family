@@ -50,38 +50,17 @@ import re
 
 import tff_vocab
 
-_WORD_RE = re.compile(r"[A-Za-z0-9']+")
+_WORD_RE = re.compile(r"\w")
 
 
 def tokenize(text):
     """Split a line into word tokens, keeping original case (names need it) and
-    apostrophes ("it's"), dropping punctuation. Classification lowercases as it
-    compares, so case is preserved for display/names without affecting matching."""
-    return _WORD_RE.findall(text or "")
-
-
-def classify(token, *, verb_map=None, kind_map=None, number_words=None):
-    """The word-classes a token belongs to, as a set of strings. A word can be
-    several things at once ('wild' is a kind-word AND a possible name); the
-    parser and the scope decide which wins. Classes: 'verb', 'number', 'kind',
-    'separator', 'noise'. (No class means it's a plain content word -- most
-    likely part of a name.)"""
-    verb_map = verb_map if verb_map is not None else tff_vocab.verb_word_map()
-    number_words = (number_words if number_words is not None
-                    else tff_vocab.NUMBER_WORDS)
-    low = (token or "").lower().strip(".,!?")
-    out = set()
-    if low in verb_map:
-        out.add("verb")
-    if low.isdigit() or low in number_words:
-        out.add("number")
-    if kind_map and low in kind_map:
-        out.add("kind")
-    if low in tff_vocab.OBJECT_SEPARATORS:
-        out.add("separator")
-    if low in tff_vocab.LEADING_NOISE:
-        out.add("noise")
-    return out
+    apostrophes ("it's"), dropping quotes and what ends the sentence.
+    Classification lowercases and strips as it compares, so a name keeps what is
+    in it: Zoë, Anne-Marie, Mr. Bean and O\u2019Malley all came out in pieces."""
+    words = (text or "").strip().rstrip(".!?,;: ").split()
+    return [w for w in (w.strip("\"\u201c\u201d()") for w in words)
+            if _WORD_RE.search(w)]
 
 
 def _peel_leading_noise(tokens, little_words=None):

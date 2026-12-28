@@ -99,7 +99,7 @@ def main():
     check("for good?" in r and len(load(save)["rooms"]) == 1,
           "it asks first, and nothing has happened yet", r[:100])
     r = P.command(save, "no", who="T")
-    check("never mind" in r.lower() and len(load(save)["rooms"]) == 1,
+    check("it stays" in r.lower() and len(load(save)["rooms"]) == 1,
           "no: the room stays", r[:100])
     P.command(save, "remove %s" % room_name, who="T")
     r = P.command(save, "yes", who="T")

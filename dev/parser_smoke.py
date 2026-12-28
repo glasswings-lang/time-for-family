@@ -83,14 +83,6 @@ def main():
           and "widget" in r["objects"][0]["head"],
           "unknown verb -> verb None, whole line kept as the object", r)
 
-    print("\nClassifying words against the vocabulary:")
-    check("verb" in P.classify("dig"), "'dig' is a verb word")
-    check("number" in P.classify("3") and "number" in P.classify("two"),
-          "'3' and 'two' are numbers")
-    check("separator" in P.classify("to"), "'to' is an object separator")
-    check("kind" in P.classify("yard", kind_map=V.KIND_WORDS),
-          "'yard' is a kind word (given the kind map)")
-
     print("\nResolving an object -- name beats a type word inside it:")
     scope = {
         "rooms": [

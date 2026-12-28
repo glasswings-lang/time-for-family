@@ -261,7 +261,9 @@ def _as_lines(value, prose=False):
         for line in text.splitlines():
             items.extend(part.strip() for part in
                          (line.split(sep) if sep else [line]))
-    return [it for it in items if it]
+    # 'red, blue, and green' had a colour in it called "and green".
+    return [it for it in (it if prose else re.sub(r"^and\s+", "", it, flags=re.I)
+                          for it in items) if it]
 
 
 def _set_chances(spec, values):
@@ -421,7 +423,7 @@ def build_and_write_species(values):
     spec = dict(NEW_SPECIES_DEFAULTS)
     spec["id"] = sid
     spec["name"] = name
-    spec["name_plural"] = str(values.get("name_plural", "")).strip() or (name + "s")
+    spec["name_plural"] = str(values.get("name_plural", "")).strip() or tff_engine.pluralize(name, 2)
     spec["text_directory"] = sid
 
     # Growth pace scales every life-stage duration off the defaults.

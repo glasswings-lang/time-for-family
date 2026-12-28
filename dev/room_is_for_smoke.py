@@ -160,10 +160,10 @@ check("live" in menu.lower() or "animals" in menu.lower(),
 asked = tff_play.command(save, "which animals live here")
 check("fish" in asked.lower(),
       "and asking shows who lives there right now", asked[:160])
-done = tff_play.command(save, "instead snail")
+done = tff_play.command(save, "add snail")
+done = tff_play.command(save, "remove fish")
 tff_play.command(save, "done")
-check("changed" in done.lower() or "lovely" in done.lower(),
-      "the answer is accepted", done[:160])
+check("I took away fish" in done, "the answer is accepted", done[:160])
 tff_engine.load_types()
 check(tff_engine.room_type_compatible_species(rid) == ["snail"],
       "the guest list is now exactly what was named",
@@ -186,7 +186,10 @@ check(tff_engine.room_type_compatible_species(rid) == ["snail"],
 
 tff_play.command(save, "edit type sunbeam nook")
 tff_play.command(save, "which animals live here")
-tff_play.command(save, "instead fish")
+tff_play.command(save, "add fish")
+said = tff_play.command(save, "remove snail")
+check("stayed on the list" in said and "took away" not in said,
+      "it says the snails stayed, and doesn't also say it took them away", said)
 tff_play.command(save, "done")
 tff_engine.load_types()
 still = ((tff_engine.SPECIES_DATA.get("snail") or {}).get("spec") or {})     .get("compatible_room_types", [])

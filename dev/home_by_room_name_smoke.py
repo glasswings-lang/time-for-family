@@ -97,18 +97,19 @@ check("night sky" in renamed.lower(),
       renamed[:90])
 
 # --- 3. Control FIRST: a plain type word still works. ---------------------
-say("edit cat where they live")
-plain = say("instead indoor")
-check("changed" in plain.lower() or "lovely" in plain.lower(),
+say("edit cat")
+plain = _sandbox.swap_list(say, "where they live", ["indoor"], ["outdoor"])
+plain = _sandbox.swap_list(say, "where they live", ["outdoor"], ["indoor"])
+check("I took away outdoor" in plain.replace("Outdoor", "outdoor"),
       "control: a plain type word is still accepted", plain[:100])
 say("done")
 check(homes() == ["indoor"], "and stored as the type", homes())
 
 # --- 1 + 2. The room's NAME, alone and mixed with a type word. ------------
-say("edit cat where they live")
-byname = say("instead aviary, the night sky")
+say("edit cat")
+byname = _sandbox.swap_list(say, "where they live", ["indoor"], ["aviary", "the night sky"])
 say("done")
-check("changed" in byname.lower() or "lovely" in byname.lower(),
+check("I took away" in byname,
       "naming a room you built is accepted", byname[:110])
 check(homes() == ["aviary", "sky"],
       "and it is stored as that room's KIND, alongside the plain type word",

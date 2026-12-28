@@ -42,6 +42,7 @@ import tff_engine
 # `reload` that refills it in place is visible here too. Binding a shelf is
 # safe; REBINDING one with `=` is what this codebase forbids.
 import tff_vocab
+from tff_engine import ROOM_TYPES, SPECIES_DATA
 from tff_play_core import *          # noqa: F401,F403
 from tff_play_turn import _load, _save
 from tff_play_where import _get_edit_session, _set_edit_session, _paginate
@@ -55,7 +56,7 @@ __all__ = [
     "_settings_overview", "_begin_setting_edit", "_advance_setting_session",
     "_apply_setting", "_parse_setting_value", "_setting_value_words",
     "_learn_setting_word", "_setting_label", "_setting_words",
-    "_digits_for_words", "_strip_lead_to",
+    "_digits_for_words", "_strip_lead_to", "_nobody_uses_it",
 ]
 
 
@@ -96,7 +97,8 @@ def _setting_value_words(key, value):
     if kind == "onoff":
         return _say("setting_value_on", "on") if v else _say("setting_value_off", "off")
     if kind == "duration":
-        return tff_engine.format_duration_human(int(v))
+        return tff_engine.format_duration_human(int(v)) if v else _say(
+            "setting_value_off", "off")
     if kind == "chance":
         pct = v * 100
         return ("%g%%" % round(pct, 2)) if pct < 100 else "%g%%" % pct
@@ -220,7 +222,7 @@ def _parse_setting_value(key, text):
                           "Try a number -- like '5%' for a chance, or '2'.")
     n = float(m.group())
     if kind == "chance":
-        if "%" in raw or n > 1:
+        if "%" in raw or n > 1 or "." not in m.group():     # '1' is 1 percent
             n = n / 100.0
         if not 0 <= n <= 1:
             return None, _say(
@@ -237,6 +239,28 @@ def _parse_setting_value(key, text):
             "That has to be more than 0. Bigger is slower: 2 is twice as slow "
             "as 1, and 0.5 is twice as fast.")
     return n, None
+
+
+# {the park's dial: where each kind keeps its own answer}
+_OWN_ANSWERS = {"min_babies": "min_babies", "max_babies": "max_babies",
+                "breed_cooldown_seconds": "breed_cooldown_seconds",
+                "full_decay_seconds": "decay_seconds"}
+
+
+def _nobody_uses_it(key):
+    """What to add when a dial changes nothing, because every kind already says
+    its own. It used to answer "is now 3 days" and nothing was ever different."""
+    if key == "full_decay_seconds":
+        have = [m for t in ROOM_TYPES.values() for m in t.get("meters", [])]
+        how = "edit type indoor"
+    else:
+        have = [d.get("spec") or {} for d in SPECIES_DATA.values()]
+        how = "edit cat"
+    if key not in _OWN_ANSWERS or any(x.get(_OWN_ANSWERS[key]) is None for x in have):
+        return ""
+    return " " + _say("setting_nobody_uses", "Every kind you have has its own "
+                      "answer for that, though, so nothing changes yet. Say "
+                      "'{how}' to change one kind.", how=how)
 
 
 def _apply_setting(save_path, key, value, who=""):
@@ -267,7 +291,7 @@ def _apply_setting(save_path, key, value, who=""):
                           "the transcript, it just won't speak or chime."))
     return _say("settings_changed", "Right -- {thing} is now {value}.",
                 thing=_setting_label(key),
-                value=_setting_value_words(key, value))
+                value=_setting_value_words(key, value)) + _nobody_uses_it(key)
 
 
 def _settings_overview(everything=False, save_path=None, who=""):
@@ -395,9 +419,8 @@ def _begin_setting_edit(save_path, phrase, who=""):
         return _apply_setting(save_path, key, value, who)
     _set_edit_session(save_path, {"setting": key}, who)
     cur = tff_engine.SETTINGS.get(key, tff_engine.DEFAULT_SETTINGS.get(key))
-    return _say("settings_ask", "The {thing}. What should it be now? "
-                "(right now: {current})",
-                thing=_setting_label(key),
+    return _say("settings_ask", "{thing}: right now it's {current}. What should "
+                "it be?", thing=_cap(_setting_label(key)),
                 current=_setting_value_words(key, cur))
 
 

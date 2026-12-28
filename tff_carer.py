@@ -70,7 +70,8 @@ def _breed_ready(state, room, now):
                 spec = _E.SPECIES_DATA.get(sp, {}).get("spec", {})
                 cd = _E.species_breed_cooldown_seconds(spec)
                 if now - table.get(pid, 0) >= cd:
-                    return True
+                    return [c.get("name", "one") for c in creatures
+                            if c.get("pair_id") == pid]
             return False
         except Exception:
             pass
@@ -81,7 +82,8 @@ def _breed_ready(state, room, now):
         sp = c.get("species")
         sex = "m" if str(c.get("sex", "")).lower().startswith("m") else "f"
         by_sp.setdefault(sp, {"m": [], "f": []})[sex].append(c)
-    return any(v["m"] and v["f"] for v in by_sp.values())
+    return next(([v["f"][0].get("name", "one"), v["m"][0].get("name", "another")]
+                 for v in by_sp.values() if v["m"] and v["f"]), [])
 
 
 def _capacity(room):
@@ -98,19 +100,16 @@ def opportunities(state, now=None):
 
         # Breed: only when the engine would actually pair them (bonded + ready),
         # and there's room to raise the young.
-        if free >= 1 and _breed_ready(state, room, now):
-            fem = next((c.get("name") for c in cs
-                        if not str(c.get("sex", "")).lower().startswith("m")), "one")
-            male = next((c.get("name") for c in cs
-                         if str(c.get("sex", "")).lower().startswith("m")), "another")
+        couple = _breed_ready(state, room, now) if free >= 1 else None
+        if couple:
             out.append({
                 "kind": "breed", "priority": 3, "room": name,
                 "text": _hint_text(
                     "carer_hint_breed",
                     "{one} and {other} are grown and bonded, and there's room "
                     "to raise young in {room}",
-                    one=fem, other=male, room=name),
-                "command": "breed %s" % name})
+                    one=couple[0], other=couple[-1], room=name),
+                "command": "go to %s; breed" % name})
 
         # Welcome: a room with real spare room -> take someone new in (keeping).
         if free >= 2 and cs:

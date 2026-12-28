@@ -495,8 +495,8 @@ def train(save_path, phrase="", who=""):
     for c in (loc or {}).get("creatures", []):
         for n in tff_engine.species_needs(c.get("species", "cat")):
             if not n.get("decay_seconds"):
-                lessons[(n["key"], n["verb_present"].lower())] = (
-                    _need_called(n).lower(), c.get("species", "cat"))
+                lessons.setdefault((n["key"], n["verb_present"].lower()), (
+                    _need_called(n).lower(), set()))[1].add(c.get("species", "cat"))
     if loc is not None and not lessons:
         return _say("train_nothing", "Nobody in {room} has anything to learn.",
                     room=loc["name"])
@@ -506,7 +506,7 @@ def train(save_path, phrase="", who=""):
     if who_for and lessons:
         kinds = {c.get("species", "cat") for c in _need_group(
             state, loc, loc["creatures"], who_for, "")}
-        lessons = {k: v for k, v in lessons.items() if v[1] in kinds}
+        lessons = {k: v for k, v in lessons.items() if v[1] & kinds}
     return "\n".join(tend_need(save_path, key, who_for, who, word)
                      for key, word in (asked or lessons or [("", "")]))
 
@@ -565,8 +565,14 @@ def _care_group(state, group, mode="both", who=""):
     petted too (everyone, wherever they live, deserves comfort)."""
     pairs = group["pairs"]
     rooms = group.get("rooms", [])
+    # Food and water, everywhere it's asked for -- but 'care' is being with them
+    # too, so it only does the room you're in. It used to say "they're not here
+    # with you" having filled their bowls.
+    standing = _here_from_state(state, who) or None
     if mode in ("both", "meters") and group.get("refill_meters"):
         for room in rooms:
+            if mode == "both" and room.get("id") != standing:
+                continue
             for m in list(room.get("meters", {}).keys()):
                 tff_engine.refill_meter(state, room["id"], m)
     # Meters-only: refill the group's rooms, don't pet.
@@ -633,8 +639,6 @@ def _care_group(state, group, mode="both", who=""):
         # A room, the village, or the den. Out in the park you are with nobody,
         # so the reply below tells you where they all are instead of quietly
         # doing a fraction of what you asked.
-        standing = _here_from_state(state, who) or None
-
         def _spot(loc):
             """Where a creature is, in the same currency as `standing`."""
             return loc.get("id") if isinstance(loc, dict) else str(loc or "")
@@ -679,7 +683,7 @@ def _care_group(state, group, mode="both", who=""):
     # asked is the failure that looks like success -- you'd think everyone had
     # been fussed over.
     elsewhere = ""
-    if mode == "affection" and far:
+    if far:
         elsewhere = " " + _say(
             "care_affection_narrowed",
             "The others are in {rooms} -- go there to reach them.",
@@ -1059,6 +1063,7 @@ def care(save_path, room, mode="both", who=""):
         # always "everything in this room", and a need that `care` skipped
         # would be a chore with no bulk way to do it, which is how you get a
         # room you stop visiting.
+        tff_engine.raise_bond(c, who, tff_engine.BOND_PER_CARE)
         for _n in tff_engine.species_needs(c.get("species", "cat")):
             if _n.get("decay_seconds"):      # training is taught, not tended
                 tff_engine.tend_creature_need(c, _n["key"],
@@ -1195,7 +1200,7 @@ def needs_report(save_path, phrase="", who=""):
                     "'needs' will tell you what wants doing in there.")
     low_bands = ("call a low one", "call an empty one")
     declared = tff_engine.data_declared_verbs()
-    wanted = {}             # (what to type, how they are) -> who
+    wanted = {}             # what to type -> {how they are -> who}
     by_species = {}
     for cat in here.get("creatures", []) or []:
         sid = cat.get("species", "cat")
@@ -1204,16 +1209,20 @@ def needs_report(save_path, phrase="", who=""):
         for need in by_species[sid]:
             at = tff_engine.creature_need_value(cat, need)
             if tff_engine.need_level_key(need, at) in low_bands:
-                wanted.setdefault(
-                    (_need_word(need, declared),
-                     tff_engine.need_phrase(need, at)), []).append(
-                         cat.get("name", "one"))
-    rows = [_say("needs_room_row_one" if len(names) == 1
-                 else "needs_room_row_many",
-                 "  {word}: {names} is {state}." if len(names) == 1
-                 else "  {word}: {names} are {state}.",
-                 word=word, names=_cap_and_tally(names, "one"), state=state)
-            for (word, state), names in wanted.items()]
+                wanted.setdefault(_need_word(need, declared), {}).setdefault(
+                    tff_engine.need_phrase(need, at), []).append(
+                        cat.get("name", "one"))
+
+    def _are(state, names):
+        """'Dew and Coco are hungry', and never 'Dew, and Dew'."""
+        once = ["%s (%d of them)" % (n, names.count(n)) if names.count(n) > 1
+                else n for n in dict.fromkeys(names)]
+        return _say("needs_room_one" if len(names) == 1 else "needs_room_many",
+                    "{names} is {state}" if len(names) == 1
+                    else "{names} are {state}", state=state,
+                    names=_cap_and_tally(once, "one"))
+    rows = [_say("needs_room_row", "  {word}: {who}.", word=word, who="; ".join(
+        _are(*said) for said in how.items())) for word, how in wanted.items()]
     if not rows:
         return _say("needs_room_none",
                     "Nothing's wanting in {room} just now.",

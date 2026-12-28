@@ -22,10 +22,10 @@ shape with its own separate park.
 
 import difflib
 import re
-import shutil
 import time
 from pathlib import Path
 
+import tff_aliases
 import tff_engine
 from tff_engine import (
     SPECIES_DATA, ROOM_TYPES, SETTINGS,
@@ -33,7 +33,7 @@ from tff_engine import (
     state_is_fresh, all_creatures, find_room, find_creature_by_id,
     cat_age_seconds, cat_age_real_seconds, is_mature, is_elder,
     format_age_for_list,
-    seed_village_pair, seed_room_pair, find_room_for_pair,
+    seed_room_pair, find_room_for_pair,
     has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
     process_expecting,
     move_creature_to_room, move_creature_to_village,
@@ -161,9 +161,6 @@ _MASS_CARE_AFFECTION = 0.10  # per creature in a room / species / everyone care
 
 
 
-def _relation_to(cat, other):
-    """What `other` is to `cat`, in the player's own word for it."""
-    return describing_labels()[("kin", _relation_tier(cat, other))]
 
 
 
@@ -837,12 +834,25 @@ def _reconstruct_disambig(orig, options, chosen):
     '<verb> <chosen>'). Handles multi-argument commands too -- 'move Misy to
     indoor' becomes 'move Misy to Indoor 2'."""
     words = orig.split()
-    for i, w in enumerate(words):
-        wl = w.lower().strip(".,!?")
-        if len(wl) >= 2 and options and all(wl in o.lower() for o in options):
-            words[i:i + 1] = chosen.split()
-            return " ".join(words)
-    return None
+    fits = [i for i, w in enumerate(words[1:], 1) if len(w.strip(".,!?")) >= 2
+            and options and all(w.lower().strip(".,!?") in o.lower() for o in options)]
+    if fits:
+        i = max(fits, key=lambda i: len(words[i]))
+        return " ".join(words[:i] + [chosen] + words[i + 1:])
+    # 'move Zed to indoor' can mean the nook, which is that kind of room: the
+    # place is what comes after the last 'to'.
+    head, to, _where = orig.rpartition(" to ")
+    return "%s to %s" % (head, chosen) if to else None
+
+
+def _with_name_swapped(orig, miss, name):
+    """The line again with the right name in it. The whole word first: 'rena'
+    in 'rename Rena to Bob' gave 'renome'."""
+    for pat in (r"(?<!\w)%s(?!\w)", "%s"):
+        if miss and re.search(pat % re.escape(miss), orig, re.I):
+            return re.sub(pat % re.escape(miss), lambda _m: name, orig, count=1,
+                          flags=re.I)
+    return name
 
 
 def _resolve_retry(save_path, pend, text, who=""):
@@ -884,12 +894,15 @@ def _resolve_retry(save_path, pend, text, who=""):
         if not correction:
             return (f"Okay, never mind '{miss}'. Say it again however you like "
                     "— a name from the list, or just retype it.")
-        if miss and miss.lower() in orig.lower():
-            rerun = re.sub(re.escape(miss), correction, orig, count=1, flags=re.I)
-        else:
-            rerun = correction
+        rerun = _with_name_swapped(orig, miss, correction)
         return _run_command(save_path, rerun, who)
     affirm = _affirm_words()
+    # A new line is a new line. 'look at Otis' has Otis in it, and used to do
+    # the move the question was about.
+    if (_starts_with_a_move(text) and raw not in affirm
+            and raw not in {o.lower() for o in options}):
+        _set_pending(save_path, None, who)
+        return None
     affirmed = False
     while words and words[0] in affirm:
         affirmed = True
@@ -905,7 +918,8 @@ def _resolve_retry(save_path, pend, text, who=""):
     if picked is None:
         for opt in options:
             ol = opt.lower()
-            if core and (core == ol or core in ol or ol in core):
+            if core and (_name_in_phrase(ol, core) or _name_in_phrase(core, ol)
+                         or len(core) > 2 and ol.startswith(core)):
                 picked = opt
                 break
     if picked is None and affirmed and not core and options:
@@ -914,10 +928,7 @@ def _resolve_retry(save_path, pend, text, who=""):
         _set_pending(save_path, None, who)
         return None                  # not an answer -> run it as a fresh command
     _set_pending(save_path, None, who)
-    if miss and miss.lower() in orig.lower():
-        rerun = re.sub(re.escape(miss), picked, orig, count=1, flags=re.I)
-    else:
-        rerun = picked
+    rerun = _with_name_swapped(orig, miss, picked)
     return _run_command(save_path, rerun, who)
 
 
@@ -938,7 +949,8 @@ def _resolve_disambig(save_path, pend, text, who=""):
         return None
     # A re-issued full command (starts with a verb we know) runs on its own --
     # don't hijack it; the caller drops the pending and parses it normally.
-    if tokens[0].lower().strip(".,!?") in _KNOWN_VERB_TOKENS:
+    if (_starts_with_a_move(text) and text.strip().lower().strip(".,!?")
+            not in {o.lower() for o in options}):
         return None
     core = list(tokens)
     while core and core[0].lower().strip(".,!?") in _answer_padding():
@@ -950,8 +962,14 @@ def _resolve_disambig(save_path, pend, text, who=""):
     # re-run the original widened. Without this, the obvious answer to a list of
     # rooms dead-ended on "I don't know the word 'all'" (straight from the play
     # log: 'fill water' -> "which room?" -> 'all' -> refused).
-    if ans in (_load_everywhere_words() | _load_grouping_words()[0]):
+    if ans in (_load_everywhere_words() | _load_grouping_words()[0]) | {"both"}:
         _set_pending(save_path, None, who)
+        # Animals, not rooms: do it for each one that was offered.
+        if not {o.lower() for o in options} <= {
+                r.get("name", "").lower() for r in _load(save_path)["rooms"]}:
+            return "\n".join(_run_command(
+                save_path, _reconstruct_disambig(orig, options, o)
+                or "%s %s" % (verb, o), who) for o in options)
         # Widening works for care/fill ("fill water everywhere"), but an EDIT
         # has no widened form -- `edit indoor everywhere` matched nothing and
         # dead-ended. And "edit ALL my indoor rooms" is exactly what the room
@@ -1002,6 +1020,13 @@ def _resolve_pending(save_path, pend, text, who=""):
     the result of learning + running the original command, or None (the caller
     then drops the pending and runs `text` as an ordinary command)."""
     kind = pend.get("kind")
+    if kind == "remove":               # 'remove the pond for good?'
+        _set_pending(save_path, None, who)
+        said = text.lower().strip(" .,!?")
+        if said in _affirm_words():
+            return remove(save_path, pend["room"], who=who, sure=True)
+        return _say("remove_kept", "Okay -- it stays.") \
+            if said in _deny_words() else None
     if kind == "disambig":             # 'which one did you mean?' answer
         return _resolve_disambig(save_path, pend, text, who)
     if kind == "retry":                # 'did you mean <name>?' answer
@@ -1409,6 +1434,54 @@ def _life_stage_words(spec):
 
 
 
+def _room_nicknames_around(save_path, text, who, run):
+    """Run one turn with this player's own room names understood and spoken.
+
+    Three things, in order: a "remember <room> as <name>" is stored and never
+    reaches the game; the player's nicknames in what they typed are rewritten
+    to real room names before the engine sees a word of it; and real room
+    names in the reply are rewritten back into theirs.
+
+    **This used to live only in the server**, which meant a solo park printed
+    the instructions for `remember Indoor 1 as the cottage` -- its own worked
+    example -- and then did nothing with it. Two players sharing a park had
+    private names for rooms; one player alone did not, and was told otherwise.
+
+    The server still does its own, and passes `aliases=False` so this stays
+    out of the way: its feed has to carry the REAL room names (they are
+    everyone's common ground) while each player's reply speaks in theirs, so
+    it needs the two halves separately and this helper hands back only the
+    finished one.
+    """
+    # What goes wrong in the command itself is never caught here: this used to
+    # run the whole line a second time, on top of whatever it had already done.
+    store = tff_aliases._store_path(save_path)
+    said = tff_aliases.handle_remember(save_path, store, who, text)
+    if said is not None:
+        return said
+    return tff_aliases.untranslate(store, who, run(
+        real_room_names(save_path, store, who, text)))
+
+
+def real_room_names(save_path, store, who, text):
+    """The line with this player's own names for rooms turned into the real
+    ones -- unless they're in the middle of making or changing something. What
+    they type then is their own writing: with a room nicknamed 'the nest',
+    'nestles into your arm' was saved as 'Indoor 1les into your arm'."""
+    if any(ask(save_path, who) is not None for ask in (
+            _get_species_session, _get_room_session, _get_edit_session)):
+        return text
+    return tff_aliases.translate(store, who, text, save_path=save_path)
+
+
+# What can come after 'leave' and 'pause' without being something else to do.
+_LEAVE_WORDS = ("the", "this", "room", "here", "now", "to", "for", "park", "out",
+                "of", "my", "back", "and", "go", "outside", "it", "place", "village",
+                "den")
+_PAUSE_WORDS = ("the", "time", "park", "game", "clock", "everything", "it", "all",
+                "for", "now", "a", "bit", "while", "life", "world", "whole", "please")
+
+
 def _match_area_making(text):
     """True when someone is trying to create an area as a thing in itself.
 
@@ -1444,7 +1517,9 @@ def _match_area_phrase(text):
         if at > 0:
             room_ref = raw[:at].strip()
             area = raw[at + len(needle):].strip()
-            if room_ref and area:
+            # 'who is in the pond' is a question, not a room called who.
+            if room_ref and area and room_ref.lower() not in (
+                    "who", "what", "which", "who all", "whats", "whos"):
                 return room_ref, area
     return None, None
 
@@ -1474,8 +1549,12 @@ def _match_put_room_in_area(save_path, text):
     # ' to ' is the move syntax; if it's in there, they meant to move something.
     if " to " in rest.lower():
         return None, None
+    # Its whole name, and nobody's: 'put Marlow in the cat cottage' put Marlow's
+    # DEN there and moved nobody.
     state = _load(save_path)
-    if not isinstance(_resolve_room(state, room_ref), dict):
+    if (_name_key(room_ref) not in {_name_key(r["name"]) for r in state["rooms"]}
+            or _name_key(room_ref) in {_name_key(c.get("name", "")) for c
+                                       in tff_engine.all_creatures(state)}):
         return None, None
     return room_ref, area
 
@@ -1517,7 +1596,7 @@ def _backup_before_reset(save_path):
             return ""
         stamp = time.strftime("%Y%m%d-%H%M%S")
         dst = src.with_name("%s.before-reset-%s.bak" % (src.name, stamp))
-        shutil.copy2(str(src), str(dst))
+        tff_engine.copy_whole(src, dst)
         return dst.name
     except OSError:
         return ""
@@ -1925,7 +2004,12 @@ def command(save_path, text, who="", hosted=False):
         # Both clocks call this. The solo player has no heartbeat, and the
         # park lost on 2026-09-02 was a hosted one, so neither on its own is
         # the safety net. Swallowed whole: a backup is never worth a turn.
+        #
+        # The park is opened first: how many copies to keep, and where, are the
+        # park's own settings. Read before it, a keeper who asked for thirty
+        # copies was left with eight.
         try:
+            _load(save_path)
             maybe_auto_backup(save_path)
         except Exception:                             # pragma: no cover
             pass
@@ -2017,16 +2101,22 @@ def _command_body(save_path, text, who="", hosted=False):
     load cache around it without indenting the whole body under a try."""
     text = (text or "").strip()
     # 'go to the pond; pet' is two moves. The second was thrown away without a
-    # word, or read as part of the room's name (kin, 22 Dec 2026). Only when
-    # every part starts with a move, and never while a question is open: there
+    # word, or read as part of the room's name (kin, 22 Dec 2026). A part that
+    # isn't known says so for itself. Only when it starts with a move, and never while a question is open: there
     # a semicolon belongs to the answer.
     parts = [p.strip() for p in text.split(";") if p.strip()]
     text = parts[0] if len(parts) == 1 else text
     if (len(parts) > 1 and not (_get_species_session(save_path, who)
                                 or _get_room_session(save_path, who)
                                 or _get_edit_session(save_path, who))
-            and all(p.split()[0].lower() in _known_verb_tokens_now()
-                    for p in parts)):
+            and _starts_with_a_move(parts[0]) and tff_vocab.verb_word_map().get(
+                parts[0].split()[0].lower()) != "teach"):
+        lost = [p for p in parts[1:] if not _starts_with_a_move(p) and p.split()[
+            0].lower() not in known_command_starts()]
+        if lost:                    # all of it, or none of it
+            return _say("joined_unknown", "I don't know how to do '{part}', so I "
+                        "haven't done any of that yet. Say it again without that "
+                        "bit, or another way.", part=lost[0])
         return "\n\n".join(_command_body(save_path, p, who, hosted)
                            for p in parts)
     # Note who leaves for the wild WHILE this command runs (time advances on
@@ -2045,15 +2135,15 @@ def _command_body(save_path, text, who="", hosted=False):
     _away = ""
     try:
         _st = _load(save_path)
-        # hosted: the server's heartbeat already puts all of this in the
-        # shared feed, where every player sees it -- saying it again here
-        # would give it to whoever happened to type and to nobody else.
-        # It still RUNS, because the report is what clears the keys the
-        # engine leaves on the state; skipping the call outright would
-        # quietly accumulate them in a hosted park's save forever.
-        _away = _away_report(_st, speak=not hosted)
+        # hosted: it goes to the shared feed, where every player sees it, and
+        # not to whoever happened to type. (None: anybody's bond counts, for a
+        # moment about how close somebody is.)
+        _away = _away_report(_st, None if hosted else who)
         if _away:
             _save(_st)          # the keys were popped; don't report them twice
+        if hosted and _away:
+            FOR_THE_FEED.append(_away)
+            _away = ""
     except Exception:
         _away = ""              # a broken report must never cost you your turn
     try:
@@ -2128,7 +2218,8 @@ def _run_command(save_path, text, who=""):
         if (_breaks_out_of_walkthrough(text, _species_step_field(species_session))
                 or (_species_step_field(species_session) == "name"
                     and _walkthrough_escape(text)
-                    and not _creation_intent(text))):
+                    and not _creation_intent(text)
+                    and not _is_a_name_after_all(save_path, text))):
             _set_species_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who, species_session)
         return _advance_species_session(save_path, species_session, text, who)
@@ -2143,12 +2234,18 @@ def _run_command(save_path, text, who=""):
             _q = _ROOM_QUESTION_BY_KEY[_ROOM_QUESTIONS[_step][0]]
             return _peek_and_reask(save_path, text, _ask_prompt(_q), who,
                                    _set_room_session, room_session)
-        if _breaks_out_of_walkthrough(text):
+        if _breaks_out_of_walkthrough(text, "meters" if _ROOM_QUESTIONS[int(
+                room_session.get("step", 0) or 0)][0] == "meters" else None):
             _set_room_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who, room_session)
         return _advance_room_session(save_path, room_session, text, who)
     edit_session = _get_edit_session(save_path, who)
     if edit_session is not None:
+        # The game says "say 'help offer' to hear what", so that has to work here.
+        if text.lower().startswith("help"):
+            return _peek_and_reask(save_path, text, _say(
+                "edit_carry_on", "Now, where were we: go on with your answer, or "
+                "say 'done'."), who, _set_edit_session, edit_session)
         if _breaks_out_of_walkthrough(text, _edit_step_field(edit_session)):
             _set_edit_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who)
@@ -2184,7 +2281,7 @@ def _run_command(save_path, text, who=""):
         if _dir is not None:
             return _advance_page(save_path, page_session, _dir, who)
         _set_page_session(save_path, None, who)
-    elif _paging_intent(text) is not None:
+    elif _paging_intent(text) is not None and not _get_pending(save_path, who):
         # 'continue' with no list open, and something half-made: that.
         _word = " ".join(text.lower().split()).strip(" .,!?")
         if (_load(save_path).get("_unfinished")
@@ -2351,7 +2448,7 @@ def _run_command(save_path, text, who=""):
         # TARGET, so 'excavate = dig' keeps working after 'dig = off'.
         learned = (None if verb in _disabled_verbs()
                    else _effective_aliases()["verbs"].get(verb))
-        if learned in _KNOWN_VERB_TOKENS:
+        if learned in _known_verb_tokens_now() | _KNOWN_VERB_TOKENS:
             verb = learned
         elif verb in _affirm_words() or len(verb) < 2:
             return _say("no_command", "I didn't catch a command in '{text}'. "
@@ -2396,6 +2493,10 @@ def _run_command(save_path, text, who=""):
             # search for: 'memorial Bramble'. These read as commands on their
             # own -- you shouldn't have to remember to say 'look' first -- and
             # looking is read-only, so routing here can't cost anything.
+            _dial = _begin_setting_edit(save_path, _closing, who) \
+                if " " in _closing else None    # 'how fast life goes', by itself
+            if _dial is not None:
+                return _dial
             _vw = _load_view_words()
             _first = (_closing.split() or [""])[0]
             if _first in _vw or _strip_lead(_closing, ("the",)).split()[:1] \
@@ -2500,7 +2601,12 @@ def _run_command(save_path, text, who=""):
             return where_can_i_go(save_path, rest, who)
         return go_to_room(save_path, rest, who)
     if _g == "leave":
-        return leave_room(save_path, who)
+        extra = _strip_lead(rest, _LEAVE_WORDS)
+        if not extra or _name_key(extra) == _name_key(
+                _here_place_name(_load(save_path), who) or ""):
+            return leave_room(save_path, who)
+        return _say("leave_what", "Just say 'leave' to step out of here. I don't "
+                    "know what you'd like with {what}.", what=extra)
     if _g == "mute":
         return mute(save_path, rest, who, quiet=True)
     if _g == "unmute":
@@ -2706,6 +2812,9 @@ def _run_command(save_path, text, who=""):
         return shrink(save_path, room_str, by=by, to=to)
     if _g == "remove_room":
         return remove(save_path, _strip_lead(rest, ("the", "room")), who=who)
+    if _g == "pause_time" and _strip_lead(rest, _PAUSE_WORDS):
+        return _say("pause_what", "The only thing I can pause is time, for the "
+                    "whole park. Say 'pause' for that.")
     if _g == "pause_time":
         return pause_time(save_path, who=who)
     if _g == "resume_time":
@@ -2802,7 +2911,8 @@ def _run_command(save_path, text, who=""):
             return autobreed_status(save_path, room=_room)
         return autobreed(save_path, _verdict, room=_room)
     if _g == "reset":
-        return reset(save_path, "confirm" in rest.lower())
+        return reset(save_path, rest.lower().strip(" .!") in (
+            "confirm", "and confirm", "confirmed", "the park confirm"))
     if _g == "reload":
         return reload_content()
     if _g == "help":

@@ -178,6 +178,12 @@ def _creation_intent(text):
     taught word) plus either a make-verb lead or a 'new / kind of' marker -- so
     ordinary play ('care for the creatures', 'build aquatic') never trips it."""
     low = " " + re.sub(r"\s+", " ", text.strip().lower()) + " "
+    # Somebody doing something else that happens to have those words in it:
+    # 'go to the new room' started making a kind of room called Go.
+    if (not any(low.lstrip().startswith(v) for v in _creation_leads())
+            and _starts_with_a_move(text)
+            and tff_vocab.verb_word_map().get(low.split()[0]) != "build"):
+        return None
     words = _creation_words()
     target = None
     for noun in sorted(words, key=len, reverse=True):   # 'room type' before 'room'
@@ -373,6 +379,9 @@ _SPECIES_FINE_DETAIL_FIELDS = {
     "condition_bonus": "condition_litter_bonus",
     "disability_chance": "disability_chance",
     "disability_family": "disability_family_mult",
+    # Skipped in silence when they couldn't be read, until 28 Dec 2026.
+    "care_action": "care_action_label", "growth_pace": "growth_pace",
+    "litter": "litter_size", "babies_word": "babies_word",
 }
 def _species_step_field(session):
     """Which question the walkthrough is on, as its field key -- so the
@@ -387,17 +396,17 @@ def _species_step_field(session):
 # sit dead: disability_chance defaults to 0.0 and nothing ever rolls it. Pick a
 # gentle default so what they wrote actually shows up, and SAY so afterwards.
 _DEFAULT_DISABILITY_CHANCE = 0.08
-# Question key -> the answer key(s) it fills, so 'back' can clear the right one.
+# Question key -> every answer it fills, so 'back' can clear them all. One each
+# left half the old answer behind: the boys' names, the biggest litter.
 _SPECIES_ANSWER_KEYS = {
-    "name": "name", "about": "description", "about": "description",
+    "name": "name name_plural", "about": "description",
     "colors": "colors", "description": "descriptions",
-    "room_type": "room_type", "care_action": "care_action_label",
-    "growth_pace": "growth_pace", "names": "names_female",
-    "litter": "min_babies", "babies_word": "litter_label",
-    "reactions": "pet_responses", "disabilities": "disabilities",
-    # The twelve added later. `sex_words` fills two keys; naming the female one
-    # is enough for 'back' to see that the question was answered.
-    "name_style": "name_generation", "sex_words": "sex_label_female",
+    "room_type": "room_type compatible_room_types", "care_action": "care_action_label",
+    "growth_pace": "growth_pace", "names": "names_female names_male",
+    "litter": "min_babies max_babies",
+    "babies_word": "litter_label litter_label_plural",
+    "reactions": "pet_responses", "disabilities": "disabilities disability_chance",
+    "name_style": "name_generation", "sex_words": "sex_label_female sex_label_male",
     "needs": "needs",
     "meter_draw": "meter_draw", "breeding_age": "breeding_age_seconds",
     "elder_age": "elder_age_seconds",
@@ -406,6 +415,7 @@ _SPECIES_ANSWER_KEYS = {
     "twins": "twin_chance", "affection_bonus": "affection_litter_bonus",
     "condition_bonus": "condition_litter_bonus",
     "disability_chance": "disability_chance",
+    "disability_family": "disability_family_mult",
 }
 def _room_type_menu():
     """Friendly list of the habitats that actually exist right now."""
@@ -432,6 +442,8 @@ def _species_answers_so_far(answers):
         ("descriptions", "They're like"), ("room_type", "They live in"),
         ("care_action_label", "You"), ("growth_pace", "They grow"),
         ("names_female", "Girl names"), ("names_male", "Boy names"),
+        ("needs", "They need"), ("min_babies", "Babies at once, at least"),
+        ("max_babies", "Babies at once, at most"),
         ("litter_label", "Babies come in a"), ("pet_responses", "Reactions"),
         ("disabilities", "Some are born with"),
         # The later twelve, so the recap shows everything the walkthrough asked
@@ -456,7 +468,11 @@ def _species_answers_so_far(answers):
         if not v:
             continue
         if isinstance(v, list):
-            v = ", ".join(str(x) for x in v)
+            v = ", ".join(x["label"] if isinstance(x, dict) else str(x) for x in v)
+        elif key.endswith("_seconds"):
+            v = tff_engine.format_duration_human(v)
+        elif key.endswith("_chance"):
+            v = "%g%%" % round(v * 100, 2)
         # Whole, however long: it may be somebody else's writing you're
         # picking up, and this is the only place to read it.
         lines.append(f"  {label}: {v}")
@@ -843,7 +859,7 @@ def _unquote(answer):
 def _parse_litter(answer):
     """A number ('3'), a range ('1 to 4', '1-4'), or nothing. Returns
     (min_babies, max_babies) or None if unreadable."""
-    nums = [int(n) for n in re.findall(r"\d+", answer)]
+    nums = [int(n) for n in re.findall(r"\d+", _digits_for_words(answer))]
     if not nums:
         return None
     if len(nums) == 1:
@@ -858,6 +874,7 @@ def _parse_litter(answer):
 # that plainly has colours is not.
 _SPECIES_QUESTION_CURRENT = {
     "description": "descriptions", "reactions": "pet_responses",
+    "about": "description", "room_type": "compatible_room_types",
     "litter": "litter_size", "care_action": "care_action_label",
     "name_style": "name_generation", "twins": "twin_chance",
     "affection_bonus": "affection_litter_bonus",
@@ -887,7 +904,8 @@ def _species_question(session, step):
     if key == "name":
         return q          # the new one needs its OWN name; the old one's is no help
     try:
-        current = _edit_field_current(sid, _SPECIES_QUESTION_CURRENT.get(key, key))
+        current = _edit_field_current(sid, _SPECIES_FINE_DETAIL_FIELDS.get(
+            key, _SPECIES_QUESTION_CURRENT.get(key, key)))
     except Exception:
         return q
     if not current or current in ("not set yet", "nowhere yet"):
@@ -952,12 +970,15 @@ def _start_species_session(save_path, trigger_text="", seed=None, who=""):
     if seed:
         sid = _species_author_id(seed)
         if sid and sid in SPECIES_DATA:
+            # Listening for the answer: this used to ask, and not be.
+            _set_species_session(save_path, {
+                "answers": {}, "step": 0,
+                "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
             return (f"There's already a {seed} in the game. Pick a different "
                     "name -- what should this new animal be called?")
-        session = {"answers": {"name": seed, "name_plural": ""}, "step": 1}
+        session = {"answers": {"name": seed, "name_plural": ""}, "step": 1,
+                   "keys": [k for k, _ in _SPECIES_QUESTIONS]}
         _set_species_session(save_path, session, who)
-        plural = seed + "s"
-        colors_q = _ask_prompt(_SPECIES_QUESTION_BY_KEY["colors"])
         # _an, not a bare "A". `invent an owl` replied "A owl!" -- and it is
         # the game's own helper, sitting three modules away and unused here.
         # Also a _say key now rather than an f-string, so the sentence is
@@ -966,7 +987,7 @@ def _start_species_session(save_path, trigger_text="", seed=None, who=""):
         return (_say("make_species_named_lead",
                      "{a} {name}! Making a new kind of animal.",
                      a=_an(seed).capitalize(), name=seed)
-                + " " + colors_q.replace("they come", plural + " come"))
+                + " " + _species_question(session, 1))
     _set_species_session(save_path, {"answers": {}, "step": 0,
                                  "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
     return _ask_prompt(_SPECIES_QUESTIONS[0][1])
@@ -1028,7 +1049,8 @@ def _edit_field_current(sid, field_key):
     spec = data.get("spec", {})
     items = _edit_items({"sid": sid}, field_key)
     if items:
-        return items[0] if field_key in _EDIT_PROSE else ", ".join(items[:12])
+        return (items[0].replace("{name}", "the " + _species_word(sid)).rstrip(".")
+                if field_key in _EDIT_PROSE else ", ".join(items[:12]))
     if field_key == "babies_word":
         return spec.get("litter_label", "litter")
     if field_key == "care_action_label":
@@ -1064,9 +1086,9 @@ def _edit_field_current(sid, field_key):
             return "an ordinary appetite (1)"
         return ("%g -- %s than usual" % (n, "hungrier" if n > 1 else "easier"))
     if field_key == "twin_chance":
-        return f"{int(round(spec.get('twin_chance', 0.0) * 100))}% chance of twins"
+        return "%g%% chance of twins" % round(spec.get("twin_chance", 0.0) * 100, 2)
     if field_key == "disability_chance":
-        return f"{int(round(spec.get('disability_chance', 0.0) * 100))}%"
+        return "%g%%" % round(spec.get("disability_chance", 0.0) * 100, 2)
     if field_key == "disability_family_mult":
         return _say("edit_now_family_mult", "{n} times as often", n="%g" % float(
             spec.get(field_key, tff_engine.SETTINGS.get(
@@ -1076,7 +1098,7 @@ def _edit_field_current(sid, field_key):
                 f"{spec.get('sex_label_male', 'male')}")
     if field_key == "name":
         return spec.get("name", sid)
-    return "not set yet"
+    return spec.get(field_key) or "not set yet"
 def _edit_menu(sid):
     return _say("edit_menu", "What would you like to change about {critter}? "
                 "{options}? Say 'done' when you're finished.",
@@ -1158,6 +1180,11 @@ def _edit_list_ask(session, field, label, start=0):
                     whose=whose[:1].upper() + whose[1:], needs=_join_readable([i.lower() for i in items]))
     if field == "needs":
         return _edit_first_need(session)
+    if not items and field == "species":
+        session["walk"] = {"do": "add"}
+        return _say("edit_room_for_anybody", "Anybody can live in a {room} just "
+                    "now. Who is it for? Say one, and it's only for them.",
+                    room=whose)
     if not items:
         session["walk"] = {"do": "add"}
         return _say("edit_list_first", "{whose} don't have any yet. What's the "
@@ -1187,6 +1214,11 @@ def _the_animal(session):
     return "the " + _species_word(session["sid"])
 
 
+def _with_the_animal(session, said):
+    return (said.replace("{name}", _the_animal(session)) if session.get("sid")
+            else said)
+
+
 def _find_one(items, what):
     """Which one is meant: its number, all of it, or a part only one has."""
     want = re.sub(r"^(the|their|my|a|an|number)\s+", "",
@@ -1207,10 +1239,10 @@ def _walk_op(raw):
     for op, words in tff_vocab.ONE_EDIT_WORDS.items():
         for word in sorted(words, key=len, reverse=True):
             if low == word or low.startswith(word + " "):
-                rest = raw.strip()[len(word):].strip(" .,!?")
+                rest = raw.strip()[len(word):].strip()  # a sentence keeps its stop
                 return op, "" if re.fullmatch(
                     r"((a|one|another|new|of|them|it|something|please)\b\s*)*",
-                    rest.lower()) else rest
+                    rest.lower().strip(" .,!?")) else rest
     return None, raw
 
 
@@ -1229,6 +1261,11 @@ def _walk_list(session, items, raw):
     if "at" in walk:
         return ("change", walk["at"], raw), None
     op, rest = _walk_op(raw)
+    # Asked what to add, whatever they say is it -- 'new to everything', 'lose
+    # their way easily' -- unless they start over with one of our own words.
+    if walk.get("do") == "add" and low.split()[:1] and low.split()[0] not in (
+            "add", "remove", "change", "take", "swap", "delete"):
+        op, rest = None, raw
     doing = walk["do"] = op or walk.get("do")
     if doing == "add" and rest:
         return ("add", None, rest), None
@@ -1238,18 +1275,22 @@ def _walk_list(session, items, raw):
                       _say("edit_walk_which", "Which one? If they have numbers, "
                            "the number will do."))
     at = _find_one(items, rest)
+    old, _to, new = rest.partition(" to ")
+    if (at is None and doing == "change" and new        # 'change white to snow'
+            and _find_one(items, old) is not None):
+        return ("change", _find_one(items, old), new), None
     if at is None and doing:
         return None, _say("edit_one_missing", "I couldn't find '{word}' in there. "
                           "Which one did you mean?", word=rest)
     if at is None:
         walk["maybe"] = raw
         return None, _say("edit_walk_maybe", "Would you like me to add '{new}'?",
-                          new=raw)
+                          new=_with_the_animal(session, raw))
     if doing == "remove":
         return ("remove", at, None), None
     walk["at"] = at
     return None, _say("edit_walk_instead", "What should it be, instead of {old}?",
-                      old=items[at].rstrip("."))
+                      old=_with_the_animal(session, items[at]).rstrip("."))
 
 
 def _spoken_word(answer):
@@ -1332,6 +1373,9 @@ def _change_need(save_path, needs, need, part, raw, care):
         need["decay_seconds"] = seconds
     elif part == "name":
         label = " ".join(raw.split()).strip(" .!?'\"")
+        if any(n is not need and n["label"].lower() == label.lower() for n in needs):
+            return _say("need_name_taken", "They already have one called that. "
+                        "What else could you call it?")
         was, need["label"] = need["key"], label[:1].upper() + label[1:]
         need["key"] = re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_")
         state = _load(save_path)            # what they've had of it stays theirs
@@ -1419,6 +1463,8 @@ def _edit_one_of(save_path, session, field, label, raw):
     if not did:
         return None, said or _edit_list_ask(session, field, label)
     op, at, value = did
+    if value and field not in _EDIT_PROSE:
+        value = value.strip(" .,!?")
     old = items[at] if at is not None else ""
     session["did"] = {
         "add": lambda: _say("edit_added", "I added {what}.",
@@ -1431,19 +1477,25 @@ def _edit_one_of(save_path, session, field, label, raw):
     from tff_species_author import _as_lines, resolve_room_type
     given = _as_lines(_rooms_to_types(value) if field == "compatible_room_types"
                       else value, prose=field in _EDIT_PROSE)
+    if op != "remove" and not given:
+        return None, _edit_list_ask(session, field, label)
 
     def done_to(some, given=given):
         """`some` of the list, with this one thing done to it."""
-        out = [given[0] if op == "change" and x == old else x for x in some
-               if op != "remove" or x != old]
+        out = [y for x in some for y in (
+            [x] if x != old or op == "add" else given if op == "change" else [])]
         return out + [g for g in given if op == "add" and g not in out]
 
     if field == "names":
         data = SPECIES_DATA.get(session["sid"]) or {}
         girls, boys = (op == "add" and _split_gendered_names(value)) or (
             given, given)
-        return {"names_female": done_to(data.get("name_pool_f") or [], girls),
-                "names_male": done_to(data.get("name_pool_m") or [], boys)}, None
+        both = [(data.get(p) or [], names) for p, names in (
+            ("name_pool_f", girls), ("name_pool_m", boys))]
+        new = [done_to(had, names) for had, names in both]
+        if all(new) or op != "remove":
+            return {"names_female": new[0], "names_male": new[1]}, None
+        items = [old]                   # the last girl's name, or the last boy's
     if field == "build_recipe" and op != "remove":
         if op == "change" and value.strip().isdigit():
             value = "%s %s" % (old.rsplit(" ", 1)[0], value)
@@ -1451,7 +1503,7 @@ def _edit_one_of(save_path, session, field, label, raw):
         keep = [x for x in items if x != old]
         return (None, bad) if bad else ({field: dict(
             _parse_build_recipe(", ".join(keep))[0] or {}, **given)}, None)
-    new = done_to(items)
+    new = done_to(items) if field != "names" else []
     if not new and field != "disabilities":     # none at all is fine for those
         session["walk"] = {}
         return None, _say("edit_one_last", "That's the only one they have, so I'll "
@@ -1509,8 +1561,9 @@ def _edit_ask_again(session, field):
 
 def _edit_ask_value(sid, field_key):
     label = _critter_field_words()[1].get(field_key, field_key)
-    return _say("edit_ask", "{critter}'s {thing}: right now it's {current}. "
-                            "What would you like it to be?", critter=_species_word(sid), thing=label,
+    return _say("edit_ask", "For {critters}, {thing}. Right now it's {current}. "
+                            "What would you like it to be?",
+                critters=_species_word_plural(sid), thing=label,
                 current=_edit_field_current(sid, field_key))
 def _room_list_of(save_path):
     """The player's actual rooms, for a message that has to tell them apart
@@ -1523,8 +1576,9 @@ def _room_list_of(save_path):
 def _start_edit_session(save_path, rest, who=""):
     text = (rest or "").strip()
     if not text:
-        return _say("edit_which", "What shall we change -- a critter or a room? "
-                    "Say it like 'edit chinchilla' or 'edit the grain bin'.")
+        return _say("edit_which", "What shall we change? An animal, like 'edit "
+                    "chinchilla', a kind of room, like 'edit the grain bin', or "
+                    "one of the park's settings, like 'change how fast life goes'.")
     low = text.lower()
     # A park dial, if the phrase names one. Tried first because the names are
     # distinctive sentences ('how fast life goes'), so it cannot shadow a
@@ -1622,6 +1676,8 @@ def _edit_values_for(field_key, value):
                 "Tell me what they are, in as many words as you like -- the "
                 "shape of them, how they move.")
         return {"description": v}, None
+    if field_key == "care_action_label" and _is_skip(v):
+        return {field_key: "Pet"}, None
     if field_key == "care_action_label":
         word, hint = _care_word(v)
         if hint:
@@ -1692,7 +1748,9 @@ def _edit_values_for(field_key, value):
         if not m:
             return None, _say("edit_hint_chance", "Try a percent like '10', or a chance like '0.1' (0 = never).")
         num = float(m.group())
-        if num > 1:                       # a percent like 10 -> 0.10
+        # A percent, like 10 -> 0.10, unless it's written as a part of one:
+        # '1%' used to mean every single time.
+        if num > 1 or "." not in m.group() or re.search(r"%|per ?cent", v):
             num = num / 100.0
         return {field_key: max(0.0, min(1.0, num))}, None
     if field_key == "disabilities":
@@ -1703,18 +1761,28 @@ def _edit_values_for(field_key, value):
             return None, _say("edit_hint_sex_words", "Give two words -- female first, like 'hen, rooster'.")
         return {"sex_label_female": parts[0], "sex_label_male": parts[1]}, None
     if field_key == "name":
-        nm = v.strip(" .,!?")
+        nm, _, plural = (p.strip(" .,!?") for p in v.partition("/"))
         if not nm:
             return None, _say("edit_hint_name", "Give them a name, like 'chinchilla'.")
-        return {"name": nm}, None
+        return {"name": nm, "name_plural": plural or _pluralize_word(nm)}, None
     return None, _say("edit_hint_unknown_field", "I'm not sure how to change that.")
 def _says_cancel(low):
     """'cancel', or a slip of the fingers near it. 'cansel' was taken as the
     word for giving a moth nectar, twice (23 and 25 Dec 2026). Backing out loses
     nothing, so a slip is safe to read as one; 'candle' is not near enough."""
     return low in _session_words('cancel') or (
-        " " not in low
+        " " not in low and low.startswith("ca")     # not 'chance'
         and difflib.SequenceMatcher(None, low, "cancel").ratio() >= 0.8)
+def _same_list_again(session, raw, field_named):
+    """The list they were just changing, when the next thing they say is 'add
+    frost' or 'remove black'. That used to be lost: 'remove black' left the
+    questions altogether and went looking for a ROOM called black."""
+    op, rest = _walk_op(raw)
+    last = session.get("last")
+    return last if (op and last and _edit_items(session, last) is not None
+                    and field_named(rest) is None
+                    and not (session.get("sid") and _edit_group(rest.lower()))
+                    ) else None
 def _advance_edit_session(save_path, session, text, who=""):
     # Waiting to be told room-or-critter (an ambiguous 'edit <name>')?
     if session.get("disambig"):
@@ -1733,11 +1801,12 @@ def _advance_edit_session(save_path, session, text, who=""):
         _set_edit_session(save_path, None, who)
         return _say("edit_done", "All done editing {critter}. They're all set.",
                     critter=_species_word_plural(sid))
-    field = session.get("field")
+    field = session["field"] = session.get("field") or _same_list_again(
+        session, raw, _edit_field_key)
     if not field:
         if low in _affirm_words():
             return _edit_menu(sid)
-        part = _edit_group(low)
+        part = _edit_group(low) or _edit_group(_walk_op(raw)[1].lower())
         if part:
             return part
         fk = _edit_field_key(raw)
@@ -1779,6 +1848,10 @@ def _advance_edit_session(save_path, session, text, who=""):
                                           "what you do for their {need}",
                                           need=n["label"].lower())))
                     break
+    if values and field == "name" and _resolve_species(
+            values["name"].lower()) not in (None, sid):
+        values, hint = None, _say("edit_name_taken", "There's already one called "
+                                  "that.")
     if values is None:
         return _say("edit_bad_value", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=hint)
@@ -1787,14 +1860,14 @@ def _advance_edit_session(save_path, session, text, who=""):
     if err:
         return _say("edit_bad_value", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=err)
-    session["field"] = session["walk"] = None
+    session["last"], session["field"], session["walk"] = field, None, {}
     did = session.pop("did", "").replace("{name}", _the_animal(session))
     _set_edit_session(save_path, session, who)
     if did:
         return _say("edit_did", "{what} Anything else you'd like to change?", what=did)
-    return _say("edit_saved", "I changed {critter}'s {thing}. Anything else "
+    return _say("edit_saved", "I changed {thing} for {critters}. Anything else "
                               "you'd like to change?",
-                critter=_species_word(sid), thing=label)
+                critters=_species_word_plural(sid), thing=label)
 def _begin_critter_edit(save_path, phrase, who=""):
     sid, remainder = _resolve_species_in_phrase(phrase)
     if sid is None:
@@ -1906,7 +1979,8 @@ def _advance_room_edit_session(save_path, session, text, who=""):
         _set_edit_session(save_path, None, who)
         return _say("room_edit_done", "All done with the {room} room. Set.",
                     room=name)
-    field = session.get("field")
+    field = session["field"] = session.get("field") or _same_list_again(
+        session, raw, _edit_room_field_key)
     if not field:
         fk = _edit_room_field_key(raw)
         if fk is None:
@@ -1921,6 +1995,10 @@ def _advance_room_edit_session(save_path, session, text, who=""):
         _set_edit_session(save_path, session, who)
         return said
     label = _room_field_words()[1].get(field, field)
+    if low in _session_words("back"):
+        said = _edit_ask_again(session, field)
+        _set_edit_session(save_path, session, who)
+        return said
     if _edit_items(session, field) is not None:
         values, said = _edit_one_of(save_path, session, field, label, raw)
         if said:
@@ -1929,6 +2007,10 @@ def _advance_room_edit_session(save_path, session, text, who=""):
             return said
     else:
         values, hint = _room_edit_values_for(field, raw)
+        if values and field == "name" and _resolve_room_type(
+                values["name"], synonyms=False) not in (None, rid):
+            values, hint = None, _say("edit_name_taken", "There's already one "
+                                      "called that.")
     if values is None:
         return _say("room_edit_bad", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=hint)
@@ -1937,7 +2019,7 @@ def _advance_room_edit_session(save_path, session, text, who=""):
     if err:
         return _say("room_edit_bad", "I didn't quite catch that for {thing}. "
                     "{hint}", thing=label, hint=err)
-    session["field"] = session["walk"] = None
+    session["last"], session["field"], session["walk"] = field, None, {}
     did = session.pop("did", "")
     _set_edit_session(save_path, session, who)
     # room name may have changed; re-read for the reply.
@@ -1945,14 +2027,13 @@ def _advance_room_edit_session(save_path, session, text, who=""):
     # What happened to the ROOMS goes first and the prompt goes last: the
     # last thing a screen reader says is the thing you have to answer, and
     # "Anything else?" landing in the middle of the news reads like a stumble.
-    return (_rooms_caught_up(save_path, rid)
-            + _species_kept_home(rid, values)
-            + _say("edit_did", "{what} Anything else you'd like to change?", what=did) if did else
-            _rooms_caught_up(save_path, rid)
-            + _species_kept_home(rid, values)
-            + _say("room_edit_saved", "I changed the {room}'s {thing}. "
-                                      "Anything else you'd like to change?",
-                   room=name, thing=label))
+    # "Snails stayed on the list" and "I took away snail" can't both be true.
+    kept = _species_kept_home(rid, values)
+    return _rooms_caught_up(save_path, rid) + kept + (
+        _say("edit_did", "{what} Anything else you'd like to change?",
+             what="" if kept else did).lstrip() if did else _say("room_edit_saved", "I changed the {room}'s {thing}. "
+                                "Anything else you'd like to change?",
+                                room=name, thing=label))
 def _species_kept_home(rid, values):
     """Say which animals STAYED on this room type's guest list because it is
     the only home they have, or ''. Appended to the confirmation of the edit.
@@ -2201,6 +2282,19 @@ def _advance_room_session(save_path, session, text, who=""):
     key = _ROOM_QUESTIONS[step][0]
 
     answer = _unquote(answer)
+    _plain = answer.lower().strip(" .,!?")
+    if _plain in _session_words("review"):
+        return ("\n".join("  %s: %s" % (k.replace("_", " "), v if isinstance(v, str)
+                                        else ", ".join(v)) for k, v in answers.items()
+                          if v) or _say("blurb_nothing_yet", "Nothing yet -- we're "
+                                        "just getting started.")
+                ) + "\n\n" + _ask_prompt(_ROOM_QUESTIONS[step][1])
+    if _plain in _session_words("back"):
+        step = max(0, step - 1)
+        answers.pop(_ROOM_QUESTIONS[step][0], None)
+        session["answers"], session["step"] = answers, step
+        _set_room_session(save_path, session, who)
+        return _ask_prompt(_ROOM_QUESTIONS[step][1])
     if key == "name":
         if not answer or _is_skip(answer):
             return _say("make_room_need_name",
@@ -2221,6 +2315,14 @@ def _advance_room_session(save_path, session, text, who=""):
         answers["name"] = answer
     elif key == "species":
         if not _is_skip(answer) and answer:
+            from tff_room_author import resolve_house_species
+            unknown = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", answer)
+                       if p and not resolve_house_species({"species": p})]
+            if unknown and _plain not in _load_everyone_words() | {"anyone", "anybody"}:
+                return _say("make_room_unknown_animal", "I don't know any {who}. "
+                            "Your animals are: {options}. Who should live there? "
+                            "(Or 'you pick', for anybody.)",
+                            who=_join_or(unknown), options=_loaded_species_list())
             answers["species"] = answer  # resolved to real ids at build time
     elif key == "meters":
         if not _is_skip(answer) and answer:
@@ -2294,7 +2396,7 @@ def _heal_species_step(session):
             new_step = keys.index(want)
     if new_step is None:
         for i, k in enumerate(keys):
-            if not answers.get(_SPECIES_ANSWER_KEYS.get(k, k)):
+            if not answers.get(_SPECIES_ANSWER_KEYS.get(k, k).split()[0]):
                 new_step = i
                 break
     session["step"] = min(len(keys) - 1,
@@ -2362,6 +2464,8 @@ def _advance_species_session(save_path, session, text, who=""):
         walk = session.pop("walk", None) or {"new": {}}
         if not walk["new"] and (_is_skip(answer) or _plain in (
                 _session_words("none") | _session_words("done") | _deny_words())):
+            if not _is_skip(answer):    # 'nothing', even when based on a cat
+                answers.setdefault("needs", [])
             return _next_species_question(save_path, session, answers, step, who)
         if not (_plain in _session_words('back') and not walk["new"]):
             if _plain in _session_words('back'):
@@ -2389,7 +2493,8 @@ def _advance_species_session(save_path, session, text, who=""):
             return ("We're at the very first question, so there's nothing to go "
                     "back to.\n\n" + _species_question(session, 0))
         step -= 1
-        answers.pop(_SPECIES_ANSWER_KEYS.get(_SPECIES_QUESTIONS[step][0], ""), None)
+        for filled in _SPECIES_ANSWER_KEYS[_SPECIES_QUESTIONS[step][0]].split():
+            answers.pop(filled, None)
         session["answers"], session["step"] = answers, step
         _set_species_session(save_path, session, who)
         return (_say("walkthrough_step_back",
@@ -2397,16 +2502,16 @@ def _advance_species_session(save_path, session, text, who=""):
                 + "\n\n" + _species_question(session, step))
 
     # Re-issuing the make command mid-walkthrough means "let me start over",
+    # -- when it starts with making something: 'a kind of creature that glows'
+    # is a description, and used to throw the animal aside --
     # never "that's my answer".
-    if step > 0 and _creation_intent(answer):
+    if step > 0 and _peel_creation_lead(answer.lower())[0] and _creation_intent(answer):
         seed = (_creation_intent(answer) or (None, None))[1]
         _set_species_session(save_path, None, who)      # this one is kept
-        _set_species_session(save_path, {"answers": {}, "step": 0,
-                                 "keys": [k for k, _ in _SPECIES_QUESTIONS]}, who)
-        again = _species_question(session, 0)
+        again = _start_species_session(save_path, seed="", who=who)
         if seed:
-            fresh = _get_species_session(save_path, who)
-            reply = _advance_species_session(save_path, fresh, seed, who)
+            reply = _advance_species_session(
+                save_path, _get_species_session(save_path, who), seed, who)
             return (_say("make_animal_restart",
                          "Starting a new animal from the top. The one you were "
                          "making is kept: say 'unfinished' to see it.")
@@ -2492,15 +2597,6 @@ def _advance_species_session(save_path, session, text, who=""):
                 return ("I don't know anywhere called that -- I've got "
                         + _room_type_menu() + ". Where should they live? "
                         "(Or 'you pick', or 'back'.)")
-    elif key == "care_action":
-        if not _is_skip(answer) and answer:
-            verb, hint = _care_word(answer)
-            if hint:
-                return hint
-            answers["care_action_label"] = verb
-    elif key == "growth_pace":
-        if not _is_skip(answer) and answer:
-            answers["growth_pace"] = answer
     elif key == "names":
         if not _is_skip(answer) and answer:
             # A player who wants boy names and girl names WILL answer in one
@@ -2517,14 +2613,6 @@ def _advance_species_session(save_path, session, text, who=""):
                     # Otherwise: one shared, unisex pool (whimsical critters).
                     answers["names_female"] = names
                     answers["names_male"] = names
-    elif key == "litter":
-        if not _is_skip(answer) and answer:
-            litter = _parse_litter(answer)
-            if litter:
-                answers["min_babies"], answers["max_babies"] = litter
-    elif key == "babies_word":
-        if not _is_skip(answer) and answer:
-            answers.update(_edit_values_for("babies_word", answer)[0] or {})
     elif key == "reactions":
         if not _is_skip(answer) and answer:
             lines = [ln.strip() for ln in re.split(r"[\n;]|(?<=[.!*])\s*/\s*",
@@ -2563,6 +2651,22 @@ def _advance_species_session(save_path, session, text, who=""):
     return _next_species_question(save_path, session, answers, step, who)
 
 
+def _all_about(sid):
+    """Everything a kind you already have is, as answers: 'you only have to say
+    what's different' was said, and then nothing was kept."""
+    data = SPECIES_DATA.get(sid)
+    if not data:
+        return {}
+    spec = {k: v for k, v in (data.get("spec") or {}).items()
+            if k not in ("id", "name", "name_plural", "text_directory")}
+    return dict(spec, colors=data.get("colors"), descriptions=data.get("descriptions"),
+                pet_responses=data.get("pet_responses"),
+                disabilities=data.get("disabilities"),
+                names_female=data.get("name_pool_f"),
+                names_male=data.get("name_pool_m"),
+                needs=[dict(n) for n in tff_engine.declared_needs(sid)])
+
+
 def _next_species_question(save_path, session, answers, step, who=""):
     """This question is answered: ask the next, or make the animal."""
     step += 1
@@ -2580,13 +2684,14 @@ def _next_species_question(save_path, session, answers, step, who=""):
                          "'{name}' still means them; '{plural}' and 'the "
                          "{plural}' mean the new kind.",
                          name=_shared, plural=(answers.get("name_plural")
-                                               or answers.get("name", "") + "s"))
+                                               or _pluralize_word(answers["name"])))
                     + chr(10) * 2 + _next)
         return _next
 
     # All questions answered -- build it.
     from tff_species_author import build_and_write_species
-    sid, err = build_and_write_species(answers)
+    sid, err = build_and_write_species(dict(_all_about(session.get("based_on")),
+                                            **answers))
     if err:
         _set_species_session(save_path, None, who)      # kept, to try again
     else:
@@ -2597,7 +2702,7 @@ def _next_species_question(save_path, session, answers, step, who=""):
                     "again.", why=err)
     word = _species_word(sid)
     plural = (SPECIES_DATA.get(sid, {}).get("spec", {}).get("name_plural")
-              or (word + "s"))
+              or _pluralize_word(word))
     # Auto-pair: offer to invent a HOME for them in the same breath, so a new
     # animal doesn't have to share a generic room. A 'yes' next turn opens the
     # make-a-room wizard pre-set to this species (see _run_command).
@@ -2620,7 +2725,24 @@ def _next_species_question(save_path, session, answers, step, who=""):
 # The explicit ways out -- cancel, stop, the words in session_words.txt -- keep
 # working at these questions. Only the "any bare verb" rule stands down.
 _ANSWER_MAY_BE_A_VERB = frozenset({"care_action", "babies_word", "name",
-                                   "need_word", "needs"})
+                                   "need_word", "needs", "meters"})
+
+
+def _is_a_name_after_all(save_path, text):
+    """'water dragon' and 'show pony' start like something to do, but there's no
+    dragon here to water. 'dig 10' and 'pet Otis' really are."""
+    _first, _, rest = text.strip().partition(" ")
+    if any(ch.isdigit() for ch in rest) or rest.lower().split()[0] in _little_words():
+        return False
+    try:
+        return not (_resolve_species(rest) or _as_room_type(rest.lower())
+                    or _is_group_vocab_token(rest.lower())
+                    or _resolve_creature(_load(save_path), rest)[0]
+                    or _resolve_room(_load(save_path), rest))
+    except (_Ambiguous, _DidYouMean):
+        return False
+
+
 
 
 def _edit_step_field(session):
@@ -2633,13 +2755,8 @@ _WALKTHROUGH_CONTROL_GROUPS = ("cancel", "back", "skip", "review", "none", "done
 def _is_walkthrough_control_word(low):
     """True when `low` is one of the walkthrough's own offered words, whatever
     else the game might read it as."""
-    for group in _WALKTHROUGH_CONTROL_GROUPS:
-        try:
-            if low in (_session_words(group) or ()):
-                return True
-        except Exception:
-            continue
-    return False
+    return any(low in (_session_words(group) or ())
+               for group in _WALKTHROUGH_CONTROL_GROUPS)
 def _breaks_out_of_walkthrough(text, field=None):
     """True if `text` is a bare navigation/orient command a player would type to
     get OUT of a walkthrough, rather than an answer to its current question.
@@ -2651,11 +2768,7 @@ def _breaks_out_of_walkthrough(text, field=None):
     Read from session_words.txt so it sits with its siblings (cancel / back /
     review) instead of being the one walkthrough word list trapped in code."""
     low = re.sub(r"\s+", " ", (text or "").strip().lower()).strip(" .,!?")
-    try:
-        words = _session_words("leave")
-    except Exception:
-        words = _DEFAULT_WALKTHROUGH_BREAKOUT
-    if low in (words or _DEFAULT_WALKTHROUGH_BREAKOUT):
+    if low in (_session_words("leave") or _DEFAULT_WALKTHROUGH_BREAKOUT):
         return True
 
     # A word the walkthrough ITSELF offers you is an answer to the walkthrough,
@@ -2696,16 +2809,12 @@ def _breaks_out_of_walkthrough(text, field=None):
     # words, applied to every verb the game knows.
     if " " in low or not low:
         return False
-    if field in _ANSWER_MAY_BE_A_VERB:
-        return False                  # a verb IS the answer here
-    try:
-        if tff_vocab.verb_word_map().get(low):
-            return True
-        if _effective_aliases().get("verbs", {}).get(low):
-            return True   # a verb they taught counts exactly the same
-    except Exception:
-        pass
-    return False
+    if field in _ANSWER_MAY_BE_A_VERB or field in ("about", "description"):
+        return False    # a verb IS the answer here; writing can be 'quiet'
+    # A verb they taught counts exactly the same.
+    means = tff_vocab.verb_word_map().get(low) or _effective_aliases().get(
+        "verbs", {}).get(low)
+    return bool(means)
 def _walkthrough_escape(text):
     """True when this line is plainly a COMMAND, not an answer to a question.
 

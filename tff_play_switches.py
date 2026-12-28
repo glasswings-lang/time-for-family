@@ -22,7 +22,8 @@ import tff_engine
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
 from tff_play_turn import _load, _save
-from tff_play_breed import autobreed
+from tff_play_breed import _autobreed_parse, autobreed
+from tff_play_who import _did_you_mean_room
 # A switch that turns out to be a NUMBER is handed to the settings bucket --
 # 'ambient off' is a switch, 'how fast life goes' is a dial, and the same
 # sentence shape reaches both.
@@ -153,8 +154,11 @@ def mute(save_path, target, who="", quiet=True):
         # refusing with a list that doesn't contain it.
         _lead = raw.split()[0] if raw.split() else ""
         if tff_vocab.verb_word_map().get(_lead) == "autobreed":
-            _tail = _strip_lead(" ".join(raw.split()[1:]), ("for", "in", "the"))
-            return autobreed(save_path, not quiet, _tail or None)
+            _state = _load(save_path)
+            _room, _said = _autobreed_parse(_state, " ".join(raw.split()[1:]))
+            if _room == "unknown":
+                return _did_you_mean_room(_state, _said)
+            return autobreed(save_path, not quiet, _room)
         return _say("mute_unknown",
                     "I can quiet {options} -- not '{what}'.",
                     options=options, what=raw)

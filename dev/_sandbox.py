@@ -171,3 +171,22 @@ def quiet_windows():
             except Exception:
                 pass
         cls.__init__ = _init
+
+def swap_list(say, field, drop, add):
+    """Change a list the way a player does: one added, one taken away at a time.
+    Returns the last reply. (Until 23 Dec 2026 'instead a, b' did it in one.)"""
+    say(field)
+    said = ""
+    for one in add:
+        said = say("add " + one)
+    for one in drop:
+        said = say("remove " + one)
+    return said
+
+
+def village_pair(state, species_id):
+    """A grown female and male of one kind in the village, to start a check."""
+    import tff_engine as E
+    pair = [E.new_creature(species_id, sex) for sex in "FM"]
+    state.setdefault("village", []).extend(pair)
+    return pair

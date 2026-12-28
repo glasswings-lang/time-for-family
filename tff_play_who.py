@@ -93,7 +93,7 @@ __all__ = [
     "_resolve_room_type", "_parse_collective_scope", "_as_room_type",
     "_resolve_group_location", "_peel_room_name",
     "_group_filter_did_you_mean", "_resolve_group_filters",
-    "_explicit_creature_list", "_resolve_collective",
+    "_several_kinds", "_resolve_collective",
     "_did_you_mean_creature", "_near_rooms", "_did_you_mean_room",
     "_resolve_creature", "_load_meter_words", "_room_meter_aliases",
     "_resolve_meter_target", "_strip_all_scope",
@@ -118,7 +118,7 @@ def _peel_count(tokens):
         return None, tokens
     first = tokens[0].lower().strip(".,")
     if first.isdigit():
-        return max(1, int(first)), tokens[1:]
+        return int(first), tokens[1:]
     _nums = _number_words()
     if first in _nums:
         return _nums[first], tokens[1:]
@@ -662,54 +662,56 @@ def _resolve_group_filters(tokens, state=None):
     return filters, None
 
 
-def _explicit_creature_list(state, phrase):
-    """'Piper and Spricket' / 'Ivy, Hoot and Selene' -> [(cat, location), ...].
-
-    Returns None unless the phrase names TWO OR MORE creatures and EVERY part
-    resolves to exactly one. That strictness is the whole safety of it: a
-    creature actually called 'Salt and Pepper' only gets split if both 'Salt'
-    and 'Pepper' are themselves creatures, and anything less than a clean sweep
-    falls back to the ordinary single-name path.
-
-    From the live play log, 13:08 today, four times in ninety seconds:
-
-        > move piper and spricket to the mouse house
-          Which creature did you mean - Piper or Spricket? ... or say 'all'
-        > all
-          Which creature did you mean - Piper or Spricket? ... or say 'all'
-
-    Two things wrong at once. Naming two animals read as ONE ambiguous name --
-    so the game asked them to choose between the two they had just chosen. And
-    the escape it offered in the same breath, 'all', did nothing: that branch
-    re-runs the line with 'everywhere' appended, which is right for "fill water
-    everywhere" and meaningless here, so it asked the identical question again.
-    A suggestion the game makes and then ignores is worse than no suggestion.
-
-    They moved them one at a time in the end. Handling the list means the
-    question never comes up -- for move, and for pet/look/list too, since they
-    all ask the group resolver first.
-    """
-    text = (phrase or "").strip()
-    if not text:
+def _several_kinds(state, phrase, include_village):
+    """'the cats and dogs', 'Rex and the kittens': everybody in every part, or
+    None when it isn't that. The last kind named used to win, and a name nobody
+    has was dropped without a word."""
+    parts = [p.strip() for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+",
+                                         (phrase or "").strip(), flags=re.I)]
+    if len(parts) < 2 or not all(parts):
         return None
-    parts = [p.strip() for p in re.split(r"\s*,\s*|\s+and\s+", text, flags=re.I)
-             if p.strip()]
-    if len(parts) < 2:
+    everyone = {_name_key(c.get("name", "")): (c, w) for w, there in [
+        *((r, r["creatures"]) for r in state["rooms"]),
+        ("village", state.get("village", [])), ("den", state.get("den", []))]
+        for c in there}
+    if _name_key(phrase) in everyone:
         return None
-    out, seen = [], set()
+    # A place at the end is for all of them: 'cats and dogs in the pond'.
+    place = re.search(r"\s(?:in|from)\s.*$", parts[-1], re.I)
+    stages, found, unknown = _load_describing_words()[1], [], []
     for part in parts:
-        try:
-            cat, loc = _resolve_creature(state, part)
-        except (_Ambiguous, _DidYouMean):
-            return None            # a vague part means this isn't a plain list
-        if not cat:
-            return None
-        cid = cat.get("id")
-        if cid in seen:
+        if _name_key(part) in everyone and not {part.lower()} <= _colour_words():
+            cat, where = everyone[_name_key(part)]
+            found.append({"label": cat["name"], "pairs": [(cat, where)],
+                          "rooms": [where] if isinstance(where, dict) else [],
+                          "refill_meters": False, "one": True})
             continue
-        seen.add(cid)
-        out.append((cat, loc))
-    return out if len(out) >= 2 else None
+        if place and not re.search(r"\s(?:in|from)\s", part, re.I):
+            part += place.group(0)
+        kind = re.split(r"\s(?:in|from)\s", part, flags=re.I)[0].split()[-1].lower()
+        if (_resolve_species(kind) or kind in _load_everyone_words()
+                or kind in stages and kind.endswith("s")):
+            group = _resolve_collective(state, "all " + _strip_lead(
+                part, ("all", "the", "every")), include_village=include_village)
+            if group and not group.get("error"):
+                found.append(group)
+                continue
+        unknown.append(part)
+    if unknown:
+        # Only when somebody WAS named: 'grey and white cats' is one group.
+        if not any(g.get("one") for g in found) or any(
+                _resolve_creature(state, u)[0] for u in unknown):
+            return None
+        return {"error": _say(
+            "group_name_unknown", "I don't know who {who} is, so I haven't done "
+            "anything yet. Say it again with the right name, or without them.",
+            who=_join_readable(unknown))}
+    pairs = {id(c): (c, w) for g in found for c, w in g["pairs"]}
+    rooms = {r["id"]: r for g in found for r in g["rooms"]}
+    return {"label": _join_readable([g["label"] for g in found]),
+            "named": all(g.get("one") for g in found),
+            "pairs": list(pairs.values()), "rooms": list(rooms.values()),
+            "refill_meters": any(g["refill_meters"] for g in found)}
 
 
 def _family_of(state, phrase):
@@ -761,19 +763,9 @@ def _resolve_collective(state, phrase, *, include_village=False):
     family = _family_of(state, phrase)
     if family is not None:
         return family
-    # A plain list of names IS a group -- 'Piper and Spricket'. First, before
-    # anything can raise an ambiguity about the phrase as a whole.
-    _named = _explicit_creature_list(state, phrase)
-    if _named is not None:
-        return {
-            "label": _join_readable([c.get("name", "someone")
-                                     for c, _loc in _named]),
-            "pairs": _named,
-            "rooms": [loc for _c, loc in _named if isinstance(loc, dict)],
-            # Named individuals, not a sweep of a room -- topping up the room's
-            # meters isn't what "pet Piper and Spricket" asks for.
-            "refill_meters": False,
-        }
+    several = _several_kinds(state, phrase, include_village)
+    if several is not None:
+        return several
 
     # A creature's OWN NAME beats a species word. This is the documented
     # precedence (room name > place > creature > kind word) and the group path
@@ -816,22 +808,13 @@ def _resolve_collective(state, phrase, *, include_village=False):
     if _load_view_words().get(_bare_exp) == "expecting":
         parent_ids = set()
         for rec in state.get("expecting", []) or []:
-            for pid in rec.get("parent_ids", []) or []:
-                if pid:
-                    parent_ids.add(pid)
-        pairs = []
-        rooms_touched = []
-        for r in state.get("rooms", []):
-            hit = False
-            for c in r.get("creatures", []):
-                if c.get("id") in parent_ids:
-                    pairs.append((c, r))
-                    hit = True
-            if hit:
-                rooms_touched.append(r)
-        for c in state.get("village", []):
-            if c.get("id") in parent_ids:
-                pairs.append((c, "village"))
+            for baby in rec.get("babies") or []:    # who it is, is on each baby
+                parent_ids.update(baby.get("parent_ids") or [])
+        pairs = [(c, r) for r in state.get("rooms", [])
+                 for c in r.get("creatures", []) if c.get("id") in parent_ids]
+        rooms_touched = list({r["id"]: r for _c, r in pairs}.values())
+        pairs += [(c, "village") for c in state.get("village", [])
+                  if c.get("id") in parent_ids]
         return {"label": "the expecting pairs",
                 "pairs": pairs,
                 "rooms": rooms_touched,
@@ -914,6 +897,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
     # A leading count caps how many the group covers ('3 cats from the
     # village' moves at most three). Meter refills stay off for a counted
     # group (it's a targeted subset, not a whole room).
+    everyone = pairs
     if limit is not None:
         pairs = pairs[:limit]
 
@@ -928,6 +912,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
         label = f"{limit} of the {base}" if base else f"{limit} creatures"
 
     return {"label": label, "pairs": pairs, "rooms": list(src_rooms),
+            "limit": limit, "everyone": everyone,
             "refill_meters": not filters and limit is None}
 
 
@@ -1028,8 +1013,12 @@ def _near_rooms(state, phrase):
         if rooms:
             return list(dict.fromkeys(rooms))[:3]
 
-    matched = difflib.get_close_matches(
-        p, [n.lower() for n in names], n=3, cutoff=0.5)
+    # Without the word they all share: 'living room' is as near to 'server room'
+    # as to anything, by the 'room' of it.
+    bare = lambda n: re.sub(r"\s+room\b", "", n.lower()) or n.lower()
+    matched = [n.lower() for m in difflib.get_close_matches(
+        bare(p), [bare(n) for n in names], n=3, cutoff=0.5)
+        for n in names if bare(n) == m]
     # Keep difflib's ORDER -- it ranks by closeness, and rebuilding the list by
     # walking `names` threw that away and handed back park order instead.
     # 'Indoor 1' answered "did you mean Indoor 2, Outdoor 3, and Indoor 8?",
@@ -1062,6 +1051,11 @@ def _did_you_mean_room(state, phrase):
                 token=p, options=", ".join(names))
 
 
+# Said about somebody, and never part of a name.
+_NOBODY_BY_NAME = ("it", "me", "him", "her", "them", "us", "he", "she", "they",
+                   "we", "you", "i")
+
+
 def _resolve_creature(state, name):
     """Return (cat, location) where location is the room dict or the string
     'village'; (None, None) if not found. Exact name match first, then a
@@ -1071,32 +1065,16 @@ def _resolve_creature(state, name):
     if not name:
         return None, None
     key = name.strip().lower()
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            if c.get("name", "").lower() == key:
-                return c, room
-    for c in state.get("village", []):
-        if c.get("name", "").lower() == key:
-            return c, "village"
-    for c in state.get("den", []):
-        if c.get("name", "").lower() == key:
-            return c, "den"
+    everyone = [((c, w), c.get("name", "")) for w, there in [
+        *((r, r.get("creatures", [])) for r in state.get("rooms", [])),
+        ("village", state.get("village", [])), ("den", state.get("den", []))]
+        for c in there]
+    exact = next((at for at, n in everyone if n.lower() == key), None)
+    if exact:
+        return exact
     # Substring fallback: a creature name buried in a longer PHRASE -- as a
     # whole word, not as letters inside a longer one. See _name_in_phrase.
-    cands = []
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            cn = c.get("name", "")
-            if _name_in_phrase(cn, key):
-                cands.append(((c, room), cn))
-    for c in state.get("village", []):
-        cn = c.get("name", "")
-        if _name_in_phrase(cn, key):
-            cands.append(((c, "village"), cn))
-    for c in state.get("den", []):
-        cn = c.get("name", "")
-        if _name_in_phrase(cn, key):
-            cands.append(((c, "den"), cn))
+    cands = [(at, n) for at, n in everyone if _name_in_phrase(n, key)]
     if cands:
         survivors = _disambiguate(cands)
         if len(survivors) == 1:
@@ -1106,15 +1084,12 @@ def _resolve_creature(state, name):
         raise _Ambiguous("creature", [n for _, n in survivors])
     # The typed word is a PARTIAL of one or more creature names ('wis' ->
     # Wisker / Wisp). One resolves; two or more ask which one.
-    everyone = []
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            everyone.append(((c, room), c.get("name", "")))
-    for c in state.get("village", []):
-        everyone.append(((c, "village"), c.get("name", "")))
-    partial = _partial_matches(everyone, key)
+    # Never by letters in the middle: 'it' is in Kit, and 'pet him' petted
+    # Chimer. Those are asked about instead.
+    partial = [] if key in _NOBODY_BY_NAME else _partial_matches(everyone, key)
     if len(partial) == 1:
-        return partial[0][0]
+        return (partial[0][0] if partial[0][1].lower().startswith(key)
+                else (None, None))
     if len(partial) >= 2:
         names = [n for _, n in partial]
         if len(names) > PARTIAL_MATCH_CAP:
@@ -1283,7 +1258,7 @@ def _near_meters(state, phrase):
         return []
     near = [w for w in vocab if len(p) >= 3 and (p in w or w in p)]
     if not near:
-        near = difflib.get_close_matches(p, list(vocab), n=3, cutoff=0.7)
+        near = difflib.get_close_matches(p, list(vocab), n=3, cutoff=0.75)
     near = list(dict.fromkeys(near))
     # NEVER suggest back the exact word they typed. 'look food' used to answer
     # "I couldn't find a meter called 'food'. Did you mean food?" -- food IS a
@@ -1413,7 +1388,14 @@ def _slot_resolve(state, kind, text, who=""):
         # the park.
         return _resolve_all_rooms_meter(state, p) or None
     if kind == "group":
-        return _resolve_collective(state, p, include_village=True)
+        group = _resolve_collective(state, p, include_village=True)
+        if group and group.get("limit"):
+            # '2 cats' is two of the ones here with you, before anybody else.
+            here = _here_from_state(state, who)
+            group["pairs"] = sorted(group["everyone"], key=lambda at: (
+                at[1].get("id") if isinstance(at[1], dict) else at[1]
+            ) != here)[:group["limit"]]
+        return group
     if kind == "creature":
         cat, where = _resolve_creature(state, p)
         # (creature, where) or nothing. Handing back a half-pair would make

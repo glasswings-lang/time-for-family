@@ -137,7 +137,6 @@ DEFAULT_SETTINGS = {
     # (parents irrelevant to color). Default 0.05 = ~5% per color slot.
     "color_mutation_chance": 0.05,
     # Care
-    "low_meter_threshold": 0.5,        # 0–1, meter drop below this fires the warning sound
     # Legacy time-scale knob. Pre-redesign, this controlled how fast
     # creatures aged by mapping real seconds to "game days." The
     # redesign drops the game-days abstraction in favor of pure real
@@ -205,7 +204,6 @@ DEFAULT_SETTINGS = {
     # a path this game invented could be anywhere.
     "backup_folder": "",
     "ambient_interval_seconds": 1200,
-    "ambient_quiet_seconds": 300,
     # Sound cues on or off. Lived only in the old window's Tools menu, so
     # when that went there was no way to quiet the park at all -- while the
     # console kept right on playing them.
@@ -584,20 +582,12 @@ def _markov_name_from_corpus(corpus, min_len=3, max_len=12, max_tries=12):
 
 def taken_names(state):
     """Every name already in use in this park -- everyone living, plus those
-    remembered after heading off to the wild, so a newborn never arrives
-    wearing a name the household already knows."""
-    names = set()
-    try:
-        for c in all_creatures(state):
-            n = str(c.get("name", "")).strip().lower()
-            if n:
-                names.add(n)
-        for r in state.get("remembered", []):
-            n = str(r.get("name", "")).strip().lower()
-            if n:
-                names.add(n)
-    except Exception:
-        pass
+    remembered after heading off to the wild and those on the way, so a newborn
+    never arrives wearing a name the household already knows."""
+    known = list(all_creatures(state)) + state.get("remembered", [])
+    for rec in state.get("expecting") or []:
+        known += rec.get("babies") or []
+    names = {str(c.get("name") or "").strip().lower() for c in known} - {""}
     return names
 
 
@@ -751,7 +741,7 @@ def random_description(species_id="cat", colors=None):
             color_kwargs["color3"] = colors[-1]
     try:
         out = _accept_any_placeholder_brackets(template).format(**color_kwargs)
-    except (KeyError, IndexError):
+    except (KeyError, IndexError, ValueError, AttributeError):
         # Template uses placeholders we don't pass — fall back to
         # raw template rather than crash. Modder typo guard.
         return template
@@ -955,7 +945,7 @@ def _fill_name(template, cat_name):
     text = _accept_any_placeholder_brackets(str(template))
     try:
         return text.format(name=cat_name)
-    except (KeyError, IndexError):
+    except (KeyError, IndexError, ValueError, AttributeError):
         return text
 
 
@@ -1222,16 +1212,22 @@ def tidy_pool_line(line):
     return s
 
 
+def _lines_in(path):
+    """A word file's lines, however it was saved: a file saved the old Windows
+    way, with one accent in it, stopped the game starting."""
+    try:
+        return path.read_text(encoding="utf-8-sig").splitlines()
+    except UnicodeDecodeError:
+        return path.read_text(encoding="cp1252", errors="replace").splitlines()
+
+
 def _read_lines(path, defaults):
     if not path.exists():
         return list(defaults)
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            lines = [
-                tidy_pool_line(line) for line in f
-                if line.strip() and not line.strip().startswith("#")
-            ]
-            lines = [ln for ln in lines if ln]
+        lines = [tidy_pool_line(line) for line in _lines_in(path)
+                 if line.strip() and not line.strip().startswith("#")]
+        lines = [ln for ln in lines if ln]
     except OSError:
         return list(defaults)
     return lines if lines else list(defaults)
@@ -1257,27 +1253,26 @@ def _read_named_lines(path, defaults_pairs):
         return list(fallback)
     try:
         result = []
-        with open(path, "r", encoding="utf-8") as f:
-            for raw in f:
-                line = raw.strip()
-                if not line or line.startswith("#"):
-                    continue
-                # name | description | what you can put on/in it
-                #
-                # The third field is OPTIONAL and new (2026-09-01). A
-                # two-field line -- which is every line anybody has written so
-                # far -- parses exactly as it always did and affords nothing.
-                # `partition` would have folded a third field into the
-                # description, so this splits properly and takes the first two.
-                parts = [p.strip() for p in line.split("|")]
-                name = parts[0]
-                desc = parts[1] if len(parts) > 1 else ""
-                affords = parse_affordances(parts[2] if len(parts) > 2 else "")
-                if name:
-                    entry = {"name": name, "description": desc}
-                    if affords:
-                        entry["affords"] = affords
-                    result.append(entry)
+        for raw in _lines_in(path):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            # name | description | what you can put on/in it
+            #
+            # The third field is OPTIONAL and new (2026-09-01). A
+            # two-field line -- which is every line anybody has written so
+            # far -- parses exactly as it always did and affords nothing.
+            # `partition` would have folded a third field into the
+            # description, so this splits properly and takes the first two.
+            parts = [p.strip() for p in line.split("|")]
+            name = parts[0]
+            desc = parts[1] if len(parts) > 1 else ""
+            affords = parse_affordances(parts[2] if len(parts) > 2 else "")
+            if name:
+                entry = {"name": name, "description": desc}
+                if affords:
+                    entry["affords"] = affords
+                result.append(entry)
     except OSError:
         return list(fallback)
     return result if result else list(fallback)
@@ -2047,60 +2042,11 @@ def are_related(a, b):
     return False
 
 
-def seed_village_pair(state, species_id):
-    """Drop a single female + male pair of `species_id` into the village.
-
-    Used by SpeciesDialog when the player picks a species to bring home,
-    creates a new one, or auto-fires from the first-launch picker.
-    Without this, the species exists as a spec but has no living
-    creatures anywhere, so the player can't actually play with it.
-    Each villager gets a random age within the species' starter
-    range so they don't all hit life-stage transitions at the same
-    instant.
-
-    Returns True if the pair was added, False if `species_id` isn't a
-    known species (caller probably hit a save error and we shouldn't
-    quietly succeed).
-    """
-    species_spec = SPECIES_DATA.get(species_id, {}).get("spec")
-    if not species_spec:
-        return False
-    # Mods → Add Species drops a baby pair into the village, matching the
-    # new-game seed behavior (see new_state). Player adopts, waits for them
-    # to mature (breeding_age_seconds, in real time), then breeds. The
-    # asymmetry where mid-game additions used to spawn as breeding-ready
-    # adults was a usability quirk, not a design intent.
-    breeding_age = float(species_spec.get("breeding_age_seconds", 0) or 0)
-    pace = lifecycle_pace()
-    village = state.setdefault("village", [])
-    now = time.time()
-    for sex in ("F", "M"):
-        # Spawn as truly newborn — they grow up in real time per the
-        # species' breeding_age_seconds (scaled by lifecycle_pace), and
-        # `mature_at` below is the authoritative grow-up time. The
-        # previous random.uniform(0, 3600) age range overshot maturity
-        # for fast-cycle species (mouse breeding_age_seconds = 600 meant
-        # most "babies" arrived already past maturity) and was a tiny
-        # fraction of life for slow species — inconsistent and at odds
-        # with the babies-only watch-them-grow intent.
-        villager = new_creature(species_id, sex, age_seconds=0.0,
-                                avoid=taken_names(state))
-        # Village creatures aren't half of any pair — they're free to be
-        # adopted independently and re-paired in whichever room they end
-        # up in.
-        villager["pair_id"] = None
-        villager["moved_to_village_at"] = now
-        if breeding_age > 0:
-            villager["mature_at"] = now + breeding_age * pace
-        village.append(villager)
-    return True
-
-
 def seed_room_pair(state, species_id, room, sexes=("F", "M")):
     """Welcome a fresh pair of `species_id` straight into `room` — the
     space-first adoption path (adopt now requires a prepared room instead
     of dropping arrivals into the village). Same newborn pair as
-    `seed_village_pair`, just placed in a room the player built and cleared
+    a pair, just placed in a room the player built and cleared
     for them. Caller must have already checked the room allows the species
     and has at least two free slots. Returns the two new creatures, or None
     if `species_id` is unknown."""
@@ -2298,7 +2244,7 @@ def new_state():
         "village_name": "Village",
         # The "den" is the temporary nursery. When a village pair has a
         # litter, the whole family slips off to the den to raise it, then
-        # comes home once the young are grown (see auto_breed_village /
+        # comes home once the young are grown (see
         # den_homecoming_pass). Keeps breeding OUT of the sanctuary so
         # the village never becomes a fertile pool again. Renameable
         # display name; "den" stays as the internal id.
@@ -2607,7 +2553,7 @@ def affection_need(species_id):
         "full_word": format_announcement("need_affection_full"),
         "low_word": format_announcement("need_affection_low"),
         "empty_word": format_announcement("need_affection_empty"),
-        "decay_seconds": max(1, int(SETTINGS.get("affection_decay_seconds",
+        "decay_seconds": max(0, int(SETTINGS.get("affection_decay_seconds",
                                                  21600))),
     }
 
@@ -3265,27 +3211,111 @@ def reconcile_room_meters(room):
 def _keep_unreadable_save(path):
     """Copy a save we could not PARSE somewhere safe, and hand back its name.
 
-    Best-effort, and deliberately shaped like `_backup_before_reset`: a copy
-    that fails must never stop the park opening, so a copy problem costs the
-    copy, not the park. Stamped with the time, because a park that fails to
-    load once usually fails again and a fixed name would overwrite the first
-    copy -- and the FIRST one is the park worth having back.
+    Stamped with the time, because a park that fails to load once usually
+    fails again and a fixed name would overwrite the first copy -- and the
+    FIRST one is the park worth having back. If it can't be copied, the park
+    isn't opened: opening one means saving over the only one there is.
     """
-    try:
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        dst = path.with_name("%s.unreadable-%s.bak" % (path.name, stamp))
-        shutil.copy2(str(path), str(dst))
-        return dst.name
-    except OSError:
-        return ""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    dst = path.with_name("%s.unreadable-%s.bak" % (path.name, stamp))
+    copy_whole(path, dst)
+    return dst.name
+
+
+def copy_whole(src, dst):
+    """Copy a park so that `dst` is all of it or isn't there: written beside,
+    put on the disk, then swapped in."""
+    part = Path(str(dst) + ".part")
+    shutil.copy2(str(src), str(part))
+    with open(part, "r+b") as f:
+        os.fsync(f.fileno())
+    os.replace(part, dst)
+
+
+def _read_park(path):
+    """The park in this file. ValueError when what's there isn't a park.
+
+    A file that can't be opened RIGHT NOW -- a virus checker, a backup, or
+    Dropbox has hold of it -- is not a damaged one. It's tried again for a
+    moment, and then the turn fails and the park is left alone. It used to
+    count as damaged: the park opened empty, with no copy and no word, and the
+    next save wrote that over a perfectly good one.
+    """
+    for wait in (0.1, 0.3, 0.6, 1.0, 0):
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except OSError:
+            if not wait:
+                raise
+            time.sleep(wait)
+    if not isinstance(state, dict):
+        raise ValueError("not a park")
+    return state
+
+
+AUTO_MARK = ".auto-"
+
+
+def backup_places(save_path):
+    """Every folder a copy of this park might be in, park's own folder first.
+
+    Two, because a keeper who points the copies at another drive must not
+    then find that `backups` has stopped seeing the older ones sitting beside
+    the park -- a list that quietly drops half of what exists is worse than
+    no list, and this whole feature was written because somebody could not
+    tell what they had.
+    """
+    src = Path(save_path)
+    places = [src.parent]
+    chosen = str(SETTINGS.get("backup_folder", "") or "").strip()
+    if chosen:
+        try:
+            other = Path(chosen).expanduser()
+            if other.resolve() != src.parent.resolve():
+                places.append(other)
+        except (OSError, ValueError):
+            pass
+    return places
+
+
+def copies_of(save_path, mark="."):
+    """The copies of this park, newest first; only the ones the park made on a
+    schedule when `mark` is AUTO_MARK.
+
+    Kept separate from every other copy on purpose. `reset`, `restore` and an
+    unreadable save each leave a copy behind because something happened; those
+    are evidence and are never pruned. Only the ones the clock made are the
+    clock's to tidy away.
+    """
+    found = []
+    for place in backup_places(save_path):
+        try:
+            found += [p for p in place.iterdir()
+                      if p.name.startswith(Path(save_path).name + mark)
+                      and p.suffix == ".bak"]
+        except OSError:
+            continue
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def _newest_copy(save_path):
+    """The newest scheduled copy that can be read, or None."""
+    for path in copies_of(save_path, AUTO_MARK):
+        try:
+            state = _read_park(path)
+        except (OSError, ValueError):
+            continue
+        state["_copy_from"] = time.strftime(
+            "%d %B, %H:%M", time.localtime(path.stat().st_mtime))
+        return state
 
 
 def load_state():
     if STATE_FILE.exists():
         try:
-            with open(STATE_FILE, "r", encoding="utf-8") as f:
-                state = json.load(f)
-        except (OSError, json.JSONDecodeError):
+            state = _read_park(STATE_FILE)
+        except ValueError:
             # A park we cannot READ is not a park to throw away. This used to
             # fall straight through to new_state(), and the next save -- the
             # hosted heartbeat's, five seconds later -- wrote that empty park
@@ -3296,13 +3326,18 @@ def load_state():
             # copy first; its docstring says why, and it applies with more
             # force here, because reset at least ASKS. Keep the bytes, then
             # carry on: a corrupt file must not brick the park either.
+            #
+            # And carry on from the newest copy that CAN be read. Until 28 Dec
+            # 2026 a park blanked by a power cut opened empty with a good copy
+            # sitting beside it, and in two days the empty park's own copies
+            # had pushed the good ones out.
+            #
+            # Carried on the state so a caller can SAY it happened rather
+            # than leaving the player to notice by themselves.
+            # dev/unreadable_save_smoke.py holds all of this.
             kept = _keep_unreadable_save(STATE_FILE)
-            state = new_state()
-            if kept:
-                # Carried on the state so a caller can SAY it happened rather
-                # than leaving the player to notice an empty park by
-                # themselves. dev/unreadable_save_smoke.py holds all of this.
-                state["_unreadable_backup"] = kept
+            state = _newest_copy(STATE_FILE) or new_state()
+            state["_unreadable_backup"] = kept
     else:
         state = new_state()
     state.setdefault("village", [])
@@ -3493,25 +3528,9 @@ def load_state():
     for cat in state.get("village", []):
         _migrate_age(cat)
         _migrate_colors(cat)
-    # Repair villagers whose age was frozen at 0 during an offline
-    # catch-up birth. The catch-up loop used to set moved_to_village_at
-    # to the simulated birth moment (potentially well in the past) while
-    # baby_to_cat hard-coded age_seconds = 0 — so a baby born 30 minutes
-    # into an away window showed "Age 0 / In village for 30m" forever
-    # after. baby_to_cat is fixed prospectively, but creatures already
-    # carrying the bad data need a one-shot snap. Anyone in the village
-    # who's been there longer than their recorded age gets their age
-    # snapped up to match the time they've been in the village — the
-    # only way to land in that state is the catch-up bug.
-    now = time.time()
-    for cat in state.get("village", []):
-        moved_at = cat.get("moved_to_village_at")
-        if not moved_at:
-            continue
-        in_village = max(0.0, now - float(moved_at))
-        if cat_age_seconds(cat) < in_village:
-            cat["age_seconds"] = in_village
-            cat.pop("age_days", None)
+    # (An old repair for villagers whose age had stuck at 0 used to run here.
+    # Written before life ran slower than the clock, it ran on every load and
+    # aged everybody in the village four times too fast. Gone 28 Dec 2026.)
     # Migrate any pre-redesign basket records into expecting records
     # with due_at = now. The next process_expecting tick (which runs
     # immediately during apply_elapsed_time) places the babies as real
@@ -3696,6 +3715,40 @@ def room_meter_load(room, meter_key, counts=None):
     return draw / max(1, capacity)
 
 
+def hold_still(state, now):
+    """The park is paused: everything that happens AT a time -- growing up, a
+    litter due, being rested, an elder's next thing -- moves along with now, so
+    it's exactly as far off as when the pause began. Only the clock's own tick
+    used to be held, and a den's young left for the wild the moment you came
+    back."""
+    gap = max(0.0, now - state.get("last_tick", now))
+    for thing in list(all_creatures(state)) + (state.get("expecting") or []):
+        for key in ("mature_at", "dependent_until", "last_produced_at", "due_at"):
+            if thing.get(key):
+                thing[key] += gap
+    rested = state.get("last_breed_per_pair") or {}
+    for pid in rested:
+        rested[pid] += gap
+    state["last_tick"] = now
+
+
+def drain_meters(state, seconds):
+    """Food goes down, water goes cloudy: `seconds` of living in every room.
+
+    One copy, for both clocks. Each meter has its own decay rate (per-meter
+    override falls back to global full_decay_seconds when not set), scaled by
+    what is actually living in the room -- see room_meter_load.
+    """
+    for room in state.get("rooms", []):
+        type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {})
+        meter_lookup = {m["key"]: m for m in type_spec.get("meters", [])}
+        counts = room_species_counts(room)
+        for meter, level in room.get("meters", {}).items():
+            room["meters"][meter] = max(0.0, level - (
+                seconds / meter_decay_seconds_for(meter_lookup.get(meter, {}))
+                * room_meter_load(room, meter, counts)))
+
+
 def apply_elapsed_time(state):
     now = time.time()
     if state.get("time_paused"):
@@ -3704,7 +3757,7 @@ def apply_elapsed_time(state):
         # resume. Same shape as tick_world's own delta<=0 early return;
         # this is the second of the two clocks (see decay_creature_needs)
         # and it has to agree with the first, not almost agree.
-        state["last_tick"] = now
+        hold_still(state, now)
         state["_offline_elapsed"] = 0.0
         return
     elapsed = max(0.0, now - state.get("last_tick", now))
@@ -3718,18 +3771,6 @@ def apply_elapsed_time(state):
     # gets applied on the next launch instead of being silently lost.
     # Each pass is wrapped in try/except below for the same reason — one
     # bad pass shouldn't poison the others.
-    for room in state["rooms"]:
-        type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {})
-        meter_lookup = {m["key"]: m for m in type_spec.get("meters", [])}
-        counts = room_species_counts(room)
-        for meter in list(room["meters"].keys()):
-            # Each meter has its own decay rate (per-meter override falls
-            # back to global full_decay_seconds when not set), scaled by what
-            # is actually living in the room -- see room_meter_load.
-            meter_decay = (elapsed
-                           / meter_decay_seconds_for(meter_lookup.get(meter, {}))
-                           * room_meter_load(room, meter, counts))
-            room["meters"][meter] = max(0.0, room["meters"][meter] - meter_decay)
     # Everything a species needs looking after, PETTING INCLUDED. Affection
     # used to drain in a loop of its own right here, with a hand-written mirror
     # of that loop in the server's tick_world. It is a need now like any other,
@@ -3791,7 +3832,11 @@ def apply_elapsed_time(state):
     # Auto-breeding catch-up runs after pair formation so any newly
     # formed pair gets a chance to breed during the same offline
     # window. No-op when AUTO_BREEDING is off — matches live behaviour.
+    # The rooms are used up as it goes, an hour at a time: drained for the
+    # whole absence first, every hour of it saw empty bowls and nobody bred.
+    state["_drained"] = 0.0
     _safe("_offline_breeding", auto_breed_offline_catchup, state, elapsed)
+    drain_meters(state, elapsed - state.pop("_drained"))
     # Settle a batch of anyone still nesting from an oversized `breed`. Here as
     # well as in the server's heartbeat so a SOLO park -- which has no
     # heartbeat at all -- still delivers them, a batch per turn, instead of
@@ -4010,59 +4055,40 @@ def move_creature_to_room(state, source_room_id, dest_room_id, cat_id):
     `"dest_full"`, `"is_dependent"`. Callers use the reason to choose
     the right message.
     """
-    if source_room_id == dest_room_id:
-        return None, "no_dest"
-    # find_room raises StopIteration on miss (it uses next() over a
-    # generator) — guard both lookups so a stale/invalid id from a
-    # background tick doesn't crash the whole tick.
-    try:
-        source = find_room(state, source_room_id)
-    except StopIteration:
-        return None, "no_source"
-    try:
-        dest = find_room(state, dest_room_id)
-    except StopIteration:
-        return None, "no_dest"
+    source, dest = find_room(state, source_room_id), find_room(state, dest_room_id)
     if source is None:
         return None, "no_source"
-    if dest is None:
+    if dest is None or dest is source:
         return None, "no_dest"
     cat = next((c for c in source["creatures"] if c["id"] == cat_id), None)
-    if cat is None:
-        return None, "not_found"
-    # Refuse moving a dependent baby alone — the mother stays in the
-    # source room and we don't want to split them. The caller should
-    # redirect the user to move the mother instead. If the mother
-    # isn't in the source room (e.g., a birth-time spillover landed
-    # the baby in a different room from mom), the tether is moot for
-    # move purposes and the move is allowed.
-    dep_on = cat.get("dependent_on")
-    if dep_on:
-        mother_in_source = any(
-            c.get("id") == dep_on for c in source["creatures"]
-        )
-        if mother_in_source:
-            return None, "is_dependent"
-    # Find any dependents of this cat in the source room. They move
-    # with the cat as a group. (Dependents in other rooms are out of
-    # scope for this move — the move logic operates on what's in
-    # source.)
-    dependents = [
-        c for c in source["creatures"]
-        if c.get("dependent_on") == cat_id
-    ]
-    group_size = 1 + len(dependents)
-    if len(dest["creatures"]) + group_size > dest["slot_count"]:
+    return relocate(state, cat, source, dest) if cat else (None, "not_found")
+
+
+def relocate(state, cat, where, dest):
+    """Move `cat` out of `where` (a room, "village" or "den") into `dest` (a
+    room or "village"), with any babies still nursing from them. (cat, None),
+    or (None, why not). The one way anybody moves: with four, a mother brought
+    out of the village left her baby behind."""
+    there = where["creatures"] if isinstance(where, dict) else state.get(where, [])
+    if cat.get("dependent_on") in {c["id"] for c in there}:
+        return None, "is_dependent"
+    going = [cat] + [c for c in there if c.get("dependent_on") == cat["id"]]
+    into = (dest["creatures"] if isinstance(dest, dict)
+            else state.setdefault("village", []))
+    if isinstance(dest, dict) and len(into) + len(going) > dest["slot_count"]:
         return None, "dest_full"
-    # Pop the cat + dependents from source, append to dest. Order
-    # preserved so the cat itself remains the "primary" return.
-    source["creatures"] = [
-        c for c in source["creatures"]
-        if c["id"] != cat_id and c.get("dependent_on") != cat_id
-    ]
-    dest["creatures"].append(cat)
-    for dep in dependents:
-        dest["creatures"].append(dep)
+    ids = {c["id"] for c in going}
+    (where if isinstance(where, dict) else state)[
+        "creatures" if isinstance(where, dict) else where] = [
+            c for c in there if c["id"] not in ids]
+    for c in going:
+        if where == "den":              # kept: the homecoming pass is done with it
+            for k in ("litter_id", "den_role", "in_den_since", "ready_since",
+                      "den_announced", "dependent_on", "dependent_until"):
+                c.pop(k, None)
+        if dest == "village":
+            c["moved_to_village_at"] = time.time()
+        into.append(c)
     return cat, None
 
 
@@ -4166,37 +4192,11 @@ def move_creature_to_village(state, room_id, cat_id):
     Returns `(moved_creature, reason)` where reason is None on success
     or `"no_source"` / `"not_found"` / `"is_dependent"`.
     """
-    try:
-        room = find_room(state, room_id)
-    except StopIteration:
-        return None, "no_source"
+    room = find_room(state, room_id)
     if room is None:
         return None, "no_source"
     cat = next((c for c in room["creatures"] if c["id"] == cat_id), None)
-    if cat is None:
-        return None, "not_found"
-    dep_on = cat.get("dependent_on")
-    if dep_on:
-        mother_in_source = any(
-            c.get("id") == dep_on for c in room["creatures"]
-        )
-        if mother_in_source:
-            return None, "is_dependent"
-    dependents = [
-        c for c in room["creatures"]
-        if c.get("dependent_on") == cat_id
-    ]
-    room["creatures"] = [
-        c for c in room["creatures"]
-        if c["id"] != cat_id and c.get("dependent_on") != cat_id
-    ]
-    now = time.time()
-    cat["moved_to_village_at"] = now
-    state.setdefault("village", []).append(cat)
-    for dep in dependents:
-        dep["moved_to_village_at"] = now
-        state.setdefault("village", []).append(dep)
-    return cat, None
+    return relocate(state, cat, room, "village") if cat else (None, "not_found")
 
 
 def eligible_pairs(state, room_id):
@@ -4283,8 +4283,10 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
     # whole room's readiness for each one. Only narrow when the target really
     # is eligible, so a stale target still falls through to the room-level
     # diagnosis ('all_young' / 'still_bonding' / ...) exactly as before.
-    if target_pair is not None and target_pair in pairs:
-        pairs = [target_pair]
+    # Asked for one that no longer applies, it's that one that doesn't breed --
+    # somebody else in the room used to be given the litter instead.
+    if target_pair is not None:
+        pairs = [target_pair] if target_pair in pairs else []
     if not pairs:
         # Distinguish "no M+F pair structure exists" from "pairs exist but
         # at least one half is too young / too old", so the announcement
@@ -4360,7 +4362,7 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
             ready.append(pid)
     if not ready:
         return ("all_resting", None)
-    if min(room["meters"].values()) < SETTINGS["breed_min_care"]:
+    if min(room["meters"].values(), default=1.0) < SETTINGS["breed_min_care"]:
         return ("low_care", None)
 
     # Pick the pair first so we can scale success by their affection.
@@ -4553,7 +4555,7 @@ def attempt_breed_all(state, room_id, now=None, limit=None):
             ready.append(pid)
     if not ready:
         return ([], "all_resting", 0)
-    if min(room["meters"].values()) < SETTINGS["breed_min_care"]:
+    if min(room["meters"].values(), default=1.0) < SETTINGS["breed_min_care"]:
         return ([], "low_care", 0)
     # More than one command's worth? Settle the first `limit` and let the rest
     # nest. They keep their place in the queue, so nobody is skipped.
@@ -4620,20 +4622,6 @@ def deliver_nesting(state, now=None, limit=None):
 def nesting_count(state):
     """How many pairs are still waiting to be settled, across the whole park."""
     return len(state.get("nesting") or [])
-
-
-def auto_breed_village(state):
-    """The village is a pure sanctuary now: NOTHING breeds here.
-
-    It's a permanent home for those who can't return to the wild (disability)
-    or old ones who'd rather stay -- not a fertile pool and not a nursery. All
-    breeding happens in ROOMS (a bonded pair a player set up); the den catches
-    only the ROOM litters that have no space (see process_expecting). So this
-    is a no-op, kept as a stable seam for the callers that still invoke it
-    (offline catch-up, the GUI tick, the server heartbeat) -- they get an empty
-    list and simply have no village births to announce.
-    """
-    return []
 
 
 def den_homecoming_pass(state, now=None):
@@ -4732,57 +4720,54 @@ def auto_breed_offline_catchup(state, elapsed_seconds):
     if not any_auto_breeding(state) or elapsed_seconds <= 0:
         return [], []
     interval = max(60, int(SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
-    n_intervals = min(168, int(elapsed_seconds // interval))
+    # What's left over is kept, in the same place the server keeps it. Thrown
+    # away, a park looked in on every half hour never bred at all.
+    banked = state.get("_hb_breed_acc", 0.0)
+    n_intervals = min(168, int((elapsed_seconds + banked) // interval))
+    state["_hb_breed_acc"] = (elapsed_seconds + banked) % interval
     if n_intervals <= 0:
         return [], []
     room_births = []
-    village_births = []
     # Track conceptions that started during this catchup window. We
     # filter them down at the end to only those still pending (i.e.,
     # gestation didn't complete during the window) — those need the
     # "started expecting" announcement on relaunch. Conceptions that
     # both started and matured within the window become births and
     # get the birth announcement instead.
-    conceptions_during_catchup = []  # list of (room_name, record)
+    conceptions_during_catchup = []  # list of (room, record)
     # Walk the away window in `interval`-sized steps with a simulated
     # clock. attempt_breed and process_expecting both accept `now=` so
     # gestation timing lines up with when the conception "happened" —
     # a pair that conceives in iteration 0 with a gestation shorter
     # than the window will give birth in a later iteration, not stay
     # pending until live play resumes.
-    sim_now = time.time() - elapsed_seconds
+    sim_now = time.time() - elapsed_seconds - banked
     for _ in range(n_intervals):
         sim_now += interval
+        lived = interval - banked
+        banked = 0.0
+        drain_meters(state, lived)
+        state["_drained"] = state.get("_drained", 0.0) + lived
         for room in state["rooms"]:
             if not room_auto_breeding(state, room):
                 continue
             status, payload = attempt_breed(state, room["id"], now=sim_now)
             if status == "conceived" and payload is not None:
-                conceptions_during_catchup.append((room["name"], payload))
-        # The village isn't a room and has no switch of its own, so it follows
-        # the park. Without this it would keep breeding while the park was off
-        # merely because one room had been switched on.
-        if state.get("auto_breeding", False):
-            village_births.extend(auto_breed_village(state))
+                conceptions_during_catchup.append((room, payload))
         # Mature any expecting records whose due_at has passed by this
         # iteration's simulated time. Each becomes a birth record.
         for birth in process_expecting(state, now=sim_now):
             room_births.append(birth)
     # Conceptions that matured during the window are already in
-    # room_births. Drop their from_pair from the "still expecting"
-    # list so the player sees one announcement per event. Match by
-    # the expecting record's id (which equals the birth's
-    # from_pair... wait no, by from_pair only).
-    born_pair_ids = {b.get("from_pair") for b in room_births}
-    conceptions_pending = [
-        (rn, rec) for rn, rec in conceptions_during_catchup
-        if rec.get("from_pair") not in born_pair_ids
-    ]
-    # Stash on state for the offline announcer to surface. Side-effect
+    # room_births; only the ones still waiting are news of their own.
+    waiting = [id(rec) for rec in state.get("expecting") or []]
+    # Stash on state for the announcer (tff_play_news) to say. Side-effect
     # rather than tuple-extension to avoid touching every caller of
     # auto_breed_offline_catchup; the announcer pops the key.
-    state["_offline_conceptions"] = conceptions_pending
-    return room_births, village_births
+    state["_offline_conceptions"] = [
+        (room, rec) for room, rec in conceptions_during_catchup
+        if id(rec) in waiting]
+    return room_births, []                  # nothing breeds in the village
 
 
 def check_expecting_room_space(state):
@@ -4820,12 +4805,19 @@ def check_expecting_room_space(state):
         # can't be placed in a compatible room (returns None), this
         # record is in trouble.
         any_blocked = False
+        spare = None
         for _ in range(n_babies):
             target, _reason = find_room_for_species(
                 rooms, species_id,
                 primary_room_id=rec.get("room_id"),
                 sim_used=sim_used,
             )
+            if target is None:      # an empty room that suits them, as at birth
+                if spare is None or (sim_used[spare["id"]]
+                                     >= spare.get("slot_count", 0)):
+                    spare = find_empty_room_of_suitable_type(
+                        state, species_id, sim_used=sim_used)
+                target = spare
             if target is None:
                 any_blocked = True
                 break
@@ -4852,18 +4844,7 @@ def clear_expired_dependencies(state, now=None):
     if now is None:
         now = time.time()
     cleared = 0
-    for room in state.get("rooms", []):
-        for cat in room.get("creatures", []):
-            if "dependent_until" in cat and cat["dependent_until"] <= now:
-                cat.pop("dependent_on", None)
-                cat.pop("dependent_until", None)
-                cleared += 1
-    for cat in state.get("village", []):
-        if "dependent_until" in cat and cat["dependent_until"] <= now:
-            cat.pop("dependent_on", None)
-            cat.pop("dependent_until", None)
-            cleared += 1
-    for cat in state.get("den", []):
+    for cat in all_creatures(state):
         if "dependent_until" in cat and cat["dependent_until"] <= now:
             cat.pop("dependent_on", None)
             cat.pop("dependent_until", None)
@@ -4998,6 +4979,7 @@ def process_expecting(state, now=None):
                 spill_full_by_room.setdefault(target["id"], []).append(baby["name"])
         births.append({
             "from_pair": record.get("from_pair"),
+            "babies": babies,
             "room_id": primary_room_id,
             "species": species_id,
             "kept_by_room": kept_by_room,
@@ -5182,8 +5164,13 @@ def elder_production_pass(state, now=None):
     """
     if now is None:
         now = time.time()
-    interval = max(60, int(SETTINGS.get("elder_production_seconds", 10800)))
+    interval = int(SETTINGS.get("elder_production_seconds", 10800))
     produced = []
+    for cat in state.get("village", []):    # nothing is owed for time spent there
+        cat.pop("last_produced_at", None)
+    if interval <= 0:                       # 'off'
+        return produced
+    interval = max(60, interval)
     for room in state.get("rooms", []):
         type_spec = ROOM_TYPES.get(room.get("type", "indoor"), {})
         recipe = type_spec.get("build_recipe") or {}
@@ -5289,7 +5276,7 @@ def baby_to_cat(baby, now=None):
         "species": species_id,
         "sex": baby["sex"],
         "affection": 0.5,
-        "age_seconds": elapsed_since_birth,
+        "age_seconds": elapsed_since_birth / lifecycle_pace(),
         "pair_id": None,
         "parent_pair_id": baby.get("parent_pair_id"),
         "description": baby.get("description") or random_description(species_id),
@@ -5431,33 +5418,6 @@ def room_allows_species(room, species_id):
     if not allowed:
         return True
     return species_id in allowed
-
-
-def room_type_delete_impact(type_id):
-    """Assess deleting room type `type_id`. Returns (would_strand, also_listed):
-
-      would_strand -- list of species *names* whose ONLY compatible room type
-                      is this one; deleting it would leave their creatures
-                      stuck in the village forever, so the caller should
-                      refuse the delete.
-      also_listed  -- list of species *ids* that list this type alongside
-                      other homes; safe to delete, but the dead id should be
-                      stripped from their compatible_room_types so no species
-                      is left referencing a room type that no longer exists.
-
-    Pure (reads SPECIES_DATA). The UI's room-type delete uses this to refuse
-    + tidy; a headless driver should honour the same guard.
-    """
-    would_strand, also_listed = [], []
-    for sid, data in SPECIES_DATA.items():
-        compat = list((data.get("spec") or {}).get("compatible_room_types") or [])
-        if type_id not in compat:
-            continue
-        if compat == [type_id]:
-            would_strand.append((data.get("spec") or {}).get("name", sid))
-        else:
-            also_listed.append(sid)
-    return would_strand, also_listed
 
 
 def species_old_age_seconds(spec):
@@ -6178,24 +6138,17 @@ def moment_problems(state=None):
     against nothing would call every line broken.
     """
     found = []
-    cat = room = None
-    for r in (state or {}).get("rooms", []):
-        for c in r.get("creatures", []):
-            cat, room = c, r
-            break
-        if cat:
-            break
-    if cat is None:
-        for c in (state or {}).get("village", []):
-            cat = c
-            break
-    if cat is None:
-        return found
+    # One of each kind: a line about fish isn't broken because the first animal
+    # in the park is a cat.
+    kinds = {c.get("species"): (c, None) for c in (state or {}).get("village", [])}
+    kinds.update((c.get("species"), (c, r)) for r in (state or {}).get("rooms", [])
+                 for c in r.get("creatures", []))
     for moment in moments():
         for line in moment["when"]:
-            _held, problem = condition_holds(line, state, cat, room)
-            if problem:
-                found.append("%s: %s" % (moment["name"], problem))
+            problems = [condition_holds(line, state, c, r)[1]
+                        for c, r in kinds.values()]
+            if problems and all(problems):
+                found.append("%s: %s" % (moment["name"], problems[0]))
     return found
 
 
@@ -6547,17 +6500,17 @@ def parse_duration(text):
             )
 
     # Replace 'a'/'an' standalone with '1' so 'an hour' parses cleanly.
-    normalized = re.sub(r"\b(?:a|an)\b", "1", cleaned)
+    normalized = re.sub(r"\bhalf (?:of )?an?\b", "0.5", cleaned)
+    normalized = re.sub(r"\b(?:a|an)\b", "1", normalized)
 
     # Match every (number, unit) pair. Number is required; unit defaults
     # to seconds if the user just types a bare integer (so '60' = 60s).
     _units = _duration_units()
-    pattern = re.compile(r"(\d+)\s*([a-z]*)")
+    pattern = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z]*)")
     total = 0
     matched_any = False
-    consumed = 0
     for m in pattern.finditer(normalized):
-        n = int(m.group(1))
+        n = float(m.group(1))
         unit = m.group(2)
         if unit == "":
             multiplier = 1  # bare integer = seconds
@@ -6570,7 +6523,6 @@ def parse_duration(text):
             )
         total += n * multiplier
         matched_any = True
-        consumed = m.end()
 
     if not matched_any:
         raise ValueError(
@@ -6578,15 +6530,16 @@ def parse_duration(text):
             "Try '1 hour' or '30 minutes'."
         )
 
-    # Reject leftover gibberish after the last match (e.g., '1 hour banana').
-    leftover = normalized[consumed:].strip()
+    # Reject leftover gibberish, wherever it is (e.g., '1 hour banana'). Only
+    # what came last used to be looked at, and '1.5 hours' was 5 hours.
+    leftover = re.sub(r"\band\b|[,&]", " ", pattern.sub(" ", normalized)).strip()
     if leftover:
         raise ValueError(
             f"I read part of '{text.strip()}' but '{leftover}' didn't fit. "
             "Try '1 hour' or '1h 30m'."
         )
 
-    return total
+    return int(round(total))
 
 
 def format_duration_human(seconds):
@@ -6770,7 +6723,7 @@ def closest_bonding_pair(state, room_id):
     names the couple the pairing pass would actually pick.
     """
     room = find_room(state, room_id)
-    threshold = float(SETTINGS.get("pair_formation_seconds", 1800) or 1800)
+    threshold = float(SETTINGS.get("pair_formation_seconds", 1800))
     best = None  # (remaining, cat_a, cat_b)
     for males, females in _bonding_groups(room, _single(state)).values():
         if not males or not females:
@@ -6842,32 +6795,21 @@ def companions_present(cat, room):
     mine_pair = cat.get("pair_id")
     mine_parent = cat.get("parent_pair_id")
     friends = set(friends_of(cat))
-    out = []
-    for other in room.get("creatures", []):
-        if other is cat or other.get("id") == cat.get("id"):
-            continue
-        oid = other.get("id")
-        if oid in friends:
-            out.append(other); continue
-        # partner
-        if mine_pair and other.get("pair_id") == mine_pair:
-            out.append(other); continue
-        # sibling (same parents)
-        if mine_parent and other.get("parent_pair_id") == mine_parent:
-            out.append(other); continue
-        # parent of mine / child of mine
-        if mine_parent and other.get("pair_id") == mine_parent:
-            out.append(other); continue
-        if cat.get("pair_id") and other.get("parent_pair_id") == cat.get("pair_id"):
-            out.append(other); continue
-    return out
+    # Family by who the parents ARE, so it's still family after a parent finds
+    # someone new; by the pair as well, for a park from before that was kept.
+    return [o for o in room.get("creatures", [])
+            if o.get("id") != cat.get("id") and (
+                o.get("id") in friends or are_related(cat, o)
+                or (mine_pair and mine_pair in (o.get("pair_id"),
+                                                o.get("parent_pair_id")))
+                or (mine_parent and o.get("pair_id") == mine_parent))]
 
 
 def room_company_index(room):
     """The room grouped the way company is decided: who's here, which pairs
     are represented, and which parent-pairs. Built once for a room and asked
     many times -- see has_company."""
-    ids, by_pair, by_parent = set(), {}, {}
+    ids, by_pair, by_parent, kids = set(), {}, {}, {}
     for other in (room or {}).get("creatures", []):
         oid = other.get("id")
         if oid:
@@ -6878,7 +6820,9 @@ def room_company_index(room):
         parent = other.get("parent_pair_id")
         if parent:
             by_parent[parent] = by_parent.get(parent, 0) + 1
-    return {"ids": ids, "pair": by_pair, "parent": by_parent}
+        for pid in other.get("parent_ids") or ():
+            kids[pid] = kids.get(pid, 0) + 1
+    return {"ids": ids, "pair": by_pair, "parent": by_parent, "kids": kids}
 
 
 def has_company(cat, room, index=None):
@@ -6916,7 +6860,11 @@ def has_company(cat, room, index=None):
         return True                       # a parent of mine
     if mine_pair and by_parent.get(mine_pair, 0) > 0:
         return True                       # a child of mine
-    return False
+    # ...and by who the parents are: a parent who has a new mate now, a half-
+    # sister, a child from before.
+    kids = index["kids"]
+    return bool(kids.get(my_id)) or any(
+        p in ids or kids.get(p, 0) > 1 for p in cat.get("parent_ids") or ())
 
 
 def _befriend(a, b, limit):
@@ -6947,7 +6895,7 @@ def progress_friendships(state, delta_seconds):
     limit = max(0, int(SETTINGS.get("max_friends", 3) or 0))
     if limit <= 0:
         return []
-    need = float(SETTINGS.get("friendship_formation_seconds", 5400) or 5400)
+    need = float(SETTINGS.get("friendship_formation_seconds", 5400))
     samples = max(1, int(SETTINGS.get("friendship_samples_per_room", 12) or 12))
     progress = state.setdefault("friend_progress", {})
     formed = []
@@ -6997,7 +6945,7 @@ def progress_pairing(state, delta_seconds):
     couple-timers this replaced, where a couple's clock only started once both
     of them were eligible.
     """
-    threshold = float(SETTINGS.get("pair_formation_seconds", 1800) or 1800)
+    threshold = float(SETTINGS.get("pair_formation_seconds", 1800))
     next_num = state.get("next_pair_num", 1)
     formed = []
     single = _single(state)
@@ -7055,28 +7003,6 @@ def rename_creature(state, cat_id, new_name):
     old_name = cat.get("name", "")
     cat["name"] = new_name
     return old_name
-
-
-def add_villager(state, species_id, sex, now=None):
-    """Create one newborn villager of `species_id`/`sex` and append it to the
-    village. Matches the seed paths: age 0, with mature_at set from the
-    species' breeding age so it grows up on the normal timeline. Returns the
-    new creature dict, or None if the species isn't loaded.
-    """
-    if species_id not in SPECIES_DATA:
-        return None
-    if now is None:
-        now = time.time()
-    spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
-    breeding_age = float(spec.get("breeding_age_seconds", 0) or 0)
-    villager = new_creature(species_id, sex, age_seconds=0.0,
-                            avoid=taken_names(state))
-    villager["pair_id"] = None
-    villager["moved_to_village_at"] = now
-    if breeding_age > 0:
-        villager["mature_at"] = now + breeding_age * lifecycle_pace()
-    state.setdefault("village", []).append(villager)
-    return villager
 
 
 def set_auto_breeding(state, on):
@@ -7141,6 +7067,8 @@ def any_auto_breeding(state):
     """True when the park or any single room breeds on its own. The gate for
     whether the catch-up pass has any work at all -- a park switched off can
     still have one room that was switched on."""
+    if not SETTINGS.get("auto_breed_interval_seconds", 3600):
+        return False                    # "how often it tries" is off
     if state.get("auto_breeding", False):
         return True
     return any(r.get("auto_breeding") for r in (state.get("rooms") or []))
@@ -7224,14 +7152,18 @@ def plan_room_retype(state, room_id, new_name=None, new_type=None,
         # source room -- we're evicting from it.
         other_rooms = [r for r in state["rooms"] if r["id"] != room_id]
         sim_used = {r["id"]: len(r["creatures"]) for r in other_rooms}
+        ids = {c["id"] for c in incompatible}
         for cat in incompatible:
+            if cat.get("dependent_on") in ids:
+                continue                # goes where its mother goes
+            family = [cat] + [c for c in incompatible
+                              if c.get("dependent_on") == cat["id"]]
             target, reason = find_room_for_species(
-                other_rooms, cat.get("species", "cat"),
-                primary_room_id=None, sim_used=sim_used,
-            )
+                other_rooms, cat.get("species", "cat"), primary_room_id=None,
+                sim_used={k: n + len(family) - 1 for k, n in sim_used.items()})
             if target is not None:
-                sim_used[target["id"]] += 1
-            relocations.append((cat, target, reason))
+                sim_used[target["id"]] += len(family)
+            relocations += [(c, target, reason) for c in family]
 
     return {
         "status": "ok",
@@ -7259,10 +7191,10 @@ def apply_room_retype(state, room_id, plan):
         return []
     moved_names = []
     for cat, target, _reason in plan.get("relocations", []):
-        if target is not None:
-            move_creature_to_room(state, room_id, target["id"], cat["id"])
-        else:
-            move_creature_to_village(state, room_id, cat["id"])
+        # A baby may have gone along with its mother already.
+        if any(c is cat for c in room["creatures"]) and relocate(
+                state, cat, room, target or "village")[1]:
+            relocate(state, cat, room, "village")
         moved_names.append(cat["name"])
     if plan["name_changed"]:
         room["name"] = plan["new_name"]
@@ -7469,6 +7401,8 @@ def bonds_of(cat):
 def bond_with(cat, keeper):
     """How much this creature knows `keeper`, 0..1. An unnamed keeper (solo
     play with no name passed) uses one shared slot, so nothing is lost."""
+    if keeper is None:          # anybody at all: a shared park's own moments
+        return max(bonds_of(cat).values(), default=0.0)
     return float(bonds_of(cat).get(_bond_key(keeper), 0.0))
 
 
@@ -8121,6 +8055,12 @@ def unkeep_item(state, item_name, room):
     if hit is None:
         return None, "not_in_room"
     room["things"] = [t for t in kept if t is not hit]
+    # What was on it isn't on it any more, unless there's another one.
+    if hit["item"] not in [t.get("item") for t in room["things"]]:
+        for thing in room["things"]:
+            if thing.get("holder") == hit["item"]:
+                thing.pop("holder")
+                thing.pop("relation", None)
     section = hit.get("section") or "objects"
     inv = state.setdefault("inventory", {})
     bucket = inv.setdefault(section, {})

@@ -112,11 +112,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "Go into a room first -- say 'go to <room>' and then try again.",
     "need_and_more": " and {n} more",
     "make_species_ask_needs": "Do they need anything else, besides a fuss? Like a bath, or a song, or time in the sun. What's one thing? Or say 'nothing'.",
-    "edit_hint_needs":
-        "I couldn't read \"{line}\". Each one is three things, comma "
-        "separated -- what it is, what you call doing it, and how long until "
-        "it empties. Like 'grooming, brush, 12 hours' -- or 'sitting, "
-        "practise, never' for something you teach them.",
     "critter_life_pace_note": " (and the park's own pace makes all of it "
                               "{pace}x {direction})",
     "settings_header": "The park's settings:",
@@ -130,7 +125,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "paging_nothing_open": "There's no list open just now -- '{word}' is for "
                            "when I've shown you a long one and there's more "
                            "of it.",
-    "settings_ask": "The {thing}. What should it be now? (right now: {current})",
+    "settings_ask": "{thing}: right now it's {current}. What should it be?",
     # A partial dial name that fits more than one. Asks rather than guessing,
     # and rather than dead-ending on "that isn't a critter".
     "settings_which": "Which one do you mean — {options}?",
@@ -177,8 +172,6 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_already_have": "You already have {plural} -- so this will be a new KIND of animal, and I'll tell you what {critter} is at each step so you only have to say what's different. Nothing about {plural} changes. (If you just wanted more of them, say 'cancel' then 'adopt {critter}'.)",
     "make_species_based_current": "(For {critter} right now, that's {current}.)",
     "needs_room": "In {room}, you can type:\n{list}\n'care' does a little of all of these at once.",
-    "needs_room_row_one": "  {word}: {names} is {state}.",
-    "needs_room_row_many": "  {word}: {names} are {state}.",
     "needs_one_row": "  {word} {name}: {need}, {state}.",
     "needs_species_row": "  {word}: {need}. It lasts {time}.",
     "needs_species_taught": "  {word}: {need}. Do this a few times and they've learned it for good.",
@@ -241,9 +234,6 @@ DEFAULT_ANNOUNCEMENTS = {
     "away_header": "While you were away:",
     "away_births":
         "While you were away, {n} {word} born: {names}.",
-    "away_den_ready":
-        "While you were away, {n} at {den_name} grew big enough to need a "
-        "room: {names}.",
     "pair_formed_offline_one": (
         "While you were away, {cat_a_name} and {cat_b_name} became a pair in {room_name}."
     ),
@@ -525,12 +515,6 @@ DEFAULT_ANNOUNCEMENTS = {
     "wild_emigration_many": (
         "Some have gone to live in the wild: {names}."
     ),
-    "wild_emigration_offline_one": (
-        "While you were away, {name} went to live in the wild."
-    ),
-    "wild_emigration_offline_many": (
-        "While you were away, some went to live in the wild: {names}."
-    ),
     "sanctuary_arrival_one": (
         "{name} has retired to {village_name} for good."
     ),
@@ -590,13 +574,64 @@ DEFAULT_ANNOUNCEMENTS = {
         "I couldn't read your park when I opened it, so I've started a "
         "fresh one and kept the old file as {kept}. Say 'backups' to see "
         "what copies you have, or 'bring back' to put one back.",
+    "nickname_forgotten":
+        "Forgotten. \"{nickname}\" doesn't mean {room} any more.",
+    "leave_what":
+        "Just say 'leave' to step out of here. I don't know what you'd like"
+        " with {what}.",
+    "pause_what":
+        "The only thing I can pause is time, for the whole park. Say "
+        "'pause' for that.",
+    "remove_kept":
+        "Okay -- it stays.",
+    "edit_carry_on":
+        "Now, where were we: go on with your answer, or say 'done'.",
+    "edit_room_for_anybody":
+        "Anybody can live in a {room} just now. Who is it for? Say one, and"
+        " it's only for them.",
+    "edit_name_taken":
+        "There's already one called that.",
+    "need_name_taken":
+        "They already have one called that. What else could you call it?",
+    "make_room_unknown_animal":
+        "I don't know any {who}. Your animals are: {options}. Who should "
+        "live there? (Or 'you pick', for anybody.)",
+    "breed_some_in_den":
+        "There was no room for {names}, so they're waiting in {den}.",
+    "build_spent_treasure":
+        "It took a treasure: {thing}.",
+    "remove_kept_things":
+        "And what you'd put in it: {things}.",
+    "expand_any_common":
+        "More space takes any common things you have, not one kind. Say "
+        "'expand {room}' and I'll use what there's plenty of.",
+    "needs_room_row":
+        "  {word}: {who}.",
+    "name_is_a_place":
+        "'{name}' is somewhere in the park already. Pick something else.",
+    "setting_nobody_uses":
+        "Every kind you have has its own answer for that, though, so "
+        "nothing changes yet. Say '{how}' to change one kind.",
+    "adopt_none":
+        "That would be nobody. Say 'adopt cat' for a pair, or a number, "
+        "like 'adopt 3 cats'.",
+    "group_name_unknown":
+        "I don't know who {who} is, so I haven't done anything yet. Say it "
+        "again with the right name, or without them.",
+    "joined_unknown":
+        "I don't know how to do '{part}', so I haven't done any of that "
+        "yet. Say it again without that bit, or another way.",
+    "save_opened_a_copy":
+        "I couldn't read your park when I opened it, so I've opened the newest "
+        "good copy, from {when}. Anything after that is missing. I kept the "
+        "one I couldn't read, as {kept}.",
     "restore_which":
-        "Bring back which copy? Say the date, like 'bring back 19 August'. "
-        "What you have:",
+        "Bring back which copy? Say its number, like 'bring back 2', or the "
+        "date. What you have:",
     "restore_no_match":
         "I couldn't find a copy from '{typed}'. What you have:",
     "restore_several":
-        "More than one copy matches '{typed}'. Say a bit more:",
+        "More than one copy matches '{typed}'. Which number?",
     "restore_done":
         "Put back the copy from {when} - {rooms} {roomword}, {animals} "
         "{animalword}{village}. I kept what was here first, as {kept}.",
@@ -609,9 +644,10 @@ DEFAULT_ANNOUNCEMENTS = {
         "and whenever the park finds a save it can't read.",
     "backups_header": "Copies of your park, newest first ({count}):",
     "backups_row":
-        "  - {when} - {rooms} {roomword}, {animals} {animalword}{village}",
+        "  {num}. {when} - {rooms} {roomword}, {animals} {animalword}{village}",
     "backups_village": ", {n} in {village_name}",
-    "backups_unreadable_row": "  - {when} - this one can't be read either",
+    "backups_unreadable_row":
+        "  {num}. {when} - this one can't be read either",
     "backups_and_more": "  ...and {n} more.",
     "rooms_overview_header": "Rooms ({count}):",
     "rooms_overview_title": "Rooms",
@@ -1379,15 +1415,19 @@ DEFAULT_ANNOUNCEMENTS = {
     # {thing} is what you're changing; {current} is what it is now; {options} is
     # the list of changeable things.
     "edit_which":
-        "What shall we change -- a critter or a room? Say it like 'edit "
-        "chinchilla' or 'edit the grain bin'.",
+        "What shall we change? An animal, like 'edit chinchilla', a kind of "
+        "room, like 'edit the grain bin', or one of the park's settings, like "
+        "'change how fast life goes'.",
     "edit_no_critter":
         "I couldn't find a critter called '{token}' to change. Your critters "
         "are: {options}.",
     "edit_menu": "What would you like to change about {critter}? {options}? Say 'done' when you're finished.",
-    "edit_ask": "{critter}'s {thing}: right now it's {current}. What would you like it to be?",
+    "edit_ask":
+        "For {critters}, {thing}. Right now it's {current}. What would you like "
+        "it to be?",
     "edit_unknown_field": "I'm not sure which bit that is.",
-    "edit_saved": "I changed {critter}'s {thing}. Anything else you'd like to change?",
+    "edit_saved":
+        "I changed {thing} for {critters}. Anything else you'd like to change?",
     "edit_done":
         "All done editing {critter}. They're all set.",
     "edit_bad_value":
@@ -2070,12 +2110,12 @@ DEFAULT_ANNOUNCEMENTS = {
     # slots for them while something slower sits at two pairs for days.
     "autobreed_room_on":
         "Auto-breeding is ON in {room} — its pairs will have babies on their "
-        "own, whatever the rest of the park is doing. Say 'autobreed park' in "
-        "here to put it back with the rest.",
+        "own, whatever the rest of the park is doing. Say 'autobreed {room} "
+        "park' to put it back with the rest.",
     "autobreed_room_off":
         "Auto-breeding is OFF in {room} — nothing there will breed unless you "
         "say 'breed {room}'. The rest of the park is unaffected. Say "
-        "'autobreed park' in here to put it back with the rest.",
+        "'autobreed {room} park' to put it back with the rest.",
     "autobreed_room_follow":
         "{room} follows the park again — auto-breeding is {word} there.",
     "autobreed_room_status_own_on":
@@ -2700,7 +2740,30 @@ _ANNOUNCEMENT_DOCS = {
         "{roomword}/{animalword} = room(s)/animal(s); {village} = the village "
         "part, or nothing",
     "backups_village": "{n} = how many; {village_name} = what it's called",
-    "backups_unreadable_row": "{when} = when it was made",
+    "backups_unreadable_row":
+        "{num} = its number, to bring it back; {when} = when it was made",
+    "nickname_forgotten": "{nickname}; {room}",
+    "leave_what": "{what}",
+    "pause_what": "(no placeholders)",
+    "remove_kept": "(no placeholders)",
+    "edit_carry_on": "(no placeholders)",
+    "edit_room_for_anybody": "{room}",
+    "edit_name_taken": "(no placeholders)",
+    "need_name_taken": "(no placeholders)",
+    "make_room_unknown_animal": "{who}; {options}",
+    "breed_some_in_den": "{names}; {den}",
+    "build_spent_treasure": "{thing}",
+    "remove_kept_things": "{things}",
+    "expand_any_common": "{room}",
+    "needs_room_row": "{word}; {who}",
+    "name_is_a_place": "{name}",
+    "setting_nobody_uses": "{how}",
+    "adopt_none": "(no placeholders)",
+    "group_name_unknown": "{who}",
+    "joined_unknown": "{part}",
+    "save_opened_a_copy":
+        "{when} = when the copy it opened was made; {kept} = the name of the "
+        "kept file",
     "backups_and_more": "{n} = how many more are not listed",
     "rooms_overview_header":
         "{count} = how many rooms in the park",
@@ -2977,9 +3040,9 @@ _ANNOUNCEMENT_DOCS = {
     "edit_which": "(no placeholders)",
     "edit_no_critter": "{token} = what you typed; {options} = your critters",
     "edit_menu": "{critter} = the animal; {options} = the changeable things",
-    "edit_ask": "{critter} = the animal; {thing} = what's changing; {current} = now",
+    "edit_ask": "{critters} = the animals; {thing} = what's changing; {current} = now",
     "edit_unknown_field": "{options} = the changeable things",
-    "edit_saved": "{critter} = the animal; {thing} = what you changed",
+    "edit_saved": "{critters} = the animals; {thing} = what you changed",
     "edit_done": "{critter} = the animal",
     "edit_bad_value": "{thing} = what's changing; {hint} = what to try",
     "welcome_home": "(no placeholders)",
@@ -3067,8 +3130,6 @@ _ANNOUNCEMENT_DOCS = {
     "make_species_ask_needs":
         "(no placeholders) -- the walkthrough question for what a species "
         "needs looking after, beyond petting",
-    "edit_hint_needs":
-        "{line} = the line that couldn't be read, quoted back",
     "critter_bad_duration": "(no placeholders)",
     "critter_life_pace_note": "{pace} = the multiplier, {direction} = "
                               "'slower' or 'faster'",
@@ -3113,8 +3174,6 @@ _ANNOUNCEMENT_DOCS = {
     "make_species_already_have": "When you ask to make an animal the park already has. Says so, and starts a new-KIND walkthrough that shows you what the existing one is at each step. It never edits the existing animal. {critter} / {plural} = the one you named.",
     "make_species_based_current": "Added to each question during that walkthrough: what the animal you based it on has for this field right now. Borrowed from the edit flow, which is where the shape comes from. Left off entirely when there is nothing useful to show.",
     "needs_room": "Bare 'needs': what is RUNNING LOW in the room you are standing in. Deliberately not everything -- a room listing carrying every need for every animal is the wall the roll-call caps exist to prevent.",
-    "needs_room_row_one": "One thing wanted in the room, by one animal. {word} = what to type, {names}, {state} = how they are.",
-    "needs_room_row_many": "...and by several.",
     "needs_one_row": "'needs <a name>', a line for each need. {word} = what to type, {name}, {need}, {state} = how it's doing.",
     "needs_species_row": "'needs <an animal>', a line for each need. {word} = what to type, {need}, {time} = how long it lasts.",
     "needs_species_taught": "...for a need you teach, which never runs out. {word}, {need}.",
@@ -3174,8 +3233,6 @@ _ANNOUNCEMENT_DOCS = {
     "ambiguous_count": "Added to a 'which one did you mean?' when more matched than were read out -- so the question stays a question and you also learn the fragment was too short. {count} is how many matched, {word} is what you typed.",
     "away_header": "(no placeholders)",
     "away_births": "{n} = how many; {word} = was/were; {names} = the babies",
-    "away_den_ready":
-        "{n} = how many; {den_name} = the den's name; {names} = who they are",
     "pair_formed_offline_one": "{cat_a_name}, {cat_b_name}, {room_name}",
     "pair_formed_offline_many": "{pair_descriptions}",
     "expecting_on_launch_summary": "{parts}",
@@ -3258,8 +3315,6 @@ _ANNOUNCEMENT_DOCS = {
     "creature_settled_offline_many": "{names}",
     "wild_emigration_one": "{name}",
     "wild_emigration_many": "{names}",
-    "wild_emigration_offline_one": "{name}",
-    "wild_emigration_offline_many": "{names}",
     "sanctuary_arrival_one": "{name}, {village_name}",
     "sanctuary_arrival_many": "{names}, {village_name}",
     "village_villagers_added": "{count}, {species_word}, {names}, {village_name}",

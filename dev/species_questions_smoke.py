@@ -86,7 +86,9 @@ ANSWERS = [
     # One draining need and one training one, so the run-through proves both
     # shapes reach disk -- 'never' is the whole of training and is the half a
     # scripted answer would otherwise never exercise.
-    ("needs", "grooming, brush, 12 hours\nsitting, practise, never"),
+    ("needs", "grooming"), ("needs", "I brush them"), ("needs", "12 hours"),
+    ("needs", "sitting"), ("needs", "practise"), ("needs", "they learn it"),
+    ("needs", "that's all"),
     ("meter_draw", "0.5"),
     ("growth_pace", "slow"),
     ("breeding_age", "3 hours"),
@@ -100,7 +102,8 @@ ANSWERS = [
     ("affection_bonus", "2"),
     ("condition_bonus", "1"),
     ("reactions", "*hums a low bright note*; *leans into your palm*"),
-    ("disabilities", "cloudy eyes, a shorter leg"),
+    ("disabilities", "cloudy eyes"), ("disabilities", "a shorter leg"),
+    ("disabilities", "that's all"),
     ("disability_chance", "8"),
     ("disability_family", "4"),
 ]

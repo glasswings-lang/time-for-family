@@ -63,13 +63,13 @@ def write_state():
     return str(save)
 
 
-def edit_guest_list(save, answer):
+def edit_guest_list(save, drop, add=()):
     """Drive the real typed walkthrough and hand back the LAST reply -- the
     one carrying the confirmation. Driven through P.command, not by calling
     the updater, because the thing under test is what a player is told."""
     P.command(save, "edit type indoor", who="T")
-    P.command(save, "which animals live here", who="T")
-    reply = P.command(save, "instead " + answer, who="T")
+    reply = _sandbox.swap_list(lambda line: P.command(save, line, who="T"),
+                               "which animals live here", drop, add)
     P.command(save, "done", who="T")
     return reply
 
@@ -85,9 +85,9 @@ def main():
     # brownie (glade) and mouse (outdoor) do, and really go. Both halves are
     # read off the SAME reply -- an absence check on its own would be equally
     # true of a crash or an empty string.
-    r = edit_guest_list(save, "dogs")
+    r = edit_guest_list(save, ["brownie", "mouse", "hamster", "cat"])
     low = r.lower()
-    check("stayed on the list" in low and "cats" in low and "hamsters" in low,
+    check("stayed on the list" in low and "cats" in low,
           "an only-home species is named as having stayed", r[:220])
     check("stayed on the list" in low
           and "brownies" not in low and "mice" not in low,
@@ -97,13 +97,14 @@ def main():
 
     # The confirmation itself still arrives -- the new line is an addition to
     # the reply, not a replacement for it.
-    check("changed" in low, "the ordinary confirmation still lands", r[:220])
+    check("anything else" in low and "took away" not in low,
+          "the question still lands, and nothing claims the cat went", r[:220])
 
     # --- 3: silent when nothing was kept ----------------------------------
     # Indoor now houses exactly cat, hamster and dog; asking for all three
     # drops nobody, so there is nothing to report.
-    r2 = edit_guest_list(save, "cats, hamsters, dogs")
-    check("changed" in r2.lower() and "stayed on the list" not in r2.lower(),
+    r2 = edit_guest_list(save, [], ["mouse"])
+    check("i added mouse" in r2.lower() and "stayed on the list" not in r2.lower(),
           "nothing kept -> the line stays quiet (paired with a real reply)",
           r2[:220])
 
@@ -119,7 +120,7 @@ def main():
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n%s: REWORDED {names} / {room}.\n" % key)
     E.load_announcements(E.TEXT_DIR)
-    r3 = edit_guest_list(save, "dogs")
+    r3 = edit_guest_list(save, ["cat"])
     check("REWORDED" in r3 and "cats" in r3,
           "the keeper's own announcements.txt line reaches the screen",
           r3[:220])
