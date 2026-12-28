@@ -142,12 +142,8 @@ def _going_verbs():
 def _load_direction_words():
     """Read directions.txt (seed on first access) -> the set of compass words.
     Read fresh each call, so an edit lands on the very next command."""
-    path = _vocab_directions_path()
-    _seed_file(path, _DIRECTIONS_TEMPLATE)
-    raw = tff_vocab.word_text(path)
-    out = {w for w in (l.strip().lower() for l in raw.splitlines())
-           if w and not w.startswith("#")}
-    return out or set(_DEFAULT_DIRECTION_WORDS)
+    return tff_vocab.own_word_set(
+        _vocab_directions_path(), _DEFAULT_DIRECTION_WORDS, _DIRECTIONS_TEMPLATE)
 
 
 def _means_a_direction(save_path, phrase):
@@ -174,10 +170,8 @@ def _load_area_phrasings():
     inside a longer phrase, and 'this room' before 'this one'. Sorting here
     rather than asking the keeper to order the file is the whole point -- the
     file is theirs to add to in any order."""
-    path = _vocab_area_phrasings_path()
-    _seed_file(path, _AREA_PHRASINGS_TEMPLATE)
     buckets = {"joiner": [], "here": [], "filler": [], "making": []}
-    for phrase, kind in tff_vocab.word_pairs(path):
+    for phrase, kind in tff_vocab.word_pairs(_vocab_area_phrasings_path(), _AREA_PHRASINGS_TEMPLATE):
         phrase, kind = phrase.strip().lower(), kind.strip().lower()
         if phrase and kind in buckets:
             buckets[kind].append(phrase)
@@ -225,10 +219,8 @@ def _load_room_areas():
     A list rather than a dict because the resolution happens later and two
     lines can legitimately name the same room -- last one wins there, where the
     rooms are actually known, rather than here on the raw text."""
-    path = _vocab_areas_path()
-    _seed_file(path, _AREAS_TEMPLATE)
     out = []
-    for room_ref, area in tff_vocab.word_pairs(path):
+    for room_ref, area in tff_vocab.word_pairs(_vocab_areas_path(), _AREAS_TEMPLATE):
         room_ref, area = room_ref.strip(), area.strip()
         if room_ref and area:
             out.append((room_ref, area))

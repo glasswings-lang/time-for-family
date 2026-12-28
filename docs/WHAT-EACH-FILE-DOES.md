@@ -88,6 +88,7 @@ one included.
 
 | file | what it does |
 |---|---|
+| `tff_people.py` | Who can come into a shared park, with a password each, and what each of them may do. The owner runs it by typing. |
 | `tff_server.py` | One program owns the park, so two people can't overwrite each other. Also runs the heartbeat that keeps the world alive between commands. |
 | `tff_client.py` | Lets the console play a local park or a remote one without caring which. |
 | `tff_feed.py` | The shared "what just happened" list. |

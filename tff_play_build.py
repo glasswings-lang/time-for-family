@@ -369,6 +369,7 @@ def _refund_slots(state, target, count):
     return refunded
 
 
+@_needs("rooms")
 def remove(save_path, room, who="", sure=False):
     """Remove a room entirely -- 'remove the old aviary'.
 

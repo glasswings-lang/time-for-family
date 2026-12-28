@@ -47,7 +47,7 @@ Measured 2026-08-21, so it is a fact rather than a worry:
 `tff_server.run_command` hands the typed line straight to `P.command` with no
 filtering. The `blocked_reason` guard that refuses dangerous moves lives in
 hearthkin's park keeper, where it protects a **kin** — the server has no
-equivalent. There is one shared password and no notion of who anybody is.
+equivalent. There is one shared password and no notion of who anybody is. (**Built 29 Dec 2026:** a password each, an owner, and what each person may do: `tff_people.py`, `help people`. Still to do before strangers: https, slowing down somebody who keeps guessing, and a way to start on Linux with an owner and no launcher.)
 
 So today, **holding the password means being able to do anything, including
 `reset`.** That is fine for one household and its kin on a home network. It is

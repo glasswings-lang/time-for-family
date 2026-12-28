@@ -263,6 +263,7 @@ def _nobody_uses_it(key):
                       "'{how}' to change one kind.", how=how)
 
 
+@_needs("settings")
 def _apply_setting(save_path, key, value, who=""):
     state = _load(save_path)
     try:

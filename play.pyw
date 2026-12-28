@@ -20,6 +20,7 @@ the password is a door-lock for your park, kept in plain text there.
 """
 
 import json
+import secrets
 import socket
 import sys
 import threading
@@ -172,11 +173,12 @@ class LauncherDialog(wx.Dialog):
             MODE_SOLO: "Your park, on this machine. Nothing is shared and "
                        "nothing else needs to be running.",
             MODE_HOST: "Your park, open to others. The server runs inside "
-                       "this window -- no second window to keep open. Kins "
-                       "and friends join with the same password. Closing the "
-                       "console stops the world.",
+                       "this window -- no second window to keep open. You're "
+                       "the owner: type 'help people' to say who can come in, "
+                       "and what they can do. Closing the console stops the "
+                       "world.",
             MODE_JOIN: "Play in a park someone else is hosting. You need the "
-                       "address and the same password they used.",
+                       "address, and the password they gave you.",
         }[m])
         self.Layout()
 
@@ -222,16 +224,23 @@ class LauncherDialog(wx.Dialog):
         evt.Skip()
 
 
-def start_host(save_path, password, port):
+def start_host(save_path, password, port, name="", key=""):
     """Run the server in this process so hosting is one window, not two.
 
     Daemon thread: closing the console ends the process and the world with it
     -- the same contract host.bat had (close the window, stop the world), minus
     the window. Returns the base URL to point the console at.
+
+    `key` is what this window comes in with, and makes `name` the park's owner:
+    see tff_people.
     """
+    import tff_people
     import tff_server
+    if key:
+        tff_people.owned_by(save_path, name)
     httpd, _park, hb = tff_server.build_server(
-        str(save_path), password, host="0.0.0.0", port=int(port))
+        str(save_path), password, host="0.0.0.0", port=int(port),
+        owner_key=key)
     if hb:
         hb.start()
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -260,7 +269,9 @@ def main():
     else:
         if mode == MODE_HOST:
             try:
-                addr = start_host(park, pw, port)
+                key = secrets.token_urlsafe(24)
+                addr = start_host(park, pw, port, name, key)
+                pw = key
             except Exception as exc:
                 wx.MessageBox("Couldn't start the park: %s" % exc,
                               "Not hosting", wx.OK | wx.ICON_ERROR)

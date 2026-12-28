@@ -56,7 +56,7 @@ def check(ok, label):
 def add(path, line):
     with open(path, "a", encoding="utf-8") as fh:
         fh.write("\n" + line + "\n")
-    C._ROOM_WORDINESS_CACHE["mtime"] = None
+    C.tff_vocab._WORD_SET_CACHE.clear()
 
 
 def main():

@@ -407,7 +407,8 @@ INTERNAL = {
     "tff_phrases.py:SLOT_KINDS": "slot kinds, same set as tff_grammar's",
     "tff_phrases.py:_CACHE": "mtime/data cache dict",
     "tff_play_core.py:_LIVING_FRAME_CACHE": "mtime/data cache dict",
-    "tff_play_core.py:_ROOM_WORDINESS_CACHE": "mtime/data cache dict",
+    "tff_people.py:POWERS": "what somebody may do; said in full on help people",
+    "tff_people.py:SAID": "whole sentences the owner says, all of them on help people",
     "tff_play_frontdoor.py:_QUESTIONS_CACHE": "mtime/data cache dict",
     "tff_play_frontdoor.py:_POLITENESS_CACHE": "mtime/data cache dict",
     # Moved tff_play.py -> tff_play_core.py 2026-08-31 with _session_words and

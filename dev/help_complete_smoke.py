@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "dev"))
 import _sandbox  # noqa: E402
 _sandbox.install()
+import tff_client                                      # noqa: E402
 import tff_grammar  # noqa: E402
 import tff_help  # noqa: E402
 import tff_play as P  # noqa: E402
@@ -42,7 +43,8 @@ save = _sandbox.save_path("help.json")
 
 
 def say(line, where=None):
-    return P.command(where or save, line, who="Moss")
+    # Through the door a player comes in by: who may come in is answered there.
+    return tff_client.LocalBackend(where or save, "Moss").command(line)
 
 
 for _ in range(20):
@@ -57,7 +59,7 @@ menu = say("help")
 words = tff_vocab.verb_word_map()
 pages = {p: say("help " + p) for p in tff_help.PAGES}
 check(all("help %s:" % p in menu for p in pages), "every page is on the menu", menu)
-check(len(menu.splitlines()) <= 12, "the menu is short", len(menu.splitlines()))
+check(len(menu.splitlines()) <= 13, "the menu is short", len(menu.splitlines()))
 everything, more = "", say("help everything")
 while "Say next for more." in more:
     check(len(more) < 3000, "'help everything' comes a bit at a time", len(more))

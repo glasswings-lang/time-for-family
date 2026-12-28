@@ -82,9 +82,7 @@ def _load_spelling_fixes():
     a player can teach their OWN keyboard's slips in plain text. Read fresh each
     call, so an edit lands on the very next line."""
     fixes = dict(_DEFAULT_SPELLING_FIXES)
-    path = _vocab_spellings_path()
-    _seed_file(path, _spellings_template())
-    for wrong, right in tff_vocab.word_pairs(path):
+    for wrong, right in tff_vocab.word_pairs(_vocab_spellings_path(), _spellings_template()):
         wrong, right = wrong.strip().lower(), right.strip()
         if wrong and right:
             fixes[wrong] = right
@@ -97,10 +95,7 @@ def _load_politeness_re():
     is a line of plain text. Falls back to the shipped phrases."""
     path = _vocab_politeness_path()
     _seed_file(path, _POLITENESS_TEMPLATE)
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
+    mt = tff_vocab.changed_at(path)
     if _POLITENESS_CACHE["data"] is not None and _POLITENESS_CACHE["mtime"] == mt:
         return _POLITENESS_CACHE["data"]
     phrases = [w for w, v in (_read_word_map(path) or []) if v == "command"]
@@ -124,10 +119,7 @@ def _load_question_map():
     command. Empty file = nothing extra, which is the shipped state."""
     path = _vocab_questions_path()
     _seed_file(path, _questions_template())
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
+    mt = tff_vocab.changed_at(path)
     if _QUESTIONS_CACHE["data"] is not None and _QUESTIONS_CACHE["mtime"] == mt:
         return _QUESTIONS_CACHE["data"]
     # The shipped questions are the base, and the file overlays them: a line
@@ -237,10 +229,8 @@ def _load_phrasing_rewrites():
 def _raw_phrasing_pairs():
     """(phrase, verb) straight out of phrasings.txt, uncompiled. The shipped
     list if the file can't be read -- same fallback as the prefix loader."""
-    path = _vocab_phrasings_path()
-    _seed_file(path, _phrasings_template())
     pairs = []
-    for phrase, verb in tff_vocab.word_pairs(path):
+    for phrase, verb in tff_vocab.word_pairs(_vocab_phrasings_path(), _phrasings_template()):
         phrase, verb = phrase.strip().lower(), verb.strip().lower()
         if phrase and verb:
             pairs.append((phrase, verb))

@@ -368,10 +368,8 @@ def _load_group_words():
     beloved / paired / single). Applied as a text rewrite in
     _parse_collective_scope, so a player can name any kind of creature in their
     own words. Read fresh each call; bad lines skipped."""
-    path = _vocab_groups_path()
-    _seed_file(path, _groups_template())
     out = {}
-    for word, target in tff_vocab.word_pairs(path):
+    for word, target in tff_vocab.word_pairs(_vocab_groups_path(), _groups_template()):
         # Store article-stripped ('the oldies' -> 'oldies') so it matches
         # whether or not a command already peeled a leading 'the' (the care /
         # look dispatch does), exactly like room nicknames.
@@ -1125,10 +1123,8 @@ def _load_meter_words():
     line -> {word_lower: target_lower}. The target is matched against a room's
     real meters (by key / label / label's first word) at use time, so a taught
     word only resolves in rooms that actually have that meter. Read fresh."""
-    path = _vocab_meters_path()
-    _seed_file(path, _meters_template())
     out = {}
-    for word, target in tff_vocab.word_pairs(path):
+    for word, target in tff_vocab.word_pairs(_vocab_meters_path(), _meters_template()):
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         target = target.strip().lower()
         if word and target:
@@ -1343,22 +1339,13 @@ def _load_newcomer_words():
     """Read newcomers.txt (seed on first access) -> a set of objectless 'add
     someone' phrases that mean 'adopt, ask which animal'. Falls back to the code
     defaults if the file can't be read, so the feature never silently dies."""
-    path = _vocab_newcomers_path()
-    _seed_file(path, _NEWCOMERS_TEMPLATE)
-    lines = tff_vocab.word_text(path).splitlines()
-    out = set()
-    for line in lines:
-        w = line.strip().lower()
-        if not w or w.startswith("#"):
-            continue
-        # Store BOTH the raw phrase and its article-stripped form, because the
-        # dispatcher peels a leading 'a/an/the/some' off the object before adopt
-        # sees it -- so 'a newcomer' in the file must still match the 'newcomer'
-        # that actually arrives. The operator can write it either way.
-        out.add(w)
-        out.add(_strip_lead(w, ("a", "an", "the", "some")).strip())
-    out.discard("")
-    return out
+    words = tff_vocab.own_word_set(_vocab_newcomers_path(), _DEFAULT_NEWCOMER_WORDS,
+                                   _NEWCOMERS_TEMPLATE)
+    # BOTH the raw phrase and its article-stripped form, because the dispatcher
+    # peels a leading 'a/an/the/some' off the object before adopt sees it -- so
+    # 'a newcomer' in the file must still match the 'newcomer' that arrives.
+    return (words | {_strip_lead(w, ("a", "an", "the", "some")).strip()
+                     for w in words}) - {""}
 
 
 def _is_newcomer_word(phrase):

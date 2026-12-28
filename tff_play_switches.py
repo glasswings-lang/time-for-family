@@ -172,6 +172,7 @@ def mute(save_path, target, who="", quiet=True):
     return _apply_setting(save_path, key, value, who)
 
 
+@_needs("settings")
 def pause_time(save_path, who=""):
     """Stop the park's clock. Nobody ages, no meter drains, nobody breeds,
     autobreed and the away-report both go quiet, until 'resume'.
@@ -192,6 +193,7 @@ def pause_time(save_path, who=""):
                 "you say 'resume'.")
 
 
+@_needs("settings")
 def resume_time(save_path, who=""):
     """Start the park's clock again. The paused stretch is never replayed
     as a catch-up window -- both tick functions advance last_tick to now

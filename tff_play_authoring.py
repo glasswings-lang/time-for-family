@@ -75,6 +75,7 @@ import json
 import time
 
 import tff_stages
+from tff_play_core import _needs
 
 
 # True once tff_play has injected its globals. Anything reading this module
@@ -2188,6 +2189,7 @@ def _advance_edit_session(save_path, session, text, who=""):
     return _say("edit_saved", "I changed {thing} for {critters}. Anything else "
                               "you'd like to change?",
                 critters=_species_word_plural(sid), thing=label)
+@_needs("animals")
 def _begin_critter_edit(save_path, phrase, who=""):
     sid, remainder = _resolve_species_in_phrase(phrase)
     if sid is None:
@@ -2200,6 +2202,7 @@ def _begin_critter_edit(save_path, phrase, who=""):
     said = said or (_edit_ask_again(session, field) if field else _edit_menu(sid))
     _set_edit_session(save_path, session, who)
     return said
+@_needs("animals")
 def _begin_room_edit(save_path, phrase, who=""):
     rid, remainder = _resolve_room_type_in_phrase(phrase)
     if rid is None:

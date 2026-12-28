@@ -26,6 +26,7 @@ back into tff_play -- verified by following every dependency to the bottom, and
 that acyclic direction is what makes the import safe.
 """
 
+import functools
 import json
 import re
 from pathlib import Path
@@ -105,7 +106,7 @@ __all__ = [
     "_VALID_VIEW_TARGETS", "_GROUPING_CACHE",
     "_content_loaded", "_creature_file_content", "_den_name",
     "_disambiguate", "_effective_aliases",
-    "_ensure_content", "_first_int", "_groups_template", "_join_or",
+    "_ensure_content", "_needs", "NOT_THEIRS", "_first_int", "_groups_template", "_join_or",
     "_join_readable", "_kind_words", "_known_species_names", "_letter_arg",
     "_load_aliases", "_load_describing_words", "_load_everyone_words",
     "_load_room_aliases", "_load_vocab_actions", "_load_vocab_creatures",
@@ -266,6 +267,24 @@ def _mood_word(cat, room=None, index=None):
         company = tff_engine.has_company(cat, room, index)
     return _mood_word_for(cat.get("affection", 0.5), company=company)
 
+# What the one whose turn it is may NOT do, in a shared park (tff_people fills
+# it in). Empty when you play alone.
+NOT_THEIRS = []
+
+
+def _needs(power):
+    """Mark something only some people may do. It sits on the doing and not on
+    the words for it, so there's no way of saying it that gets round it."""
+    def mark(do):
+        @functools.wraps(do)
+        def ask_first(*a, **kw):
+            return _say("not_yours", "That's something only some people can do "
+                        "here. The park's owner can let you.") if (
+                            power in NOT_THEIRS) else do(*a, **kw)
+        return ask_first
+    return mark
+
+
 def _join_readable(items):
     """'A' / 'A and B' / 'A, B, and C' — scales to any number of creatures
     so caring for a full room reads as a sentence, not a wall of text."""
@@ -396,7 +415,6 @@ _ROOM_WORDINESS_TEMPLATE = (
     + "".join("%s\n" % w for w in _ROOM_QUALIFIERS)
 )
 
-_ROOM_WORDINESS_CACHE = {"mtime": None, "data": None}
 
 
 def _vocab_room_wordiness_path():
@@ -410,33 +428,9 @@ def _load_room_qualifiers():
     'the', or the longer phrase never matches and 'indoor room Indoor 1'
     becomes 'indoor room Indoor 1' minus 'the' -- still not a room.
     """
-    path = _vocab_room_wordiness_path()
-    _seed_file(path, _ROOM_WORDINESS_TEMPLATE)
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
-    if _ROOM_WORDINESS_CACHE["data"] is not None and _ROOM_WORDINESS_CACHE["mtime"] == mt:
-        return _ROOM_WORDINESS_CACHE["data"]
-    import tff_vocab
-    words = set(_ROOM_QUALIFIERS)
-    off = tff_vocab.off_words(_vocab_dir())
-    raw = tff_vocab.word_text(path)
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = (x.strip().lower() for x in line.split("=", 1))
-            if w and t in off:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    data = tuple(sorted(words, key=len, reverse=True))
-    _ROOM_WORDINESS_CACHE["mtime"], _ROOM_WORDINESS_CACHE["data"] = mt, data
-    return data
+    return tuple(sorted(tff_vocab.own_word_set(
+        _vocab_room_wordiness_path(), _ROOM_QUALIFIERS, _ROOM_WORDINESS_TEMPLATE),
+        key=len, reverse=True))
 
 
 def _strip_room_qualifier(key):
@@ -1297,10 +1291,8 @@ def _load_room_aliases():
     """Read park_words/rooms.txt: 'nickname = room' per line -> {nickname_lower:
     room_ref}. The right side is a real room name or a bare number, resolved
     against the live rooms at use time. Read fresh each call; bad lines skipped."""
-    path = _vocab_rooms_path()
-    _seed_file(path, _ROOMS_TEMPLATE)
     out = {}
-    for nick, target in tff_vocab.word_pairs(path):
+    for nick, target in tff_vocab.word_pairs(_vocab_rooms_path(), _ROOMS_TEMPLATE):
         # Store article-stripped ('the cottage' -> 'cottage') so it matches
         # whether or not a command already peeled a leading 'the'.
         nick = _strip_lead(nick.strip().lower(), ("the", "a", "an")).strip()
@@ -2006,11 +1998,9 @@ def _load_vocab_actions():
     """Read actions.txt (seed on first access). Each 'word = action' line adds a
     verb (or species) alias. Returns {'verbs': {word: token}, 'species': {word:
     sid}}. Read fresh; unparseable lines skipped."""
-    path = _vocab_actions_path()
-    _seed_file(path, _ACTIONS_TEMPLATE)
     out = {"verbs": {}, "species": {}}
     own = tff_engine.data_declared_verbs()  # once: 'tidy names' asks this a lot
-    for word, meaning in tff_vocab.word_pairs(path):
+    for word, meaning in tff_vocab.word_pairs(_vocab_actions_path(), _ACTIONS_TEMPLATE):
         word = word.strip().lower()
         if not word:
             continue
@@ -2082,15 +2072,9 @@ def _load_everyone_words():
     """Read everyone.txt (seed on first access) -> a set of collective words
     that mean 'every creature in every room'. Falls back to the code defaults if
     the file can't be read, so the feature never silently dies."""
-    path = _vocab_everyone_path()
-    _seed_file(path, _EVERYONE_TEMPLATE)
-    raw = tff_vocab.word_text(path)
-    out = set()
-    for line in raw.splitlines():
-        line = line.strip().lower()
-        if line and not line.startswith("#"):
-            out.add(line)
-    return out
+    return tff_vocab.own_word_set(_vocab_everyone_path(),
+                                  _DEFAULT_EVERYONE_WORDS, _EVERYONE_TEMPLATE)
+
 
 _MIGRATED_LEARNED = False
 
@@ -2149,44 +2133,39 @@ def _seed_all_word_files():
     each file to be seeded whenever some command first reads it -- a file only
     read on the rare turn would otherwise take its baseline snapshot far too
     late, and quietly miss everything shipped in between."""
-    # placeholders.txt is seeded here with the rest rather than lazily, for the
-    # reason in the docstring: it is read only when a pool line actually has
-    # brackets in it, which may be many turns in.
-    _seed_file(_vocab_placeholders_path(), tff_vocab._placeholder_seed())
-    _seed_file(_vocab_actions_path(), _ACTIONS_TEMPLATE)
-    _seed_file(_vocab_everyone_path(), _EVERYONE_TEMPLATE)
-    _seed_file(_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE)
-    _seed_file(_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE)
-    _seed_file(_vocab_living_path(), _LIVING_TEMPLATE)
-    _seed_file(_vocab_directions_path(), _DIRECTIONS_TEMPLATE)
-    _seed_file(_vocab_dir() / "turning_on.txt", tff_vocab._on_words_seed())
-    _seed_file(_vocab_dir() / "mute_targets.txt", tff_vocab._mute_targets_seed())
-    # Seeded here with the rest, not lazily: 'help' may not be typed for many
-    # turns, and a file that appears only once someone asks for help takes its
-    # baseline snapshot far too late -- the settings.txt lesson.
-    _seed_file(_vocab_what_each_does_path(),
-               tff_vocab._verb_notes_seed(tff_grammar.default_verb_notes()))
-    _seed_file(_vocab_grouping_path(), _GROUPING_TEMPLATE)
-    _seed_file(_vocab_living_frame_path(), _LIVING_FRAME_TEMPLATE)
-    _seed_file(_vocab_room_wordiness_path(), _ROOM_WORDINESS_TEMPLATE)
-    _seed_file(_vocab_politeness_path(), _POLITENESS_TEMPLATE)
-    _seed_file(_vocab_session_path(), _session_template())
-    _seed_file(_vocab_questions_path(), _questions_template())
-    _seed_file(_vocab_groups_path(), _groups_template())
-    _seed_file(_vocab_rooms_path(), _ROOMS_TEMPLATE)
-    _seed_file(_vocab_areas_path(), _AREAS_TEMPLATE)
-    _seed_file(_vocab_area_phrasings_path(),
-                _AREA_PHRASINGS_TEMPLATE)
-    _seed_file(_vocab_paying_path(), _PAYING_TEMPLATE)
-    _seed_file(_vocab_amounts_path(), _AMOUNTS_TEMPLATE)
-    _seed_file(_vocab_places_path(), _PLACES_TEMPLATE)
-    _seed_file(_vocab_room_types_path(), _room_types_template())
-    _seed_file(_vocab_meters_path(), _meters_template())
-    _seed_file(_vocab_create_path(), _CREATE_TEMPLATE)
-    _seed_file(_vocab_spellings_path(), _spellings_template())
-    _seed_file(_vocab_views_path(), _views_template())
-    _seed_file(_vocab_phrasings_path(), _phrasings_template())
-    _seed_file(_vocab_paging_path(), _PAGING_TEMPLATE)
+    for path, template in (
+            (_vocab_placeholders_path(), tff_vocab._placeholder_seed()),
+            (_vocab_actions_path(), _ACTIONS_TEMPLATE),
+            (_vocab_everyone_path(), _EVERYONE_TEMPLATE),
+            (_vocab_newcomers_path(), _NEWCOMERS_TEMPLATE),
+            (_vocab_everywhere_path(), _EVERYWHERE_TEMPLATE),
+            (_vocab_living_path(), _LIVING_TEMPLATE),
+            (_vocab_directions_path(), _DIRECTIONS_TEMPLATE),
+            (_vocab_dir() / "turning_on.txt", tff_vocab._on_words_seed()),
+            (_vocab_dir() / "mute_targets.txt", tff_vocab._mute_targets_seed()),
+            (_vocab_what_each_does_path(), tff_vocab._verb_notes_seed(tff_grammar.default_verb_notes())),
+            (_vocab_grouping_path(), _GROUPING_TEMPLATE),
+            (_vocab_living_frame_path(), _LIVING_FRAME_TEMPLATE),
+            (_vocab_room_wordiness_path(), _ROOM_WORDINESS_TEMPLATE),
+            (_vocab_politeness_path(), _POLITENESS_TEMPLATE),
+            (_vocab_session_path(), _session_template()),
+            (_vocab_questions_path(), _questions_template()),
+            (_vocab_groups_path(), _groups_template()),
+            (_vocab_rooms_path(), _ROOMS_TEMPLATE),
+            (_vocab_areas_path(), _AREAS_TEMPLATE),
+            (_vocab_area_phrasings_path(), _AREA_PHRASINGS_TEMPLATE),
+            (_vocab_paying_path(), _PAYING_TEMPLATE),
+            (_vocab_amounts_path(), _AMOUNTS_TEMPLATE),
+            (_vocab_places_path(), _PLACES_TEMPLATE),
+            (_vocab_room_types_path(), _room_types_template()),
+            (_vocab_meters_path(), _meters_template()),
+            (_vocab_create_path(), _CREATE_TEMPLATE),
+            (_vocab_spellings_path(), _spellings_template()),
+            (_vocab_views_path(), _views_template()),
+            (_vocab_phrasings_path(), _phrasings_template()),
+            (_vocab_paging_path(), _PAGING_TEMPLATE),
+    ):
+        _seed_file(path, template)
     _seed_creatures(_vocab_creatures_dir())
     # The starter pools a brand-new critter / room type begins from --
     # seeded here with everything else so they're visible before you need
@@ -2797,10 +2776,8 @@ def _load_paging_words():
     """Read park_words/paging.txt (seed on first access): 'word = next|
     previous|all' per line. Same shape as create.txt. Read fresh each turn so
     an edit lands on the next command with no restart."""
-    path = _vocab_paging_path()
-    _seed_file(path, _PAGING_TEMPLATE)
     out = dict(_DEFAULT_PAGING_WORDS)
-    for word, tgt in tff_vocab.word_pairs(path):
+    for word, tgt in tff_vocab.word_pairs(_vocab_paging_path(), _PAGING_TEMPLATE):
         word, tgt = word.strip().lower(), tgt.strip().lower()
         if word and tgt in ("next", "previous", "all"):
             out[word] = tgt
@@ -3138,10 +3115,7 @@ def _load_grouping_words():
     Falls back to the code defaults if the file is missing or empty."""
     path = _vocab_grouping_path()
     _seed_file(path, _GROUPING_TEMPLATE)
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
+    mt = tff_vocab.changed_at(path)
     if _GROUPING_CACHE["data"] is not None and _GROUPING_CACHE["mtime"] == mt:
         return _GROUPING_CACHE["data"]
     dets, filler = set(), set()
@@ -3169,12 +3143,8 @@ def _load_everywhere_words():
     'in every room'. Falls back to the code defaults if the file can't be read,
     so the feature never silently dies. Read fresh each call, so an edit lands
     on the very next command."""
-    path = _vocab_everywhere_path()
-    _seed_file(path, _EVERYWHERE_TEMPLATE)
-    raw = tff_vocab.word_text(path)
-    out = {w for w in (l.strip().lower() for l in raw.splitlines())
-           if w and not w.startswith("#")}
-    return out or set(_DEFAULT_EVERYWHERE_WORDS)
+    return tff_vocab.own_word_set(
+        _vocab_everywhere_path(), _DEFAULT_EVERYWHERE_WORDS, _EVERYWHERE_TEMPLATE)
 
 
 def _load_view_words():
@@ -3183,12 +3153,10 @@ def _load_view_words():
     an unresolved line is skipped. Read fresh each call, so an edit lands on
     the very next command. Falls back to the code defaults if the file can't
     be read, so the feature never silently dies."""
-    path = _vocab_views_path()
-    _seed_file(path, _views_template())
     out = {}
     off = tff_vocab.off_words(_vocab_dir())
     removed = set()
-    for word, target in tff_vocab.word_pairs(path):
+    for word, target in tff_vocab.word_pairs(_vocab_views_path(), _views_template()):
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         target = target.strip().lower()
         if not word:
@@ -3241,10 +3209,8 @@ def _load_amount_words():
     lists at the top of a file or in a class body and never inside a function.
     The keeper spotted it belonged in a file; the guard could not have told them.
     """
-    path = _vocab_amounts_path()
-    _seed_file(path, _AMOUNTS_TEMPLATE)
     out = {}
-    for word, kind in tff_vocab.word_pairs(path):
+    for word, kind in tff_vocab.word_pairs(_vocab_amounts_path(), _AMOUNTS_TEMPLATE):
         word, kind = word.lower(), kind.lower()
         if word and kind in ("add", "total"):
             out[word] = kind
@@ -3258,17 +3224,8 @@ def _load_paying_words():
 
     Longest first because 'paying with' has to be tried before 'with' would
     match inside it and leave 'paying' stuck on the end of the room name."""
-    path = _vocab_paying_path()
-    _seed_file(path, _PAYING_TEMPLATE)
-    raw = tff_vocab.word_text(path)
-    words = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" in line:
-            continue
-        words.append(line.lower())
-    words.sort(key=len, reverse=True)
-    return words or ["with"]
+    return sorted(tff_vocab.own_word_set(_vocab_paying_path(), ("with",),
+                                         _PAYING_TEMPLATE), key=len, reverse=True)
 
 
 # ----- moved down 2026-08-31 ------------------------------------------- #
@@ -3313,10 +3270,8 @@ def _disabled_verbs():
     Read fresh each turn; empty by default. Only the left-hand WORD is disabled
     as something-you-type; the same word can still be an alias TARGET (so
     'excavate = dig' keeps working even after 'dig = off')."""
-    path = _vocab_actions_path()
-    _seed_file(path, _ACTIONS_TEMPLATE)
     off = set()
-    for word, target in tff_vocab.word_pairs(path):
+    for word, target in tff_vocab.word_pairs(_vocab_actions_path(), _ACTIONS_TEMPLATE):
         word = word.strip().lower()
         if word and target.strip().lower() in tff_vocab.off_words(_vocab_dir()):
             off.add(word)
@@ -3353,10 +3308,7 @@ def _session_words(kind):
         }
     path = _vocab_session_path()
     _seed_file(path, _session_template())
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
+    mt = tff_vocab.changed_at(path)
     if _SESSION_CACHE["data"] is not None and _SESSION_CACHE["mtime"] == mt:
         return _SESSION_CACHE["data"].get(kind, frozenset())
     buckets = {k: set() for k in _SESSION_DEFAULTS}
@@ -3494,10 +3446,7 @@ def _load_living_frame():
     """
     path = _vocab_living_frame_path()
     _seed_file(path, _LIVING_FRAME_TEMPLATE)
-    try:
-        mt = path.stat().st_mtime
-    except OSError:
-        mt = None
+    mt = tff_vocab.changed_at(path)
     if _LIVING_FRAME_CACHE["data"] is not None and _LIVING_FRAME_CACHE["mtime"] == mt:
         return _LIVING_FRAME_CACHE["data"]
     # Start from the shipped words so a REMOVAL has something to remove. Read
@@ -3528,12 +3477,8 @@ def _load_living_words():
     the 'let mice live in the mouse house' command. Falls back to the code
     defaults if the file can't be read, so the feature never silently dies.
     Read fresh each call, so an edit lands on the very next command."""
-    path = _vocab_living_path()
-    _seed_file(path, _LIVING_TEMPLATE)
-    raw = tff_vocab.word_text(path)
-    out = {w for w in (l.strip().lower() for l in raw.splitlines())
-           if w and not w.startswith("#")}
-    return out or set(_DEFAULT_LIVING_WORDS)
+    return tff_vocab.own_word_set(_vocab_living_path(), _DEFAULT_LIVING_WORDS,
+                                  _LIVING_TEMPLATE)
 
 
 def _living_token_set():
@@ -3577,11 +3522,9 @@ def _load_create_words(include_starts=False):
     per line. Extends/overrides the built-in creation nouns. Read fresh.
     `include_starts` also returns the 'word = start' lines (the words that BEGIN
     a make) -- kept out of the default result so the noun lookup stays nouns."""
-    path = _vocab_create_path()
-    _seed_file(path, _CREATE_TEMPLATE)
     out = {}
     removed = set()
-    for word, tgt in tff_vocab.word_pairs(path):
+    for word, tgt in tff_vocab.word_pairs(_vocab_create_path(), _CREATE_TEMPLATE):
         word, tgt = word.strip().lower(), tgt.strip().lower()
         if not word:
             continue

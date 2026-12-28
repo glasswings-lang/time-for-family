@@ -1121,6 +1121,7 @@ def _backup_row(num, _path, when, kind, n):
         animalword=("animal" if n["animals"] == 1 else "animals"))
 
 
+@_needs("park")
 def restore(save_path, phrase):
     """Put one of those copies back, keeping what was there first.
 

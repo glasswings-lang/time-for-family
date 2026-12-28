@@ -15,6 +15,7 @@ import json
 import urllib.request
 from urllib.parse import quote
 
+import tff_people
 import tff_play
 import tff_feed
 import tff_aliases
@@ -42,6 +43,10 @@ class LocalBackend:
             self.save_path, self._store, self.name, text)
         if remembered is not None:
             return remembered
+        # Playing it from its own file: this is whoever's park it is.
+        told = tff_people.handle(self.save_path, self.name, True, text)
+        if told is not None:
+            return told
         text = tff_play.real_room_names(self.save_path, self._store, self.name,
                                         text)
         with tff_lock.save_lock(self.save_path):

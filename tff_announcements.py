@@ -682,6 +682,47 @@ DEFAULT_ANNOUNCEMENTS = {
         " Only that stage needed {needs}, so that's gone too.",
     "stage_ask_back":
         "Back to which one? There's {names}.",
+    "people_password":
+        "This is {name}'s password:\n{password}\nI'll only say it once, so "
+        "put it where it's needed now. For one of your kin, that's the "
+        "password box in their park settings. If it's lost, say 'new "
+        "password for {name}'.",
+    "people_owner":
+        "{name}: the owner. You can do everything.",
+    "people_owner_only":
+        "Only {owner} can do that, because it's about who can come in.",
+    "people_is_you":
+        "That's you. You can always come in, and do everything.",
+    "people_already":
+        "{name} can come in already. If the password is lost, say 'new "
+        "password for {name}'.",
+    "people_shared_on":
+        "The shared password still works, for anybody who has it. Say 'turn"
+        " the shared password off' when everybody has their own.",
+    "people_shared_off":
+        "The shared password is off.",
+    "people_stopped":
+        "{name} can't come in any more. If you change your mind, say 'let "
+        "{name} in'.",
+    "people_now_can":
+        "{name} can {what} now.",
+    "people_now_cannot":
+        "{name} can't {what} now.",
+    "people_out":
+        "{name}: can't come in.",
+    "people_row":
+        "{name}: can come in{and_may}.{waiting}",
+    "people_stopped_shared":
+        "The shared password still works, though, so they could come in "
+        "with that under another name. To stop that, say 'turn the shared "
+        "password off'.",
+    "people_may":
+        ", and can {what}",
+    "people_waiting":
+        " Hasn't used their own password yet.",
+    "not_yours":
+        "That's something only some people can do here. The park's owner "
+        "can let you.",
     "save_opened_a_copy":
         "I couldn't read your park when I opened it, so I've opened the newest "
         "good copy, from {when}. Anything after that is missing. I kept the "
@@ -1975,6 +2016,20 @@ DEFAULT_ANNOUNCEMENTS = {
         "  check my rules: I read your files back, and say if anything's wrong.\n"
         "  reload: read your files again, after you've changed them.\n"
         "You can teach me a word for anything I do, for an animal, or for a setting. If I don't know a word, I'll offer to learn it. A word that already does something can't be taught as something else, and I'll tell you what it does.",
+    "help_about_people": "who can come in, passwords, what each of them can do.",
+    "help_page_people":
+        "Who can come into your park\n"
+        "  who can come in: everybody on the list, and what each of them can do.\n"
+        "  let Quill in: I'll make a password for them, and say it to you once.\n"
+        "  new password for Quill: if it's lost. The old one stops working.\n"
+        "  new password for me: so you can get in as the owner from somewhere else.\n"
+        "  Quill can't come in: stop just that one.\n"
+        "  Quill can't change animals: that's editing kinds of animal and kinds of room. People can, until you say they can't.\n"
+        "  Quill can remove rooms: only you can, until you say so.\n"
+        "  Quill can change settings: that's pausing time too. Only you can, until you say so.\n"
+        "  Quill can replace the park: that's reset, and bring back. Only you can, until you say so.\n"
+        "  turn the shared password off: the one everybody used before. Do this once they all have their own.\n"
+        "Only the owner can say these. When you open the park to host it, that's you, and there's nothing to type. To take any of them back, say the same thing with can or can't.",
     "help_about_park": "settings, change, pause, resume, mute, backups, reset.",
     "help_page_park":
         "Running the park\n"
@@ -2660,6 +2715,8 @@ _ANNOUNCEMENT_DOCS = {
     "help_about_words": "(no placeholders)",
     "help_page_words": "{room} = real ones from your park",
     "help_about_park": "(no placeholders)",
+    "help_about_people": "(no placeholders)",
+    "help_page_people": "(no placeholders)",
     "help_page_park": "(no placeholders)",
     "help_about_world": "(no placeholders)",
     "help_page_world": "(no placeholders)",
@@ -2850,6 +2907,22 @@ _ANNOUNCEMENT_DOCS = {
     "stage_removed": "{old}; {new}",
     "stage_needs_gone": "{needs}",
     "stage_ask_back": "{names}",
+    "people_password": "{name}; {password}",
+    "people_owner": "{name}",
+    "people_owner_only": "{owner}",
+    "people_is_you": "(no placeholders)",
+    "people_already": "{name}",
+    "people_shared_on": "(no placeholders)",
+    "people_shared_off": "(no placeholders)",
+    "people_stopped": "{name}",
+    "people_now_can": "{name}; {what}",
+    "people_now_cannot": "{name}; {what}",
+    "people_out": "{name}",
+    "people_row": "{name}; {and_may}; {waiting}",
+    "people_stopped_shared": "(no placeholders)",
+    "people_may": "{what}",
+    "people_waiting": "(no placeholders)",
+    "not_yours": "(no placeholders)",
     "save_opened_a_copy":
         "{when} = when the copy it opened was made; {kept} = the name of the "
         "kept file",

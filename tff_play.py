@@ -1561,6 +1561,7 @@ def _backup_before_reset(save_path):
         return ""
 
 
+@_needs("park")
 def reset(save_path, confirmed):
     """Wipe the park and start over empty. Requires confirmation, and keeps a
     copy of what it wiped.

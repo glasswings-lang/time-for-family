@@ -20,7 +20,6 @@ password is looked at -- it has to be, since the password arrives inside the
 body. See dev/server_body_limit_smoke.py for what that prevents.
 """
 
-import hmac
 import io
 import json
 import os
@@ -44,6 +43,7 @@ import tff_aliases
 import tff_announcements as A
 import tff_feed
 import tff_lock
+import tff_people
 import tff_engine as E
 
 
@@ -102,8 +102,14 @@ class Park:
         except Exception:
             return None
 
-    def run_command(self, who, text, say=None):
+    def run_command(self, who, text, say=None, owner=False, may=None):
+        """`owner` and `may` say who tff_people let in: whether the park is
+        theirs, and what they may do in it (None: anything)."""
         with self.lock:
+            told = tff_people.handle(self.save_path, who, owner, text)
+            if told is not None:        # theirs alone: never in the feed
+                return told
+            tff_people.turn(may)
             # "remember Indoor 1 as the cat cottage" is personal bookkeeping,
             # not a park move -- store it for this player and don't broadcast.
             remembered = tff_aliases.handle_remember(
@@ -255,12 +261,11 @@ MAX_BODY_BYTES = 64 * 1024
 
 
 
-def make_handler(park, password):
-    pw_bytes = password.encode("utf-8")
-
-    def _ok(pw):
-        return pw is not None and hmac.compare_digest(
-            pw.encode("utf-8"), pw_bytes)
+def make_handler(park, password, owner_key=""):
+    def _who(pw, name=None):
+        with park.lock:             # the owner may be changing the list
+            return tff_people.come_in(park.save_path, pw, password, owner_key,
+                                      name)
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 15        # somebody who never finishes asking is let go
@@ -280,7 +285,7 @@ def make_handler(park, password):
             u = urlparse(self.path)
             q = parse_qs(u.query)
             pw = (q.get("password") or [None])[0]
-            if not _ok(pw):
+            if not _who(pw):
                 return self._send(401, {"error": "bad or missing password"})
             if u.path == "/ping":
                 return self._send(200, {"ok": True})
@@ -326,12 +331,15 @@ def make_handler(park, password):
                 return self._send(400, {"error": "bad json"})
             if not isinstance(data, dict):
                 return self._send(400, {"error": "expected a json object"})
-            if not _ok(data.get("password")):
+            who = (str(data.get("name") or "")).strip() or "someone"
+            them = _who(str(data.get("password") or ""), who)
+            if not them:
                 return self._send(401, {"error": "bad or missing password"})
             if urlparse(self.path).path == "/command":
-                who = (data.get("name") or "someone").strip() or "someone"
+                who = them["name"]
                 text = data.get("text") or ""
-                reply = park.run_command(who, text, data.get("say"))
+                reply = park.run_command(who, text, data.get("say"),
+                                         them["owner"], them["may"])
                 # `awaiting` says the game is holding an open question for this
                 # player -- mid-walkthrough, mid-edit, or asked something it
                 # wants a yes to. A harness that limits how many moves a kin
@@ -408,14 +416,14 @@ def _make_httpd(host, port, handler):
 
 
 def build_server(save_path, password, host="127.0.0.1", port=8765,
-                 heartbeat_seconds=5.0, timescale=1.0):
+                 heartbeat_seconds=5.0, timescale=1.0, owner_key=""):
     """Construct (but don't start) the server and its heartbeat. Returns
     (httpd, park, heartbeat) -- the heartbeat is created but NOT started, so
     callers/tests decide when the world's clock begins. heartbeat is None if
     heartbeat_seconds <= 0."""
     E.ensure_user_data_dir(); E.load_types(); E.load_text_assets()
     park = Park(save_path)
-    httpd = _make_httpd(host, port, make_handler(park, password))
+    httpd = _make_httpd(host, port, make_handler(park, password, owner_key))
     hb = None
     if heartbeat_seconds and heartbeat_seconds > 0:
         hb = Heartbeat(park, heartbeat_seconds, timescale)

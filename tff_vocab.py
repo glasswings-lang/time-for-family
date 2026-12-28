@@ -361,6 +361,14 @@ def word_text(path):
             + "\n".join(mine) + "\n")
 
 
+def changed_at(path):
+    """When a file was last changed, or None if it can't be asked."""
+    try:
+        return Path(path).stat().st_mtime
+    except OSError:
+        return None
+
+
 _WORD_SET_CACHE = {}
 
 
@@ -369,10 +377,7 @@ def own_word_set(path, shipped, template):
     bare line adds one, 'word = off' takes one out. Turning off the last one
     leaves the shipped words, or there'd be no way to say it at all."""
     seed_file(path, template)
-    try:
-        when = path.stat().st_mtime
-    except OSError:
-        when = None
+    when = changed_at(path)
     if str(path) in _WORD_SET_CACHE and _WORD_SET_CACHE[str(path)][0] == when:
         return _WORD_SET_CACHE[str(path)][1]
     words = set(shipped)
@@ -386,10 +391,12 @@ def own_word_set(path, shipped, template):
     return _WORD_SET_CACHE[str(path)][1]
 
 
-def word_pairs(path):
+def word_pairs(path, template=None):
     """(left, right) of every 'left = right' line in the word file at `path`,
     the game's own words and the keeper's. Blank lines and #-comments are for
-    the reader."""
+    the reader. `template` is the game's own, for a file not read before."""
+    if template is not None:
+        seed_file(path, template)
     for line in word_text(path).splitlines():
         left, equals, right = line.strip().partition("=")
         if equals and not left.startswith("#"):
@@ -1258,13 +1265,9 @@ def answer_words(vocab_dir, seed=True):
     park_words/answers.txt, which may add, repoint, or turn a word OFF. Read
     fresh each call so a hand-edit lands next turn."""
     path = Path(vocab_dir) / "answers.txt"
-    if seed:
-        seed_file(path, _answers_seed())
     out = {"yes": set(AFFIRM_WORDS), "no": set(DENY_WORDS)}
-    for word, val in word_pairs(path):
-        word, val = word.strip().lower(), val.strip().lower()
-        if not word:
-            continue
+    for word, val in word_pairs(path, _answers_seed()):
+        word, val = word.lower(), val.lower()
         if val in (_off_set(path) - {'no'}):
             out["yes"].discard(word)
             out["no"].discard(word)

@@ -130,10 +130,8 @@ def _load_place_words():
     where kind is village / den / park. Seeded on first access; the file wins;
     read fresh each call; blank/comment/unknown-kind lines skipped. On a read
     error, falls back to the built-in words so play never breaks."""
-    path = _vocab_places_path()
-    _seed_file(path, _PLACES_TEMPLATE)
     out = {}
-    for word, kind in tff_vocab.word_pairs(path):
+    for word, kind in tff_vocab.word_pairs(_vocab_places_path(), _PLACES_TEMPLATE):
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         kind = kind.strip().lower()
         if word and kind in _PLACE_KINDS:

@@ -25,7 +25,8 @@ PAGES = {
     "things": ("thing", "treasures", "gifts", "digging"),
     "making": ("inventing", "new animals", "making animals", "questions"),
     "words": ("teaching", "my words", "vocabulary"),
-    "park": ("the park", "sound", "sounds", "time", "saving", "sharing"),
+    "people": ("sharing", "passwords", "password", "who can come in", "owner"),
+    "park": ("the park", "sound", "sounds", "time", "saving"),
     "world": ("how it works", "the world", "ages", "the village", "the den",
               "the wild"),
 }
@@ -39,6 +40,7 @@ SAID_BY = {
     "things": ("help_about_things", "help_page_things"),
     "making": ("help_about_making", "help_page_making"),
     "words": ("help_about_words", "help_page_words"),
+    "people": ("help_about_people", "help_page_people"),
     "park": ("help_about_park", "help_page_park"),
     "world": ("help_about_world", "help_page_world"),
 }
