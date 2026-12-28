@@ -34,7 +34,7 @@ accepts <room>
     which animals a room will take
 
 adopt <kind of animal> [into <room>]
-    without a room, the one you're standing in
+    welcome a pair. If you don't name a room, I pick one that suits them
     also:
       adopting, adopts
 
@@ -49,78 +49,92 @@ backups
       backup, copies, my backups, snapshots, what backups do i have
 
 bonds [<room or place>]
-    who is with whom. Out in the park: who is on their own, and where their people are
+    who is with whom, and who is on their own
     also:
       families, family, ties, together, who
 
 breed [<group or room>]
-    the room you're standing in
+    ask the pairs in a room to try for babies
     also:
       breeding, breeds
 
 build <kind of room> [<your own words>]
-    out in the park, and you need materials
+    make a room. You do it out in the park, and it takes materials
     also:
       building, builds
 
 care [<meter everywhere or meter or group or room or creature or kind of animal>]
-    reaches only where you're standing; the meter kinds are skipped for a bare 'pet'
+    look after whoever is where you're standing
     also:
       cares, caring, clean, cleans, feed, feeding, feeds, fill, filling,
       fills, hold, holding, holds, pet, pets, petting, refill, refilling,
       refills, tend, tending, tends, topup, water, waters
 
+carry on with <your own words>
+    go on with a half-made animal or room, whoever started it
+    also:
+      carry on, carry on making, carry on with, finish making, keep going,
+      keep going with
+
 change <room or kind of animal> [to <kind of room>]
-    either converts a room, or opens the editor
+    turn a room into another kind, change an animal, or change a setting
     also:
       changes, switch, switches, turn, turns
 
 check my rules
-    reads your own needs and family files back and says what it couldn't use
+    I read your rule files back, and say what I couldn't use
     also:
       check my files, check my rules, check my words, check rules,
       what is wrong
 
 convert <room> to <kind of room>
-    convert <room> to <kind of room>
+    turn a room into another kind
     also:
       converts, retype, retypes
 
 dig [<number>]
+    look for things to build with
     also:
       digging, digs
 
+discard <your own words>
+    throw a half-made one away for good. Nothing else does
+    also:
+      scrap, throw away
+
 edit <kind of animal or kind of room>
-    edit <animal or kind of room>
+    change a kind of animal or a kind of room
     also:
       adjust, adjusts, alter, alters, edits, fix, fixes, modifies, modify,
       redo, revise, revises, tweak, tweaks, update, updates
 
 expand <room> [by <number>] [with <thing>]
-    expand <room> by <number>, or expand <room> with <a treasure or object>
+    make a room bigger, by a number or with a treasure
     also:
       enlarge, grow
 
 forget <your own words>
-    forget <word> -- take back one you taught
+    take back a word you taught me
     also:
       unlearn, unteach
 
 give <thing> to <creature>
-    give <thing> to <creature>
+    a present, theirs to keep
     also:
       gift, gifts, gives, giving, hand, hands, offer, offers
 
 go <place or room or direction>
+    step into a room, or visit the village or the den
     also:
       enter, goto, visit
 
-help
+help [<your own words>]
+    help on its own for the pages, or help and a word
     also:
       ?, commands, what
 
 keep <thing> in <room>
-    put something in a room. 'take <thing> from <room>' picks it up again
+    put something in a room, for everyone to see
     also:
       keeping, keeps, place, places, placing, stash, stashes, store, stores,
       tuck, tucks
@@ -131,32 +145,35 @@ leave
       back, exit, out, outside
 
 list [<group or room>] [in <room>]
+    everyone of one kind, or everyone in a room
     also:
       lists, show, showing, shows
 
 look [<creature or group or room or meter or kind of animal>] [in <room>]
-    with nothing after it, the room you're standing in
+    see where you are, or anything you name
     also:
       examine, inspect, l, see, x
 
 meters
+    the supplies each kind of room uses
 
 move <group or creature> to <place or room>
+    take someone to a room, or to the village
     also:
       put, send
 
 mute [<your own words>]
-    mute sounds, ambient, or others -- ask with a bare 'mute'
+    quiet the sounds, ambient, or others. Say mute on its own and I'll ask which
     also:
       disable, hush, quiet, shut off, silence, switch off, turn off
 
 needs [<creature or kind of animal>]
-    with nothing after it, only what's running low where you're standing -- not everything
+    what's running low, and what to type for it. Name an animal to hear all of theirs
     also:
-      looking after, wants, what needs doing
+      looking after, need, wants, what needs doing
 
 nickname <room> as <your own words>
-    a name only you see: remember <room> as <name>
+    your own name for a room. Only you see it
     also:
       call, remember
 
@@ -166,7 +183,7 @@ pause
       freeze, freezes, freezing, pause, pauses, pausing
 
 reload
-    re-read your word and species files
+    read your word and animal files again
     also:
       refresh
 
@@ -177,12 +194,12 @@ remove <room>
       removing
 
 rename <creature or room> to <your own words>
-    rename <creature or room> to <new name>
+    a new name, for everybody
     also:
       renames
 
 reset [<your own words>]
-    reset confirm -- starts the park over
+    start the whole park over. Say reset confirm if you mean it
 
 bring back [<your own words>]
     put a copy back. With nothing after it, lists them; name a date to choose one. Keeps what was there first
@@ -197,6 +214,7 @@ resume
       unpauses, unpausing
 
 rooms
+    every room you have
     also:
       overview
 
@@ -206,16 +224,17 @@ settings [<your own words>]
       dials, options, preferences
 
 shrink <room> [to <number>] [by <number>]
-    shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.
+    make a room smaller. Never below what lives there
     also:
       downsize, reduce, shrinking, shrinks
 
 species [<letter>]
+    the animals you can welcome; add a letter for just those
     also:
       adoptable, animals
 
 take <thing> from <room>
-    take <thing> from <room>
+    pick up something you put in a room
     also:
       retrieve, retrieves, takes, taking
 
@@ -225,25 +244,35 @@ taught
       learned, my words, what have i taught you
 
 teach <your own words> = <word I know>
-    your word for something the game already does
+    your own word for something I already do
     also:
       teaches, teaching
 
 things
+    everything you have on you
     also:
       bag, inventory, items, pockets, stuff, treasure, treasures,
       what i have, what i've got
 
 tidy [<your own words>]
-    tidy names -- gives anyone sharing a name their own
+    tidy names gives anyone sharing a name their own
     also:
       tidied, tidies, untangle, untangles
 
+train [<creature or kind of animal>]
+    help whoever is here learn what their kind can learn. Name one to teach just them
+
+unfinished
+    animals and kinds of room somebody started making and hasn't finished
+    also:
+      drafts, half made, not finished
+
 unmute [<your own words>]
-    the other way round
+    bring back something you muted
     also:
       enable, switch on, turn on, unhush, unquiet, unsilence
 
 words [<your own words>]
+    where your word files are
     also:
       vocab, vocabulary, wordlist

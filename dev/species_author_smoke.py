@@ -264,9 +264,15 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           or "different" in r.lower(),
           "reactions answered -> asks about disabilities", r[:90])
 
-    r = do("a wing that doesn't fold right, one cloudy eye")
+    r = do("a wing that doesn't fold right, so it rests open")
+    check("another" in r.lower(), "one disability -> asks if there's another", r[:90])
+    r = do("that's all")
     check("how often" in r.lower(),
           "disabilities answered -> asks how often that happens", r[:90])
+
+    r = do("you pick")
+    check("same family" in r.lower(),
+          "how often answered -> asks how much family raises it", r[:90])
 
     r = do("you pick")
     check("live in your park" in r.lower() or "done" in r.lower(),
@@ -310,8 +316,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "the reactions answer landed in the pet_responses pool",
           _pool("pet_responses.txt"))
     dis = _pool("disabilities.txt")
-    check(any("fold right" in ln for ln in dis) and len(dis) == 2,
-          "both disabilities landed, comma-split into two", dis)
+    check(dis == ["a wing that doesn't fold right, so it rests open"],
+          "the disability landed whole, comma and all", dis)
     # A disabilities list with chance 0.0 is a text file nobody ever reads:
     # listing any must switch the roll on, or the answer is decorative.
     check(spec.get("disability_chance", 0) > 0,
@@ -343,8 +349,9 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check("axolotl" in r.lower() and ("colour" in r.lower() or "color" in r.lower()),
           "'invent an axolotl' names it up front and jumps to colours", r[:80])
     r = do("cancel")
-    check("dropped" in r.lower() or "nothing was saved" in r.lower(),
-          "'cancel' abandons the in-progress species", r[:70])
+    check("put the axolotl aside" in r and "discard axolotl" in r,
+          "'cancel' leaves the in-progress species, and keeps it", r[:70])
+    check("Thrown away" in do("discard axolotl"), "'discard' drops it")
     check("cat" in tff_engine.SPECIES_DATA
           and "axolotl" not in tff_engine.SPECIES_DATA,
           "the cancelled axolotl was never written -- and the real species "
@@ -403,6 +410,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     # exactly as asked.
     for word in ("pet", "feed", "greet", "tend"):
         do("cancel")
+        do("discard stellar-owl")
         do("make a new critter")
         do("stellar-owl / stellar-owls")
         do("a small owl made of starlight")
@@ -424,6 +432,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         do("cancel")
 
     # The explicit ways out still work at that same question.
+    do("discard stellar-owl")
     do("make a new critter")
     do("stellar-owl")
     do("a small owl")
@@ -431,7 +440,7 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     do("stardust trails")
     do("aviary")
     r = do("cancel")
-    check("dropped" in r.lower() or "nothing" in r.lower(),
+    check("put the stellar-owl aside" in r,
           "...and 'cancel' still leaves, at that very question", r[:70])
 
     # And the name placeholder is forgiving. The files say {name}; square

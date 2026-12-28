@@ -178,8 +178,8 @@ def main():
     tff_play.command(save2, "make a new room")
     dropped = tff_play.command(save2, "cancel")
     check(tff_play._get_room_session(save2) is None
-          and "saved" in dropped.lower(),
-          "'cancel' still drops the walkthrough with a message", dropped[:120])
+          and "left those questions" in dropped,
+          "'cancel' still leaves the walkthrough with a message", dropped[:120])
 
     print()
     if _failures:

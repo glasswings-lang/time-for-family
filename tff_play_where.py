@@ -81,7 +81,7 @@ __all__ = [
     "_QUESTION_FIELDS",
     "_get_pending", "_set_pending", "_ask_learn_species",
     "_paginate", "_advance_page", "_view_remainder",
-    "_set_page_session", "_get_page_session",
+    "_set_page_session", "_get_page_session", "_some_of_help",
     "_get_edit_session", "_set_edit_session",
 ]
 
@@ -395,9 +395,27 @@ def _paginate(save_path, who, title, rows, footer=""):
     return _render_page(session, 0)
 
 
+def _some_of_help(session, page):
+    """A few whole help pages at a time, never cut in the middle."""
+    rows, n = session["rows"], session["help_pages"]
+    last = (page + 1) * n >= len(rows)
+    return "\n\n".join(rows[page * n:(page + 1) * n] + [
+        _say("help_no_more", "That's all of the help.") if last else
+        _say("help_more", "Say next for more.")])
+
+
 def _advance_page(save_path, session, direction, who=""):
     """Handle 'next' / 'back a page' / 'all' against the stored list."""
     rows = session.get("rows") or []
+    if session.get("help_pages"):
+        step = {"next": 1, "all": 0}.get(direction, -1)
+        page = max(0, int(session.get("page", 0) or 0) + step)
+        if page * session["help_pages"] >= len(rows):
+            return _say("help_no_more", "That's all of the help.")
+        session["page"] = page
+        _set_page_session(save_path, session, who)
+        return ("\n\n".join(rows) if direction == "all"
+                else _some_of_help(session, page))
     if direction == "all":
         _set_page_session(save_path, None, who)
         title = session.get("title") or "The list"

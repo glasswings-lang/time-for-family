@@ -22,7 +22,6 @@ Depends only on the engine and the buckets below. Reaches back into nothing.
 """
 
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 
 __all__ = ["sound_cue_for", "_reply_is_nonaction", "_outcome"]
 

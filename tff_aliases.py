@@ -333,14 +333,3 @@ def my_nicknames(save_path, store_path, player):
             "somewhere.", names="; ".join(dead))
     return out
 
-
-def forget_nickname(store_path, player, nickname):
-    """Drop one of this player's room names. True if it went."""
-    data = _load(store_path)
-    mine = data.get(player) or {}
-    key = (nickname or "").strip().lower()
-    if key not in mine:
-        return False
-    mine.pop(key, None)
-    _save(store_path, data)
-    return True

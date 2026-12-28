@@ -12,6 +12,7 @@ Never touches the real state.json (uses a temp save). Exit 0 = clean.
 
 import pathlib
 import re
+import os
 import sys
 import tempfile
 import time
@@ -79,7 +80,8 @@ def main():
     tff_engine.load_announcements(_td)
     tff_play_core._content_loaded = True
 
-    save = pathlib.Path(tempfile.gettempdir()) / "tff_play_smoke_state.json"
+    save = pathlib.Path(tempfile.gettempdir()) / ("tff_play_smoke_state_%d.json" % os.getpid())
+    atexit.register(lambda: save.unlink(missing_ok=True))
     if save.exists():
         save.unlink()
     save = str(save)
@@ -736,18 +738,18 @@ def main():
     # under it, and the sentence above it, were hand-written English in code.
     import tff_announcements as _A_help
     _old_help = {k: _A_help.ANNOUNCEMENTS.get(k)
-                 for k in ("help_table_intro", "help_groups", "help_one_word")}
-    _A_help.ANNOUNCEMENTS["help_table_intro"] = "Just say what you'd like."
-    _A_help.ANNOUNCEMENTS["help_groups"] = "  Lots at once: 'all the cats'."
-    _A_help.ANNOUNCEMENTS["help_one_word"] = ""      # blanking turns it off
+                 for k in ("help_menu_intro", "help_page_caring", "help_menu_end")}
+    _A_help.ANNOUNCEMENTS["help_menu_intro"] = "Just say what you'd like."
+    _A_help.ANNOUNCEMENTS["help_page_caring"] = "Lots at once: 'all the cats'."
+    _A_help.ANNOUNCEMENTS["help_menu_end"] = ""      # blanking turns it off
     r = do("help")
     check(r.startswith("Just say what you'd like."),
-          "help_table_intro override -- the sentence above the verb table is "
+          "help_menu_intro override -- the sentence above the menu is "
           "file-editable", r[:60])
-    check("Lots at once:" in r and "baby / adult / elder" not in r,
-          "help_groups override -- a block under the table is file-editable",
-          r[-200:])
-    check("Lots at once:" in r and "help <word>" not in r,
+    check(do("help caring") == "Lots at once: 'all the cats'.",
+          "help_page_caring override -- a whole page is file-editable",
+          do("help caring")[-200:])
+    check("help rooms:" in r and "like help adopt" not in r,
           "blanking a help block turns that section off, rather than leaving "
           "a gap or reverting", r[-120:])
     for _k, _v in _old_help.items():
@@ -1076,7 +1078,7 @@ def main():
     r = do("colours")
     check("colour" in r.lower() and "right now" in r.lower(),
           "picking 'colours' -> asks the new value, shows the current one", r[:80])
-    r = do("midnight, ginger, frost")
+    r = do("instead midnight, ginger, frost")
     check("changed" in r.lower() and "cat" in r.lower(),
           "giving a value -> saves it and offers another change", r[:80])
     cat_colors = list(tff_engine.SPECIES_DATA["cat"].get("colors") or [])
@@ -1099,9 +1101,9 @@ def main():
           "love + home boost dials are editable in the text game (no files)",
           f"aff={_spec.get('affection_litter_bonus')} cond={_spec.get('condition_litter_bonus')}")
     # the freshly-wired critter fields: where they live, twins, disabilities, sex words
-    do("where they live"); do("indoor")
+    do("where they live"); do("instead indoor")
     do("twins");           do("25")
-    do("disabilities");    do("moves a little slower, three-legged")
+    do("disabilities");    do("add moves a little slower, three-legged")
     do("boy/girl words");  do("they, he")
     _s3 = tff_engine.SPECIES_DATA["cat"]["spec"]
     _d3 = tff_engine.SPECIES_DATA["cat"]
@@ -1140,7 +1142,7 @@ def main():
     do("name"); do("Fish Tank")
     check(tff_engine.ROOM_TYPES["aquatic"].get("name") == "Fish Tank",
           "a room's name is editable by typing", tff_engine.ROOM_TYPES["aquatic"].get("name"))
-    do("what you look after"); do("food, water, plants")
+    do("what you look after"); do("instead food, water, plants")
     _mk = [m["key"] for m in tff_engine.ROOM_TYPES["aquatic"].get("meters", [])]
     check(_mk == ["food", "water", "plants"],
           "a room's care meters are editable by typing", str(_mk))
@@ -1958,8 +1960,9 @@ def main():
           "'look memorial' -> the in-memory roster (or its empty state)", r[:80])
 
     # help lists the memorial/expecting views (the discovery gap) + walkthroughs
-    h = do("help")
-    check("look memorial" in h.lower() and "look expecting" in h.lower()
+    h = do("help everything")
+    h += do("all")          # it comes a bit at a time
+    check("memorial:" in h.lower() and "expecting:" in h.lower()
           and "make a new room" in h.lower() and "species" in h.lower(),
           "help lists the views + catalogs + make-a-room (no hidden features)")
 
@@ -3118,7 +3121,7 @@ def main():
           "the recipe you gave is what gets saved", str(_recipe("moss_hollow")))
 
     # The half that matters for rooms that already exist: changing it after.
-    _R("edit moss hollow"); _R("recipe"); _R("dewdrop 9, 2 moss")
+    _R("edit moss hollow"); _R("recipe"); _R("instead dewdrop 9, 2 moss")
     check(_recipe("moss_hollow") == {"dewdrop": 9, "moss": 2},
           "it can be changed afterwards, so old rooms needn't be remade",
           str(_recipe("moss_hollow")))

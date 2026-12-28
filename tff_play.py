@@ -21,9 +21,6 @@ shape with its own separate park.
 """
 
 import difflib
-import json
-import os
-import random
 import re
 import shutil
 import time
@@ -54,6 +51,7 @@ from tff_engine import (
 )
 import tff_parse
 import tff_grammar
+import tff_help
 import tff_playlog
 import tff_vocab
 
@@ -62,8 +60,6 @@ import tff_vocab
 # reads exactly as it did before the split. See that module's docstring for
 # what stayed here and why.
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
-import tff_rules
 # The park for the length of one turn, and when to write it back.
 # Lives BELOW every verb so nothing has to reach back up for it.
 import tff_play_turn
@@ -73,48 +69,31 @@ from tff_play_turn import (_load, _save, _save_later,
 # Where you're standing, and what the game last asked you -- the player's own
 # state, as opposed to the park's. Also below every verb: `care`, `look`, `go`
 # and `build` all ask it where you are, and it asks them nothing back.
-import tff_play_where
 from tff_play_where import *      # noqa: F401,F403
 # Working out who -- or what -- you meant: a creature, a room, a group, a
 # meter, and the did-you-mean machinery for when none of them match cleanly.
 # One question asked over and over, so it is one bucket, regardless of which
 # verb happens to be asking it.
-import tff_play_who
 from tff_play_who import *        # noqa: F401,F403
 # One sentence about one creature -- wanted by looking, by caring and by the
 # group listings, so it sits underneath all three.
-import tff_play_describe
 from tff_play_describe import *   # noqa: F401,F403
 # Looking after them: petting, refilling, and how it feels to be tended.
 # The first VERB bucket. It reaches back up into here for nothing at all --
 # which is why the three buckets above it had to come out first.
-import tff_play_care
 from tff_play_care import *       # noqa: F401,F403
 # New arrivals, and names. Both measured at ZERO reaches back up into here
 # before they moved -- the cleanest two of the remaining buckets.
-import tff_play_breed
 from tff_play_breed import *      # noqa: F401,F403
-import tff_play_name
-import tff_play_build
-import tff_play_looking
 from tff_play_looking import *   # noqa: F401,F403
-import tff_play_going
 from tff_play_going import *     # noqa: F401,F403
-import tff_play_news
 from tff_play_news import *      # noqa: F401,F403
-import tff_play_switches
 from tff_play_switches import *  # noqa: F401,F403
-import tff_play_frontdoor
 from tff_play_frontdoor import *  # noqa: F401,F403
-import tff_play_teaching
 from tff_play_teaching import *  # noqa: F401,F403
-import tff_play_verbs
 from tff_play_verbs import *  # noqa: F401,F403
-import tff_play_sound
 from tff_play_sound import *  # noqa: F401,F403
-import tff_play_settings
 from tff_play_settings import *  # noqa: F401,F403
-import tff_play_catalogs
 from tff_play_catalogs import *  # noqa: F401,F403
 from tff_play_build import *   # noqa: F401,F403
 from tff_play_name import *       # noqa: F401,F403
@@ -261,7 +240,6 @@ def _relation_to(cat, other):
 
 # `list` is a deliberate enumeration, so it can show more names than a care
 # reply before it caps and tallies the rest -- but still bounded, not 9 KB.
-_LIST_ROLL_CALL_MAX = 15
 
 
 
@@ -289,72 +267,63 @@ _LIST_ROLL_CALL_MAX = 15
 
 
 
-def _help_text(topic=""):
-    """Everything the game does -- built from tff_grammar, not hand-listed.
-
-    The block this replaced was forty-five hand-written lines, and it drifted:
-    it still advertised "breed all - every room at once" hours after that was
-    deliberately retired, and named fifteen verbs when the game had twenty-eight.
-    dev/grammar_sheet_smoke.py holds the table against the real dispatch, so a
-    verb cannot exist without appearing here.
-
-    `topic` answers about ONE verb ('help move'). The keeper, on the short list the
-    game offers when it doesn't know a word: "Surely it should point you to
-    help, the commands list is huge, with a section on, like, you can teach that
-    x means y". Both halves of that are here -- and dumping twenty-eight lines
-    at someone who asked about one thing is its own kind of unhelpful.
-    """
-    words = tff_vocab.verb_word_map()
-    notes = tff_vocab.verb_notes(_vocab_dir(),
-                                 tff_grammar.default_verb_notes())
-    if (topic or "").strip():
-        one = tff_grammar.render_help(words, topic=topic, notes=notes)
-        if one:
-            return one
-        return _say("help_no_such_word",
-                    "I don't know '{word}' as something I do. Say 'help' on "
-                    "its own for the whole list.", word=topic.strip())
-    # The four blocks under the verb table. Each is its own message so you can
-    # reword one without holding the other three in your head -- and so a
-    # blanked one simply goes away, which is how you'd turn a section off.
-    tail = [_say("help_intro_extras",
-                 "  Some things worth knowing about, that aren't their own "
-                 "word:\n"
-                 "      look memorial      everyone who grew up and left for "
-                 "the wild\n"
-                 "      look expecting     pairs who are going to have babies\n"
-                 "      make a new critter invent your own animal (I'll ask a "
-                 "few things)\n"
-                 "      make a new room    invent a kind of room for them to "
-                 "live in\n"
-                 "      let <animal> live in <room>   welcome a species into "
-                 "a room"),
-            _say("help_groups",
-                 "  Groups: pick by age (baby / adult / elder), sex (male / "
-                 "female),\n"
-                 "  mood (lonely), species, or room -- 'all the lonely adult "
-                 "cats',\n"
-                 "  'everyone in <room>'."),
-            _say("help_your_words",
-                 "  YOUR WORDS. Teach me one any time:\n"
-                 "      teach <your word> = <a word I know>      (teach fuss "
-                 "= pet)\n"
-                 "  It goes straight into park_words/actions.txt, where you "
-                 "can reword\n"
-                 "  it, delete it, or turn it off. Room nicknames live in "
-                 "rooms.txt\n"
-                 "  and 'make' words in create.txt. Say 'words' to see the "
-                 "files."),
-            _say("help_one_word",
-                 "  Say 'help <word>' for one thing on its own -- 'help "
-                 "move'.")]
-    table = tff_grammar.render_help(
-        words,
-        notes=notes,
-        intro=_say("help_table_intro",
-                   "Type a command in plain words. <angle brackets> are yours "
-                   "to fill in; [square brackets] can be left out."))
-    return "\n\n".join([table] + [t for t in tail if t.strip()])
+def _help_text(topic="", save_path=None, who=""):
+    """The menu; one page ('help rooms'); one command or word ('help adopt');
+    or all of it ('help everything'). See tff_help."""
+    try:
+        state = _load(save_path) if save_path else {}
+        kind, here = _here_kind(state, who) if state else (None, None)
+        names = tff_help.names_for(state, here if kind == "room" else None)
+    except Exception:
+        names = tff_help.names_for({})
+    # One need of that kind of animal's own, and what to type for it.
+    try:
+        own = tff_engine.declared_needs(names["animal"])
+        declared = tff_engine.data_declared_verbs()
+        need = next((n for n in own
+                     if _need_word(n, declared) not in ("pet", "care")), None)
+        names["meet"] = _need_word(need, declared) if need else "pet"
+        names["need"] = (need["label"] if need else "fuss").lower()
+    except Exception:
+        names["meet"], names["need"] = "pet", "fuss"
+    names["animal"] = _species_word(names["animal"])
+    pages = {p: _say(tff_help.SAID_BY[p][1], "", **names)
+             for p in tff_help.PAGES}
+    pages = {p: text for p, text in pages.items() if text.strip()}
+    asked = " ".join((topic or "").lower().split()).strip(" .,!?'\"")
+    if asked in tff_help.EVERYTHING:
+        session = {"rows": list(pages.values()), "page": 0, "help_pages": 2}
+        if save_path:
+            _set_page_session(save_path, session, who)
+        return _some_of_help(session, 0)
+    if asked and asked not in tff_help.WHOLE_MENU:
+        page = tff_help.page_named(asked)
+        if page in pages:
+            return pages[page]
+        # A word you taught counts as the one it means.
+        known = dict(tff_vocab.verb_word_map())
+        for word, means in _effective_aliases().get("verbs", {}).items():
+            if means in known:
+                known.setdefault(word, known[means])
+        found = tff_help.about(
+            asked, known, pages,
+            tff_vocab.verb_notes(_vocab_dir(), tff_grammar.default_verb_notes()),
+            lambda words: _say("help_other_words",
+                               "You can also say: {words}.", words=words),
+            lambda page: _say("help_see_page",
+                              "There's more under help {page}.", page=page))
+        return found or _say("help_no_such_word",
+                             "I don't have any help on '{word}'. Say 'help' on "
+                             "its own for what there is.", word=topic.strip())
+    rows = [_say("help_menu_row", "  help {page}: {about}", page=p,
+                 about=_say(tff_help.SAID_BY[p][0], "")) for p in pages]
+    return "\n".join(part for part in (
+        _say("help_menu_intro",
+                  "Type what you'd like to do, one thing at a time. For more "
+                  "about any of these, say help and its name:"),
+        "\n".join(rows), _say("help_menu_end",
+             "Say help and any word, like help adopt, to hear about just "
+             "that. Say help everything to hear it all, a bit at a time.")) if part.strip())
 
 
 # ----- resolvers (forgiving name matching) ------------------------------ #
@@ -429,11 +398,7 @@ def _ambiguity_reply(verb, amb):
 # (_LEAVE). These are your standing spot, remembered per player -- they carry
 # NO creatures (that's 'move'). 'go to'/'enter'/'visit'/'head to' also route
 # here via the phrasing rewrites (which used to alias them to 'look').
-_GO_VERBS = frozenset(tff_vocab.VERB_GROUPS["go"])
-_LEAVE_VERBS = frozenset(tff_vocab.VERB_GROUPS["leave"])
 # Whole-line 'where do I stand' questions -- answered with your current room.
-_WHERE_QUERIES = frozenset(
-    w for w, t in tff_vocab.LOOKING_WORDS.items() if t == "whereami")
 
 
 # 'look <word>' words that force the WHOLE-PARK overview even when you're
@@ -443,10 +408,6 @@ _WHERE_QUERIES = frozenset(
 # park_words/looking.txt (add a word, 'word = off', translate). Kept as names
 # for the vocab ratchet; the live reads go through _looking_words() below so a
 # hand-edit lands next turn.
-_PARK_VIEW_WORDS = frozenset(
-    w for w, t in tff_vocab.LOOKING_WORDS.items() if t == "park")
-_HERE_VIEW_WORDS = frozenset(
-    w for w, t in tff_vocab.LOOKING_WORDS.items() if t == "here")
 
 
 def is_look(text):
@@ -495,12 +456,6 @@ def _turn_was_stuck(reply):
 # likewise an editable list (park_words/newcomers.txt), not a frozen set.
 # All derived from tff_vocab.VERB_GROUPS -- the single source (see there). The
 # comments that explained each set live with the words in tff_vocab now.
-_ADOPT_VERBS = frozenset(tff_vocab.VERB_GROUPS["adopt"])
-_DIG_VERBS = frozenset(tff_vocab.VERB_GROUPS["dig"])
-_BUILD_VERBS = frozenset(tff_vocab.VERB_GROUPS["build"])
-_RENAME_VERBS = frozenset(tff_vocab.VERB_GROUPS["rename"])
-_EXPAND_VERBS = frozenset(tff_vocab.VERB_GROUPS["expand"])
-_CONVERT_VERBS = frozenset(tff_vocab.VERB_GROUPS["convert"])
 # Editing a critter or room you already made. Lots of words mean this, and
 # people don't all reach for the same one -- so it's a generous set.
 _EDIT_VERBS = frozenset(tff_vocab.VERB_GROUPS["edit"])
@@ -509,11 +464,8 @@ _EDIT_VERBS = frozenset(tff_vocab.VERB_GROUPS["edit"])
 # ' into ' separator at dispatch time, so 'change its colours' edits but
 # 'change the pond into a glade' converts.
 _CHANGE_VERBS = frozenset(tff_vocab.VERB_GROUPS["change"])
-_AUTOBREED_VERBS = frozenset(tff_vocab.VERB_GROUPS["autobreed"])
 # Give everyone their own name back. Deliberately NOT in _EDIT_VERBS: 'fix'
 # there means "open the editor for this critter", and this takes no target.
-_TIDY_VERBS = frozenset(tff_vocab.VERB_GROUPS["tidy"])
-_HELP_VERBS = frozenset(tff_vocab.VERB_GROUPS["help"])
 
 
 
@@ -535,10 +487,6 @@ _HELP_VERBS = frozenset(tff_vocab.VERB_GROUPS["help"])
 # Derived from tff_vocab.GOING_PHRASES, which seeds the editable
 # park_words/going.txt. Kept as names for the vocab ratchet; the live read is
 # inside _force_movement so a hand-edit lands next turn.
-_MOVE_IN_PHRASES = frozenset(
-    p for p, t in tff_vocab.GOING_PHRASES.items() if t == "in")
-_MOVE_OUT_PHRASES = frozenset(
-    p for p, t in tff_vocab.GOING_PHRASES.items() if t == "out")
 
 
 
@@ -822,7 +770,8 @@ def _data_verb_action(verb):
         key = (claimed.get("key") or "").strip().lower()
 
         def _do_need(save_path, rest, who=""):
-            return tend_need(save_path, key, (rest or "").strip(), who=who)
+            return tend_need(save_path, key, (rest or "").strip(), who=who,
+                             word=claimed.get("word", ""))
         return _do_need
     return None
 
@@ -1840,16 +1789,6 @@ def _resolve_room_type_in_phrase(text):
 # dig 50" and means the bare command. We peel these off before parsing so the
 # verb underneath is found. None of the game's real verbs start with these
 # words, so stripping them is safe.
-_DEFAULT_POLITE_LEAD_RE = re.compile(
-    r"^\s*(?:"
-    r"please|pls|plz|kindly|now|"
-    r"can\s+you|could\s+you|would\s+you|will\s+you|can\s+u|"
-    r"i\s+want\s+to|i\s+wanna|i\s+would\s+like\s+to|i'?d\s+like\s+to|"
-    r"i'?d\s+like\s+you\s+to|i\s+need\s+to|i\s+need\s+you\s+to|"
-    r"let'?s|lets|go\s+ahead\s+and|why\s+don'?t\s+you|would\s+you\s+mind|"
-    r"how\s+about\s+you|maybe\s+you\s+can|you\s+should|you\s+could"
-    r")\b[\s,]*", re.I)
-
 # Complex question / navigation forms with capture-group semantics ("what
 # animals are there IN <room>", "what can I adopt INTO <room>") -- kept in
 # code because a plain-text file can't reasonably express the sub-clauses.
@@ -2077,6 +2016,19 @@ def _command_body(save_path, text, who="", hosted=False):
     """One command, start to finish. Split out so command() can bound the
     load cache around it without indenting the whole body under a try."""
     text = (text or "").strip()
+    # 'go to the pond; pet' is two moves. The second was thrown away without a
+    # word, or read as part of the room's name (kin, 22 Dec 2026). Only when
+    # every part starts with a move, and never while a question is open: there
+    # a semicolon belongs to the answer.
+    parts = [p.strip() for p in text.split(";") if p.strip()]
+    text = parts[0] if len(parts) == 1 else text
+    if (len(parts) > 1 and not (_get_species_session(save_path, who)
+                                or _get_room_session(save_path, who)
+                                or _get_edit_session(save_path, who))
+            and all(p.split()[0].lower() in _known_verb_tokens_now()
+                    for p in parts)):
+        return "\n\n".join(_command_body(save_path, p, who, hosted)
+                           for p in parts)
     # Note who leaves for the wild WHILE this command runs (time advances on
     # load, so creatures can grow up and set off between turns). Snapshot the
     # memorial before, diff after, and lead the reply with a warm send-off --
@@ -2162,18 +2114,29 @@ def _run_command(save_path, text, who=""):
     # only one is ever active at a time.)
     species_session = _get_species_session(save_path, who)
     if species_session is not None:
+        _gone = _discard_while_asked(save_path, species_session, text, who)
+        if _gone is not None:
+            return _gone
         if _walkthrough_peek_verb(text):
             _step = int(species_session.get("step", 0) or 0)
             _step = min(_step, len(_SPECIES_QUESTIONS) - 1)
             return _peek_and_reask(save_path, text,
                                    _ask_prompt(_SPECIES_QUESTIONS[_step][1]),
                                    who, _set_species_session, species_session)
-        if _breaks_out_of_walkthrough(text, _species_step_field(species_session)):
+        # A move with something after it ("dig 10"), at the question about the
+        # name, is a move: that is how an animal nearly came to be called it.
+        if (_breaks_out_of_walkthrough(text, _species_step_field(species_session))
+                or (_species_step_field(species_session) == "name"
+                    and _walkthrough_escape(text)
+                    and not _creation_intent(text))):
             _set_species_session(save_path, None, who)
-            return _left_walkthrough(save_path, text, who)
+            return _left_walkthrough(save_path, text, who, species_session)
         return _advance_species_session(save_path, species_session, text, who)
     room_session = _get_room_session(save_path, who)
     if room_session is not None:
+        _gone = _discard_while_asked(save_path, room_session, text, who)
+        if _gone is not None:
+            return _gone
         if _walkthrough_peek_verb(text):
             _step = int(room_session.get("step", 0) or 0)
             _step = min(_step, len(_ROOM_QUESTIONS) - 1)
@@ -2182,11 +2145,11 @@ def _run_command(save_path, text, who=""):
                                    _set_room_session, room_session)
         if _breaks_out_of_walkthrough(text):
             _set_room_session(save_path, None, who)
-            return _left_walkthrough(save_path, text, who)
+            return _left_walkthrough(save_path, text, who, room_session)
         return _advance_room_session(save_path, room_session, text, who)
     edit_session = _get_edit_session(save_path, who)
     if edit_session is not None:
-        if _breaks_out_of_walkthrough(text):
+        if _breaks_out_of_walkthrough(text, _edit_step_field(edit_session)):
             _set_edit_session(save_path, None, who)
             return _left_walkthrough(save_path, text, who)
         return _advance_edit_session(save_path, edit_session, text, who)
@@ -2222,6 +2185,12 @@ def _run_command(save_path, text, who=""):
             return _advance_page(save_path, page_session, _dir, who)
         _set_page_session(save_path, None, who)
     elif _paging_intent(text) is not None:
+        # 'continue' with no list open, and something half-made: that.
+        _word = " ".join(text.lower().split()).strip(" .,!?")
+        if (_load(save_path).get("_unfinished")
+                and (_word == "continue"
+                     or _word in tff_vocab.VERB_GROUPS["carry_on"])):
+            return carry_on(save_path, "", who)
         # A paging word with nothing to page. Falling through gave four
         # different wrong answers, none of them true: 'next' got "I don't know
         # the word 'next' yet" (it does), 'more' got offered as a typo for
@@ -2264,7 +2233,8 @@ def _run_command(save_path, text, who=""):
     if _rewritten:
         text = _rewritten
     parts = text.split(None, 1)
-    verb = parts[0].lower().strip(".,!?")
+    # A bare '?' is a way of asking for help, not a full stop.
+    verb = parts[0].lower().strip(".,!?") or parts[0][:1]
     rest = parts[1].strip() if len(parts) > 1 else ""
     # A verb can be MORE THAN ONE WORD, and until 2026-08-18 nothing here could
     # ever see one. The split above takes the first word and stops, so
@@ -2414,6 +2384,13 @@ def _run_command(save_path, text, who=""):
                 listed = list_group(save_path, _closing, who)
                 if "couldn't find" not in listed.lower():
                     return listed
+            # ...and one with a place on it: 'pairs here', 'babies in the pond',
+            # 'expecting here'. 'list pairs here' always worked.
+            _w = _bare.split()
+            if _family_of(_load(save_path), _bare) or (len(_w) > 1 and _w[1] in ("here", "in", "from")
+                    and (_is_group_vocab_token(_w[0])
+                         or _load_view_words().get(_w[0]) == "expecting")):
+                return _run_command(save_path, "list " + _bare, who)
             # A bare VIEW word ('memorial', 'expecting', or whichever word the
             # player put in views.txt), optionally with something after it to
             # search for: 'memorial Bramble'. These read as commands on their
@@ -2482,8 +2459,10 @@ def _run_command(save_path, text, who=""):
     # the room you're standing in, once, before dispatch. Every verb that takes
     # a room gets it at no cost, instead of each one learning the word. Only
     # when you ARE somewhere, and never over a room genuinely called Here.
-    _swapped = _swap_here_for_room(save_path, rest, who,
-                                   tff_vocab.verb_word_map().get(verb))
+    # Not for help: 'help my words' is asking about the words.
+    _asked_of = tff_vocab.verb_word_map().get(verb)
+    _swapped = rest if _asked_of == "help" else _swap_here_for_room(
+        save_path, rest, who, _asked_of)
     if _swapped is None:
         # They said 'here' while standing out in the park. "There's no room
         # called 'here'" reads as a typo; the truth is they haven't stepped
@@ -2562,7 +2541,7 @@ def _run_command(save_path, text, who=""):
             return _say("say_move_syntax",
                         "To move a creature, say: move <creature> to <room or "
                         "village>. For example: move Mittens to Cozy Room.")
-        return move(save_path, creature, dest)
+        return move(save_path, creature, dest, who)
     if _g == "care":
         # Keep 'everyone' -- it's now a real collective target (care for all),
         # not filler to strip. 'for'/'the'/'in' are still just filler. The verb
@@ -2684,6 +2663,13 @@ def _run_command(save_path, text, who=""):
         return my_words(_strip_lead(rest, ("my", "the", "for", "of")))
     if _g == "things":
         return things(save_path)
+    if _g == "unfinished":
+        return carry_on(save_path, rest, who) if rest.strip() else \
+            unfinished(save_path)
+    if _g == "carry_on":
+        return carry_on(save_path, rest, who)
+    if _g == "discard":
+        return discard(save_path, rest, who)
     if _g == "tidy":
         # 'tidy', 'tidy names', 'tidy up the names' -- all one thing. Anything
         # else after the verb is a different wish we haven't built, so say so
@@ -2710,7 +2696,8 @@ def _run_command(save_path, text, who=""):
         if not _old or not _new:
             return _say("say_rename_syntax",
                         "Say: rename <creature or room> to <new name>.")
-        return rename(save_path, _old, _new)
+        return rename(save_path, *where_the_name_ends(
+            save_path, _old, _p["separator"], _new))
     if _g == "expand":
         room_str, by, to = _parse_count_suffix(_strip_lead(rest, ("the", "room")))
         return expand(save_path, room_str, by=by, to=to, who=who)
@@ -2738,9 +2725,11 @@ def _run_command(save_path, text, who=""):
     if _g == "meters":
         return list_group(save_path, "meters", who)
     if _g == "checkrules":
-        return check_rules(save_path, rest, who)
+        return check_rules(save_path, rest, who, words_that_cannot_work())
     if _g == "needs":
         return needs_report(save_path, rest, who)
+    if _g == "train":
+        return train(save_path, rest, who)
     if _g == "rooms":
         return _rooms_overview(save_path, _load(save_path), who)
     if _g == "bonds":
@@ -2781,7 +2770,8 @@ def _run_command(save_path, text, who=""):
         # A room may carry its own answer, because one switch is the wrong
         # grain: mice fill a room faster than you can build slots for them
         # while something slower sits at two pairs for days.
-        _room, _verdict = _autobreed_parse(_load(save_path), low)
+        _st = _load(save_path)
+        _room, _verdict = _autobreed_parse(_st, low, _here_room(_st, who))
         if _room == "unknown":
             # Ask which one they meant, the way everything else does.
             # `autobreed sky` answered "There's no room called 'sky'" and then
@@ -2816,7 +2806,8 @@ def _run_command(save_path, text, who=""):
     if _g == "reload":
         return reload_content()
     if _g == "help":
-        return _help_text(_strip_lead(rest, ("with", "on", "about", "for", "me")))
+        return _help_text(_strip_lead(rest, ("with", "on", "about", "for")),
+                          save_path, who)
     # Last of all: a verb the CONTENT declares. A room type's meter and a
     # species' need each name their action word, and until now those words
     # only ever reached the display -- the park said "Forked the hay" and then

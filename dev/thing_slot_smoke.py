@@ -151,7 +151,9 @@ def main():
     # the test called that a bug. Twice now this smoke has failed by
     # assuming a shape of the random haul instead of choosing one.
     ambiguous_words = sorted((w for w, owners in counts.items()
-                              if len(owners) > 1 and len(w) > 3),
+                              if len(owners) > 1 and len(w) > 3
+                              # "stone" is a thing of its own, so it's clear.
+                              and w not in owners),
                              key=len, reverse=True)
     if ambiguous_words:
         word = ambiguous_words[0]

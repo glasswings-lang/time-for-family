@@ -65,8 +65,6 @@ import tff_vocab
 import tff_grammar
 import tff_slots
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
-from tff_play_turn import _load
 from tff_play_where import (_here_from_state, _here_kind, _here_room,
                             _load_place_words, _place_kind_only)
 
@@ -89,7 +87,7 @@ _LITTLE_ONES_RE = re.compile(
 
 __all__ = [
     "_resolve_gift_item",
-    "_peel_count", "_species_sex_words", "_is_group_vocab_token",
+    "_colour_words", "_family_of", "_peel_count", "_species_sex_words", "_is_group_vocab_token",
     "_group_vocabulary", "_did_you_mean_group", "_bare_group_scope",
     "_creature_matches", "_group_label", "_load_group_words",
     "_resolve_room_type", "_parse_collective_scope", "_as_room_type",
@@ -154,7 +152,7 @@ def _is_group_vocab_token(tok):
     return (
         t in _load_grouping_words()[1] or t in _sexw() or t in _stagew()
         or t in _moodw() or t in _bondw() or t in _number_words()
-        or t in _species_sex_words()
+        or t in _species_sex_words() or t == "disabled"
         or _as_room_type(t) is not None
         or _resolve_species(t) is not None
     )
@@ -255,14 +253,31 @@ def _bare_group_scope(raw):
             break
     if not filt:
         return None
-    if all(_is_group_vocab_token(t) for t in filt):
+    # A colour is only a colour beside something it describes: 'grey cats', 'the
+    # grey ones'. On its own it's somebody's name -- there's a cat called Grey.
+    known = [_is_group_vocab_token(t) for t in filt]
+    if any(known) and all(k or t.lower() == "and" or set(
+            t.lower().split("-")) <= _colour_words()
+            for k, t in zip(known, filt)):
         return lead
     return None
+
+
+def _colour_words(owners=None):
+    """Every word in a colour: 'dawn grey' and 'letter-brown' are 'dawn',
+    'grey', 'letter' and 'brown'. Of these creatures, or of every kind."""
+    lists = ([c.get("colors") or [] for c in owners] if owners is not None else
+             [s.get("colors") or [] for s in SPECIES_DATA.values()])
+    return {w for cs in lists for c in cs
+            for w in re.split(r"[\s-]+", str(c).lower())}
 
 
 def _creature_matches(cat, filters, room=None):
     """True when `cat` satisfies every attribute in `filters` (a dict with any
     of 'sex', 'stage', 'mood', 'species')."""
+    if not filters.get("colors", set()) <= _colour_words([cat]) or (
+            filters.get("disabled") and not cat.get("disability")):
+        return False
     if "sex" in filters:
         sex_val = "F" if cat.get("sex") == "F" else "M"
         if sex_val != filters["sex"]:
@@ -305,6 +320,7 @@ def _group_label(filters, location_label):
                             else "single")])
     stage_word = labels.get(("stage", filters.get("stage")),
                             filters.get("stage"))
+    adjs += filters.get("said", [])
     if "species" in filters:
         noun = _species_word_plural(filters["species"])
         if "stage" in filters:
@@ -319,8 +335,7 @@ def _group_label(filters, location_label):
     elif "stage" in filters:
         noun = tff_engine.pluralize(stage_word, 2)
     else:
-        noun = labels[("group", "ones")] if ("mood" in filters
-                                             or "bond" in filters)             else labels[("group", "creatures")]
+        noun = labels[("group", "ones")] if adjs else labels[("group", "creatures")]
     label = _say("group_label_all", "all the {what}",
                  what=" ".join(adjs + [noun]))
     return (_say("group_label_in", "{label} in {where}", label=label,
@@ -605,9 +620,14 @@ def _resolve_group_filters(tokens, state=None):
     _sexd, _staged, _moodd, _bondd = _load_describing_words()
     _filler = _load_grouping_words()[1]
     for t in tokens:
-        if t in _filler:
+        if t in _filler or (t == "and" and "colors" in filters):
             continue
-        if t in _sexd:
+        if t in tff_vocab.YOUNG_WORDS:
+            filters.update(stage="baby", species=_resolve_species(t))
+        elif t == "disabled":
+            filters["disabled"] = True
+            filters.setdefault("said", []).append(t)
+        elif t in _sexd:
             filters["sex"] = _sexd[t]
         elif t in _staged:
             filters["stage"] = _staged[t]
@@ -623,6 +643,9 @@ def _resolve_group_filters(tokens, state=None):
             sid = _resolve_species(t)
             if sid is not None:
                 filters["species"] = sid
+            elif set(t.split("-")) <= _colour_words():
+                filters.setdefault("colors", set()).update(t.split("-"))
+                filters.setdefault("said", []).append(t)
             else:
                 # Offer the near miss FIRST, as an answerable question. Only if
                 # nothing's close do we fall back to listing what you can say.
@@ -634,8 +657,8 @@ def _resolve_group_filters(tokens, state=None):
                     "group_filter_unknown",
                     "I couldn't tell what '{token}' means in that group. You "
                     "can pick by age (baby / adult / elder), sex (male / "
-                    "female), mood (lonely), species (cats / rabbits), or a "
-                    "room's name.", token=t)
+                    "female), mood (lonely), colour (grey / white), species "
+                    "(cats / rabbits), or a room's name.", token=t)
     return filters, None
 
 
@@ -689,6 +712,35 @@ def _explicit_creature_list(state, phrase):
     return out if len(out) >= 2 else None
 
 
+def _family_of(state, phrase):
+    """'Luna's babies', 'lunas sisters', 'the friends of Luna' as a group, or
+    None. The game knew all of this and showed it on Luna's card, but 'pet
+    Luna's babies' petted Luna. Who counts as what is FAMILY_TIERS' business."""
+    low = _strip_lead((phrase or "").strip().lower(), ("all", "the", "every"))
+    said = re.fullmatch(r"(?P<who>.+?)['\u2019]?(?P<s>s)['\u2019]? (?P<rel>[a-z]+)"
+                        r"|(?P<rel2>[a-z]+) of (?P<who2>.+)", low)
+    rel = said and (said["rel"] or said["rel2"])
+    if not rel or rel not in tff_vocab.FAMILY_WORDS:
+        return None
+    whose = said["who"] or said["who2"]
+    everyone = [(c, r) for r in state["rooms"] for c in r["creatures"]] + [
+        (c, "village") for c in state.get("village", [])] + [
+        (c, "den") for c in state.get("den", [])]
+    them = next((c for name in (whose, whose + "s") for c, _w in everyone
+                 if _name_key(c.get("name", "")) == _name_key(name)), None)
+    if them is None:
+        return None
+    (tier, sex), rows = tff_vocab.FAMILY_WORDS[rel], family_tiers()
+    _key, mine, theirs, *_words = next(r for r in rows if r[0] == tier)
+    pairs = [(c, w) for c, w in everyone if c is not them
+             and sex in (None, c.get("sex"))
+             and handle_ids(them, mine) & handle_ids(c, theirs)]
+    return {"label": _say("group_label_family", "{name}'s {what}",
+                          name=them["name"], what=rel), "pairs": pairs,
+            "rooms": [w for _c, w in pairs if isinstance(w, dict)],
+            "refill_meters": False}
+
+
 def _resolve_collective(state, phrase, *, include_village=False):
     """Resolve a group phrase to the creatures it covers, for the bulk care /
     bulk move verbs. Groups can filter by species, age-stage, sex, and mood,
@@ -706,6 +758,9 @@ def _resolve_collective(state, phrase, *, include_village=False):
     or {'error': msg} when the phrase IS a group but a word / room can't be
     resolved. May raise _Ambiguous (from _resolve_room) when a room name is
     genuinely ambiguous -- command() catches it and asks which one."""
+    family = _family_of(state, phrase)
+    if family is not None:
+        return family
     # A plain list of names IS a group -- 'Piper and Spricket'. First, before
     # anything can raise an ambiguity about the phrase as a whole.
     _named = _explicit_creature_list(state, phrase)
@@ -1555,9 +1610,13 @@ def _focus_is_the_room(focus, room):
 def _resolve_gift_item(phrase, stock):
     """Find which giftable thing the player means. Exact name, then a phrase
     containing/contained by one name. Several equally good matches ask which."""
-    low = (phrase or "").strip().lower()
+    # A dash is a space on the way in, so "moss-covered stone", typed just as
+    # the park spells it, matches (22 Dec 2026: it didn't).
+    def _plain(words):
+        return " ".join((words or "").lower().replace("-", " ").split())
+    low = _plain(phrase)
     for name in stock:
-        if name.lower() == low:
+        if _plain(name) == low:
             return name
     # Whole words only. A bare substring made every short phrase ambiguous --
     # "the" is inside "weathered postcard" and "clothes peg", and the slot
@@ -1565,7 +1624,7 @@ def _resolve_gift_item(phrase, stock):
     # died on a two-letter guess. Matching on word boundaries keeps the
     # forgiving behaviour ("mouse" -> "toy mouse") without the accidents.
     def _has_words(haystack, needle):
-        h, n = haystack.lower().split(), needle.lower().split()
+        h, n = _plain(haystack).split(), _plain(needle).split()
         return bool(n) and any(h[i:i + len(n)] == n for i in range(len(h) - len(n) + 1))
     # Two directions, and they are not the same question.
     #   forward: you typed less than the full name ("mouse" -> "toy mouse").

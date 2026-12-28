@@ -7,5 +7,5 @@
 # Delete anything you don't want. Rewrite anything you do.
 
 Uncurling
-you say: sit with
+you say: wait beside
 runs out after: never

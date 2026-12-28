@@ -35,7 +35,7 @@ WHAT THIS FILE GUARDS, in order of how much it matters:
   3. A creature alone banks nothing. This is the guard rail on 2: if waiting
      time accrued with nobody there, moving a long-lonely creature into company
      would pair it instantly, with no getting-to-know-you at all.
-  4. Siblings still can't pair, and a room where NOBODY can pair doesn't stall
+  4. Siblings pair like anybody else (28 Dec 2026); it used to say a room of them doesn't stall
      or churn. A park descended from a few founders grows rooms like this, and
      it's the case where a naive matcher quietly goes quadratic again.
   5. Pairs still form, at the same bar, both halves having waited it out.
@@ -190,29 +190,20 @@ def main():
     check(not E.progress_pairing(st, 60.0),
           "and doesn't pair the instant she meets somebody")
 
-    # ---- 4. siblings can't pair, and don't stall or churn -----------------
+    # ---- 4. brothers and sisters pair like anybody else --------------------
+    # The keeper, 28 Dec 2026: animals breed regardless of relation; what it
+    # changes is how often a baby has a disability. This used to pin the
+    # opposite, and a room of one family could never have another litter.
     sibs = [cat("s%d" % i, "Sib%d" % i, "F" if i < 4 else "M", parent="p1")
             for i in range(8)]
     st = state_for(room("One Litter", sibs))
+    check(E.progress_pairing(st, 60.0) == [] and bookkeeping(st) == 8,
+          "they still take their time", "%d" % bookkeeping(st))
     formed = E.progress_pairing(st, 5000.0)
-    check(not formed, "eight siblings form no pairs", "%d" % len(formed))
-    check(len(sibs) == 8 and bookkeeping(st) == 0,
-          "a room where nobody can pair carries no bonding clocks at all -- "
-          "with eight of them in it, so there was something to count",
-          "%d" % bookkeeping(st))
-    # Repeat ticks must not accumulate anything either -- this is the room
-    # shape where a scan-per-creature would run forever finding nobody.
-    for _ in range(5):
-        E.progress_pairing(st, 5000.0)
-    check(len(sibs) == 8 and bookkeeping(st) == 0,
-          "and still none after five more ticks", "%d" % bookkeeping(st))
-
-    # An outsider joins that litter -- now the girls have somebody.
-    outsider = cat("out", "Willow", "M", parent="p2")
-    st["rooms"][0]["creatures"].append(outsider)
-    formed = E.progress_pairing(st, 5000.0)
-    check(len(formed) == 1, "one unrelated newcomer pairs with one of them",
+    check(len(formed) == 4, "eight brothers and sisters form four pairs",
           "%d" % len(formed))
+    check(len(formed) == 4 and bookkeeping(st) == 0, "and carry no bonding clocks afterwards",
+          "%d" % bookkeeping(st))
 
     # ---- 5. pairs still form, at the same bar ----------------------------
     six = [cat("c%d" % i, n, "F" if i < 3 else "M") for i, n in

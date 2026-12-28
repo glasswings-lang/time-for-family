@@ -219,7 +219,8 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("you pick")             # good-care bonus
     do("you pick")             # reactions
     do("none")                 # disabilities
-    r = do("you pick")         # how often -> species finished
+    do("you pick")             # how often
+    r = do("you pick")         # how much family raises it -> species finished
     check("room of their own" in r.lower() or "yes / no" in r.lower(),
           "finishing a species offers to make it a room", r[:100])
     r = do("yes")
@@ -243,7 +244,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
                "normal", "you pick", "you pick", "you pick",          # growing up
                "1 to 2", "you pick", "you pick", "you pick",          # babies
                "you pick", "you pick", "you pick",
-               "you pick", "none", "you pick"]                        # themselves
+               "you pick", "none", "you pick", "you pick"]            # themselves
     for a in answers:
         do(a)
     r = do("no")

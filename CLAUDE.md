@@ -58,7 +58,7 @@ is load-bearing in a way it would not be on another project.
 - **Cozy by default — no debuffs.** Creatures live full lives, every animal you adopt thrives, and the game doesn't punish neglect catastrophically. Avoid mechanics that introduce "things go wrong if you don't engage perfectly."
 - **Modder-friendly storage.** All species, room types, and text pools are plain JSON / line-per-entry text files. Modders are first-class users — every UI editor writes back to those files, and players can hand-edit if they prefer.
 - **The game's own words live in the CODE. Do not pull them out into files.** The keeper's decision, 7 Dec 2026: "I wish we'd never pulled words out to begin with." It was done from August to September 2026, one reasonable step at a time, and it made the park slow and tangled; undoing it finished on 22 Dec 2026. A file in `park_words/`, and `announcements.txt`, holds only what the keeper adds or teaches, and the game never writes its own words there.
-- **A sentence the park says goes in `DEFAULT_ANNOUNCEMENTS`** (tff_announcements.py) and is said through `_say`, so each one is in one place in the code and a keeper can still put its own version of that one line in `announcements.txt`. Guarded by `dev/hardcoded_sentences_smoke.py`, a ratchet that may only go down, and `dev/own_sentences_smoke.py`.
+- **A sentence the park says goes in `DEFAULT_ANNOUNCEMENTS`** (tff_announcements.py) and is said through `_say`, so each one is in one place in the code and a keeper can still put its own version of that one line in `announcements.txt`. Guarded by `dev/hardcoded_sentences_smoke.py`, a ratchet at 69 that may only go down, and `dev/own_sentences_smoke.py`.
 - **What the keeper teaches must keep working.** `teach snorfle = pet`, `remember Indoor 1 as the cottage`, its areas, its own room kinds: saved in its own files, understood from then on, and said back. If you make a file the keeper can write in, the park must really read it; a file that does nothing is the worst failure shape in this project.
 
 ---
@@ -260,7 +260,7 @@ steps out of the door everything else watches through.
    it through `_say`.
 
 10. **The machinery may only shrink.** `dev/engine_size_smoke.py` holds the
-    shipped modules at **14814 statements** and it is a hard gate, not advice.
+    shipped modules at **14784 statements** and it is a hard gate, not advice.
     Every step of moving rules into files must be paid for by deleting what it
     replaces, in the same change. **Do not raise the number to make a change
     fit** -- if it cannot be paid for, that is a conversation with the keeper.

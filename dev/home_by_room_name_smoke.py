@@ -98,7 +98,7 @@ check("night sky" in renamed.lower(),
 
 # --- 3. Control FIRST: a plain type word still works. ---------------------
 say("edit cat where they live")
-plain = say("indoor")
+plain = say("instead indoor")
 check("changed" in plain.lower() or "lovely" in plain.lower(),
       "control: a plain type word is still accepted", plain[:100])
 say("done")
@@ -106,7 +106,7 @@ check(homes() == ["indoor"], "and stored as the type", homes())
 
 # --- 1 + 2. The room's NAME, alone and mixed with a type word. ------------
 say("edit cat where they live")
-byname = say("aviary, the night sky")
+byname = say("instead aviary, the night sky")
 say("done")
 check("changed" in byname.lower() or "lovely" in byname.lower(),
       "naming a room you built is accepted", byname[:110])
@@ -116,7 +116,7 @@ check(homes() == ["aviary", "sky"],
 
 # --- 4. A word that is neither still fails, and says what IS accepted. ----
 say("edit cat where they live")
-nope = say("the moon")
+nope = say("add the moon")
 check("couldn't tell which room" in nope.lower(),
       "a word that names nothing still fails", nope[:110])
 check("sky" in nope.lower() and "aviary" in nope.lower(),

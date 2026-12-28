@@ -191,7 +191,7 @@ def main():
           "naming BOTH of them", built[:120])
     do("edit type indoor")
     do("what you look after")
-    r = do("Food, Water, Warmth")
+    r = do("instead Food, Water, Warmth")
     # "the cottage", not "the parlour": this player gave it a name of their own
     # a few lines up, and the news speaks in their names like everything else.
     check("Warmth" in r and "the cottage" in r and "the snug" in r,

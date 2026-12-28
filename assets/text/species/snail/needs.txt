@@ -7,7 +7,7 @@
 # Delete anything you don't want. Rewrite anything you do.
 
 Damp
-you say: mist
+you say: sprinkle
 when it is full: glossy
 when it is low: drying off
 when it is empty: tucked away and dry

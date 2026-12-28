@@ -305,9 +305,6 @@ def build_and_write_room_type(values):
 # layer can offer them.
 # Words live in tff_vocab.ROOM_FIELD_WORDS, seeded into park_words/
 # room_fields.txt. See the note on tff_species_author.EDITABLE_FIELDS.
-EDITABLE_ROOM_FIELDS = {w: key
-                        for key, words in tff_vocab.ROOM_FIELD_WORDS.items()
-                        for w in words}
 
 
 def update_room_type(rid, values):

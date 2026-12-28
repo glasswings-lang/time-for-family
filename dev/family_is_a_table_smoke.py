@@ -199,7 +199,13 @@ def main():
     for other in crowd:
         tff_play._relation_tier(me, other)
     per_pair = reads["n"] / len(crowd)
-    check(per_pair < 12 and reads["n"] > 0,
+    reads["n"] = 0
+    for other in crowd[:20]:
+        tff_play._relation_tier(me, other)
+    # Two more fields a side since 28 Dec 2026 (a creature's own id, and its
+    # parents' by name), so the number went from under 12 to 18. What this
+    # guards is that it's the SAME number in a crowd of twenty.
+    check(per_pair == reads["n"] / 20 and 0 < per_pair < 20,
           f"resolving against 200 companions reads a small fixed number of "
           f"fields per pair ({per_pair:.1f}), not a sweep of the crowd -- and "
           f"it read something, so the counter is live",

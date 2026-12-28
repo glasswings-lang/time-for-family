@@ -51,16 +51,11 @@ import tff_engine
 # safe; REBINDING one with `=` is what this codebase forbids.
 from tff_engine import ROOM_TYPES, SETTINGS, SPECIES_DATA
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save
 from tff_play_where import *         # noqa: F401,F403
-import tff_play_where
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 from tff_play_describe import *      # noqa: F401,F403
-import tff_play_describe
 from tff_play_looking import *       # noqa: F401,F403
-import tff_play_looking
 
 # `format_announcement` is reached through `tff_announcements`, which DEFINES
 # it -- not through `tff_engine`, which merely re-exports it by importing it.
@@ -271,7 +266,7 @@ def _need_feed_lines(state):
                 if is_low and not noticed.get(key):
                     noticed[key] = True
                     marks += 1
-                    word = tff_engine.need_state_word(need, at)
+                    word = tff_engine.need_phrase(need, at)
                     by_word.setdefault(word, []).append(cat.get("name", "one"))
                 elif not is_low and noticed.get(key):
                     noticed.pop(key, None)  # climbed back out -- may speak again
@@ -793,7 +788,7 @@ def _away_report(state, speak=True):
                     if key in _seen:
                         continue
                     _seen.add(key)
-                    _names.append(baby["name"])
+                    _names.append(baby["name"] + born_with(baby))
         if _names:
             lines.append(_say(
                 "away_births",

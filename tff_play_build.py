@@ -49,9 +49,8 @@ import tff_engine
 # safe; REBINDING one with `=` is what this codebase forbids.
 from tff_engine import ROOM_TYPES, SETTINGS
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save
-from tff_play_where import _here_kind, _here_room, _load_place_words
+from tff_play_where import _set_pending, _here_kind, _here_room, _load_place_words
 from tff_play_who import (_did_you_mean_room, _near_rooms, _read_one,
                           _resolve_room_type)
 
@@ -392,6 +391,17 @@ def remove(save_path, room, who=""):
                     "{room} has {living} living in it, so it can't be "
                     "removed. Move them somewhere else first.",
                     room=target["name"], living=living)
+    # Asked first, since 28 Dec 2026: 'remove here' took the room you were
+    # standing in, at once. A yes comes back through the park's own "did you
+    # mean" answer, as the same line with this on the end.
+    if not room.lower().endswith(" for good"):
+        name = target["name"]
+        _set_pending(save_path, {"kind": "retry", "orig": "remove " + name,
+                                 "miss": name, "options": [name + " for good"]},
+                     who)
+        return _say("remove_sure",
+                    "Remove {room} for good? It's empty, and you'd get back "
+                    "what it's made of. Say yes, or no.", room=name)
     type_spec = ROOM_TYPES.get(target.get("type"), {})
     recipe = tff_engine.get_room_recipe(type_spec)
     inventory = state.setdefault("inventory", {})

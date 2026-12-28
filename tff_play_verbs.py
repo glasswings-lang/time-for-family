@@ -40,21 +40,14 @@ import tff_engine
 # safe; REBINDING one with `=` is what this codebase forbids.
 from tff_engine import ROOM_TYPES, SETTINGS, SPECIES_DATA
 import tff_rules
-import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 import tff_play_turn
 from tff_play_turn import _load, _save, _save_later
 from tff_play_where import *         # noqa: F401,F403
-import tff_play_where
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 from tff_play_describe import *      # noqa: F401,F403
-import tff_play_describe
 from tff_play_catalogs import *      # noqa: F401,F403
-import tff_play_catalogs
 from tff_play_looking import *       # noqa: F401,F403
-import tff_play_looking
 # `adopt` peels the leading words off what was typed before resolving it.
 from tff_play_frontdoor import _strip_front_tokens
 
@@ -63,7 +56,7 @@ from tff_play_frontdoor import _strip_front_tokens
 # import time, so anything that later swaps the engine's function is invisible
 # here and this module quietly calls the old one.
 
-__all__ = ["adopt", "dig", "give", "keep", "take", "let_live", "things", "convert",
+__all__ = ["_welcome_home", "adopt", "dig", "_a_few_things", "give", "keep", "take", "let_live", "things", "convert",
            "backups", "_backup_summary", "restore",
            "maybe_auto_backup", "_auto_backups", "_backup_places",
            "_backup_files", "_backup_row",
@@ -273,7 +266,7 @@ def things(save_path):
     rows = [f"  - {name} ({count}) - {desc}" if desc else f"  - {name} ({count})"
             for name, (count, desc) in sorted(stock.items())]
     return _say("things_title",
-                "Things you could give someone, or spend on a room slot:") + "\n" + "\n".join(rows)
+                "What you have. You could give any of it to someone:") + "\n" + "\n".join(rows)
 
 
 def convert(save_path, room, new_type):
@@ -320,7 +313,7 @@ def convert(save_path, room, new_type):
     return msg
 
 
-def check_rules(save_path, phrase="", who=""):
+def check_rules(save_path, phrase="", who="", also=()):
     """Read every rule file in the park back and say what is wrong with them.
 
     The one thing step one of the rules work gives a player on the day it
@@ -381,6 +374,11 @@ def check_rules(save_path, phrase="", who=""):
                               where=_species_word(sid),
                               what=p.message, fix=p.suggestion).strip())
 
+    # Words given two jobs (tff_play_teaching.words_that_cannot_work).
+    for where, said in also:
+        bad.add(where)
+        lines.append(said)
+
     # And the keeper's own moments -- the one rule file where a mistake is
     # invisible without this, because a moment that cannot be read simply
     # never fires and looks exactly like one whose condition is not true yet.
@@ -400,16 +398,26 @@ def check_rules(save_path, phrase="", who=""):
                     "right to me.", count=checked)
     return (_say("check_rules_header",
                  "I read {count} of your rule files. {bad} of them have "
-                 "something I couldn't use:", count=checked, bad=len(bad))
+                 "something to put right:", count=checked, bad=len(bad))
             + "\n" + "\n".join("  " + ln for ln in lines))
+
+
+def _a_few_things(stock):
+    """What's in your pockets, for a sentence: a handful, then how to hear the
+    rest. The whole list is a flood in a screen reader."""
+    names = sorted(stock)
+    if len(names) <= _FEED_NAME_CAP:
+        return _join_readable(names)
+    return _say("keep_things_more",
+                "{things}, and {n} more - say 'things' to see them all",
+                things=", ".join(names[:_FEED_NAME_CAP]),
+                n=len(names) - _FEED_NAME_CAP)
 
 
 def give(save_path, item_phrase, creature_phrase, who=""):
     """'give the toy mouse to Bonny' -- hand a dug-up thing to a creature.
 
-    The objects and treasures in the inventory were never spent on anything;
-    only raw materials were, on rooms. Every one of them is a thing you'd give
-    an animal, so this is what they're for. A gift is permanent, belongs to that
+    Anything you've dug up can be given. A gift is permanent, belongs to that
     creature, and remembers who it came from -- care that doesn't drain away."""
     state = _load(save_path)
     item_phrase = _strip_lead((item_phrase or "").strip(),
@@ -443,7 +451,7 @@ def give(save_path, item_phrase, creature_phrase, who=""):
                         "You've no {thing} left to give.", thing=ran_out)
         return _say("give_no_such_thing",
                     "You haven't got {thing} to give. You have: {things}.",
-                    thing=item_phrase, things=_join_readable(sorted(stock)))
+                    thing=item_phrase, things=_a_few_things(stock))
     # Declared: give <thing> to <creature>. (The creature half; the thing half
     # needs your pockets, not the park, so it keeps its own lookup.)
     cat, where = (_read_one("give", 1, creature_phrase, state)
@@ -461,13 +469,15 @@ def give(save_path, item_phrase, creature_phrase, who=""):
     if err:
         return _say("give_no_such_thing",
                     "You haven't got {thing} to give. You have: {things}.",
-                    thing=item_phrase, things=_join_readable(sorted(stock)))
+                    thing=item_phrase, things=_a_few_things(stock))
     _save(state)
     left = tff_engine.giftable_items(state).get(key, (0, ""))[0]
-    return _say("give_given",
+    said = _say("give_given",
                 "You give {name} the {thing}. {desc} It's theirs now.",
                 name=cat.get("name", "?"), thing=key,
-                desc=(gift.get("description") or "").strip()).strip() + (
+                desc=(gift.get("description") or "").strip())
+    # A plain ribbon has nothing said about it, and no gap where it would be.
+    return said.replace("  ", " ").strip() + (
         "" if left else _say("give_last_one",
                              " That was your last {thing}.", thing=key))
 
@@ -593,7 +603,7 @@ def keep(save_path, rest, who=""):
             return _say("keep_no_such_thing",
                         "You haven't got {thing} to put down. You have: "
                         "{things}.", thing=item_phrase,
-                        things=_join_readable(sorted(stock)))
+                        things=_a_few_things(stock))
         return _say("keep_no_such_room",
                     "I couldn't find a room called '{room}'.",
                     room=_strip_lead(holder_phrase, ("a", "an", "the")))
@@ -714,7 +724,7 @@ def take(save_path, item_phrase, room_phrase, who=""):
 
 def dig(save_path, times=1, who=""):
     """Dig in the park to gather materials for building rooms. Pass `times`
-    to dig many times in one go (1-100) — one big dig gathers a real haul so
+    to dig many times in one go (1-1000) — one big dig gathers a real haul so
     you can afford a room without spamming the command. Any daily digs budget
     (the digs_per_day setting) still applies, but the default is unlimited
     (digs_per_day = 0), so normally you can dig as much as you like.
@@ -731,7 +741,9 @@ def dig(save_path, times=1, who=""):
         times = int(times)
     except (TypeError, ValueError):
         times = 1
-    times = max(1, min(100, times))
+    # A thousand at once, since 28 Dec 2026: 'dig 1000' quietly dug a hundred,
+    # and Christmas Day was a hundred and ninety lines of 'dig 100'.
+    times = max(1, min(1000, times))
     found = {}
     # do_dig has always said WHICH kind of thing you turned up -- a common or
     # uncommon item, an object, or a treasure -- and hands back a description
@@ -803,6 +815,30 @@ def dig(save_path, times=1, who=""):
     return "\n".join(line for line in lines if line)
 
 
+def _welcome_home(state, sid, room, sexes):
+    """Bring them in, and say who came: a pair, or however many were asked for."""
+    added = tff_engine.seed_room_pair(state, sid, room, sexes) or []
+    _save(state)
+    if sorted(sexes) == ["F", "M"]:
+        return _say(
+            "adopt_welcomed",
+            "Welcomed {names} - a pair of {word_pl} - into {room_name}. "
+            "They've got a home from the moment they arrived.",
+            names=" and ".join(c.get("name", "?") for c in added),
+            word_pl=_species_word_plural(sid), room_name=room["name"])
+    return _say(
+        "adopt_welcomed_some",
+        "Welcomed {names} - {what} - into {room_name}, with a home from the "
+        "moment of arriving.",
+        names=_cap_and_tally([c.get("name", "?") for c in added], None),
+        what=_say("adopt_how_many", "{n} {sex}{kind}", n=len(sexes),
+                  sex="" if len(set(sexes)) > 1 else
+                  _sex_word(added[0], sid) + " ",
+                  kind=_species_word(sid) if len(sexes) == 1
+                  else _species_word_plural(sid)),
+        room_name=room["name"])
+
+
 def adopt(save_path, species, who=""):
     """Welcome a pair of a species into a room you've prepared for them.
     `species` is a loaded species name like 'cat' or 'rabbit', optionally with a
@@ -826,6 +862,17 @@ def adopt(save_path, species, who=""):
     #
     # What stayed: every sentence below. The messages are the good part.
     # ------------------------------------------------------------------
+    # HOW MANY, and which, before the kind of animal. 'adopt 4 fish' offered to
+    # learn "4 fish" as a name for fish and then brought two; 'adopt male cat'
+    # brought a pair (26 and 27 Dec 2026). No number and no sex is still a pair.
+    asked, words = species, (species or "").split()
+    count, words = _peel_count(words)
+    sex = _sexw().get(words[0].lower()) if len(words) > 1 else None
+    species = " ".join(words)
+    sexes = ([sex] * (count or 1) if sex else ["F", "M"] if count is None else
+             [random.choice("FM")] if count == 1 else
+             ["FM"[i % 2] for i in range(count)])
+    n = len(sexes)
     slots = _read_slots("adopt", species, state, who)
     sid = slots.value("animal")
     typed = slots.text("animal")
@@ -837,7 +884,7 @@ def adopt(save_path, species, who=""):
                     "'animals c' for just the ones starting with C).",
                     n=len(SPECIES_DATA))
     if sid is None:
-        return _ask_learn_species(save_path, typed, f"adopt {typed}", who)
+        return _ask_learn_species(save_path, typed, f"adopt {asked}", who)
 
     species = typed
     word = _species_word(sid)
@@ -858,7 +905,7 @@ def adopt(save_path, species, who=""):
     if not into:
         _here = _here_room(state, who)
         if _here is not None and tff_engine.room_allows_species(_here, sid):
-            if _here.get("slot_count", 0) - len(_here.get("creatures", [])) >= 2:
+            if _here.get("slot_count", 0) - len(_here.get("creatures", [])) >= n:
                 target, into = _here, _here.get("name")
 
     # A specific room was named -- honour it (validate species + two free
@@ -889,7 +936,14 @@ def adopt(save_path, species, who=""):
                 "{word}-friendly room, or make one just for them.",
                 room_name=target["name"], word=word, word_pl=word_pl)
         free = target.get("slot_count", 0) - len(target.get("creatures", []))
-        if free < 2:
+        if free < n != 2:
+            return _say("adopt_room_too_small",
+                        "{room_name} has {free} free, and that's {n} {word_pl}. "
+                        "Expand it ('expand {room_name} by {more}'), or adopt "
+                        "fewer.", room_name=target["name"], free=max(0, free),
+                        n=n, word_pl=word if n == 1 else word_pl,
+                        more=n - max(0, free))
+        if free < n:
             _key = "adopt_room_full_one" if free == 1 else "adopt_room_full_none"
             _default = ("{room_name} only has 1 free slot -- a pair needs two. "
                         "Expand it ('expand {room_name} by 2') or free a slot."
@@ -898,29 +952,22 @@ def adopt(save_path, species, who=""):
                         "Expand it ('expand {room_name} by 2') or free two "
                         "slots.")
             return _say(_key, _default, room_name=target["name"])
-        added = tff_engine.seed_room_pair(state, sid, target) or []
-        _save(state)
-        names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
-        return _say(
-            "adopt_welcomed",
-            "Welcomed {names} - a pair of {word_pl} - into {room_name}. "
-            "They've got a home from the moment they arrived.",
-            names=names, word_pl=word_pl, room_name=target["name"])
+        return _welcome_home(state, sid, target, sexes)
     # A pair needs a single suitable room with two free slots — they come
     # home together. Shared engine helper keeps this identical to the
     # desktop Species dialog.
-    room = tff_engine.find_room_for_pair(state, sid)
+    room = tff_engine.find_room_for_pair(state, sid, n)
     if room is None:
         # Distinguish "you have a suitable room but it's nearly full" from
         # "you have nowhere for them at all" so the nudge fits.
         if tff_engine.has_compatible_room(state, sid):
             return _say(
                 "adopt_no_space_here",
-                "There's no room with space for a pair of {word_pl} yet. "
+                "There's no room with space for {n} {word_pl} yet. "
                 "Make room -- expand a {word}-friendly room, free up a "
                 "couple of slots, or dig in the park and build another -- "
                 "then adopt them into the space you've readied.",
-                word=word, word_pl=word_pl)
+                n=n, word=word, word_pl=word if n == 1 else word_pl)
         return _say(
             "adopt_no_home_ready",
             "You don't have a home ready for {word_pl} yet. Adopting is "
@@ -929,14 +976,7 @@ def adopt(save_path, species, who=""):
             "{word}-friendly room, then 'adopt {species}' to welcome a "
             "pair into it.",
             word=word, word_pl=word_pl, species=species)
-    added = tff_engine.seed_room_pair(state, sid, room) or []
-    _save(state)
-    names = " and ".join(c.get("name", "?") for c in added) or "a new pair"
-    return _say(
-        "adopt_welcomed",
-        "Welcomed {names} - a pair of {word_pl} - into {room_name}. "
-        "They've got a home from the moment they arrived.",
-        names=names, word_pl=word_pl, room_name=room["name"])
+    return _welcome_home(state, sid, room, sexes)
 
 
 NEWLINE = chr(10)

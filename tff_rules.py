@@ -184,7 +184,7 @@ def read_blocks(text, fields=None, repeatable=()):
     nothing and is completely unaffected.
     """
     out = []
-    block, start = [], 0
+    block = []
 
     def flush():
         if not block:
@@ -221,10 +221,8 @@ def read_blocks(text, fields=None, repeatable=()):
             continue
         if not stripped:
             flush()
-            block, start = [], 0
+            block = []
         else:
-            if not block:
-                start = n
             block.append((n, line))
     flush()
     return out

@@ -57,16 +57,11 @@ import tff_engine
 from tff_engine import ROOM_TYPES, SETTINGS, SPECIES_DATA
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save, _save_later, _save_time_later
 from tff_play_where import *         # noqa: F401,F403
-import tff_play_where
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 from tff_play_describe import *      # noqa: F401,F403
-import tff_play_describe
 from tff_play_catalogs import *      # noqa: F401,F403
-import tff_play_catalogs
 from tff_play_settings import _settings_overview
 
 # Engine FUNCTIONS go through the MODULE, never bound in with
@@ -771,9 +766,12 @@ def _memorial_view(state, save_path=None, who="", query=""):
     return _paginate(save_path, who, title, rows)
 
 
-def _expecting_view(state):
-    """The pairs the game keeps saying are 'expecting' -- who and where."""
-    exp = state.get("expecting", [])
+def _expecting_view(state, where=""):
+    """The pairs the game keeps saying are 'expecting' -- who and where, in one
+    room if `where` names it ('expecting here')."""
+    only = _resolve_room(state, where) if where else None
+    exp = [r for r in state.get("expecting", [])
+           if only is None or r.get("room_id") == only["id"]]
     if not exp:
         return _say("no_pairs_expecting",
                     "No pairs are expecting right now.")
@@ -919,7 +917,6 @@ def _rooms_overview(save_path, state, who=""):
     #   that's all it's ever been -- it's what stops a quick scan hiding a room
     #   nobody has topped up. Care ebbing is harmless and expected, so it is NOT
     #   loneliness and must not be worded as it.
-    attention_total = 0
     # Which ROOMS need a hand, not one park-wide number. A count you can't act
     # on is a count that only makes you feel behind: "27 across the park could
     # use some attention" named 27 animals in no particular place, and pointed
@@ -947,7 +944,6 @@ def _rooms_overview(save_path, state, who=""):
             if _mood_word(c, r, _idx) == "lonely":
                 n_lonely += 1
             if aff < ATTENTION_BELOW:
-                attention_total += 1
                 n_attention += 1
         if n_lonely:
             line += _say("rooms_overview_room_lonely",
@@ -1071,7 +1067,7 @@ def list_group(save_path, phrase, who=""):
     if _view == "memorial":
         return _memorial_view(state, save_path, who, _view_remainder(_lb))
     if _view == "expecting":
-        return _expecting_view(state)
+        return _expecting_view(state, _view_remainder(_lb))
     if _view == "species":
         # 'list animals' / 'list animals c' -- trailing token is a letter to jump
         # to. Only the FIRST word of _lb is the catalog word (via _lb0); the
@@ -1136,7 +1132,11 @@ def list_group(save_path, phrase, who=""):
             blurb = _species_blurb(bare)
             if blurb:
                 return blurb
-            return f"You don't have any {bare or label} right now."
+            whose, _s, what = label.partition("'s ")
+            return (_say("family_none", "{name} has no {what} in the park.",
+                         name=whose, what=what) if what else
+                    _say("list_none", "You don't have any {what} right now.",
+                         what=bare or label))
         # Paged, not capped. This used to show 15 and then say "...and 23
         # more (23 in the village)" -- which named a tally but left those 23
         # unreachable BY NAME unless you could invent a filter that isolated
@@ -1344,7 +1344,15 @@ def _look(save_path, focus="", who=""):
         if cat is not None:
             place = (_village_name(state) if where == "village"
                      else _den_name(state) if where == "den" else where["name"])
-            persona = _personality(cat)
+            # Every part ends like a sentence, or the next runs into it.
+            persona = " ".join(x + ("" if x[-1] in ".!?*'\"" else ".")
+                               for x in (_say(
+                "creature_card_colours", "{colours}.",
+                colours=_colours(cat).capitalize()) if _colours(cat) else "",
+                _personality(cat), _say(
+                    "creature_card_disability", "Born with: {what}.",
+                    what=cat["disability"].rstrip("."))
+                if cat.get("disability") else "") if x)
             persona_line = f" {persona}" if persona else ""
             # The single-creature view gets the FULL status line the desktop
             # GUI shows (precise age, maturity countdown, elder / retired-from-

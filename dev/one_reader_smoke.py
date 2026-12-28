@@ -234,7 +234,7 @@ def main():
     tff_play.command(save, "look")
 
     well = tff_play.command(save, "check my rules")
-    check("look right" in well.lower() and "couldn't use" not in well.lower(),
+    check("look right" in well.lower() and "put right" not in well.lower(),
           "a park with nothing wrong hears that everything is fine -- a "
           "checker that only ever speaks up when something is broken is one "
           "you learn to dread typing", well[:110])

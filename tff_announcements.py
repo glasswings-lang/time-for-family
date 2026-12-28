@@ -87,7 +87,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "check_rules_all_well":
         "I read {count} of your rule files and they all look right to me.",
     "check_rules_header":
-        "I read {count} of your rule files. {bad} of them have something I couldn't use:",
+        "I read {count} of your rule files. {bad} of them have something to put right:",
     "check_rules_problem": "{where}: {what} {fix}",
     "check_rules_bad_duration": "I don't know how long that is.",
     "check_rules_moments_file": "moments",
@@ -111,12 +111,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "need_nowhere":
         "Go into a room first -- say 'go to <room>' and then try again.",
     "need_and_more": " and {n} more",
-    "make_species_ask_needs":
-        "Besides that, does anything else need doing for them? Each one is "
-        "three things: what it is, what you call doing it, and how long until "
-        "it empties. Like 'grooming, brush, 12 hours'. For something you teach "
-        "them rather than top up, say 'never' -- 'sitting, practise, never'. "
-        "One per line, or say 'nothing'.",
+    "make_species_ask_needs": "Do they need anything else, besides a fuss? Like a bath, or a song, or time in the sun. What's one thing? Or say 'nothing'.",
     "edit_hint_needs":
         "I couldn't read \"{line}\". Each one is three things, comma "
         "separated -- what it is, what you call doing it, and how long until "
@@ -181,10 +176,63 @@ DEFAULT_ANNOUNCEMENTS = {
     "ambiguous_or_all": "Or say 'all' for every one.",
     "make_species_already_have": "You already have {plural} -- so this will be a new KIND of animal, and I'll tell you what {critter} is at each step so you only have to say what's different. Nothing about {plural} changes. (If you just wanted more of them, say 'cancel' then 'adopt {critter}'.)",
     "make_species_based_current": "(For {critter} right now, that's {current}.)",
-    "needs_room": "In {room}: {list}.",
+    "needs_room": "In {room}, you can type:\n{list}\n'care' does a little of all of these at once.",
+    "needs_room_row_one": "  {word}: {names} is {state}.",
+    "needs_room_row_many": "  {word}: {names} are {state}.",
+    "needs_one_row": "  {word} {name}: {need}, {state}.",
+    "needs_species_row": "  {word}: {need}. It lasts {time}.",
+    "needs_species_taught": "  {word}: {need}. Do this a few times and they've learned it for good.",
+    "edit_list_first": "{whose} don't have any yet. What's the first one?",
+    "edit_walk_add": "What would you like to add?",
+    "edit_walk_which": "Which one? If they have numbers, the number will do.",
+    "edit_walk_instead": "What should it be, instead of {old}?",
+    "edit_walk_maybe": "Would you like me to add '{new}'?",
+    "need_ask_what": "What's something they need? Like a bath, or a song, or time in the sun.",
+    "need_ask_what_short": "What would you call it, in a word or two?",
+    "need_ask_word": "What do you do for their {need}? Finish this: I ... them. Like 'I brush them', or 'I sing to them'.",
+    "need_ask_runs_out": "Does it wear off, so you do it again another day? Or do they learn it, and keep it?",
+    "need_ask_time": "How long until they need it again? Like 6 hours, or 2 days.",
+    "need_ask_or_learn": "Or say they learn it, and keep it.",
+    "need_ask_name": "What would you like to call it?",
+    "need_ask_more": "What else do they need? Or say that's all.",
+    "edit_menu_part": "Which bit? {options}?",
+    "word_or": "or",
+    "need_called_fuss": "A fuss",
+    # Changing one thing in a list, while editing.
+    "edit_need_row": "For {need}, you {word} them. It lasts {time}.",
+    "edit_need_row_taught": "For {need}, you {word} them. Once they've learned it, they keep it.",
+    "edit_needs_ask": "{whose} need {needs}. Which one would you like to change? Or you can add a new one, or take one away.",
+    "edit_did": "{what} Anything else you'd like to change?",
+    "edit_changed": "It's {new} now, instead of {old}.",
+    "edit_added": "I added {what}.",
+    "edit_removed": "I took away {what}.",
+    "edit_list_ask": "{whose}. {thing}, right now: {items}.{more}\nWould you like to add one, take one away, or change one?",
+    "edit_list_more": "\nAnd {n} more. Say 'next' to hear them.",
+    "edit_need_which": "Would you like to change what you do, how long it lasts, or what it's called? Or take it away?",
+    "edit_one_missing": "I couldn't find '{word}' in there. Which one did you mean?",
+    "edit_one_last": "That's the only one they have, so I'll keep it. You could add another first, or change it.",
+    # A word that already has a job can't be given another.
+    "word_taken_command": "'{word}' already does something here. Say 'help {word}' to hear what.",
+    "word_taken_need": "'{word}' is already how you look after {kinds}. Say 'needs {kind}' to hear more.",
+    "word_taken_fuss": "'{word}' is already a way to give any animal a fuss.",
+    "teach_already_fuss": "It already does. {why}",
+    "word_taken_meter": "'{word}' is already how you top up {meter} in a room.",
+    "word_taken_taught": "'{word}' already means '{means}', because somebody taught me that. If you'd like it for this instead, say 'forget {word}' first.",
+    "teach_taken": "I can't teach that one. {why} Pick another word for '{means}'.",
+    "teach_longer_kept": "{words} still does what it did before.",
+    "need_word_taken": "I can't use '{word}' for {need}. {why} What else could you call it?",
+    "word_job_fuss": "how you give them a fuss",
+    "word_job_need": "what you do for their {need}",
+    "word_job_same": "It's already {job}.",
+    "check_rules_two_jobs": "{where}: '{word}' is the word for {needs}. Each should have its own. Say 'edit {where} what they need' to change it.",
+    "care_word_taken": "I can't use that word. {why} What else could you call it? (Or 'you pick' for petting.)",
+    "check_rules_taught_unused": "You taught me that '{word}' means '{means}', but it can't. {why} Say 'forget {word}' to clear it.",
+    "check_rules_need_word": "{where}: the word for {need} can't be used. {why} Say 'edit {where}' to pick another.",
+    "need_phrase_low": "running low on {need}",
+    "need_phrase_empty": "out of {need}",
     "needs_room_none": "Nothing's wanting in {room} just now.",
     "needs_nowhere": "Step into a room first -- say 'go to <room>' -- and 'needs' will tell you what wants doing in there.",
-    "needs_species": "{critter} need looking after like this: {list}.",
+    "needs_species": "{critter} need looking after like this. Go to them, and type:\n{list}",
     "needs_species_none": "{critter} don't need anything looking after beyond your company.",
     "make_species_named_lead": "{a} {name}! Making a new kind of animal.",
     "here_entered_area": "You head over to {area}, and into {room_name}.",
@@ -351,7 +399,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "The creatures here are still too young to breed.",
     "breed_all_old":
         "The pairs here are past breeding age now - they've earned a "
-        "peaceful retirement, so there'll be no more litters here.",
+        "peaceful retirement. For more litters here, bring in some younger "
+        "ones.",
     # Standing OUT in the park. Distinct from breed_group_elsewhere,
     # which is for standing IN a room while they are in another --
     # reusing that key here made a silent duplicate, and the later
@@ -509,8 +558,6 @@ DEFAULT_ANNOUNCEMENTS = {
     "status_beloved": "Beloved (high affection).",
     # The 'personality' block (colour / description / disability) inside the
     # single-creature look, and the fallback when nothing's stamped.
-    "personality_colour": "Colour: {colour}.",
-    "personality_none": "(no description set)",
 
     # The compact 'rooms' / bare 'look' overview, composed line by line. Each
     # piece is its own key so an operator can reword the header, the per-room
@@ -611,8 +658,28 @@ DEFAULT_ANNOUNCEMENTS = {
     "adopt_welcomed":
         "Welcomed {names} - a pair of {word_pl} - into {room_name}. They've "
         "got a home from the moment they arrived.",
+    "adopt_welcomed_some":
+        "Welcomed {names} - {what} - into {room_name}, with a home from the "
+        "moment of arriving.",
+    "adopt_how_many": "{n} {sex}{kind}",
+    "adopt_room_too_small":
+        "{room_name} has {free} free, and that's {n} {word_pl}. Expand it "
+        "('expand {room_name} by {more}'), or adopt fewer.",
+    "move_group_elsewhere":
+        "{label}: none of them are here in {here}. They're in {rooms}. Go "
+        "there first, or say 'move {label_low} in the park to {dest}'.",
+    "need_dym":
+        "There's nobody called '{token}' in here. Did you mean {options}? Say "
+        "yes, or name the one you mean.",
+    "need_not_here":
+        "There's nobody called '{token}' in {room}. Say 'list' to hear who's "
+        "here.",
+    "edit_now_family_mult": "{n} times as often",
+    "edit_hint_family_mult":
+        "Try a number, like '3' for three times as often, or '1' for no "
+        "difference.",
     "adopt_no_space_here":
-        "There's no room with space for a pair of {word_pl} yet. Make room "
+        "There's no room with space for {n} {word_pl} yet. Make room "
         "-- expand a {word}-friendly room, free up a couple of slots, or "
         "dig in the park and build another -- then adopt them into the "
         "space you've readied.",
@@ -680,6 +747,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "group_filter_unknown":
         "I couldn't tell what '{token}' means in that group. You can pick "
         "by age (baby / adult / elder), sex (male / female), mood (lonely), "
+        "colour (grey / white), "
         "species (cats / rabbits), or a room's name.",
     "bond_deepened": " You and {name} are {word} now.",
     "bond_first_touch": " {name} is getting to know you.",
@@ -740,7 +808,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "dym_gift":
         "You haven't got '{token}'. Did you mean {options}? Say yes, or name "
         "the one you mean.",
-    "things_title": "Things you could give someone, or spend on a room slot:",
+    "things_title": "What you have. You could give any of it to someone:",
     "gifts_held": "Gifts: {gifts}.",
 
     # Who a creature has with them, on the single-creature view. One line,
@@ -861,12 +929,37 @@ DEFAULT_ANNOUNCEMENTS = {
     "forget_syntax": "Say: forget <word>.",
     #   Session / walkthrough drops
     "edit_no_changes": "Okay -- no changes made.",
-    "make_room_dropped":
-        "No worries -- I've dropped the new room. Nothing was saved.",
-    "make_animal_dropped":
-        "No worries -- I've dropped the new animal. Nothing was saved.",
     "walkthrough_left":
-        "Okay -- I've left those questions. Nothing was saved or changed.",
+        "Okay -- I've left those questions. Nothing had been answered yet.",
+    "edit_left": "Okay -- I've left those questions.",
+    # Half-made animals and rooms, kept until somebody discards them.
+    "walkthrough_kept":
+        "Okay -- I've put {name} aside, with everything answered so far. Say "
+        "'carry on with {short}' to go on with it, or 'discard {short}' to "
+        "throw it away.",
+    "draft_an_animal": "an animal",
+    "draft_a_room": "a kind of room",
+    "draft_no_name": "{a_kind} with no name yet",
+    "draft_same_name":
+        "There's a half-made {name} already. Say 'cancel', then 'carry on "
+        "with {name}', to go on with that one. Or give this one another name.",
+    "draft_discarded":
+        "Thrown away: {name}, with {n} answered. It can't be brought back.",
+    "draft_nothing_to_discard":
+        "Stopped. There was nothing answered yet to throw away.",
+    "unfinished_none":
+        "Nothing's half-made just now. Say 'make a new critter' or 'make a "
+        "new room' to start one.",
+    "unfinished_row":
+        "{name} ({kind}): {done} of {total} questions answered{by}",
+    "unfinished_by": ", by {who}",
+    "unfinished_list":
+        "Not finished yet:\n{rows}\nSay 'carry on with {name}' to go on with "
+        "one, or 'discard {name}' to throw it away. Anyone can.",
+    "unfinished_which": "Which one? Not finished yet: {names}.",
+    "carry_on_took_over":
+        "{who} was answering for the {name}; it's yours now.",
+    "walkthrough_recap_room": "Here's what we have so far:\n{answers}",
     "village_villagers_added": "Added {count} {species_word} to {village_name}: {names}.",
     "village_renamed":
         "Renamed {old_name} to {new_name}. (That's its real name, so "
@@ -1014,9 +1107,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_ask_room":
         "Where do they live -- indoors, outdoors, an aviary, the water, or a "
         "forest glade?",
-    "make_species_ask_care":
-        "How do you care for them -- do you pet them, feed them, greet them, "
-        "tend them? One word. (Or 'you pick' for petting.)",
+    "make_species_ask_care": "How do you give them a fuss? Finish this: I ... them. Like 'I pet them', 'I hug them', or 'I sit by them'. Or say 'you pick'.",
     "make_species_ask_growth":
         "Roughly how fast do they grow up -- fast, normal, or slow? (Or 'you "
         "pick'.)",
@@ -1037,8 +1128,16 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_ask_disabilities":
         "This one's optional: are some of them born with something "
         "that makes life a bit different -- cloudy eyes, a wing that doesn't "
-        "fold right? List any you'd like, separated by commas. They'll be part "
-        "of who those ones are, not something to fix. (Or say 'none'.)",
+        "fold right? Tell me one, in your own words, and I'll ask if there's "
+        "another. They'll be part of who those ones are, not something to "
+        "fix. (Or say 'none'.)",
+    "make_species_more_disabilities":
+        "Is there another one? Say it, or say that's all.",
+    "need_learning": "{need}: {state}.",
+    "train_nothing": "Nobody in {room} has anything to learn.",
+    "dym_piece_of_a_word":
+        "I don't know '{token}' on its own. Did you mean {options}? Say yes, "
+        "or say which.",
     "make_species_ask_name_style":
         "Should they use the whole names you gave -- or blend those into new "
         "made-up ones in the same style, once the written ones are taken? Say "
@@ -1075,8 +1174,12 @@ DEFAULT_ANNOUNCEMENTS = {
         "And does a well-kept room give them bigger litters? Again, how many "
         "extra babies -- 0 means it makes no difference. (Or 'you pick'.)",
     "make_species_ask_disability_chance":
-        "Last one. How often is one of them born with something from that "
-        "list? A percent like '8', or 0 for never. (Or 'you pick'.)",
+        "How often is one of them born with something from that list? A "
+        "percent like '8', or 0 for never. (Or 'you pick'.)",
+    "make_species_ask_disability_family":
+        "Last one. If two from the same family have babies together, should "
+        "that be more likely? Say how many times as often, like '3', or '1' "
+        "for no difference. (Or 'you pick'.)",
     "make_species_retry":
         "{hint} (Or 'you pick' to leave it be, or 'back'.)",
     "make_species_name_shared":
@@ -1210,8 +1313,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "None of {label} are here in {here}. Step into the room they're in and "
         "say 'breed'.",
     "help_no_such_word":
-        "I don't know '{word}' as something I do. Say 'help' on its own for the "
-        "whole list.",
+        "I don't have any help on '{word}'. Say 'help' on its own for what there "
+        "is.",
     "teach_refused":
         "I can't make '{word}' mean something -- it's one of the little joining "
         "words every command is built from ('the', 'a', 'to'), so teaching it "
@@ -1281,17 +1384,10 @@ DEFAULT_ANNOUNCEMENTS = {
     "edit_no_critter":
         "I couldn't find a critter called '{token}' to change. Your critters "
         "are: {options}.",
-    "edit_menu":
-        "Editing {critter}. What would you like to change? You can change their: "
-        "{options}. Say one -- like 'colours' -- or 'done' when you're finished.",
-    "edit_ask":
-        "Okay -- {critter}'s {thing}. What should it be now? (right now: "
-        "{current})",
-    "edit_unknown_field":
-        "I can change their: {options}. Which one? (Or say 'done'.)",
-    "edit_saved":
-        "Lovely -- changed {critter}'s {thing}. Anything else? (Say another, or "
-        "'done'.)",
+    "edit_menu": "What would you like to change about {critter}? {options}? Say 'done' when you're finished.",
+    "edit_ask": "{critter}'s {thing}: right now it's {current}. What would you like it to be?",
+    "edit_unknown_field": "I'm not sure which bit that is.",
+    "edit_saved": "I changed {critter}'s {thing}. Anything else you'd like to change?",
     "edit_done":
         "All done editing {critter}. They're all set.",
     "edit_bad_value":
@@ -1328,9 +1424,11 @@ DEFAULT_ANNOUNCEMENTS = {
     # ---- auto-breeding, and your own names for rooms ----
 
     "autobreed_park_on":
-        "Auto-breeding is ON - bonded pairs will have babies on their own over time, even between your visits.",
+        "Auto-breeding is ON for the whole park - bonded pairs will have "
+        "babies on their own over time, even between your visits.",
     "autobreed_park_off":
-        "Auto-breeding is OFF - pairs will only breed when you say 'breed <room>'.",
+        "Auto-breeding is OFF for the whole park - pairs will only breed when "
+        "you say 'breed <room>'.",
     "nicknames_yours": "Your own names for rooms: {names}.",
     "nicknames_none":
         "You haven't given any room a name of your own yet. Say: remember <room> as <your name for it>.",
@@ -1398,7 +1496,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # and everything 'taught' / 'forget' say back.
 
     "edit_hint_care_word":
-        "Try a word like 'feed', 'pet', or 'greet'.",
+        "Something short that you'd type to do it, like 'feed', 'greet' or 'sit with'.",
     "edit_hint_litter_word":
         "Try a word like 'litter', 'clutch', or 'brood'.",
     "edit_hint_pace":
@@ -1407,8 +1505,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "Say 'whole names' or 'blended names'.",
     "edit_hint_litter_size":
         "Try a number like '3', or a range like '1 to 4'.",
-    "edit_hint_room":
-        "Say a room, like 'indoor' or the name of one you made.",
     "edit_hint_chance":
         "Try a percent like '10', or a chance like '0.1' (0 = never).",
     "edit_hint_sex_words":
@@ -1491,7 +1587,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # spend their time, and it answered in wording nobody could change.
 
     "walkthrough_recap":
-        "Here's what we have so far:\n{answers}\n(Say 'back' to redo the last one, or 'cancel' to drop it.)",
+        "Here's what we have so far:\n{answers}\n(Say 'back' to redo the last one, or 'cancel' to leave it for later.)",
     "walkthrough_step_back":
         "Alright, one step back -- forget what you said there.",
     "make_room_need_name":
@@ -1511,9 +1607,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_animal_failed":
         "Hmm, I couldn't finish making it: {why} You can try again.",
     "make_animal_restart":
-        "Starting the new animal over from the top.",
+        "Starting a new animal from the top. The one you were making is kept: say 'unfinished' to see it.",
     "make_animal_restart_hint":
-        "Starting the new animal over from the top. (Say 'cancel' if you'd rather stop altogether.)",
+        "Starting a new animal from the top. The one you were making is kept: say 'unfinished' to see it. (Say 'cancel' if you'd rather stop altogether.)",
     "make_animal_done":
         "Done -- {kinds} live in your park now! Want to give them a room of their own, so they're not sharing with other animals? (yes / no) — or just 'adopt {kind}' if a room already suits them.",
     # ---- the catalogs: what the park HAS, listed ----
@@ -1599,24 +1695,6 @@ DEFAULT_ANNOUNCEMENTS = {
     "breed_nowhere_for_group":
         "There's nowhere to breed for {label} - breeding happens in rooms, "
         "not the village or the den.",
-    "breed_new_litters":
-        "New litters in {rooms}.",
-    "breed_room_gained":
-        "{room} (+{n}){more}",
-    "breed_some_missed":
-        " ({n} didn't catch, breed again)",
-    "breed_expecting_one":
-        "{rooms} is expecting.",
-    "breed_expecting_many":
-        "{rooms} are expecting.",
-    "breed_expecting_lots":
-        "{n} more pairs are expecting, on the way.",
-    "breed_others_quiet_one":
-        "The other {n} room is resting or waiting for a pair.",
-    "breed_others_quiet_many":
-        "The other {n} rooms are resting or waiting for a pair.",
-    "breed_nothing_this_time":
-        "Nothing bred this time.",
 
     # ---- the send-off, the newborn, and who is expecting ----
     # The emotional beats. Every one of these was a plain sentence in code:
@@ -1666,36 +1744,168 @@ DEFAULT_ANNOUNCEMENTS = {
     # ---- the help text, in four blocks under the verb table ----
     # Each is separate so you can reword one without holding the others in
     # your head, and so blanking one turns that section off.
-    "help_table_intro":
-        "Type a command in plain words. <angle brackets> are yours to fill "
-        "in; [square brackets] can be left out.",
-    "help_intro_extras":
-        "  Some things worth knowing about, that aren't their own word:\n"
-        "      look memorial      everyone who grew up and left for the "
-        "wild\n"
-        "      look expecting     pairs who are going to have babies\n"
-        "      make a new critter invent your own animal (I'll ask a few "
-        "things)\n"
-        "      make a new room    invent a kind of room for them to live "
-        "in\n"
-        "      let <animal> live in <room>   welcome a species into a room",
-    "help_groups":
-        "  Groups: pick by age (baby / adult / elder), sex (male / "
-        "female),\n"
-        "  mood (lonely), species, or room -- 'all the lonely adult "
-        "cats',\n"
-        "  'everyone in <room>'.",
-    "help_your_words":
-        "  YOUR WORDS. Teach me one any time:\n"
-        "      teach <your word> = <a word I know>      (teach fuss = "
-        "pet)\n"
-        "  It goes straight into park_words/actions.txt, where you can "
-        "reword\n"
-        "  it, delete it, or turn it off. Room nicknames live in "
-        "rooms.txt\n"
-        "  and 'make' words in create.txt. Say 'words' to see the files.",
-    "help_one_word":
-        "  Say 'help <word>' for one thing on its own -- 'help move'.",
+    # ---- help: a menu, and a page for each thing on it (tff_help.py) ----
+    # On a page, "  what you type: what happens". The part before the colon is
+    # typed for real by dev/help_complete_smoke.py.
+    "help_menu_intro":
+        "Type what you'd like to do, one thing at a time. For more about any of "
+        "these, say help and its name:",
+    "help_menu_row": "  help {page}: {about}",
+    "help_menu_end":
+        "Say help and any word, like help adopt, to hear about just that. Say "
+        "help everything to hear it all, a bit at a time.",
+    "help_more": "Say next for more.",
+    "help_no_more": "That's all of the help.",
+    "help_other_words": "You can also say: {words}.",
+    "help_see_page": "There's more under help {page}.",
+    "help_about_start": "new here? Start with this.",
+    "help_page_start":
+        "How to start\n"
+        "You look after a park of small animals. You dig for bits and pieces, build rooms from them, and welcome animals in, two at a time. They grow up, make friends, pair off and have babies. You can't lose, and you can't be late.\n"
+        "  dig 50: gather things to build with. Dig as often as you like.\n"
+        "  what can i build: the kinds of room, and what each one needs.\n"
+        "  build indoor: make a room, once you have enough.\n"
+        "  what can i adopt: the animals you can welcome.\n"
+        "  adopt {animal}: welcome a pair of them into a room that suits them.\n"
+        "  go to {room}: step inside.\n"
+        "  look: see who's there and how they are.\n"
+        "  care: look after everyone where you're standing.\n"
+        "Type one thing at a time, in your own words. If I don't follow, I'll ask.",
+    "help_about_looking": "look, go, leave, rooms, areas, list, who, memorial.",
+    "help_page_looking":
+        "Looking around and getting about\n"
+        "  look: where you're standing. Out in the park, that's all your rooms.\n"
+        "  look at {creature}: one animal, and who they're with.\n"
+        "  tell me about {animal}: every one of that kind, and where they are.\n"
+        "  look at {room}: a room, without going there.\n"
+        "  look at the park: everything, wherever you are.\n"
+        "  rooms: every room you have.\n"
+        "  go to {room}: step inside. Just its name works too.\n"
+        "  go to the village: visit the ones who live there.\n"
+        "  go to the den: visit babies who had no room to be born in.\n"
+        "  leave: step back out to the park.\n"
+        "  where am i: where you're standing.\n"
+        "  where can i go: the places near you.\n"
+        "  areas: the parts of the park you've put rooms in.\n"
+        "  list {animal}: everyone of one kind.\n"
+        "  list everyone in {room}: who lives in a room.\n"
+        "  who: who's with whom, and who's on their own.\n"
+        "  needs: what's running low where you are, and what to type for it.\n"
+        "  meters: the supplies each kind of room uses.\n"
+        "  memorial: everyone who grew up and left for the wild. Add a name to find them.\n"
+        "  expecting: pairs with babies on the way.\n"
+        "When a list is long, say next, previous, or all.",
+    "help_about_caring": "care, pet, refill, needs, train, adopt, move, rename.",
+    "help_page_caring":
+        "Looking after your animals\n"
+        "You reach whoever is where you are, so step into a room first.\n"
+        "  care: fill up the room, give everyone some love, and do a little for each need.\n"
+        "  pet {creature}: just the one. They'll know you better for it.\n"
+        "  pet: everyone in the room. You can also say sit by, sit with, cuddle, or any animal's own word for a fuss. They work for everybody.\n"
+        "  refill: just the room's food, water and so on.\n"
+        "  refill water everywhere: one supply, in every room.\n"
+        "  needs {animal}: everything that kind of animal needs, and what to type for each.\n"
+        "  needs {creature}: the same for one animal, and how each is doing.\n"
+        "  {meet} {creature}: looks after one need, their {need}. Leave the name off to do it for everyone there. Each kind of animal has its own words for this, and needs tells you them.\n"
+        "  train {creature}: help one learn what their kind can learn, like coming when called. Leave the name off for everyone there.\n"
+        "  adopt {animal} into {room}: welcome a new pair. Say how many, or boys or girls, like adopt 3 male {animal}s.\n"
+        "  species c: the kinds you can welcome that start with c. Leave the letter off for all of them.\n"
+        "  move {creature} to the village: a settled home. Name a room instead to move them there.\n"
+        "  rename {creature} to Biscuit: a new name.\n"
+        "  tidy names: if two share a name, give each their own.\n"
+        "  give stick to {creature}: a present, theirs to keep.\n"
+        "  purr: or smile, wave, dance, sing and more. It changes nothing. It's just nice.\n"
+        "You can name a group anywhere you'd name one animal: all the {animal}s, the babies, the elders, the girls, the lonely ones, the bonded pairs, everyone in {room}. You can put them together, like all the lonely elder {animal}s. Colours work too, like the grey {animal}s, and so does family, like {creature}'s babies, sisters, mate or friends.",
+    "help_about_families": "breed, autobreed, expecting.",
+    "help_page_families":
+        "Families and babies\n"
+        "  who: who's with whom where you are.\n"
+        "  breed {room}: ask the pairs in there to try for babies.\n"
+        "  expecting: who has babies on the way.\n"
+        "  autobreed: hear whether pairs may have babies without being asked.\n"
+        "  autobreed on: let them. Say off to stop.\n"
+        "  autobreed {room} off: just one room.\n"
+        "  autobreed {room} park: put that room back with the rest. In the room, just say autobreed park.\n"
+        "Animals who share a room make friends. Two who suit each other become a pair, and pairs are for life. A pair can have babies when both are grown and rested, and the room is looked after. Babies need a free space. With none, they wait in the den.",
+    "help_about_rooms": "build, expand, shrink, convert, remove, accepts, let.",
+    "help_page_rooms":
+        "Rooms\n"
+        "  what can i build: every kind, and what it needs.\n"
+        "  build indoor: make one. You do this out in the park.\n"
+        "  accepts {room}: which animals can live there, and how much space is left.\n"
+        "  let mice live in {room}: welcome another kind of animal to a room.\n"
+        "  expand {room} by 2: make more space.\n"
+        "  shrink {room} by 1: make less, and get bits back.\n"
+        "  rename {room} to the burrow: a new name, for everybody.\n"
+        "  remember {room} as my spot: your own name for it. Only you see it.\n"
+        "  put {room} in the upstairs: group rooms into areas. Naming an area makes it.\n"
+        "  convert {room} to outdoor: turn it into another kind of room. Anyone it doesn't suit moves out.\n"
+        "  remove {room}: take an empty room apart and get everything back. It asks you first.\n"
+        "  make a new room: invent a whole new kind.",
+    "help_about_things": "dig, things, give, keep, take.",
+    "help_page_things":
+        "Things you find\n"
+        "  dig 50: look for more. Most of it is for building. Some of it is treasure.\n"
+        "  things: what you have.\n"
+        "  give stick to {creature}: a present. You can give anything you have.\n"
+        "  keep stick in {room}: put something in a room, for everyone to see.\n"
+        "  take stick from {room}: pick it up again.\n"
+        "  expand {room} with treasure: use a treasure you found to make a room bigger.\n"
+        "Old animals living in a room make things for you too, now and then.",
+    "help_about_making": "make, edit, unfinished, carry on, discard.",
+    "help_page_making":
+        "Making your own animals and rooms\n"
+        "  make a new critter: invent an animal. I'll ask you about it, one thing at a time.\n"
+        "  invent an owl: the same, with the name already given.\n"
+        "  make a new kind of {animal}: start from one you have, and change what's different.\n"
+        "  make a new room: invent a kind of room.\n"
+        "  edit {animal}: change an animal you already have. You only touch the part you name.\n"
+        "  edit {animal} colours: straight to one part. Then say add amber, remove grey, or change grey to silver.\n"
+        "  edit {animal} what they need: hear its needs, and pick one to change.\n"
+        "  edit room type indoor: change a kind of room.\n"
+        "  unfinished: the ones somebody started and hasn't finished.\n"
+        "  carry on: go on with one. If there are a few, say which, like carry on with owl.\n"
+        "  discard owl: throw one away. It can't be brought back.\n"
+        "While I'm asking, you can say: you pick, to let me choose. Back, to redo the last one. Review, to hear it so far. Cancel, to leave it for later. Everything you've answered is kept, and anyone here can carry it on. Each thing you do for an animal needs a word of its own. If one's taken, I'll say what it does, and ask for another.",
+    "help_about_words": "teach, taught, forget, remember, words, reload.",
+    "help_page_words":
+        "Teaching me your words\n"
+        "  teach fuss = pet: now fuss means pet.\n"
+        "  taught: the words you've taught me.\n"
+        "  forget fuss: take one back.\n"
+        "  remember {room} as my spot: your own name for a room. This one is only for rooms.\n"
+        "  words: where your word files are, if you'd like to change them yourself.\n"
+        "  check my rules: I read your files back, and say if anything's wrong.\n"
+        "  reload: read your files again, after you've changed them.\n"
+        "You can teach me a word for anything I do, for an animal, or for a setting. If I don't know a word, I'll offer to learn it. A word that already does something can't be taught as something else, and I'll tell you what it does.",
+    "help_about_park": "settings, change, pause, resume, mute, backups, reset.",
+    "help_page_park":
+        "Running the park\n"
+        "  settings: how fast life goes, how often babies come, and more. Say settings all for every one.\n"
+        "  change how fast life goes: change one. Use the name you heard in settings.\n"
+        "  pause: stop time. Nobody ages and nothing runs out.\n"
+        "  resume: start it again. The time you missed doesn't catch up.\n"
+        "  mute sounds: quiet the sounds. You can also mute ambient, for the little moments, or others, for what other people do.\n"
+        "  unmute sounds: bring them back.\n"
+        "  rename the village to the hollow: the den can have a new name too.\n"
+        "  backups: copies of your park.\n"
+        "  bring back: put a copy back. I'll ask which. The park you have now is kept first.\n"
+        "  reset: start over from nothing. I'll check you mean it, and keep a copy.\n"
+        "  help: this.\n"
+        "The park saves itself. If you share it, everyone plays in the same one, and you'll hear what the others do.",
+    "help_about_world": "growing up, the village, the den, the wild.",
+    "help_page_world":
+        "How the park works\n"
+        "Time is real. The park keeps going while you're away, and tells you what you missed.\n"
+        "Growing up: animals start as babies, grow up, and get old. How long that takes depends on the kind.\n"
+        "The wild: some old ones set off to live out there. You can always find them with memorial.\n"
+        "The village: a settled home. Nobody there gets hungry or lonely, so they don't need looking after. Animals with a disability never leave for the wild. They come to live here when they're old.\n"
+        "The den: where babies wait if there was no space for them. When they grow up they leave for the wild, unless you move them into a room first.\n"
+        "Supplies: food, water and the rest run down slowly. If a room gets low, its pairs wait to have babies. Nobody gets ill, and nobody dies of it.\n"
+        "Needs: food and water belong to the room. Needs belong to each animal, like a cat's time in the sun. Most run down slowly, and care does a little for all of them at once. A few are taught, like coming when called. Care doesn't do those. Do one a few times and they've learned it for good.\n"
+        "Lonely: this means nobody they know is with them. It doesn't mean you've been away too long.\n"
+        "You and them: each animal gets to know you when you pet them or give them something. That never fades.\n"
+        "Areas, kinds of animal, kinds of room, and every word I say can be yours.",
 
     # ---- the two most-read blocks in the game ----
     # Every word inside these came from a file already; the frame holding them
@@ -1809,6 +2019,15 @@ DEFAULT_ANNOUNCEMENTS = {
         "{room} has {living} living in it, so it can't be removed. Move "
         "them somewhere else first.",
     "remove_done": "{room} is gone. You get back: {names}.",
+    "creature_card_colours": "{colours}.",
+    "creature_card_disability": "Born with: {what}.",
+    "meet_line_disability": ", born with {what}",
+    "family_none": "{name} has no {what} in the park.",
+    "list_none": "You don't have any {what} right now.",
+    "group_label_family": "{name}'s {what}",
+    "remove_sure":
+        "Remove {room} for good? It's empty, and you'd get back what it's made "
+        "of. Say yes, or no.",
     # A room with more ready pairs than one turn can settle. NOT a cap and not
     # a refusal: every one of those litters is still coming, delivered by the
     # world a batch at a time so the park stays answerable meanwhile.
@@ -1851,25 +2070,33 @@ DEFAULT_ANNOUNCEMENTS = {
     # slots for them while something slower sits at two pairs for days.
     "autobreed_room_on":
         "Auto-breeding is ON in {room} — its pairs will have babies on their "
-        "own, whatever the rest of the park is doing.",
+        "own, whatever the rest of the park is doing. Say 'autobreed park' in "
+        "here to put it back with the rest.",
     "autobreed_room_off":
         "Auto-breeding is OFF in {room} — nothing there will breed unless you "
-        "say 'breed {room}'. The rest of the park is unaffected.",
+        "say 'breed {room}'. The rest of the park is unaffected. Say "
+        "'autobreed park' in here to put it back with the rest.",
     "autobreed_room_follow":
         "{room} follows the park again — auto-breeding is {word} there.",
     "autobreed_room_status_own_on":
         "{room} has its own answer: auto-breeding is {word} there. Say "
-        "'autobreed follow the park in {room}' to hand it back.",
+        "'autobreed {room} park' to put it back with the rest.",
     "autobreed_room_status_own_off":
         "{room} has its own answer: auto-breeding is {word} there. Say "
-        "'autobreed follow the park in {room}' to hand it back.",
+        "'autobreed {room} park' to put it back with the rest.",
     "autobreed_room_status_inherited_on":
         "{room} follows the park, so auto-breeding is {word} there. Say "
         "'autobreed off in {room}' to give it its own answer.",
     "autobreed_room_status_inherited_off":
         "{room} follows the park, so auto-breeding is {word} there. Say "
         "'autobreed on in {room}' to give it its own answer.",
-    "autobreed_exceptions": "Rooms with their own answer — {parts}.",
+    "autobreed_exceptions":
+        "Rooms with their own answer — {parts}. To put one back with the rest, "
+        "say 'autobreed {room} park'.",
+    "move_left_behind":
+        "Left without their mate: {names}, in {rooms}. If they're young enough "
+        "they can find someone new. To keep them together, say 'move {first} "
+        "to the village' too.",
     "autobreed_rooms_on": "breeding on their own: {rooms}",
     "autobreed_rooms_off": "held still: {rooms}",
     "autobreed_no_such_room":
@@ -1984,9 +2211,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "room_edit_menu":
         "Editing the {room} template. You can change its: {options}. Say one "
         "-- like 'name' -- or 'done'.",
-    "room_edit_saved":
-        "Lovely -- changed the {room}'s {thing}. Anything else? (Say another, "
-        "or 'done'.)",
+    "room_edit_saved": "I changed the {room}'s {thing}. Anything else you'd like to change?",
     # Said when a guest-list edit LEAVES an animal on the list because this
     # room type is the only home it has. remove_room_type_from_species refuses
     # to strand a species and hands back False "so the caller can say so" --
@@ -2148,6 +2373,13 @@ _ANNOUNCEMENT_DOCS = {
     "remove_which_room": "(no placeholders)",
     "remove_occupied":
         "{room} = the room; {living} = how many live there",
+    "remove_sure": "{room} = the room",
+    "creature_card_colours": "{colours} = their colours",
+    "creature_card_disability": "{what} = the line from the animal's own list",
+    "meet_line_disability": "{what} = the line from the animal's own list",
+    "family_none": "{name} = whose; {what} = the word typed",
+    "list_none": "{what} = who was asked for",
+    "group_label_family": "{name} = whose; {what} = the word typed",
     "remove_done":
         "{room} = the room; {names} = everything handed back, or 'nothing'",
     "breed_room_nesting":
@@ -2206,7 +2438,6 @@ _ANNOUNCEMENT_DOCS = {
     "edit_hint_pace": "(no placeholders)",
     "edit_hint_name_style": "(no placeholders)",
     "edit_hint_litter_size": "(no placeholders)",
-    "edit_hint_room": "(no placeholders)",
     "edit_hint_chance": "(no placeholders)",
     "edit_hint_sex_words": "(no placeholders)",
     "edit_hint_name": "(no placeholders)",
@@ -2290,15 +2521,6 @@ _ANNOUNCEMENT_DOCS = {
     "memorial_gift_from": "{giver} = who gave it, {thing} = the gift",
     "memorial_gift_given": "{thing} = the gift they were given",
     "breed_nowhere_for_group": "{label} = the group you asked to breed",
-    "breed_new_litters": "{rooms} = the rooms with new babies",
-    "breed_room_gained": "{room}, {n} = how many were born, {more} = the note about pairs that missed",
-    "breed_some_missed": "{n} = how many pairs didn't catch",
-    "breed_expecting_one": "{rooms} = the one room expecting",
-    "breed_expecting_many": "{rooms} = the rooms expecting",
-    "breed_expecting_lots": "{n} = how many more pairs",
-    "breed_others_quiet_one": "{n} = always 1 here",
-    "breed_others_quiet_many": "{n} = how many rooms were quiet",
-    "breed_nothing_this_time": "(no placeholders)",
     "departure_grown_one": "{names} = who grew up and left",
     "departure_grown_many": "{n} = how many, {names} = who",
     "departure_and_others": "{n} = how many more names there were",
@@ -2317,11 +2539,33 @@ _ANNOUNCEMENT_DOCS = {
         "{n} = how many babies are on the way, without the brackets -- the "
         "named row spends its brackets on the kind of animal",
     "expecting_when": "{when} = how long until they arrive",
-    "help_table_intro": "(no placeholders)",
-    "help_intro_extras": "(no placeholders)",
-    "help_groups": "(no placeholders)",
-    "help_your_words": "(no placeholders)",
-    "help_one_word": "(no placeholders)",
+    "help_menu_intro": "(no placeholders)",
+    "help_menu_row": "{page} = the page's name; {about} = its help_about_ line",
+    "help_menu_end": "(no placeholders)",
+    "help_more": "(no placeholders)",
+    "help_no_more": "(no placeholders)",
+    "help_other_words": "{words} = every other word for the same command",
+    "help_see_page": "{page} = the page it's on",
+    "help_about_start": "(no placeholders)",
+    "help_page_start": "{room}, {animal} = real ones from your park",
+    "help_about_looking": "(no placeholders)",
+    "help_page_looking": "{room}, {creature}, {animal} = real ones from your park",
+    "help_about_caring": "(no placeholders)",
+    "help_page_caring": "{room}, {creature}, {animal} = real ones from your park; {meet} = what to type for one of that kind's needs, {need} = that need",
+    "help_about_families": "(no placeholders)",
+    "help_page_families": "{room} = real ones from your park",
+    "help_about_rooms": "(no placeholders)",
+    "help_page_rooms": "{room} = real ones from your park",
+    "help_about_things": "(no placeholders)",
+    "help_page_things": "{room}, {creature} = real ones from your park",
+    "help_about_making": "(no placeholders)",
+    "help_page_making": "{animal} = real ones from your park",
+    "help_about_words": "(no placeholders)",
+    "help_page_words": "{room} = real ones from your park",
+    "help_about_park": "(no placeholders)",
+    "help_page_park": "(no placeholders)",
+    "help_about_world": "(no placeholders)",
+    "help_page_world": "(no placeholders)",
     "creature_line": "{name}, {a} = a/an, {mood}, {stage} = baby/adult/elder, "
                      "{sex}, {kind} = the animal, {age}, {fuss} = cuddles, "
                      "{tag} = the breeding note (often empty)",
@@ -2348,7 +2592,9 @@ _ANNOUNCEMENT_DOCS = {
         "{room} = the room asked about; {word} = ON or OFF (the park's answer)",
     "autobreed_exceptions":
         "{parts} = the on-list and off-list, already joined into one readable "
-        "phrase",
+        "phrase; {room} = one of those rooms",
+    "move_left_behind":
+        "{names} = who stayed; {rooms} = where; {first} = the first of them",
     "autobreed_rooms_on": "{rooms} = rooms switched on by themselves",
     "autobreed_rooms_off": "{rooms} = rooms switched off by themselves",
     "autobreed_no_such_room":
@@ -2432,9 +2678,6 @@ _ANNOUNCEMENT_DOCS = {
     "status_elder_retired": "(no placeholders)",
     "status_elder": "(no placeholders)",
     "status_beloved": "(no placeholders)",
-    "personality_colour":
-        "{colour} = the colour phrase ('ginger and white')",
-    "personality_none": "(no placeholders)",
     "rooms_overview_none": "(no placeholders)",
     "species_profile_footer": "{name} = the animal's name, singular",
     "species_list_and_more": "{n} = how many more there are to hear",
@@ -2505,8 +2748,28 @@ _ANNOUNCEMENT_DOCS = {
     "adopt_welcomed":
         "{names} = the new pair's names joined by ' and '; "
         "{word_pl} = species plural; {room_name} = the welcoming room",
+    "adopt_welcomed_some":
+        "{names} = who came; {what} = how many of what; {room_name} = where",
+    "adopt_how_many":
+        "{n} = how many; {sex} = boy or girl word, or nothing; {kind} = the "
+        "animal",
+    "adopt_room_too_small":
+        "{room_name} = the room; {free} = spaces left; {n} = how many; "
+        "{word_pl} = the animals; {more} = spaces needed",
+    "move_group_elsewhere":
+        "{label} = the group; {here} = this room; {rooms} = where they are; "
+        "{label_low} = the group; {dest} = where to",
+    "need_dym": "{token} = the name typed; {options} = close names",
+    "make_species_more_disabilities": "(no placeholders)",
+    "need_learning": "{need} = what they learn; {state} = how it's going",
+    "train_nothing": "{room} = this room",
+    "dym_piece_of_a_word":
+        "{token} = the word typed; {options} = the whole words it's part of",
+    "need_not_here": "{token} = the name typed; {room} = this room",
+    "edit_now_family_mult": "{n} = how many times",
+    "edit_hint_family_mult": "(no placeholders)",
     "adopt_no_space_here":
-        "{word} = species word; {word_pl} = species plural",
+        "{n} = how many; {word} = species word; {word_pl} = species plural",
     "adopt_no_home_ready":
         "{word} = species word; {word_pl} = species plural; "
         "{species} = the raw species phrase the player typed",
@@ -2691,9 +2954,24 @@ _ANNOUNCEMENT_DOCS = {
     "teach_syntax": "(no placeholders)",
     "forget_syntax": "(no placeholders)",
     "edit_no_changes": "(no placeholders)",
-    "make_room_dropped": "(no placeholders)",
-    "make_animal_dropped": "(no placeholders)",
     "walkthrough_left": "(no placeholders)",
+    "edit_left": "(no placeholders)",
+    "walkthrough_kept": "{name} = 'the moth'; {short} = 'moth'",
+    "draft_an_animal": "(no placeholders)",
+    "draft_a_room": "(no placeholders)",
+    "draft_no_name": "{a_kind} = 'an animal' or 'a kind of room'",
+    "draft_same_name": "{name} = the name both have",
+    "draft_discarded": "{name} = what was thrown away; {n} = how many answers",
+    "draft_nothing_to_discard": "(no placeholders)",
+    "unfinished_none": "(no placeholders)",
+    "unfinished_row":
+        "{name}; {kind} = animal or room; {done}, {total} = questions; "
+        "{by} = who answered, may be empty",
+    "unfinished_by": "{who} = everyone who has answered",
+    "unfinished_list": "{rows} = one line each; {name} = the first one",
+    "unfinished_which": "{names} = every half-made one",
+    "carry_on_took_over": "{who} = who had it open; {name} = what it is",
+    "walkthrough_recap_room": "{answers} = what's been said so far",
     "say_rename_syntax": "(no placeholders)",
     "say_convert_syntax": "(no placeholders)",
     "edit_which": "(no placeholders)",
@@ -2835,6 +3113,57 @@ _ANNOUNCEMENT_DOCS = {
     "make_species_already_have": "When you ask to make an animal the park already has. Says so, and starts a new-KIND walkthrough that shows you what the existing one is at each step. It never edits the existing animal. {critter} / {plural} = the one you named.",
     "make_species_based_current": "Added to each question during that walkthrough: what the animal you based it on has for this field right now. Borrowed from the edit flow, which is where the shape comes from. Left off entirely when there is nothing useful to show.",
     "needs_room": "Bare 'needs': what is RUNNING LOW in the room you are standing in. Deliberately not everything -- a room listing carrying every need for every animal is the wall the roll-call caps exist to prevent.",
+    "needs_room_row_one": "One thing wanted in the room, by one animal. {word} = what to type, {names}, {state} = how they are.",
+    "needs_room_row_many": "...and by several.",
+    "needs_one_row": "'needs <a name>', a line for each need. {word} = what to type, {name}, {need}, {state} = how it's doing.",
+    "needs_species_row": "'needs <an animal>', a line for each need. {word} = what to type, {need}, {time} = how long it lasts.",
+    "needs_species_taught": "...for a need you teach, which never runs out. {word}, {need}.",
+    "word_taken_command": "Why a word can't have a new meaning: it's one of the park's own. {word}.",
+    "word_taken_need": "...it's how you meet a need. {word}, {kinds} = the animals, {kind} = one of them.",
+    "word_taken_fuss": "...it's how you give a fuss, to anybody. {word}.",
+    "teach_already_fuss": "Teaching a word as a fuss when it is one. {why} = the line above.",
+    "word_taken_meter": "...it's how you top up something in a room. {word}, {meter}.",
+    "word_taken_taught": "...you taught it as something else. {word}, {means}.",
+    "teach_taken": "Teaching a word that's taken. {why} = one of the word_taken_ lines, {means} = what you wanted it to mean.",
+    "teach_longer_kept": "After teaching a word that starts a longer one an animal's need uses. {words} = the longer ones.",
+    "need_word_taken": "Making or editing an animal: the word for a need is taken. {word}, {need}, {why}.",
+    "word_job_fuss": "What a word already does for this animal: the fuss.",
+    "word_job_need": "...or one of its needs. {need}.",
+    "word_job_same": "Why a word is taken: this animal already uses it. {job} = one of the two above.",
+    "check_rules_two_jobs": "'check my rules': one word doing two things for an animal. {where} = the animal, {word}, {needs}.",
+    "care_word_taken": "Making or editing an animal: the word for giving it a fuss is taken. {why}.",
+    "check_rules_taught_unused": "'check my rules': a taught word that can't work. {word}, {means}, {why}.",
+    "check_rules_need_word": "'check my rules': a need whose word can't work. {where} = the animal, {need}, {why}.",
+    "edit_need_row": "A need while editing. {need}, {word} = what you type, {time} = how long it lasts.",
+    "edit_need_row_taught": "...for a need you teach. {need}, {word}.",
+    "edit_needs_ask": "Editing an animal's needs. {whose} = the animals, {needs} = what they need.",
+    "edit_did": "After changing one thing. {what} = what was done.",
+    "edit_changed": "{old}, {new}.",
+    "edit_added": "{what} = what was added.",
+    "edit_removed": "{what} = what went.",
+    "edit_list_ask": "Editing a list: colours, names and so on. {whose}, {thing}, {items}, {more} = the line below, or nothing.",
+    "edit_list_more": "When a list is long. {n} = how many are left.",
+    "edit_need_which": "After picking one need, and hearing it. (no placeholders)",
+    "edit_one_missing": "Changing or removing something that isn't in the list. {word}.",
+    "edit_one_last": "Removing the last thing in a list. (no placeholders)",
+    "edit_list_first": "Editing a list with nothing in it. {whose}.",
+    "edit_walk_add": "After 'add one'. (no placeholders)",
+    "edit_walk_which": "After 'change one' or 'take one away'. (no placeholders)",
+    "edit_walk_instead": "After picking the one to change. {old}.",
+    "edit_walk_maybe": "When an answer isn't one of the ones there. {new}.",
+    "need_ask_what": "The first question about a new need. (no placeholders)",
+    "need_ask_what_short": "When that was too long. (no placeholders)",
+    "need_ask_word": "The word you type for a need. {need}.",
+    "need_ask_runs_out": "Whether a need runs down or is taught. (no placeholders)",
+    "need_ask_time": "How long a need lasts. (no placeholders)",
+    "need_ask_or_learn": "Said after that when changing one. (no placeholders)",
+    "need_ask_name": "A need's new name. (no placeholders)",
+    "need_ask_more": "After each need, when making an animal. (no placeholders)",
+    "edit_menu_part": "After picking one part of the menu. {options}.",
+    "word_or": "Before the last of several choices. (no placeholders)",
+    "need_called_fuss": "What petting is called in a list of needs, whatever the animal's own word for doing it.",
+    "need_phrase_low": "How an animal is when a need is low and its file has no words for it. {need} = the need.",
+    "need_phrase_empty": "...and when it has run out. {need} = the need.",
     "needs_room_none": "Bare 'needs' when nothing in the room wants anything.",
     "needs_nowhere": "'needs' out in the park, where there is no room to answer about.",
     "needs_species": "'needs <an animal>' -- what that KIND needs looking after, from its needs.txt.",

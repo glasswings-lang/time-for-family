@@ -69,7 +69,7 @@ def edit_guest_list(save, answer):
     the updater, because the thing under test is what a player is told."""
     P.command(save, "edit type indoor", who="T")
     P.command(save, "which animals live here", who="T")
-    reply = P.command(save, answer, who="T")
+    reply = P.command(save, "instead " + answer, who="T")
     P.command(save, "done", who="T")
     return reply
 

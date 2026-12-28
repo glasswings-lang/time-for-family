@@ -26,16 +26,11 @@ back into tff_play -- verified by following every dependency to the bottom, and
 that acyclic direction is what makes the import safe.
 """
 
-import difflib
 import json
-import random
 import re
-import shutil
-import time
 from pathlib import Path
 
 import tff_engine
-import tff_rules
 from tff_engine import (
     SPECIES_DATA, ROOM_TYPES, SETTINGS,
     new_state, load_state, save_state, apply_elapsed_time,
@@ -59,7 +54,6 @@ from tff_engine import (
 )
 import tff_parse
 import tff_grammar
-import tff_playlog
 import tff_vocab
 
 # Everything here is exported by name, underscores included. `import *`
@@ -131,7 +125,7 @@ __all__ = [
     "FAMILY_TIERS", "relation_tier", "family_tier_keys",
     "FAMILY_HANDLES", "handle_ids", "family_tiers",
     "label_line_keys", "meter_level_labels", "_meter_level_key",
-    "begin_turn_messages", "turn_message_keys", "turn_said_any", "keys_saying",
+    "begin_turn_messages", "turn_said_any", "keys_saying",
     "_load_amount_words", "_load_paying_words",
     "_relation_tier", "_disabled_verbs", "_view_lead_noise",
     "_known_verb_tokens_now", "_load_create_words",
@@ -575,11 +569,6 @@ def begin_turn_messages():
     (a did-you-mean answer re-runs the original line, and the inner run must
     not throw away what the outer one has already said)."""
     _TURN_KEYS.clear()
-
-
-def turn_message_keys():
-    """The keys of every line said so far this turn, in order."""
-    return tuple(_TURN_KEYS)
 
 
 def turn_said_any(keys):
@@ -1055,6 +1044,7 @@ _DEFAULT_CARE_SYNONYM_FORMS = (
     "carry", "carries", "carrying", "lift", "lifts", "lifting",
     "pat", "pats", "patting", "tickle", "tickles", "tickling",
     "reach", "reaches", "reaching",
+    "sit by", "sit with", "sit beside",
 )
 
 # Words that ship meaning 'adopt' (welcome a new pair in). park mode's framing
@@ -1556,10 +1546,13 @@ def handle_ids(cat, handle):
     `grandparents` -- of which there are two, one behind each parent -- work
     without a case of its own.
     """
+    # Themselves as well as their pair, so someone who finds a new mate is still
+    # a parent to the ones they already had.
     if handle == "couple":
-        return {cat.get("pair_id")} - {None, ""}
+        return {cat.get("pair_id"), cat.get("id")} - {None, ""}
     if handle == "parents":
-        return {cat.get("parent_pair_id")} - {None, ""}
+        return ({cat.get("parent_pair_id")} | set(cat.get("parent_ids") or ())
+                ) - {None, ""}
     if handle == "grandparents":
         return set(cat.get("grandparent_pair_ids") or ()) - {None, ""}
     if handle == "friends":

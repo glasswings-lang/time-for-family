@@ -43,7 +43,7 @@ The loop, in the order you'd meet it:
 7. **Breed**, or let the park do it for you with `autobreed`.
 8. **Name** things, **expand** rooms, **give** gifts, teach the game new words.
 
-There are 36 verbs in total. `help` lists them all.
+`help` is a short menu with a page for each thing; `help everything` reads the lot.
 
 ---
 

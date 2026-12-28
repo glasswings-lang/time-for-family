@@ -43,7 +43,7 @@ def say(cmd):
         return "CRASHED: %r" % (e,)
 
 
-for cmd in ("dig 50",) * 4 + ("build indoor", "adopt cat"):
+for cmd in ("dig 50",) * 9 + ("build indoor", "adopt cat"):
     out = say(cmd)
     check("solo '%s' answers without crashing" % cmd, not out.startswith("CRASHED"), out)
 

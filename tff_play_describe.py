@@ -23,7 +23,7 @@ from tff_engine import SPECIES_DATA
 from tff_play_core import (_an, _bondw, _mood_word, _say, _species_word,
                            _stage_word)
 
-__all__ = ["_describe_creature", "_sex_word", "_breed_tag", "_fuss_phrase",
+__all__ = ["_describe_creature", "_colours", "born_with", "_sex_word", "_breed_tag", "_fuss_phrase",
            "_meet_line"]
 
 
@@ -109,6 +109,19 @@ def _describe_creature(cat, tag=True, room=None):
 # under both. Same job as the line above it: one sentence about one
 # creature -- and it already leans on _sex_word next door.
 
+def _colours(cat):
+    """'grey and white', 'black', or "" for an animal with no colours."""
+    return " and ".join(dict.fromkeys(
+        str(c) for c in cat.get("colors") or [] if c))
+
+
+def born_with(cat):
+    """', born with cloudy eyes', for telling a birth, or ""."""
+    return (_say("meet_line_disability", ", born with {what}",
+                 what=cat["disability"].rstrip("."))
+            if cat.get("disability") else "")
+
+
 def _meet_line(cat):
     """One newborn, introduced: name, colouring and sex, and the personality
     line the game already rolled for them.
@@ -121,17 +134,14 @@ def _meet_line(cat):
     """
     sid = cat.get("species", "")
     name = cat.get("name", "someone")
-    col = cat.get("colors") or cat.get("color") or ""
-    if isinstance(col, (list, tuple)):
-        col = ", ".join(str(c) for c in col if c)
-    col = str(col).strip()
+    col = _colours(cat)
     try:
         sexw = _sex_word(cat, sid)
     except Exception:
         sexw = ""
     who = " ".join(w for w in (col, sexw) if w).strip()
     line = (_say("meet_line", "{name} - {a} {who}", name=name, a=_an(who),
-                 who=who) if who else name)
+                 who=who) if who else name) + born_with(cat)
     desc = (cat.get("description") or "").strip()
     if not desc:
         return line

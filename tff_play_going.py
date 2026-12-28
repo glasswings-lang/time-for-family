@@ -39,27 +39,19 @@ half. The guard is right and the instinct was wrong.
 Depends only on the engine and the buckets below. Reaches back into nothing.
 """
 
-import os
-import re
 import time
 
 import tff_engine
 # The content shelves, bound by NAME -- the SAME dicts every module holds, so a
 # `reload` that refills them in place is visible here too. Binding a shelf is
 # safe; REBINDING one with `=` is what this codebase forbids.
-from tff_engine import ROOM_TYPES, SETTINGS, SPECIES_DATA
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save, _save_later
 from tff_play_where import *         # noqa: F401,F403
-import tff_play_where
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 from tff_play_describe import *      # noqa: F401,F403
-import tff_play_describe
 from tff_play_looking import *       # noqa: F401,F403
-import tff_play_looking
 
 # Engine FUNCTIONS go through the MODULE, never bound in with
 # `from tff_engine import move_creature_to_room`. A bound import takes a private
@@ -67,7 +59,7 @@ import tff_play_looking
 # invisible here and this module quietly calls the old one.
 
 __all__ = [
-    "go_to_room", "leave_room", "where_am_i", "where_can_i_go", "move",
+    "_left_behind", "go_to_room", "leave_room", "where_am_i", "where_can_i_go", "move",
     "set_room_area",
     "_move_group", "_parse_move", "_move_refusal", "_swap_here_for_room",
     "_summarize_group_move", "_leave_den", "_first_room_name",
@@ -609,6 +601,23 @@ def _swap_here_for_room(save_path, rest, who="", group=None):
     return " ".join(out)
 
 
+def _left_behind(state, moved):
+    """Who has just been left in a room without their mate, said out loud, or
+    "". It used to happen without a word (the keeper, 28 Dec 2026)."""
+    pids = {c.get("pair_id") for c in moved} - {None}
+    left = [(c["name"], r["name"]) for r in state.get("rooms", [])
+            for c in r["creatures"] if c.get("pair_id") in pids]
+    if not left:
+        return ""
+    return "\n" + _say(
+        "move_left_behind",
+        "Left without their mate: {names}, in {rooms}. If they're young enough "
+        "they can find someone new. To keep them together, say 'move {first} "
+        "to the village' too.",
+        names=_cap_and_tally([n for n, _r in left], None), first=left[0][0],
+        rooms=_join_readable(list(dict.fromkeys(r for _n, r in left))))
+
+
 def _move_group(state, save_path, group, destination):
     """Move a whole group at once -- 'move all in Indoor 1 to village', 'move
     everyone to Cozy Room', 'move all the cats to Indoor 2'. Resolves the
@@ -641,7 +650,7 @@ def _move_group(state, save_path, group, destination):
                         "Build one first, or move to 'village'.",
                         token=destination)
 
-    moved, skipped = [], []
+    moved, skipped, went = [], [], []
     for cat, where in pairs:
         name = cat.get("name", "a creature")
         # A nursing baby whose mother is in the same source room rides along
@@ -690,13 +699,15 @@ def _move_group(state, save_path, group, destination):
                     state, where["id"], dest_room["id"], cat["id"])
         if m is not None:
             moved.append(name)
+            went.append(cat)
         else:
             skipped.append((name, reason))
 
     if moved:
         _save(state)
     dest_label = _village_name(state) if to_village else dest_room["name"]
-    return _summarize_group_move(moved, skipped, dest_label)
+    return _summarize_group_move(moved, skipped, dest_label) + (
+        _left_behind(state, went) if to_village else "")
 
 
 def set_room_area(save_path, room_ref, area, who=""):
@@ -902,7 +913,7 @@ def go_to_room(save_path, target, who=""):
             + "\n\n" + look(save_path, kind, who))
 
 
-def move(save_path, creature, destination):
+def move(save_path, creature, destination, who=""):
     """Move a creature to a room (by name) or to the village. e.g. move
     'Mittens' to 'Indoor 1', or move 'Mittens' to 'village'. Paired creatures
     and nursing mothers bring their dependents along; a baby still nursing
@@ -922,6 +933,26 @@ def move(save_path, creature, destination):
     if group is not None:
         if group.get("error"):
             return group["error"]
+        _here = _here_room(state, who)
+        # Standing in a room, a group means the ones in it, as it does for
+        # every other verb. 'move all elders to village', said among the cats,
+        # emptied the pond (27 Dec 2026). Naming a place still reaches it.
+        if (_here is not None and "park" not in creature.lower().split()
+                and len(group.get("rooms") or []) == len(state["rooms"])
+                and _explicit_creature_list(state, creature) is None):
+            others = [loc for _c, loc in group["pairs"] if loc is not _here]
+            group = dict(group, pairs=[p for p in group["pairs"]
+                                       if p[1] is _here])
+            if others and not group["pairs"]:
+                return _say(
+                    "move_group_elsewhere",
+                    "{label}: none of them are here in {here}. They're in "
+                    "{rooms}. Go there first, or say 'move {label_low} in the "
+                    "park to {dest}'.",
+                    label=group["label"][:1].upper() + group["label"][1:],
+                    label_low=group["label"], here=_here["name"],
+                    rooms=_cap_and_tally(list(dict.fromkeys(
+                        r["name"] for r in others)), "room"), dest=destination)
         return _move_group(state, save_path, group, destination)
     cat, where = src.value("creature") or (None, None)
     if cat is None:
@@ -950,7 +981,8 @@ def move(save_path, creature, destination):
             return _say("creature_to_village",
                         "{name} has gone to live in {village_name}. You can "
                         "visit them any time.",
-                        name=cat["name"], village_name=_village_name(state))
+                        name=cat["name"], village_name=_village_name(state)
+                        ) + _left_behind(state, [cat])
         return _move_refusal(cat, reason)
 
     dest_room = dst.value("room")

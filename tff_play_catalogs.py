@@ -46,7 +46,6 @@ import tff_engine
 # safe; REBINDING one with `=` is what this codebase forbids.
 from tff_engine import ROOM_TYPES, SPECIES_DATA
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 
 # Engine FUNCTIONS go through the MODULE, never bound in with
 # `from tff_engine import get_room_recipe`. A bound import takes a private copy

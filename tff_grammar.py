@@ -109,13 +109,12 @@ VERBS = {
     "look":   {"slots": [(None, "creature|group|room|meter|animal", False),
                          ("in", "room", False)],
                "example": "look",
-               "note": "with nothing after it, the room you're standing in"},
+               "note": "see where you are, or anything you name"},
     # Nothing after it: it reads ALL your rule files. No slots, because
     # "which one is wrong" is the question it exists to answer for you.
     "checkrules": {"slots": [], "word": "check my rules",
                    "example": "check my rules",
-                   "note": "reads your own needs and family files back and "
-                           "says what it couldn't use"},
+                   "note": "I read your rule files back, and say what I couldn't use"},
     # Shipped in 43bdc24 without a row here, so the verb worked and the sheet
     # never mentioned it -- which for a word somebody has to GUESS is most of
     # the value gone. grammar_sheet_smoke had been red since. It caught the
@@ -123,28 +122,32 @@ VERBS = {
     # fixed, which is a fair account of how easy this is to forget.
     "needs":  {"slots": [(None, "creature|animal", False)],
                "example": "needs",
-               "note": "with nothing after it, only what's running low where "
-                       "you're standing -- not everything"},
+               "note": "what's running low, and what to type for it. Name an animal to hear all of theirs"},
+    "train":  {"slots": [(None, "creature|animal", False)],
+               "example": "train",
+               "note": "help whoever is here learn what their kind can learn. Name one to teach just them"},
     # Place before room, so 'go to the village' is the village and not a hunt
     # for a room by that name. A direction is answered before the verb ever
     # runs, but it stays declared: it is a thing you can say to 'go'.
     "go":     {"slots": [(None, "place|room|direction", True)],
-               "example": "go to the village"},
+               "example": "go to the village",
+               "note": "step into a room, or visit the village or the den"},
     "leave":  {"slots": [], "example": "leave",
                "note": "step back out to the park"},
     "mute":   {"slots": [(None, "text", False)], "example": "mute sounds",
-               "note": "mute sounds, ambient, or others -- ask with a bare 'mute'"},
+               "note": "quiet the sounds, ambient, or others. Say mute on its own and I'll ask which"},
     "unmute": {"slots": [(None, "text", False)], "example": "unmute sounds",
-               "note": "the other way round"},
+               "note": "bring back something you muted"},
     "adopt":  {"slots": [(None, "animal", True), ("into", "room", False)],
                "example": "adopt cats",
-               "note": "without a room, the one you're standing in"},
+               "note": "welcome a pair. If you don't name a room, I pick one that suits them"},
     # Order matters and is the declaration: a GROUP before one creature (or
     # 'all the cats' would be hunted for as a name), and a PLACE before a room
     # (or 'to the village' would be hunted for as a room).
     "move":   {"slots": [(None, "group|creature", True),
                          ("to", "place|room", True)],
-               "example": "move all the cats to the village"},
+               "example": "move all the cats to the village",
+               "note": "take someone to a room, or to the village"},
     # ONE blank, several kinds, tried in THIS order. The order is the whole
     # declaration: 'fill water' has to be read as a meter before it is read as
     # anything else, and 'pet the cats' as a group before a room. It used to
@@ -157,46 +160,44 @@ VERBS = {
     "care":   {"slots": [(None, "allmeter|meter|group|room|creature|animal",
                           False)],
                "example": "pet",
-               "note": "reaches only where you're standing; the meter kinds "
-                       "are skipped for a bare 'pet'"},
+               "note": "look after whoever is where you're standing"},
     # A group before a room: 'breed all' and 'breed the birds' must not be
     # hunted for as rooms first.
     "breed":  {"slots": [(None, "group|room", False)],
                "example": "breed",
-               "note": "the room you're standing in"},
+               "note": "ask the pairs in a room to try for babies"},
     "build":  {"slots": [(None, "roomtype", True), (None, "text", False)],
                "example": "build indoor",
-               "note": "out in the park, and you need materials"},
-    "dig":    {"slots": [(None, "number", False)], "example": "dig 10"},
+               "note": "make a room. You do it out in the park, and it takes materials"},
+    "dig":    {"slots": [(None, "number", False)], "example": "dig 10",
+               "note": "look for things to build with"},
     "give":   {"slots": [(None, "thing", True), ("to", "creature", True)],
                "example": "give a pebble to {creature}",
-               "note": "give <thing> to <creature>"},
+               "note": "a present, theirs to keep"},
     "keep":   {"slots": [(None, "thing", True), ("in", "room", True)],
                "example": "keep the toy mouse in {room}",
-               "note": "put something in a room. 'take <thing> from <room>' picks it up again"},
+               "note": "put something in a room, for everyone to see"},
     "take":   {"slots": [(None, "thing", True), ("from", "room", True)],
                "example": "take the toy mouse from {room}",
-               "note": "take <thing> from <room>"},
+               "note": "pick up something you put in a room"},
     "rename": {"slots": [(None, "creature|room", True), ("to", "text", True)],
                "example": "rename {room} to Cosy Corner",
-               "note": "rename <creature or room> to <new name>"},
+               "note": "a new name, for everybody"},
     "nickname": {"slots": [(None, "room", True), ("as", "text", True)],
                  "example": "remember {room} as my little place",
                  # tff_play only ever TEACHES this shape -- the real
                  # 'remember X as Y' is done by the multiplayer server, so
                  # solo play answers with the help text and always will.
                  "prompts": "the server does this one; here it just explains it",
-                 "note": "a name only you see: remember <room> as <name>"},
+                 "note": "your own name for a room. Only you see it"},
     "expand": {"slots": [(None, "room", True), ("by", "number", False),
                          ("with", "thing", False)],
                "example": "expand {room} by 2",
-               "note": "expand <room> by <number>, or "
-                       "expand <room> with <a treasure or object>"},
+               "note": "make a room bigger, by a number or with a treasure"},
     "shrink": {"slots": [(None, "room", True), ("to", "number", False),
                          ("by", "number", False)],
                "example": "shrink {room} to 8",
-               "note": "shrink <room> to <number>, or shrink <room> by "
-                       "<number>. Never goes below what lives there."},
+               "note": "make a room smaller. Never below what lives there"},
     # Shipped in f7dec29 with no rows here -- the THIRD time (see 'needs' and
     # 'checkrules' above), and three verbs at once. These are words a player
     # has to guess at, so a sheet that doesn't list them is most of the value
@@ -216,16 +217,17 @@ VERBS = {
                             "not arrive all at once when it does"},
     "convert": {"slots": [(None, "room", True), ("to", "roomtype", True)],
                 "example": "convert {room} to outdoor",
-                "note": "convert <room> to <kind of room>"},
+                "note": "turn a room into another kind"},
     "change": {"slots": [(None, "room|animal", True),
                          ("to", "roomtype", False)],
                "example": "change {room} into indoor",
-               "note": "either converts a room, or opens the editor"},
+               "note": "turn a room into another kind, change an animal, or change a setting"},
     "edit":   {"slots": [(None, "animal|roomtype", True)],
                "example": "edit {animal}",
-               "note": "edit <animal or kind of room>"},
+               "note": "change a kind of animal or a kind of room"},
     "list":   {"slots": [(None, "group|room", False), ("in", "room", False)],
-               "example": "list"},
+               "example": "list",
+               "note": "everyone of one kind, or everyone in a room"},
     "accepts": {"slots": [(None, "room", True)],
                 "example": "accepts {room}",
                 "note": "which animals a room will take"},
@@ -234,19 +236,22 @@ VERBS = {
                   "note": "with nothing after it, tells you which way it's "
                           "set. Name a room to set just that one; add 'follow "
                           "the park' to hand it back"},
-    "species": {"slots": [(None, "letter", False)], "example": "species"},
-    "rooms":  {"slots": [], "example": "rooms"},
+    "species": {"slots": [(None, "letter", False)], "example": "species",
+               "note": "the animals you can welcome; add a letter for just those"},
+    "rooms":  {"slots": [], "example": "rooms",
+               "note": "every room you have"},
     "bonds":  {"slots": [(None, "room|place", False)],
                "example": "bonds",
-               "note": "who is with whom. Out in the park: who is on their "
-                       "own, and where their people are"},
+               "note": "who is with whom, and who is on their own"},
     "settings": {"slots": [(None, "text", False)], "example": "settings",
                  "note": "the park's own dials; 'settings all' for every one"},
-    "meters": {"slots": [], "example": "meters"},
-    "things": {"slots": [], "example": "things", "reads_only": True},
+    "meters": {"slots": [], "example": "meters",
+               "note": "the supplies each kind of room uses"},
+    "things": {"slots": [], "example": "things", "reads_only": True,
+               "note": "everything you have on you"},
     "teach":  {"slots": [(None, "text", True), ("=", "known", True)],
                "example": "teach fuss = pet",
-               "note": "your word for something the game already does"},
+               "note": "your own word for something I already do"},
     "restore_park": {"slots": [(None, "text", False)],
                      "word": "bring back", "example": "bring back",
                      # Same shape as `forget`: the answer depends on which
@@ -259,6 +264,16 @@ VERBS = {
     "backups": {"slots": [], "example": "backups", "reads_only": True,
                 "note": "what copies of this park exist, and what is "
                         "in each one"},
+    "unfinished": {"slots": [], "example": "unfinished", "reads_only": True,
+                   "note": "animals and kinds of room somebody started making "
+                           "and hasn't finished"},
+    "carry_on": {"slots": [(None, "text", True)], "word": "carry on with",
+                 "example": "carry on with moth",
+                 "prompts": "says so when nothing is half-made",
+                 "note": "go on with a half-made animal or room, whoever started it"},
+    "discard": {"slots": [(None, "text", True)], "example": "discard moth",
+                "prompts": "says so when nothing is half-made",
+                "note": "throw a half-made one away for good. Nothing else does"},
     "taught": {"slots": [], "example": "taught", "reads_only": True,
                "note": "the words you've taught me, and what they point at"},
     "forget": {"slots": [(None, "text", True)], "example": "forget fuss",
@@ -266,17 +281,20 @@ VERBS = {
                # has taught nothing -- so the example can only ever come back
                # "nothing to forget". Honest, and not a stale shape.
                "prompts": "says so when there is no such taught word",
-               "note": "forget <word> -- take back one you taught"},
+               "note": "take back a word you taught me"},
     "words":  {"slots": [(None, "text", False)], "example": "words",
-               "reads_only": True},
+               "reads_only": True,
+               "note": "where your word files are"},
     "tidy":   {"slots": [(None, "text", False)], "example": "tidy names",
-               "note": "tidy names -- gives anyone sharing a name their own"},
-    "help":   {"slots": [], "example": "help", "reads_only": True},
+               "note": "tidy names gives anyone sharing a name their own"},
+    "help":   {"slots": [(None, "text", False)], "example": "help",
+               "reads_only": True, "note": "help on its own for the pages, or "
+               "help and a word"},
     "reload": {"slots": [], "example": "reload",
-               "note": "re-read your word and species files"},
+               "note": "read your word and animal files again"},
     "reset":  {"slots": [(None, "text", False)], "example": "reset",
                "prompts": "asks you to confirm first, on purpose",
-               "note": "reset confirm -- starts the park over"},
+               "note": "start the whole park over. Say reset confirm if you mean it"},
 }
 
 
@@ -385,10 +403,6 @@ def render_sheet(verb_words=None, width=78, notes=None):
     return "\n".join(out).rstrip() + "\n"
 
 
-if __name__ == "__main__":            # regenerate the sheet:
-    import tff_vocab                  #   python tff_grammar.py > docs/grammar.txt
-    print(render_sheet(tff_vocab.verb_word_map()), end="")
-
 
 def reads_only(group):
     """Does this verb only READ something back, changing nothing?
@@ -405,50 +419,6 @@ def reads_only(group):
     return bool(row.get("reads_only"))
 
 
-def render_help(verb_words=None, topic="", width=76, intro=None, notes=None):
-    """The in-game 'help' text, built from the same table as the sheet.
-
-    Hand-maintained help drifts. The block this replaced still advertised
-    "breed all - every room at once" hours after that was deliberately retired,
-    and listed fifteen verbs when the game had twenty-eight. The keeper, on the
-    short list the game offers when it doesn't know a word: "Surely it should
-    point you to help, the commands list is huge".
-
-    With `topic`, answer about ONE verb instead of listing everything -- a
-    twenty-eight line wall is the opposite of helpful when you wanted one thing.
-    """
-    by_group = {}
-    for word, group in (verb_words or {}).items():
-        by_group.setdefault(group, []).append(word)
-
-    if topic:
-        key = (topic or "").strip().lower()
-        group = (verb_words or {}).get(key, key if key in VERBS else None)
-        if group not in VERBS:
-            return None
-        out = [shape(group)]
-        _n = _note_for(group, notes)
-        if _n:
-            out.append("  " + _n)
-        others = sorted(w for w in by_group.get(group, []) if w != group)
-        if others:
-            out.append("  you can also say: " + ", ".join(others))
-        return "\n".join(out)
-
-    # `intro` lets the caller hand in the player's own wording (tff_play passes
-    # the help_table_intro message). The sentence stays here as the fallback so
-    # the sheet still has a first line when nothing is passed.
-    lines = [intro or
-             "Type a command in plain words. <angle brackets> are yours to fill "
-             "in; [square brackets] can be left out.", ""]
-    for group in sorted(VERBS):
-        text = shape(group)
-        note = _note_for(group, notes)
-        if note and len(text) < 42:
-            lines.append("  %-42s - %s" % (text, note))
-        elif note:
-            lines.append("  " + text)
-            lines.append("      " + note)
-        else:
-            lines.append("  " + text)
-    return "\n".join(lines)
+if __name__ == "__main__":            # regenerate the sheet:
+    import tff_vocab                  #   python tff_grammar.py > docs/grammar.txt
+    print(render_sheet(tff_vocab.verb_word_map()), end="")

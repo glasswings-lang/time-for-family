@@ -264,6 +264,20 @@ def _as_lines(value, prose=False):
     return [it for it in items if it]
 
 
+def _set_chances(spec, values):
+    """Put the chances an answer gave into `spec`, for making an animal and for
+    changing one alike. What to say if one can't be read, or ""."""
+    for key, most in (("twin_chance", 1.0), ("disability_chance", 1.0),
+                      ("disability_family_mult", 100.0)):
+        if values.get(key) not in (None, ""):
+            try:
+                spec[key] = max(0.0, min(most, float(values[key])))
+            except (ValueError, TypeError):
+                return (f"'{values[key]}' isn't a number I can use for "
+                        f"{key.replace('_', ' ')}.")
+    return ""
+
+
 def resolve_room_type(word):
     """Map a plain answer ('indoors', 'a pond', 'aviary') to a real room-type
     id, or None if nothing fits. Prefers an exact id/display-name match against
@@ -512,12 +526,9 @@ def build_and_write_species(values):
             return None, (f"'{values['meter_draw']}' isn't a number for how "
                           "much care they use.")
 
-    for key in ("twin_chance", "disability_chance"):
-        if values.get(key) not in (None, ""):
-            try:
-                spec[key] = max(0.0, min(1.0, float(values[key])))
-            except (ValueError, TypeError):
-                return None, f"'{values[key]}' isn't a number between 0 and 1 for {key.replace('_', ' ')}."
+    err = _set_chances(spec, values)
+    if err:
+        return None, err
 
     # Where they live. An explicit list wins; else map the friendly word;
     # else fall back to the default room type. Never leave it empty — a
@@ -689,14 +700,9 @@ def update_species(sid, values):
                 "the condition litter bonus."
             )
 
-    # Twin chance / disability chance -- 0..1 probabilities.
-    for key in ("twin_chance", "disability_chance"):
-        if values.get(key) not in (None, ""):
-            try:
-                spec[key] = max(0.0, min(1.0, float(values[key])))
-            except (ValueError, TypeError):
-                return None, (f"'{values[key]}' isn't a number between 0 and 1 "
-                              f"for {key.replace('_', ' ')}.")
+    err = _set_chances(spec, values)
+    if err:
+        return None, err
 
     # Where they live -- resolve friendly room words to real room-type ids so a
     # critter's home(s) can be changed after it's made.

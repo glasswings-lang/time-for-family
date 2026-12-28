@@ -83,7 +83,7 @@ code:
 | Relationships | `_relation_tier` | partner, friend, parent, child, sibling, close to |
 | Life stages | `is_mature` / `is_elder` / `_stage_word` | baby, adult, elder |
 | Who leaves, and when | `den_homecoming_pass` | grown young go to the wild; disabled stay; parents never move |
-| Who may pair | pairing eligibility | opposite sex, mature, not siblings |
+| Who may pair | pairing eligibility | opposite sex, mature (family is no bar, 28 Dec 2026) |
 | Mood thresholds | `_mood_word` | the words are yours; the cut-offs are not |
 | What digging turns up | five chances in settings | nothing / common / uncommon / object / treasure |
 

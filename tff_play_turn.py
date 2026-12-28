@@ -56,7 +56,7 @@ from tff_play_core import _ensure_content
 # was counting a function this module no longer went through.
 
 __all__ = [
-    "begin_turn", "end_turn", "turn_depth", "forget_parks", "forget_kept",
+    "begin_turn", "end_turn", "forget_parks", "forget_kept",
     "_file_stamp",
     "_load", "_save", "_save_later", "_save_time_later",
     "_flush_deferred_saves", "flush_park",
@@ -121,15 +121,6 @@ def forget_kept(path=None):
         _KEPT.clear()
     else:
         _KEPT.pop(str(path), None)
-
-
-def turn_depth():
-    """How deep we are in nested turns. 1 is the outermost.
-
-    A did-you-mean answer re-runs the original line through the front door, so
-    turns nest exactly one level in normal play.
-    """
-    return _LOAD_DEPTH
 
 
 def begin_turn():

@@ -94,7 +94,15 @@ def main():
     st2 = load(save)
     st2["rooms"][0]["creatures"] = []
     pathlib.Path(save).write_text(json.dumps(st2), encoding="utf-8")
-    r = P.command(save, "remove %s" % room_name, who="T")
+    P.command(save, "go %s" % room_name, who="T")
+    r = P.command(save, "remove here", who="T")
+    check("for good?" in r and len(load(save)["rooms"]) == 1,
+          "it asks first, and nothing has happened yet", r[:100])
+    r = P.command(save, "no", who="T")
+    check("never mind" in r.lower() and len(load(save)["rooms"]) == 1,
+          "no: the room stays", r[:100])
+    P.command(save, "remove %s" % room_name, who="T")
+    r = P.command(save, "yes", who="T")
     check("is gone" in r.lower(), "an empty room removes cleanly", r[:100])
     check(len(load(save)["rooms"]) == 0 and "is gone" in r.lower(),
           "...and it's actually out of the park, not just said to be",

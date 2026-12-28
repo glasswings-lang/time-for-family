@@ -41,10 +41,8 @@ import tff_engine
 # The content shelf, bound by NAME -- the SAME dict every module holds, so a
 # `reload` that refills it in place is visible here too. Binding a shelf is
 # safe; REBINDING one with `=` is what this codebase forbids.
-from tff_engine import SETTINGS
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save
 from tff_play_where import _get_edit_session, _set_edit_session, _paginate
 

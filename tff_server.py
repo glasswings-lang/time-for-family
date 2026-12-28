@@ -175,18 +175,16 @@ def _snapshot_details(state):
     """Like _snapshot_ids, but carries each creature's species and where it
     lives too, so an arrival can be announced as WHO, WHAT, and WHERE -- not
     just a bare list of names."""
+    places = [(r.get("name", "a room"), r.get("creatures", []))
+              for r in state.get("rooms", [])]
+    places += [("the village", state.get("village", [])),
+               ("the den", state.get("den", []))]
     out = {}
-    for room in state.get("rooms", []):
-        where = room.get("name", "a room")
-        for c in room.get("creatures", []):
+    for where, there in places:
+        for c in there:
             out[c.get("id")] = (c.get("name", "a little one"),
-                                c.get("species", ""), where)
-    for c in state.get("village", []):
-        out[c.get("id")] = (c.get("name", "a little one"),
-                            c.get("species", ""), "the village")
-    for c in state.get("den", []):
-        out[c.get("id")] = (c.get("name", "a little one"),
-                            c.get("species", ""), "the den")
+                                _species_word(c.get("species", ""))
+                                + P.born_with(c), where)
     return out
 
 
@@ -202,7 +200,7 @@ def _format_arrivals(records):
     by_where = {}
     for name, species, where in records:
         by_where.setdefault(where, []).append(
-            "%s (%s)" % (name, _species_word(species)))
+            "%s (%s)" % (name, species))
     return "; ".join("%s in %s" % (_join_names(who), where)
                      for where, who in by_where.items())
 

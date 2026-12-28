@@ -97,6 +97,47 @@ def main():
     else:
         print("  ..   cat has no draining need to empty; skipped")
 
+    print("\nand it says what to TYPE, and typing it works, for every animal")
+    # 22 Dec 2026, the keeper: "How do you meet needs, again? the help doesn't
+    # cover it". Nothing did; and where two needs shared a word, only the first
+    # could ever be met.
+    (E.TEXT_DIR / "species" / "mouse").mkdir(parents=True, exist_ok=True)
+    (E.TEXT_DIR / "species" / "mouse" / "needs.txt").write_text(
+        "Crumbs\nyou say: twitch at\nruns out after: 2 hours\n\n\n"
+        "Trust\nyou say: twitch at\nruns out after: never\n", encoding="utf-8")
+    declared = E.data_declared_verbs()
+    tried = 0
+    for sid in sorted(E.SPECIES_DATA):
+        said = P.command(save, "needs " + sid)
+        for need in E.species_needs(sid):
+            word = P._need_word(need, declared)
+            st = E.load_state()
+            c = st["rooms"][0]["creatures"][0]
+            st["rooms"][0]["creatures"] = [c]
+            c.update(species=sid, affection=0.0,
+                     needs={n["key"]: 0.0 for n in E.species_needs(sid)})
+            E.save_state(st)
+            told = P.command(save, "needs " + c["name"])
+            P.command(save, "%s %s" % (word, c["name"]))
+            now = E.creature_need_value(
+                E.load_state()["rooms"][0]["creatures"][0], need)
+            tried += 1
+            if not (now > 0 and "  %s: " % word in said
+                    and "  %s %s: " % (word, c["name"]) in told):
+                check(False, "%s: '%s' looks after %s, and it says so"
+                      % (sid, word, need["key"]), (now, said, told))
+    check(tried > 30, "every need of every animal can be met (%d)" % tried)
+    st = E.load_state()
+    c = st["rooms"][0]["creatures"][0]
+    c.update(species="mouse", needs={"crumbs": 0.0})
+    E.save_state(st)
+    r = P.command(save, "needs")
+    check("twitch at: %s is out of crumbs" % c["name"] in r,
+          "bare 'needs' says it as a sentence, with what to type", r)
+    r = P.command(save, "help caring")
+    check("twitch at %s: " % c["name"] in r and "their crumbs" in r,
+          "help shows one with that animal's own word", r)
+
     print("\nout in the park it points you somewhere, never dead-ends")
     P.command(save, "go to the park")
     r = P.command(save, "needs")

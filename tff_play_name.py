@@ -38,9 +38,7 @@ import tff_engine
 # The content shelf, bound by NAME -- the SAME dict every module holds, so a
 # `reload` that refills it in place is visible here too.
 from tff_engine import SPECIES_DATA
-import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save, _save_later
 from tff_play_where import _here_room, _resolve_place
 
@@ -50,7 +48,6 @@ from tff_play_where import _here_room, _resolve_place
 # cycle that does not exist.
 import tff_aliases
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 
 _NAME_MAX = 40
 
@@ -63,7 +60,7 @@ _FRESH_NAME_TRIES = 24
 
 
 __all__ = [
-    "rename", "tidy_names", "clean_name",
+    "where_the_name_ends", "rename", "tidy_names", "clean_name",
     "_NAME_MAX", "_FRESH_NAME_TRIES",
     "_name_taken", "_reserved_name_keys", "_tidy_sweep", "_fresh_name_for",
     "_pluralize_word",
@@ -150,6 +147,24 @@ def _name_taken(state, name, *, kind, ignore_id=None):
                     "would confuse things like 'care for {word}'. Pick "
                     "something else.", name=name, word=low)
     return None
+
+
+def where_the_name_ends(save_path, old, joiner, new):
+    """(the old name, the new one), when a name has little words of its own.
+
+    'rename Marlow to Road to Nowhere' was cut at the last 'to' and made him
+    Nowhere; 'call Salt and Pepper Pip' was cut after the first word. Whoever
+    is really here settles it, longest name first."""
+    state = _load(save_path)
+    names = sorted({x.get("name", "") for x in [
+        *tff_engine.all_creatures(state), *state.get("rooms", [])]} - {""}, key=len, reverse=True)
+    if old.lower() not in {n.lower() for n in names}:
+        for line, mid in (("%s %s %s" % (old, joiner, new), " " + joiner),
+                          ("%s %s" % (old, new), "")):
+            for n in names:
+                if line.lower().startswith((n + mid + " ").lower()):
+                    return n, line[len(n + mid):].strip()
+    return old, new
 
 
 def rename(save_path, creature, new_name):

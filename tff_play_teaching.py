@@ -37,7 +37,6 @@ Depends only on the engine and the buckets below. Reaches back into nothing.
 
 import difflib
 import json
-import re
 from pathlib import Path
 
 import tff_engine
@@ -45,12 +44,9 @@ import tff_engine
 from tff_engine import SPECIES_DATA
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save
 from tff_play_where import *         # noqa: F401,F403
-import tff_play_where
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 # Teaching a word for a DIAL or a SWITCH is still teaching, but the thing
 # being named belongs to those buckets, so the naming asks them.
 from tff_play_settings import (_learn_setting_word, _setting_label,
@@ -63,9 +59,8 @@ from tff_play_switches import _learn_mute_word
 # here and this module quietly calls the old one.
 
 __all__ = ["teach", "forget", "taught", "my_words", "vocab_files", "vocab_path",
-           "known_verbs", "known_targets", "known_command_starts",
-           "new_creature_file_header", "_ask_learn_verb", "_teach_refused",
-           "_learn_alias", "_forget_from_actions", "_player_added_words",
+           "known_verbs", "known_targets", "known_command_starts", "_ask_learn_verb", "_teach_refused",
+           "_learn_alias", "_word_taken", "_means_a_fuss", "words_that_cannot_work", "_forget_from_actions", "_player_added_words",
            "_verb_suggestions", "_write_aliases", "_shipped_action_words",
            "_making_lead_words", "_session_lead_words", "_vocab_answers_path"]
 
@@ -95,7 +90,117 @@ def _shipped_action_words():
                 known.add(k)
     except Exception:
         return set()
-    return known
+    # And the words the game itself has now: a park's baseline is as old as the
+    # park, so 'discard' was listed as something the keeper had taught it on
+    # the day it was added.
+    return known | {w.lower() for w in tff_vocab.verb_word_map()}
+
+
+def _means_a_fuss(word):
+    """Is `word` a way of giving any animal a fuss? One of the park's, one an
+    animal was made with, or one it was taught."""
+    if (tff_engine.data_declared_verbs().get(word) or {}).get("key") == \
+            tff_engine.AFFECTION_NEED:
+        return True
+    return _effective_aliases().get("verbs", {}).get(word) \
+        in tff_vocab.AFFECTION_CARE_WORDS
+
+
+def _word_taken(word, for_need=False):
+    """Why `word` can't be given a new meaning, as a sentence, or "" if it can.
+
+    22 Dec 2026, the keeper: "if there's a needs-meeting word that conflicts
+    with something else ... it should be like, yo, we can't". Teaching said
+    "Got it" and changed nothing, because the park's own words and the ones
+    animals' needs use are always read first. A need given a word that already
+    did something could never be met by it.
+
+    `for_need`: it's to be what you type for an animal's need. Another animal
+    using the same word for theirs is fine; a word you've taught isn't."""
+    word = " ".join((word or "").lower().split()).strip(" .,!?")
+    if not word or word in _disabled_verbs():
+        return ""
+    ours = tff_vocab.verb_word_map()
+    first = word.split()[0]
+    lead = word if word in ours or not for_need else first
+    if lead in ours or lead in _making_lead_words():
+        return _say("word_taken_command",
+                    "'{word}' already does something here. Say 'help {word}' "
+                    "to hear what.", word=lead)
+    claim = tff_engine.data_declared_verbs().get(word)
+    if (claim or {}).get("key") == tff_engine.AFFECTION_NEED or (
+            for_need and " " in word and _means_a_fuss(word)):
+        return _say("word_taken_fuss",
+                    "'{word}' is already a way to give any animal a fuss.",
+                    word=word)
+    if claim and not (for_need and claim.get("kind") == "need"):
+        if claim.get("kind") == "need":
+            kinds = _join_readable([_species_word_plural(s) for s in
+                                    dict.fromkeys(claim["sources"])])
+            return _say("word_taken_need",
+                        "'{word}' is already how you look after {kinds}. Say "
+                        "'needs {kind}' to hear more.", word=word, kinds=kinds,
+                        kind=_species_word(claim["sources"][0]))
+        return _say("word_taken_meter",
+                    "'{word}' is already how you top up {meter} in a room.",
+                    word=word, meter=(claim.get("label") or claim["key"]).lower())
+    if for_need:
+        # Only what was taught here. The park's own extra words for a fuss
+        # ('brush', 'cuddle') give way to a need that asks for one.
+        means = _player_added_words().get("verbs", {}).get(word)
+        if means:
+            return _say("word_taken_taught",
+                        "'{word}' already means '{means}', because somebody "
+                        "taught me that. If you'd like it for this instead, "
+                        "say 'forget {word}' first.", word=word, means=means)
+    return ""
+
+
+def words_that_cannot_work():
+    """[(which file, what's wrong)] for 'check my rules': words already given
+    two jobs. The park's own and the animals' are read first, so a taught one,
+    or a need, quietly never worked."""
+    out = []
+    for word, means in sorted((_player_added_words().get("verbs") or {}).items()):
+        why = _word_taken(word)
+        # Taught as a fuss, and an animal's fuss too: the same thing.
+        if why and not (means in tff_vocab.AFFECTION_CARE_WORDS
+                        and _means_a_fuss(word)):
+            out.append(("taught", _say(
+                "check_rules_taught_unused",
+                "You taught me that '{word}' means '{means}', but it can't. "
+                "{why} Say 'forget {word}' to clear it.",
+                word=word, means=means, why=why)))
+    declared = tff_engine.data_declared_verbs()
+    for sid in sorted(SPECIES_DATA):
+        for need in tff_engine.declared_needs(sid):
+            word = (need.get("verb_present") or "").strip().lower()
+            if word not in declared:
+                out.append((str(sid), _say(
+                    "check_rules_need_word",
+                    "{where}: the word for {need} can't be used. {why} Say "
+                    "'edit {where}' to pick another.",
+                    where=_species_word(sid),
+                    need=(need.get("label") or need["key"]).lower(),
+                    why=_word_taken(word, for_need=True))))
+        # One word doing two things for the same animal. It works, but nobody
+        # can tell which they did, so each should have its own.
+        jobs = {}
+        for need in tff_engine.species_needs(sid):
+            word = (need.get("verb_present") or "").strip().lower()
+            name = (_say("need_called_fuss", "A fuss")
+                    if need.get("key") == tff_engine.AFFECTION_NEED
+                    else need.get("label") or need["key"])
+            jobs.setdefault(word, []).append(name.lower())
+        for word, names in jobs.items():
+            if len(names) > 1:
+                out.append((str(sid), _say(
+                    "check_rules_two_jobs",
+                    "{where}: '{word}' is the word for {needs}. Each should "
+                    "have its own. Say 'edit {where} what they need' to change "
+                    "it.", where=_species_word(sid), word=word,
+                    needs=_join_readable(names))))
+    return out
 
 
 def _making_lead_words():
@@ -454,12 +559,6 @@ def vocab_files():
     return out
 
 
-def new_creature_file_header(species_id):
-    """The comment header a UI can prefill when the operator opens a species'
-    nickname file that doesn't exist yet (so they're not staring at a blank)."""
-    return _creature_file_content(species_id, ())
-
-
 def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     # BEFORE blaming this word: does the park already know it? Naming a word
     # the game demonstrably has is worse than saying nothing, because it sends
@@ -503,8 +602,41 @@ def _ask_learn_verb(save_path, token, rest, orig_text, who=""):
     # the word they just disabled (exactly the did-you-mean loop we forbid).
     off = _disabled_verbs()
     pool = [v for v in _verb_suggestions() if v not in off]
-    guess = difflib.get_close_matches(token, pool, n=1, cutoff=0.72)
+    # A piece of an animal's own word ('chat' for 'chat with', 'light' for
+    # 'renew light for'), or a slip in one. Asked, not learned: the word is
+    # already the park's, it just wasn't all there.
+    pieces = {}
+    for phrase in tff_engine.data_declared_verbs():
+        for piece in set(phrase.split()) - set(_little_words()):
+            pieces.setdefault(piece, []).append(phrase)
+    for view in _load_view_words():
+        pieces.setdefault(view, []).append(view)
+    meant = pieces.get(token.lower()) or [
+        p for near in difflib.get_close_matches(token.lower(), list(pieces), n=1,
+                                                cutoff=0.8) for p in pieces[near]]
+    # Letters swapped ('pte') are as good as a near miss.
+    guess = [v for v in pool if sorted(v) == sorted(token.lower())
+             ] or difflib.get_close_matches(
+        token, pool + list(tff_vocab.CATALOG_VERB_GROUPS), n=1, cutoff=0.72)
+    if meant and not guess:
+        raise _DidYouMean(_say(
+            "dym_piece_of_a_word", "I don't know '{token}' on its own. Did you "
+            "mean {options}? Say yes, or say which.", token=token,
+            options=_join_or(meant[:3])), miss=token, options=meant[:3])
     suggest = guess[0] if guess else None
+    # A verb of several words with a slip in it ('cary on moth') is asked about
+    # whole. Offering 'care' for the 'cary' of it, and learning that, would be
+    # wrong for good.
+    typed = ("%s %s" % (token, rest or "")).split()
+    phrases = [v for v in tff_vocab.VERB_GROUPS["carry_on"] if v not in off]
+    for n in range(min(4, len(typed)), 1, -1):
+        near = difflib.get_close_matches(
+            " ".join(typed[:n]).lower().strip(" .,!?"),
+            [v for v in phrases if len(v.split()) == n], n=1, cutoff=0.8)
+        if near:
+            token, rest = " ".join(typed[:n]).lower().strip(" .,!?"), " ".join(typed[n:])
+            suggest = near[0]
+            break
     _set_pending(save_path, {"kind": "verb", "token": token, "rest": rest,
                              "orig": orig_text, "suggest": suggest}, who)
     if suggest:
@@ -639,14 +771,35 @@ def teach(word, meaning):
     if not word or not meaning:
         return _say("teach_syntax",
                     "Say: teach <word> = <a verb or animal I know>.")
+    taken = _word_taken(word)
+    if taken and meaning in tff_vocab.AFFECTION_CARE_WORDS and _means_a_fuss(word):
+        return _say("teach_already_fuss", "It already does. {why}", why=taken)
+    if taken:
+        return _say("teach_taken", "I can't teach that one. {why} Pick another "
+                    "word for '{means}'.", why=taken, means=meaning)
+    # 'care for', 'look at': a command I know, with the little word it's said
+    # with. A kin typed exactly that, and was told I don't know 'care for'.
+    _head, _, _tail = meaning.rpartition(" ")
+    if (_head in _KNOWN_VERB_TOKENS and meaning not in _KNOWN_VERB_TOKENS
+            and _tail in _little_words()):
+        meaning = _head
     if meaning in _KNOWN_VERB_TOKENS or _effective_aliases().get("verbs", {}).get(meaning):
         canon = meaning if meaning in _KNOWN_VERB_TOKENS \
             else _effective_aliases()["verbs"][meaning]
         if not _learn_alias("verbs", word, canon):
             return _teach_refused(word)
-        return _say("teach_verb_done",
+        done = _say("teach_verb_done",
                     "Got it -- '{word}' now counts as '{means}'.",
                     word=word, means=canon)
+        # 'chat' can be taught and 'chat with' still works; say so.
+        longer = sorted(w for w in tff_engine.data_declared_verbs()
+                        if w.startswith(word + " "))
+        if longer:
+            done += " " + _say("teach_longer_kept",
+                               "{words} still does what it did before.",
+                               words=_join_readable(
+                                   ["'%s'" % w for w in longer]))
+        return done
     # Declared: is the meaning an <animal>? (Converted 2026-08-18.)
     sid = _read_one("teach_meaning", 0, meaning, None).value("animal")
     if sid:

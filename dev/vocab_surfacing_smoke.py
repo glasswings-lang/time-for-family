@@ -255,6 +255,19 @@ TODO_SURFACE = {
 }
 
 INTERNAL = {
+    # Changing one thing in a list while editing: the doing words, and which
+    # lists are sentences.
+    "tff_vocab.py:ONE_EDIT_WORDS": "said in full in the question it asks",
+    "tff_play_authoring.py:_EDIT_PROSE": "field names, never typed",
+    # What 'help' takes for "all of it" and "the menu again".
+    "tff_help.py:EVERYTHING": "ways of asking help for the lot",
+    "tff_help.py:PAGES": "the help pages' names, all on the menu",
+    "tff_help.py:SAID_BY": "page name to message id",
+    "tff_help.py:WHOLE_MENU": "ways of asking for the help menu",
+    # What 'discard this ...' may say after it, inside the questions.
+    "tff_play_authoring.py:animal|critter|room": "ways of saying 'the one being asked about'",
+    # The names of the save's own pockets, never typed or said.
+    "tff_engine.py:_GIFT_SECTIONS": "where in the save a thing you can give is",
     # Not player words: these match the game's OWN replies so it can tell a
     # refusal from something that actually happened. Nobody types them.
     # No longer the primary detector, and no longer coupled to the shipped

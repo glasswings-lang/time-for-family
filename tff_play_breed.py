@@ -30,7 +30,7 @@ than seconds so it can't be fooled by a fast machine.
 Depends only on the engine and the buckets below. Reaches back into nothing.
 """
 
-import random
+
 import re
 
 import tff_engine
@@ -38,14 +38,11 @@ import tff_engine
 # `reload` that refills them in place is visible here too. Binding a shelf is
 # safe; REBINDING one with `=` is what this codebase forbids.
 from tff_engine import ROOM_TYPES, SETTINGS, SPECIES_DATA
-import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save, _save_later
 from tff_play_where import (_here_from_state, _here_kind, _here_place_name,
                             _here_room)
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 from tff_play_describe import _describe_creature, _meet_line
 
 # Engine FUNCTIONS go through the MODULE, never bound in with
@@ -55,7 +52,7 @@ from tff_play_describe import _describe_creature, _meet_line
 
 __all__ = [
     "breed", "autobreed", "autobreed_status",
-    "_breed_one", "_breed_group", "_newcomers", "_park_population",
+    "_breed_one", "_newcomers", "_park_population",
     "_autobreed_parse", "_autobreed_exceptions_line",
 ]
 
@@ -74,13 +71,24 @@ def _newcomers(state, known_ids):
     return out
 
 
-def _breed_one(state, target):
+def _breed_one(state, target, only=None):
     """Try to breed a single room and return the friendly reply. Breeds EVERY
-    ready pair in the room, not just one. Caller saves."""
+    ready pair in the room, not just one -- or, given `only`, just those
+    creatures: 'breed vespers' used to breed the moths beside them as well.
+    Caller saves."""
     before = _park_population(state)
     known = {c.get("id") for c in _all_creatures(state)}
+    seen = state
+    if only is not None:
+        # The same park, with nobody else in the room. What breeding WRITES is
+        # shared with the real one, so those have to exist first.
+        for key, empty in (("expecting", []), ("nesting", []),
+                           ("last_breed_per_pair", {})):
+            state.setdefault(key, empty)
+        seen = dict(state, rooms=[dict(r, creatures=only) if r is target else r
+                                  for r in state["rooms"]])
     results, blocking, nesting = tff_engine.attempt_breed_all(
-        state, target["id"], limit=SETTINGS.get("breed_batch_size"))
+        seen, target["id"], limit=SETTINGS.get("breed_batch_size"))
     # (announcement key, the wording we ship) per blocking reason -- NOT the
     # finished sentences. Only the one actually chosen goes through `_say`,
     # because `_say` notes the key of every line it produces and building all
@@ -110,8 +118,8 @@ def _breed_one(state, target):
                       "The creatures here are still too young to breed."),
         "all_old": ("breed_all_old",
                     "The pairs here are past breeding age now - they've earned "
-                    "a peaceful retirement, so there'll be no more litters "
-                    "here."),
+                    "a peaceful retirement. For more litters here, bring in "
+                    "some younger ones."),
         # Filled in below with the actual time when the engine can say it.
         # 'soon' and 'a little longer' are not answers -- they are the shape of
         # an answer with the number taken out, and someone waiting on a litter
@@ -140,7 +148,7 @@ def _breed_one(state, target):
         # pair" all along. Two answers to one question, and the vague one was
         # on the path people actually reach by typing 'breed'.
         if blocking == "all_resting":
-            _left = tff_engine.soonest_pair_ready_seconds(state, target["id"])
+            _left = tff_engine.soonest_pair_ready_seconds(seen, target["id"])
             if _left:
                 return _say(
                     "breed_resting_when",
@@ -149,7 +157,7 @@ def _breed_one(state, target):
                     remaining=tff_engine.format_age_for_list(
                         _left, under_minute_label="under a minute"))
         if blocking == "still_bonding":
-            _near = tff_engine.closest_bonding_pair(state, target["id"])
+            _near = tff_engine.closest_bonding_pair(seen, target["id"])
             if _near:
                 _a, _b, _left = _near
                 return _say(
@@ -162,7 +170,7 @@ def _breed_one(state, target):
                     remaining=tff_engine.format_age_for_list(
                         max(0, _left), under_minute_label="under a minute"))
         elif blocking == "still_growing":
-            _near = tff_engine.closest_growing_pair(state, target["id"])
+            _near = tff_engine.closest_growing_pair(seen, target["id"])
             if _near:
                 _a, _b, _left = _near
                 return _say(
@@ -232,89 +240,6 @@ def _breed_one(state, target):
             f"babies will arrive after their gestation.{retry}{nest_line}")
 
 
-def _breed_group(state, group):
-    """Breed every room a group phrase spans ('breed all', 'breed the birds').
-    Breeding is room-scoped in the engine, so the group fans out to each room
-    it covers and the outcomes are summarised in one line. Caller passed a
-    group with include_village=False, so village/den creatures don't appear."""
-    rooms, seen = [], set()
-    for _cat, loc in group["pairs"]:
-        if isinstance(loc, dict) and loc["id"] not in seen:
-            seen.add(loc["id"])
-            rooms.append(loc)
-    if not rooms:
-        return _say("breed_nowhere_for_group",
-                    "There's nowhere to breed for {label} - breeding happens "
-                    "in rooms, not the village or the den.",
-                    label=group["label"])
-    # A group that lands on exactly one room ('breed the birds' -> the one
-    # aviary, 'breed glade' -> Glade 4) reads best as the plain single-room
-    # message, not a one-item 'Elsewhere -' summary.
-    if len(rooms) == 1:
-        reply = _breed_one(state, rooms[0])
-        _save(state)
-        return reply
-    litters, expecting, quiet = [], [], 0
-    for target in rooms:
-        before = _park_population(state)
-        results, blocking, _nesting = tff_engine.attempt_breed_all(
-            state, target["id"], limit=SETTINGS.get("breed_batch_size"))
-        if not results:
-            quiet += 1
-            continue
-        conceived = [r for r in results if r[0] == "conceived"]
-        misses = len(results) - len(conceived)
-        if not conceived:
-            quiet += 1
-            continue
-        tff_engine.process_expecting(state)
-        born = _park_population(state) - before
-        # Flag stragglers so a repeat 'breed all' (which lands the pairs that
-        # missed their roll) isn't a surprise.
-        more = (_say("breed_some_missed", " ({n} didn't catch, breed again)",
-                     n=misses) if misses else "")
-        if born > 0:
-            litters.append(_say("breed_room_gained", "{room} (+{n}){more}",
-                                room=target["name"], n=born, more=more))
-        else:
-            expecting.append(target["name"])
-    _save(state)
-    # AGGREGATE, don't enumerate. This used to append one clause per room and
-    # join them with "; " into a single "Elsewhere - A: resting; B: no pair;
-    # ..." line -- unbounded in room count. In a real park (~27 rooms) that was
-    # a 600-char line spoken in one breath, and it lagged NVDA hard: the same
-    # wall the village/den paging already fixed, and the "aggregated NVDA
-    # announcements" rule in CLAUDE.md. Name the NEWS (new litters, who's
-    # expecting), capped; then tally the quiet rooms in a single phrase, so the
-    # reply stays bounded however big the park grows.
-    parts = []
-    if litters:
-        parts.append(_say("breed_new_litters", "New litters in {rooms}.",
-                          rooms=_cap_and_tally(litters, "room")))
-    if expecting:
-        n = len(expecting)
-        if n <= _ROLL_CALL_MAX:
-            parts.append(_say("breed_expecting_one", "{rooms} is expecting.",
-                              rooms=_join_readable(expecting))
-                         if n == 1 else
-                         _say("breed_expecting_many", "{rooms} are expecting.",
-                              rooms=_join_readable(expecting)))
-        else:
-            parts.append(_say("breed_expecting_lots",
-                              "{n} more pairs are expecting, on the way.",
-                              n=n))
-    if quiet:
-        parts.append(_say("breed_others_quiet_one",
-                          "The other {n} room is resting or waiting for a "
-                          "pair.", n=quiet)
-                     if quiet == 1 else
-                     _say("breed_others_quiet_many",
-                          "The other {n} rooms are resting or waiting for a "
-                          "pair.", n=quiet))
-    return " ".join(parts) if parts else _say("breed_nothing_this_time",
-                                              "Nothing bred this time.")
-
-
 def breed(save_path, room, who=""):
     """Try to breed. `room` can be a single room ('breed Indoor 1', 'breed 2',
     'breed room 6'), a species or group ('breed the cats', 'breed the bonded
@@ -371,19 +296,17 @@ def breed(save_path, room, who=""):
         _standing_room = _here_room(state, who)
         _rooms = [r for r in (group.get("rooms") or []) if isinstance(r, dict)]
         if _standing_room is not None:
-            _rooms = [r for r in _rooms
-                      if r.get("id") == _standing_room.get("id")]
-            if not _rooms:
+            group = dict(group, pairs=[
+                (c, loc) for c, loc in (group.get("pairs") or [])
+                if isinstance(loc, dict)
+                and loc.get("id") == _standing_room.get("id")])
+            if not group["pairs"]:
                 return _say(
                     "breed_group_elsewhere",
                     "None of {label} are here in {here}. Step into the room "
                     "they're in and say 'breed'.",
                     label=group.get("label", "those"),
                     here=_standing_room.get("name", "this room"))
-            group = dict(group, rooms=_rooms, pairs=[
-                (c, loc) for c, loc in (group.get("pairs") or [])
-                if isinstance(loc, dict)
-                and loc.get("id") == _standing_room.get("id")])
         elif _rooms:
             # Any room at all, not just several. Guarding on `> 1` left the
             # one-candidate case breeding a room from the park and reporting
@@ -419,7 +342,18 @@ def breed(save_path, room, who=""):
                 "say 'breed' once you're there.",
                 label=(group.get("label", "them") or "them"),
                 rooms=_cap_and_tally(_where, "room"))
-        return _breed_group(state, group)
+        # breed() only ever gets here standing in the room, or with nobody of
+        # that kind in any room at all. (Breeding many rooms in one go went on
+        # 3 Aug 2026; what was left of it went on 28 Dec.)
+        if _standing_room is None:
+            return _say("breed_nowhere_for_group",
+                        "There's nowhere to breed for {label} - breeding "
+                        "happens in rooms, not the village or the den.",
+                        label=group["label"])
+        reply = _breed_one(state, _standing_room,
+                           [c for c, _loc in group["pairs"]])
+        _save(state)
+        return reply
     target = _resolve_room(state, room)
     if target is None:
         return _did_you_mean_room(state, room)
@@ -459,7 +393,9 @@ def _autobreed_exceptions_line(state):
         parts.append(_say("autobreed_rooms_off", "held still: {rooms}",
                           rooms=_join_readable(off[:_ROLL_CALL_MAX])))
     return _say("autobreed_exceptions",
-                "Rooms with their own answer — {parts}.",
+                "Rooms with their own answer — {parts}. To put one back with "
+                "the rest, say 'autobreed {room} park'.",
+                room=overrides[0][0].get("name", "?"),
                 parts=_join_readable(parts))
 
 
@@ -480,13 +416,13 @@ def autobreed_status(save_path, room=None):
         if own and effective:
             return _say("autobreed_room_status_own_on",
                         "{room} has its own answer: auto-breeding is {word} "
-                        "there. Say 'autobreed follow the park in {room}' to hand "
-                        "it back.", room=name, word=word)
+                        "there. Say 'autobreed {room} park' to put it back "
+                        "with the rest.", room=name, word=word)
         if own:
             return _say("autobreed_room_status_own_off",
                         "{room} has its own answer: auto-breeding is {word} "
-                        "there. Say 'autobreed follow the park in {room}' to hand "
-                        "it back.", room=name, word=word)
+                        "there. Say 'autobreed {room} park' to put it back "
+                        "with the rest.", room=name, word=word)
         if effective:
             return _say("autobreed_room_status_inherited_on",
                         "{room} follows the park, so auto-breeding is {word} "
@@ -528,30 +464,34 @@ def autobreed(save_path, on, room=None):
             return _say("autobreed_room_on",
                         "Auto-breeding is ON in {room} — its pairs will have "
                         "babies on their own, whatever the rest of the park "
-                        "is doing.", room=name)
+                        "is doing. Say 'autobreed park' in here to put it back "
+                        "with the rest.", room=name)
         return _say("autobreed_room_off",
                     "Auto-breeding is OFF in {room} — nothing there will "
                     "breed unless you say 'breed {room}'. The rest of the "
-                    "park is unaffected.", room=name)
+                    "park is unaffected. Say 'autobreed park' in here to put "
+                    "it back with the rest.", room=name)
     tff_engine.set_auto_breeding(state, on)
     _save(state)
     extra = _autobreed_exceptions_line(state)
     if on:
         line = _say("autobreed_park_on",
-                    "Auto-breeding is ON - bonded pairs will have babies on "
-                    "their own over time, even between your visits.")
+                    "Auto-breeding is ON for the whole park - bonded pairs "
+                    "will have babies on their own over time, even between "
+                    "your visits.")
     else:
         line = _say("autobreed_park_off",
-                    "Auto-breeding is OFF - pairs will only breed when you "
-                    "say 'breed <room>'.")
+                    "Auto-breeding is OFF for the whole park - pairs will "
+                    "only breed when you say 'breed <room>'.")
     return (line + " " + extra).strip() if extra else line
 
 
-def _autobreed_parse(state, rest):
+def _autobreed_parse(state, rest, here=None):
     """Read 'autobreed [<room>] [on|off|follow the park]'.
 
     Returns (room_or_None, verdict) where verdict is True (on), False (off),
     None (follow the park again) or the string 'status' for "just tell me".
+    `here` is the room they're standing in, for a bare 'autobreed park'.
 
     The room is found by looking for any of the park's actual room names in
     the text, longest first so 'the mouse house' isn't claimed by a room
@@ -567,13 +507,17 @@ def _autobreed_parse(state, rest):
     """
     text = " ".join((rest or "").lower().split())
     room, best_key = None, ""
-    for r in (state.get("rooms") or []):
-        name = " ".join((r.get("name") or "").lower().split())
+    names = [" ".join((r.get("name") or "").lower().split())
+             for r in (state.get("rooms") or [])]
+    short = [re.sub(r"\s+\d+$", "", n) for n in names]
+    for r, name, bare in zip(state.get("rooms") or [], names, short):
         # A leading article is optional on both sides. A room called "the
         # mouse house" must answer to 'mouse house' -- it said "there's no
         # room called 'mouse house'" while listing "the mouse house" as one of
         # the rooms you could name, which is the game arguing with itself.
-        for key in (name, _strip_lead(name, ("the", "a", "an")).strip()):
+        # And 'server room' is server room 3 when it's the only one.
+        for key in (name, _strip_lead(name, ("the", "a", "an")).strip(),
+                    bare if short.count(bare) == 1 else ""):
             if key and key in text and len(key) > len(best_key):
                 room, best_key = r, key
     if best_key:
@@ -583,11 +527,14 @@ def _autobreed_parse(state, rest):
     # read 'autobreed the moon pool' as "switch the entire park on".
     ordered = [w.strip(".,!?'\"") for w in text.split()]
     words = {w for w in ordered if w}
+    # 'park' alone means "with the park again"; beside an on or an off it only
+    # says how much of it: 'autobreed park off' is the whole place.
     follow = words & {"follow", "follows", "default", "inherit", "clear", "park"}
     off = words & {"off", "stop", "disable", "no", "none"}
     on = words & {"on", "yes", "enable", "start"}
     filler = {"the", "a", "an", "in", "for", "to", "of", "and", "room", "again",
-              "please", "back", "it", "its", "this", "that"}
+              "please", "back", "it", "its", "this", "that", "all", "every",
+              "everywhere", "rooms", "whole", "with", "rest"}
     accounted = follow | off | on | filler
     # In the order they typed it. A set here quietly alphabetises, so a
     # mistyped 'mose house' came back as "there's no room called 'house mose'"
@@ -599,7 +546,8 @@ def _autobreed_parse(state, rest):
     # place this could land.
     if room is None and leftover:
         return "unknown", " ".join(leftover)
-    if follow:
+    if follow and not ((on or off) and follow == {"park"}):
+        room = room or here
         return room, (None if room is not None else "status")
     if off:
         return room, False

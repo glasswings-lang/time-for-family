@@ -14,10 +14,8 @@ loaders so the importing module always sees live data -- never rebind
 them with `=`; mutate with .clear()/.update()/[:]= instead.
 """
 
-import ctypes
 import heapq
 import json
-import math
 import os
 import random
 import re
@@ -28,11 +26,8 @@ import re
 # the text layer (family) use the one reader.
 import tff_rules
 import shutil
-import struct
-import sys
 import time
 import uuid
-import wave
 from datetime import date
 from pathlib import Path
 
@@ -40,7 +35,6 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).parent
 STATE_FILE = PROJECT_DIR / "state.json"
 SOUNDS_DIR = PROJECT_DIR / "assets" / "sounds"
-CRASH_LOG = PROJECT_DIR / "crash.log"
 
 # Shipped factory templates — read-only after first launch. The species
 # editor / room-type editor / text-pool editors NEVER write here; instead,
@@ -69,7 +63,6 @@ TYPES_DIR = USER_DATA_DIR / "types"
 SPECIES_DIR = TYPES_DIR / "species"
 ROOM_TYPES_DIR = TYPES_DIR / "room_types"
 
-TICK_INTERVAL_MS = 1000  # engine internal — not user-tunable
 
 # All gameplay-relevant tunables live here as a single source of truth.
 # DEFAULT_SETTINGS is read-only; SETTINGS is the live mutable copy that the
@@ -418,11 +411,6 @@ ROOM_TYPES = {}
 # and never touched after first launch — copy a file from there back
 # into user_data/ to revert any species or room type to its shipped
 # default.
-
-
-def random_cat_name(sex):
-    """Legacy alias — pick a name from the cat species pool."""
-    return random_creature_name("cat", sex)
 
 
 # Trained Markov chains, keyed by the corpus CONTENT. Keying on the words
@@ -830,23 +818,6 @@ def roll_creature_colors(species_id, parents=None):
     return [c for c in out if c]
 
 
-def format_creature_colors(creature):
-    """Render a creature's two colors as a friendly phrase for UI:
-    'ginger and white', or 'ginger' if only one is set, or '' if
-    none. The detail panel hides the Colour line when this returns
-    empty so we don't show a blank label.
-    """
-    colors = creature.get("colors") or []
-    colors = [c for c in colors if c]
-    if not colors:
-        return ""
-    if len(colors) == 1:
-        return colors[0]
-    if len(colors) == 2 and colors[0] == colors[1]:
-        return colors[0]
-    return " and ".join(colors)
-
-
 def parse_disability_entry(raw):
     """Parse one line from `disabilities.txt` into (description, flags).
 
@@ -968,22 +939,6 @@ def maybe_disability(species_id, chance_mult=1.0):
     # disability_blocks_* helpers, so the cat's record stays clean.
     description, _flags = random.choice(parsed)
     return description if description else None
-
-
-def random_pet_response(species_id, cat_name):
-    # No species-side cat fallback — third member of the cat-leak
-    # family (after random_creature_name and random_description). When
-    # the species id is missing from SPECIES_DATA (stale id on a
-    # creature, etc.) we used to fall through to the module-level
-    # PET_RESPONSES, which is mirrored from cat at startup. That
-    # silently bled "{name} purrs softly" into other species. Empty
-    # pool now returns "" — silent rather than wrong.
-    species = SPECIES_DATA.get(species_id)
-    pool = species.get("pet_responses", []) if species else []
-    if not pool:
-        return ""
-    template = random.choice(pool)
-    return _fill_name(template, cat_name)
 
 
 def _fill_name(template, cat_name):
@@ -2011,40 +1966,6 @@ def load_types():
     load_text_assets()
 
 
-def append_name_to_file(name, sex, species_id="cat"):
-    """Append `name` to the species' names_female.txt or names_male.txt if
-    not already in the pool. Returns True on file change, False otherwise.
-    """
-    if not name:
-        return False
-    species = SPECIES_DATA.get(species_id, {})
-    text_dir_name = species.get("spec", {}).get("text_directory", species_id)
-    species_dir = TEXT_DIR / "species" / text_dir_name
-    if sex == "F":
-        path = species_dir / "names_female.txt"
-        pool = species.get("name_pool_f", NAMES_F)
-    else:
-        path = species_dir / "names_male.txt"
-        pool = species.get("name_pool_m", NAMES_M)
-    if name in pool:
-        return False
-    needs_leading_newline = False
-    try:
-        if path.exists() and path.stat().st_size > 0:
-            with open(path, "rb") as f:
-                f.seek(-1, os.SEEK_END)
-                if f.read(1) not in (b"\n", b"\r"):
-                    needs_leading_newline = True
-        with open(path, "a", encoding="utf-8") as f:
-            if needs_leading_newline:
-                f.write("\n")
-            f.write(name + "\n")
-    except OSError:
-        return False
-    pool.append(name)
-    return True
-
-
 # ===== Data model =====
 
 def new_creature(species_id, sex, pair_id=None, name=None, age_seconds=None,
@@ -2096,14 +2017,6 @@ def new_creature(species_id, sex, pair_id=None, name=None, age_seconds=None,
     if disability:
         cat["disability"] = disability
     return cat
-
-
-def new_cat(sex, pair_id=None, name=None, age_seconds=None, parent_pair_id=None,
-            description=None, disability_chance_mult=1.0):
-    """Legacy alias. Kept so existing call sites keep working."""
-    return new_creature("cat", sex, pair_id=pair_id, name=name, age_seconds=age_seconds,
-                        parent_pair_id=parent_pair_id, description=description,
-                        disability_chance_mult=disability_chance_mult)
 
 
 def are_related(a, b):
@@ -2183,7 +2096,7 @@ def seed_village_pair(state, species_id):
     return True
 
 
-def seed_room_pair(state, species_id, room):
+def seed_room_pair(state, species_id, room, sexes=("F", "M")):
     """Welcome a fresh pair of `species_id` straight into `room` — the
     space-first adoption path (adopt now requires a prepared room instead
     of dropping arrivals into the village). Same newborn pair as
@@ -2198,7 +2111,7 @@ def seed_room_pair(state, species_id, room):
     pace = lifecycle_pace()
     now = time.time()
     added = []
-    for sex in ("F", "M"):
+    for sex in sexes:
         cat = new_creature(species_id, sex, age_seconds=0.0,
                            avoid=taken_names(state))
         cat["pair_id"] = None
@@ -2209,7 +2122,7 @@ def seed_room_pair(state, species_id, room):
     return added
 
 
-def find_room_for_pair(state, species_id):
+def find_room_for_pair(state, species_id, spaces=2):
     """A room a starter pair of `species_id` can be welcomed into: one that
     allows the species AND has at least two free slots (a pair comes home
     together). Returns the room dict, or None if there's nowhere ready.
@@ -2228,7 +2141,8 @@ def find_room_for_pair(state, species_id):
     So: one pass for the rooms that say this species by name, and only then a
     pass for the open ones."""
     def _with_space(room):
-        return (room.get("slot_count", 0) - len(room.get("creatures", []))) >= 2
+        return (room.get("slot_count", 0)
+                - len(room.get("creatures", []))) >= spaces
 
     open_rooms = []
     for room in state.get("rooms", []):
@@ -2509,6 +2423,8 @@ def past_tense(verb):
         low = w.lower()
         if low.endswith("e"):
             return w + "d"
+        if low.endswith("y") and low[-2:-1] not in "aeiou":
+            return w[:-1] + "ied"
         # One syllable, ending consonant-vowel-consonant -> double it.
         # 'greet' has two vowels together, so it stays 'greeted'.
         vowels = "aeiou"
@@ -2625,6 +2541,11 @@ def render_needs_text(needs, species_label="them"):
         want = need.get("verb_past")
         if want and want != past_tense(need.get("verb_present") or ""):
             lines.insert(2, "they say: %s" % want)
+        # What it says about itself. Left out until 23 Dec 2026, so changing
+        # one word of an animal's needs lost "looking for the light".
+        lines += ["when it is %s: %s" % (how, need[own]) for how, own in (
+            ("full", "full_word"), ("low", "low_word"), ("empty", "empty_word"))
+            if need.get(own)]
         blocks.append("\n".join(lines))
     # THREE newlines between blocks is TWO blank lines. The keeper's instruction,
     # and it is easy to be off by one here: "\n\n" looks like a gap in the
@@ -2632,51 +2553,6 @@ def render_needs_text(needs, species_label="them"):
     # NVDA runs together. The smoke counts the blank lines rather than trusting
     # this comment.
     return "\n".join(out) + "\n" + "\n\n\n".join(blocks) + ("\n" if blocks else "")
-
-
-def parse_needs_answer(text):
-    """Read a typed answer into needs. Returns (needs, hint).
-
-    One need per line, three parts: what it is, what you call doing it, and how
-    long until it empties.
-
-        grooming, brush, 12 hours
-        sitting, practise, never
-
-    The walkthrough and `edit <critter> what they need` both go through here,
-    so making a critter and changing one afterwards understand the same words
-    -- the convergence this project keeps asking for. A line it cannot read
-    comes back as a hint rather than being stored wrong.
-    """
-    needs, bad = [], []
-    for raw in re.split(r"[\n;]+", text or ""):
-        line = raw.strip().strip(".")
-        if not line:
-            continue
-        parts = [p.strip() for p in line.split(",")]
-        if len(parts) < 3 or not all(parts[:3]):
-            bad.append(line)
-            continue
-        label, verb, when = parts[0], parts[1], parts[2]
-        if when.lower() == _NEED_NEVER:
-            rate = 0
-        else:
-            try:
-                rate = int(parse_duration(when))
-            except (ValueError, TypeError):
-                bad.append(line)
-                continue
-        needs.append({
-            "key": re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_"),
-            "label": label[:1].upper() + label[1:],
-            "verb_present": verb, "verb_past": past_tense(verb),
-            # Deliberately no state words -- the park-wide ones in
-            # park_words/needs_words.txt are used unless this species says
-            # otherwise. Same reason as _parse_needs_text.
-            "decay_seconds": rate})
-    if bad:
-        return None, bad[0]
-    return needs, None
 
 
 AFFECTION_NEED = "affection"
@@ -2727,6 +2603,7 @@ def affection_need(species_id):
         "label": format_announcement("need_affection_label", action=word)
                  or word,
         "verb_present": word,
+        "verb_past": past_tense(word),
         "full_word": format_announcement("need_affection_full"),
         "low_word": format_announcement("need_affection_low"),
         "empty_word": format_announcement("need_affection_empty"),
@@ -2859,7 +2736,7 @@ def data_declared_verbs():
             return
         if " " in word and word.split()[0] in shipped:
             return                          # 'leave gifts' -- leave is taken
-        slot = out.setdefault(word, {"kind": kind, "key": key,
+        slot = out.setdefault(word, {"kind": kind, "key": key, "word": word,
                                      "label": label, "sources": []})
         if slot["kind"] == kind and slot["key"] == key:
             slot["sources"].append(source)
@@ -3058,6 +2935,22 @@ def need_state_word(need, value):
     except Exception:                       # pragma: no cover
         import tff_vocab
         return tff_vocab.NEED_LEVEL_WORDS.get(key, key)
+
+
+def need_phrase(need, value):
+    """need_state_word for a sentence about the animal: 'Lantern is ___'. The
+    park's own word needs the thing named ('running low on nectar'); 'Lantern
+    is empty' was said on 22 Dec 2026, of an animal whose file had no words of
+    its own."""
+    word = need_state_word(need, value)
+    own = {need.get(k) for k in ("full_word", "low_word", "empty_word")}
+    if word in own:
+        return word
+    label = str(need.get("label") or need.get("key") or "").lower()
+    key = {"call a low one": "need_phrase_low",
+           "call an empty one": "need_phrase_empty"}.get(
+               need_level_key(need, value))
+    return format_announcement(key, need=label) if key else word
 
 
 # ===== One idea of a measure =====
@@ -3677,14 +3570,6 @@ def sync_settings_from_state(state):
 _SAVE_OBSERVER = None
 
 
-def set_save_observer(callback):
-    """Register a callable invoked with STATE_FILE after every save_state.
-    Pass None to clear. Kept deliberately single-slot — the one consumer is
-    the GUI's shared-park watch."""
-    global _SAVE_OBSERVER
-    _SAVE_OBSERVER = callback
-
-
 def save_state(state):
     # No indent. Writing the park back is by far the most expensive thing an
     # ordinary command does -- two thirds of a `pet` on a 5,864-creature park --
@@ -3707,6 +3592,12 @@ def save_state(state):
     tmp = STATE_FILE.with_suffix(".json.tmp")
     with open(tmp, "wb") as f:
         f.write(json.dumps(state).encode("utf-8"))
+        # Wait until the words are really on the disk before this file takes
+        # the save's place. Without it a power cut can leave the new NAME
+        # pointing at bytes that never arrived: the real park came back as
+        # 933,981 zeros on 27 Dec 2026, and the same thing on 5 Sep.
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, STATE_FILE)
     if _SAVE_OBSERVER is not None:
         # A misbehaving observer must never break a save — persistence is
@@ -4262,8 +4153,9 @@ def move_creature_to_village(state, room_id, cat_id):
     locations (eligible_pairs is room-scoped, and the village doesn't
     breed via pair logic at all). When the player adopts the village
     half back into a room and the partner is also there, breeding
-    resumes without a fresh bonding period. Pairs only dissolve on
-    death / wild emigration — see `_release_partner` in
+    resumes without a fresh bonding period -- unless the one left behind
+    has found someone new meanwhile, which they may (see `_single`).
+    Otherwise pairs only dissolve on death / wild emigration — see `_release_partner` in
     `wild_emigration_pass`.
 
     Mother-dependency works the same way as in `move_creature_to_room`:
@@ -4410,17 +4302,15 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
             if "M" in sexes and "F" in sexes
         ]
         if mf_pair_ids:
-            # Pick the right "why can't they breed" reason. If any member
-            # of any M+F pair is past elder age, report "all_old". The
-            # too-old check takes priority because an elder creature is
-            # never going to become eligible again, whereas "too young"
-            # implies a wait that resolves on its own.
+            # A pair past elder age is not the end of the story: look at the
+            # singles below first. Answering "all_old" here told a pond with
+            # a young couple in it "there'll be no more litters", fifty
+            # minutes before it had one (27 Dec 2026).
             mf_members = [
                 c for pid in mf_pair_ids for c in structural_members[pid]
             ]
-            if any(is_too_old_to_breed(c) for c in mf_members):
-                return ("all_old", None)
-            return ("all_young", None)
+            if not any(is_too_old_to_breed(c) for c in mf_members):
+                return ("all_young", None)
         # Check unpaired same-species M+F who could potentially form a
         # pair. If both are mature → still bonding (waiting on the
         # pair_formation_seconds timer). If at least one is still a
@@ -4428,14 +4318,15 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
         # village seed means the still_growing case is the common
         # first-room experience and absolutely cannot land on the
         # generic 'no pairs' message.
+        single = _single(state)
         unpaired_m = [
             c for c in room["creatures"]
-            if c.get("pair_id") is None and c["sex"] == "M"
+            if single(c) and c["sex"] == "M"
             and not is_too_old_to_breed(c)
         ]
         unpaired_f = [
             c for c in room["creatures"]
-            if c.get("pair_id") is None and c["sex"] == "F"
+            if single(c) and c["sex"] == "F"
             and not is_too_old_to_breed(c)
         ]
         saw_growing = False
@@ -4443,16 +4334,12 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
             for f in unpaired_f:
                 if m.get("species") != f.get("species"):
                     continue
-                pa = m.get("parent_pair_id")
-                pb = f.get("parent_pair_id")
-                if pa is not None and pb is not None and pa == pb:
-                    continue
                 if is_mature(m) and is_mature(f):
                     return ("still_bonding", None)
                 saw_growing = True
         if saw_growing:
             return ("still_growing", None)
-        return ("no_pairs", None)
+        return ("all_old" if mf_pair_ids else "no_pairs", None)
     # Cooldown is per-species (a cat pair's rest between litters is
     # not biologically the same as a chicken pair's between clutches).
     # eligible_pairs already filtered to same-species M+F pairs, so
@@ -4511,7 +4398,10 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
     pair_related = (
         len(pair_creatures) >= 2 and are_related(pair_creatures[0], pair_creatures[1])
     )
-    inbreed_mult = float(SETTINGS.get("inbreeding_disability_mult", 1.0))
+    # An animal's own answer, asked when it's made, beats the park's dial.
+    inbreed_mult = float(SPECIES_DATA.get(pair_species, {}).get("spec", {}).get(
+        "disability_family_mult",
+        SETTINGS.get("inbreeding_disability_mult", 1.0)))
     chance_mult = inbreed_mult if pair_related else 1.0
 
     # Names already spoken for in this park, so a litter never arrives sharing
@@ -4744,17 +4634,6 @@ def auto_breed_village(state):
     list and simply have no village births to announce.
     """
     return []
-
-
-def _species_mother_dependency_seconds(species_id):
-    """How long a newborn nurses (mother + baby can't be split). Reads the
-    species' `mother_dependency_seconds`; 0/absent means no nursing tether
-    (the den still holds the family until the young matures)."""
-    spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
-    try:
-        return max(0.0, float(spec.get("mother_dependency_seconds", 0) or 0))
-    except (TypeError, ValueError):
-        return 0.0
 
 
 def den_homecoming_pass(state, now=None):
@@ -5373,18 +5252,6 @@ def _spec_litter_label(spec):
     return spec.get("litter_label") or spec.get("basket_label") or "litter"
 
 
-def _spec_litter_label_plural(spec):
-    """Plural form of _spec_litter_label. Same back-compat shim, plus
-    auto-pluralization (singular + 's') if no explicit plural is set.
-    """
-    if not spec:
-        return "litters"
-    explicit = spec.get("litter_label_plural") or spec.get("basket_label_plural")
-    if explicit:
-        return explicit
-    return _spec_litter_label(spec) + "s"
-
-
 def litter_label_for(record):
     """Return the species-appropriate singular litter word for this
     birth record. Looks at the first baby's species. Defaults to
@@ -5396,46 +5263,6 @@ def litter_label_for(record):
     species_id = babies[0].get("species", "cat")
     spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
     return _spec_litter_label(spec)
-
-
-def room_litter_label(room):
-    """Pick the most-appropriate litter word for messages tied to a
-    specific room — e.g. 'No litter this time' when a cat-room breed
-    attempt fails. Looks at the first resident's species, then falls
-    back to the room's allowed_species, then to 'litter'.
-    """
-    creatures = room.get("creatures") or []
-    sid = creatures[0].get("species") if creatures else None
-    if not sid:
-        allowed = room.get("allowed_species") or []
-        sid = allowed[0] if allowed else None
-    if sid:
-        return _spec_litter_label(SPECIES_DATA.get(sid, {}).get("spec", {}))
-    return "litter"
-
-
-def litter_summary_label(records, plural):
-    """Return one word that describes a *collection* of births / litters
-    across species. If every entry is the same species, use that species'
-    label (singular or plural, per `plural`). Otherwise fall back to the
-    generic 'litter' / 'litters' — a summary label has nowhere to put
-    six different species words at once.
-    """
-    species_ids = set()
-    for r in records:
-        babies = r.get("babies") or []
-        if babies:
-            species_ids.add(babies[0].get("species"))
-    species_ids.discard(None)
-    if len(species_ids) == 1:
-        sid = next(iter(species_ids))
-        spec = SPECIES_DATA.get(sid, {}).get("spec", {})
-        if plural:
-            return _spec_litter_label_plural(spec)
-        return _spec_litter_label(spec)
-    return "litters" if plural else "litter"
-
-
 
 
 def baby_to_cat(baby, now=None):
@@ -5467,6 +5294,13 @@ def baby_to_cat(baby, now=None):
         "parent_pair_id": baby.get("parent_pair_id"),
         "description": baby.get("description") or random_description(species_id),
     }
+    # Everything rolled at conception comes with them. Until 28 Dec 2026 none of
+    # this did: each baby was given its parents' colours, perhaps a disability,
+    # and the names of its parents, and lost the lot in being born. The colours
+    # were then rolled again at random, so nobody ever took after anybody.
+    cat.update({k: baby[k] for k in (
+        "colors", "disability", "twin_of", "parent_ids", "grandparent_pair_ids")
+        if baby.get(k)})
     # Babies grow up before they can auto-pair or breed. Set a real-time
     # mature-at timestamp; species' breeding_age_seconds tunes how long it
     # takes, lifecycle_pace then scales the wait so a single setting moves
@@ -6534,13 +6368,9 @@ def is_elder(cat):
 def is_too_old_to_breed(cat):
     """True once the creature is old (= elder). After the elder/retire
     merge, the same threshold gates both becoming an elder and retiring
-    from breeding — there is no in-between stage. Legacy specs with
-    only max_breeding_age_seconds still work via species_old_age_seconds.
+    from breeding — there is no in-between stage.
     """
-    sid = cat.get("species", "cat")
-    spec = SPECIES_DATA.get(sid, {}).get("spec", {})
-    threshold = species_old_age_seconds(spec)
-    return threshold > 0 and cat_age_seconds(cat) >= threshold
+    return is_elder(cat)
 
 
 def is_beloved(cat, threshold=None):
@@ -6601,102 +6431,6 @@ def find_parents_of(state, cat):
     return mother, father
 
 
-def find_partner_of(state, cat):
-    pid = cat.get("pair_id")
-    if not pid:
-        return None
-    for other in all_creatures(state):
-        if other is cat:
-            continue
-        if other.get("pair_id") == pid:
-            return other
-    return None
-
-
-def find_offspring_of(state, cat):
-    """Every creature whose `parent_ids` includes this cat's id, plus
-    (best-effort) creatures whose `parent_pair_id` matches the cat's
-    current pair_id (covers older offspring without explicit parent ids).
-    """
-    cat_id = cat.get("id")
-    pair_id = cat.get("pair_id")
-    seen = set()
-    children = []
-    for other in all_creatures(state):
-        if other.get("id") == cat_id:
-            continue
-        oid = other.get("id")
-        if oid in seen:
-            continue
-        if cat_id and cat_id in (other.get("parent_ids") or []):
-            children.append(other)
-            seen.add(oid)
-            continue
-        if pair_id and other.get("parent_pair_id") == pair_id:
-            children.append(other)
-            seen.add(oid)
-    return children
-
-
-def find_siblings_of(state, cat):
-    """Creatures sharing this cat's parent_pair_id, excluding self."""
-    parent_pair = cat.get("parent_pair_id")
-    cat_id = cat.get("id")
-    if not parent_pair:
-        return []
-    return [
-        other for other in all_creatures(state)
-        if other.get("id") != cat_id
-        and other.get("parent_pair_id") == parent_pair
-    ]
-
-
-def creature_location(state, cat_id):
-    """Return a friendly string for where the creature lives — room name or 'the village'."""
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            if c.get("id") == cat_id:
-                return room.get("name", "a room")
-    for c in state.get("village", []):
-        if c.get("id") == cat_id:
-            return state.get("village_name", "Village")
-    return "(missing)"
-
-
-def cat_full_description(cat):
-    """Combine a creature's freeform description with its colour and
-    disability (if any) into a sentence-fragment for the detail panels.
-
-    Three fields are stored separately on the creature dict — the
-    `description` is drawn from the species' descriptions.txt at
-    creation, `colors` is rolled at birth (inherited from parents
-    where possible), and `disability` is drawn from disabilities.txt
-    only if the species' disability_chance roll hit. Joining them at
-    display time means later code can still read `cat["disability"]`
-    or `cat["colors"]` directly.
-
-    The colour line reads as "Colour: ginger and white." and is
-    omitted entirely when the creature has no colors stamped (e.g.
-    a species with an empty colors.txt). NVDA reads each line on its
-    own when these are joined with newlines.
-    """
-    desc = (cat.get("description") or "").strip()
-    disability = (cat.get("disability") or "").strip()
-    colour_phrase = format_creature_colors(cat)
-    parts = []
-    if colour_phrase:
-        _c = format_announcement("personality_colour", colour=colour_phrase)
-        if _c:
-            parts.append(_c)
-    if desc:
-        parts.append(desc)
-    if disability:
-        parts.append(disability)
-    if not parts:
-        return format_announcement("personality_none") or "(no description set)"
-    return "\n".join(parts)
-
-
 def _status_line_for(cat):
     """Return any status suffix the cat description should append, with a
     leading newline so callers can do `text += _status_line_for(cat)`.
@@ -6755,18 +6489,6 @@ def _status_line_for(cat):
         if _p:
             parts.append(_p)
     return ("\n" + " ".join(parts)) if parts else ""
-
-
-def format_duration(seconds):
-    seconds = max(0, int(seconds))
-    if seconds == 0:
-        return "now"
-    if seconds < 60:
-        return f"{seconds} second{'s' if seconds != 1 else ''}"
-    mins, secs = divmod(seconds, 60)
-    if secs == 0:
-        return f"{mins} minute{'s' if mins != 1 else ''}"
-    return f"{mins}m {secs}s"
 
 
 # Plain-language duration parsing for the settings dialog and room-type
@@ -6955,16 +6677,6 @@ def format_age_for_list(seconds, under_minute_label="newborn"):
     return unit(mins, "minute")
 
 
-def join_names(names):
-    if not names:
-        return ""
-    if len(names) == 1:
-        return names[0]
-    if len(names) == 2:
-        return f"{names[0]} and {names[1]}"
-    return ", ".join(names[:-1]) + f", and {names[-1]}"
-
-
 # prompt_rename and RenameDialog live near the other UI dialogs further
 # down — they need wx widgets, and grouping with the dialogs keeps the
 # data-model section clean.
@@ -6972,26 +6684,6 @@ def join_names(names):
 
 def pair_key(id_a, id_b):
     return "+".join(sorted([id_a, id_b]))
-
-
-def can_pair(cat_a, cat_b):
-    """True if these two creatures can become a breeding pair.
-
-    Same species required, both must be mature, neither past breeding-age
-    retirement, and they can't be siblings (same parent pair). We don't
-    track multi-generation lineage in V1.
-    """
-    if cat_a.get("species") != cat_b.get("species"):
-        return False
-    if not is_mature(cat_a) or not is_mature(cat_b):
-        return False
-    if is_too_old_to_breed(cat_a) or is_too_old_to_breed(cat_b):
-        return False
-    pa = cat_a.get("parent_pair_id")
-    pb = cat_b.get("parent_pair_id")
-    if pa is None or pb is None:
-        return True
-    return pa != pb
 
 
 # ----- Bonding: the clock belongs to the CREATURE, not to the couple -----
@@ -7028,13 +6720,25 @@ def _bonding_seconds(cat):
     return float(cat.get("bonding_seconds", 0.0) or 0.0)
 
 
-def _bonding_groups(room):
+def _single(state):
+    """A test for who is free to pair: nobody's mate, or left behind by one who
+    went to live in the village.
+
+    The keeper, 28 Dec 2026: someone left behind like that should be able to
+    find someone new. They stay a couple until then, so bringing the other one
+    home first still puts them back together. Being in two ROOMS changes
+    nothing: that's still a couple."""
+    away = {c.get("pair_id") for c in state.get("village", [])}
+    return lambda cat: cat.get("pair_id") is None or cat["pair_id"] in away
+
+
+def _bonding_groups(room, single):
     """Split a room's unpaired-but-eligible creatures into
     {species: (males, females)}. Shared by the pairing pass and the "still
     bonding" message, so the two can't drift about who counts."""
     groups = {}
     for c in room.get("creatures", []):
-        if c.get("pair_id") is not None:
+        if not single(c):
             continue
         if not is_mature(c) or is_too_old_to_breed(c):
             continue
@@ -7043,78 +6747,17 @@ def _bonding_groups(room):
     return groups
 
 
-def _family_counts(cats):
-    """{parent_pair_id: how many of these came from that litter}."""
-    counts = {}
-    for c in cats:
-        key = c.get("parent_pair_id")
-        counts[key] = counts.get(key, 0) + 1
-    return counts
-
-
-def _has_eligible_partner(cat, others, other_families):
-    """True if `others` holds anyone `cat` could pair with, without scanning.
-
-    The only bar between two mature, unretired, same-species creatures is
-    being siblings, so "is there anybody for me" reduces to "are there more of
-    them than there are of my own litter". Cheap on purpose: a park that has
-    run for a long time grows rooms where nearly everyone is related, and a
-    scan-per-creature-per-tick to conclude that nobody can pair is exactly the
-    shape of cost this whole change exists to remove.
-    """
-    if not others:
-        return False
-    mine = cat.get("parent_pair_id")
-    if mine is None:          # unknown parentage pairs with anyone
-        return True
-    return len(others) > other_families.get(mine, 0)
-
-
 def _match_bonded(males, females):
-    """Pair off longest-waiting first, skipping siblings. [(male, female)].
+    """Pair off longest-waiting first. [(male, female)].
 
-    Females are bucketed by litter and kept in a heap by how long they've
-    waited, so a male can take the best one who isn't his sister without
-    walking past all of them. Only one litter is ever excluded, so at most two
-    buckets get inspected per male.
+    Being related is no bar. The keeper's decision, asked and answered long
+    ago and said again on 28 Dec 2026: animals breed regardless of relation,
+    and what relation changes is how often a baby is born with something from
+    its animal's list (see attempt_breed). Brothers and sisters used to be
+    skipped here, which left whole rooms unable to pair at all.
     """
-    keys, lists, heads = [], [], []
-    index_of = {}
-    for f in sorted(females, key=lambda c: -_bonding_seconds(c)):
-        key = f.get("parent_pair_id")
-        if key not in index_of:
-            index_of[key] = len(keys)
-            keys.append(key)
-            lists.append([])
-            heads.append(0)
-        lists[index_of[key]].append(f)
-    heap = [(-_bonding_seconds(lst[0]), i) for i, lst in enumerate(lists)]
-    heapq.heapify(heap)
-
-    def _take(exclude):
-        """Longest-waiting female left who isn't from litter `exclude`."""
-        held, chosen = [], None
-        while heap:
-            entry = heapq.heappop(heap)
-            i = entry[1]
-            if exclude is not None and keys[i] == exclude:
-                held.append(entry)
-                continue
-            chosen = lists[i][heads[i]]
-            heads[i] += 1
-            if heads[i] < len(lists[i]):
-                heapq.heappush(heap, (-_bonding_seconds(lists[i][heads[i]]), i))
-            break
-        for entry in held:
-            heapq.heappush(heap, entry)
-        return chosen
-
-    out = []
-    for m in sorted(males, key=lambda c: -_bonding_seconds(c)):
-        f = _take(m.get("parent_pair_id"))
-        if f is not None:
-            out.append((m, f))
-    return out
+    waited = lambda c: -_bonding_seconds(c)
+    return list(zip(sorted(males, key=waited), sorted(females, key=waited)))
 
 
 def closest_bonding_pair(state, room_id):
@@ -7129,24 +6772,14 @@ def closest_bonding_pair(state, room_id):
     room = find_room(state, room_id)
     threshold = float(SETTINGS.get("pair_formation_seconds", 1800) or 1800)
     best = None  # (remaining, cat_a, cat_b)
-    for males, females in _bonding_groups(room).values():
+    for males, females in _bonding_groups(room, _single(state)).values():
         if not males or not females:
             continue
-        family = _family_counts(females)
-        # Males longest-waiting first, so the first one with anybody available
-        # is the nearest couple in this species -- no need to look past him.
-        for m in sorted(males, key=lambda c: -_bonding_seconds(c)):
-            if not _has_eligible_partner(m, females, family):
-                continue
-            match = _match_bonded([m], females)
-            if not match:
-                continue
-            _, f = match[0]
-            waited = min(_bonding_seconds(m), _bonding_seconds(f))
-            remaining = max(0.0, threshold - waited)
-            if best is None or remaining < best[0]:
-                best = (remaining, m, f)
-            break
+        m, f = _match_bonded(males, females)[0]
+        waited = min(_bonding_seconds(m), _bonding_seconds(f))
+        remaining = max(0.0, threshold - waited)
+        if best is None or remaining < best[0]:
+            best = (remaining, m, f)
     if best is None:
         return None
     remaining, cat_a, cat_b = best
@@ -7162,25 +6795,21 @@ def closest_growing_pair(state, room_id):
     check — by definition this is for couples too young to bond yet.
     Used to make the breed_still_growing message specific.
     """
-    room = find_room(state, room_id)
+    room, single = find_room(state, room_id), _single(state)
     unpaired_m = [
         c for c in room["creatures"]
-        if c.get("pair_id") is None and c["sex"] == "M"
+        if single(c) and c["sex"] == "M"
         and not is_too_old_to_breed(c)
     ]
     unpaired_f = [
         c for c in room["creatures"]
-        if c.get("pair_id") is None and c["sex"] == "F"
+        if single(c) and c["sex"] == "F"
         and not is_too_old_to_breed(c)
     ]
     best = None
     for m in unpaired_m:
         for f in unpaired_f:
             if m.get("species") != f.get("species"):
-                continue
-            pa = m.get("parent_pair_id")
-            pb = f.get("parent_pair_id")
-            if pa is not None and pb is not None and pa == pb:
                 continue
             remaining = max(time_until_mature(m), time_until_mature(f))
             if best is None or remaining < best[0]:
@@ -7371,19 +7000,14 @@ def progress_pairing(state, delta_seconds):
     threshold = float(SETTINGS.get("pair_formation_seconds", 1800) or 1800)
     next_num = state.get("next_pair_num", 1)
     formed = []
+    single = _single(state)
 
     for room in state.get("rooms", []):
-        for males, females in _bonding_groups(room).values():
+        for males, females in _bonding_groups(room, single).values():
             if not males or not females:
                 continue
-            male_families = _family_counts(males)
-            female_families = _family_counts(females)
-            for c in males:
-                if _has_eligible_partner(c, females, female_families):
-                    c["bonding_seconds"] = _bonding_seconds(c) + delta_seconds
-            for c in females:
-                if _has_eligible_partner(c, males, male_families):
-                    c["bonding_seconds"] = _bonding_seconds(c) + delta_seconds
+            for c in males + females:
+                c["bonding_seconds"] = _bonding_seconds(c) + delta_seconds
 
             ripe_m = [c for c in males if _bonding_seconds(c) >= threshold]
             ripe_f = [c for c in females if _bonding_seconds(c) >= threshold]
@@ -7392,6 +7016,11 @@ def progress_pairing(state, delta_seconds):
             for cat_a, cat_b in _match_bonded(ripe_m, ripe_f):
                 new_pid = f"p{next_num}"
                 next_num += 1
+                # Whoever they were with in the village isn't theirs any more.
+                before = {cat_a.get("pair_id"), cat_b.get("pair_id")} - {None}
+                for c in state.get("village", []) if before else ():
+                    if c.get("pair_id") in before:
+                        c["pair_id"] = None
                 cat_a["pair_id"] = new_pid
                 cat_b["pair_id"] = new_pid
                 # The waiting is over; they don't carry it into the pairing.
@@ -7731,15 +7360,6 @@ def get_dig_outcome_table():
     if total <= 0:
         return [("nothing", 1.0)]
     return [(cat, max(0.0, w) / total) for cat, w in raw]
-
-
-def digs_remaining(state):
-    reset_digs_if_new_day(state)
-    # 0 (or any non-positive value) means no daily limit. Return None as the
-    # "unlimited" sentinel so callers render it as such rather than a number.
-    if SETTINGS.get("digs_per_day", 0) <= 0:
-        return None
-    return max(0, SETTINGS["digs_per_day"] - state.get("digs_used_today", 0))
 
 
 def do_dig(state):
@@ -8119,17 +7739,23 @@ def settle_carried(state):
     return merged
 
 
+# Where in your pockets a thing you can give may be. The last two hold plain
+# numbers (building counts them), the first two hold a count and a description.
+_GIFT_SECTIONS = ("objects", "treasures", "common", "uncommon")
+
+
 def giftable_items(state):
     """Every giftable thing in the inventory, as {name: (count, description)}.
-    Objects and treasures only: the raw materials (sticks, moss) are what rooms
-    are built from, and handing a creature a pebble isn't a gift.
+    Everything you dig up, building materials too (the keeper, 22 Dec 2026:
+    "Everything should be givable"). Until then a ribbon couldn't be given, and
+    five of six players tried, one after another.
 
     The count is everything you have of that name -- the plain ones in the pile
     AND the ones that have become themselves. Counting only the pile would mean
     turning your last pointer on made it vanish from your pockets."""
     inv = state.get("inventory", {}) or {}
     out = {}
-    for section in ("objects", "treasures"):
+    for section in _GIFT_SECTIONS:
         for name, slot in (inv.get(section) or {}).items():
             count, desc, ones = _slot_parts(slot)
             total = count + len(ones)
@@ -8152,7 +7778,7 @@ def a_giftable_kind(name):
     zero, so the last shell you gave away came back as *no such thing*, under
     a list of the twenty-two things you did not ask about.
 
-    Deliberately reads the item POOLS (objects.txt / treasures.txt), not your
+    Deliberately reads the item POOLS (what can be dug up), not your
     history. The park does not need to remember that you once had a shell for
     "you've none left" to be both true and the kinder sentence -- and making
     it remember would have meant changing what three separate places do when
@@ -8167,6 +7793,9 @@ def a_giftable_kind(name):
             got = (entry or {}).get("name", "")
             if got.lower() == want:
                 return got
+    for got in list(ITEMS_COMMON) + list(ITEMS_UNCOMMON):
+        if got.lower() == want:
+            return got
     return ""
 
 
@@ -8198,7 +7827,7 @@ def _take_one_from_inventory(state, item_name):
     inv = state.setdefault("inventory", {})
     came_from = ""
     carried_state = {}
-    for section in ("objects", "treasures"):
+    for section in _GIFT_SECTIONS:
         slot = (inv.get(section) or {}).get(key)
         if slot is None:
             continue
@@ -8496,6 +8125,10 @@ def unkeep_item(state, item_name, room):
     inv = state.setdefault("inventory", {})
     bucket = inv.setdefault(section, {})
     slot = bucket.get(hit["item"])
+    if section in ("common", "uncommon"):
+        # A building material is a plain number, and has to stay one.
+        bucket[hit["item"]] = int(slot or 0) + 1
+        return hit, None
     if not isinstance(slot, dict):
         slot = {"count": _slot_parts(slot)[0] if slot is not None else 0,
                 "description": hit.get("description", "")}

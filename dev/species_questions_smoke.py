@@ -102,6 +102,7 @@ ANSWERS = [
     ("reactions", "*hums a low bright note*; *leans into your palm*"),
     ("disabilities", "cloudy eyes, a shorter leg"),
     ("disability_chance", "8"),
+    ("disability_family", "4"),
 ]
 
 # What each of those should look like in the finished species file.
@@ -118,6 +119,7 @@ EXPECTED = {
     "affection_litter_bonus": 2,
     "condition_litter_bonus": 1,
     "disability_chance": 0.08,
+    "disability_family_mult": 4.0,
     "min_babies": 1, "max_babies": 3,
     "litter_label": "shimmer",
     "compatible_room_types": ["glade"],
@@ -216,7 +218,7 @@ def main():
 
     print("\n-- 5. ...but a bare 'look' still leaves --")
     left = t.command(save, "look")
-    check("saved or changed" in left.lower(),
+    check("put the mothcat aside" in left,
           "'look' still walks out of the walkthrough")
 
     print()

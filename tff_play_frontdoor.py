@@ -50,9 +50,7 @@ from tff_play_core import *          # noqa: F401,F403
 import tff_play_core
 from tff_play_turn import _load
 from tff_play_where import *         # noqa: F401,F403
-import tff_play_where
 from tff_play_who import *           # noqa: F401,F403
-import tff_play_who
 # The gate asks the settings bucket what counts as a dial, because
 # "turn that off" can mean a kind of noise OR one of the park's numbers.
 from tff_play_settings import _setting_words

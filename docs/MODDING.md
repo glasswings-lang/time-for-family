@@ -1262,10 +1262,10 @@ Open the matching text file in `user_data/text/`:
 - **`objects.txt`** — dig-found objects. `name | description` per line.
 - **`treasures.txt`** — same format. Rarer, more flavourful.
 
-Objects and treasures aren't only collectibles. You can spend one to make a
-room bigger (`expand the parlour with the old key`), or `give <thing> to
-<creature>` — they keep it, and it turns up in what the park says about
-them.
+You can spend an object or a treasure to make a room bigger (`expand the
+parlour with the old key`). And anything you dig up, building materials too,
+can be given: `give <thing> to <creature>` — they keep it, and it turns up in
+what the park says about them.
 
 Add a line to any file, save, say `reload`, and the new item will
 start appearing in the dig pool.

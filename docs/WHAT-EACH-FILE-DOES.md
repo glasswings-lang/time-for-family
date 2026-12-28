@@ -70,6 +70,7 @@ one included.
 | `tff_vocab.py` | Which words mean which verb, and the starting contents of your `park_words/` files. |
 | `tff_parse.py` | Reads a typed line into its shape: verb, then the things it acts on. Owns the rule that **your room's own name always beats a type word**. |
 | `tff_grammar.py` | What each verb expects after it. |
+| `tff_help.py` | The help: a short menu, and a page for each thing on it. |
 | `tff_slots.py` | Fills in a verb's blanks from what you typed. |
 | `tff_phrases.py` | `phrasings.txt` — new ways to say things, added as a line in a file rather than as code. |
 | `tff_rules.py` | One reader for all your rule files, and it can tell you what it couldn't understand. |
@@ -176,7 +177,9 @@ The first draft of Part 2 also flagged `tff_grammar`, `tff_vocab` and
 `tff_client`. All three were written from reading **function names**. Opening
 the actual files killed all three:
 
-- **`tff_grammar` "has the help screen mixed in".** Wrong. The help text is
+- **`tff_grammar` "has the help screen mixed in".** Wrong, then. (Since 22 Dec
+  2026 the help is written pages, in `tff_help`, with a check that types every
+  line and finds any command left out.) The help text was
   *generated from* the verb table, on purpose, because hand-written help
   drifts — the old hand-maintained block was still advertising a command that
   had been retired hours earlier, and listed fifteen verbs when the game had

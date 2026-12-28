@@ -21,7 +21,6 @@ Depends only on the engine and the buckets below. Reaches back into nothing.
 import tff_engine
 import tff_vocab
 from tff_play_core import *          # noqa: F401,F403
-import tff_play_core
 from tff_play_turn import _load, _save
 from tff_play_breed import autobreed
 # A switch that turns out to be a NUMBER is handed to the settings bucket --

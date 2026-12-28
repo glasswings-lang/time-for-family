@@ -598,6 +598,15 @@ VERB_GROUPS = {
     # a verb once (dormant until its target became a verb token).
     "taught": ("taught", "learned", "my words", "what have i taught you"),
     "forget": ("forget", "unlearn", "unteach"),
+    # Half-made animals and kinds of room, kept until somebody discards them.
+    "unfinished": ("unfinished", "not finished", "half made", "drafts"),
+    # Not 'pick up': that's what people say to a cat. Not 'continue' either: a
+    # verb is watched for in what a kin says it's doing, and '*continues
+    # eating*' is not a move. A bare 'continue' still works; it's a paging
+    # word, and _run_command sends it here when no list is open.
+    "carry_on": ("carry on with", "carry on", "carry on making",
+                 "finish making", "keep going with", "keep going"),
+    "discard": ("discard", "throw away", "scrap"),
     # Reading only: what copies of this park exist. Added 2026-09-02,
     # the day one was lost and the folder turned out to be unreadable
     # by the only person who needed to read it.
@@ -643,6 +652,20 @@ METER_CARE_WORDS = ("fill", "fills", "filling", "refill", "refills",
 #
 # The group name must always also be one of its own words (the alias resolver
 # validates a right-hand side against the full token set).
+# Who someone is to somebody: the word typed -> (the row of FAMILY_TIERS, and
+# the sex if the word says one). 'Luna's babies', 'the sisters of Luna'.
+FAMILY_WORDS = {w: (tier, sex) for tier, sex, words in (
+    ("partner", None, "partner mate pair other half"), ("partner", "M", "husband"),
+    ("partner", "F", "wife"), ("friend", None, "friend friends"),
+    ("parent", None, "parent parents"), ("parent", "F", "mother mum mom mama"),
+    ("parent", "M", "father dad papa"),
+    ("child", None, "baby babies child children kid kids kitten kittens puppy "
+                    "puppies pup pups chick chicks litter young"),
+    ("child", "F", "daughter daughters"), ("child", "M", "son sons"),
+    ("sibling", None, "sibling siblings"), ("sibling", "F", "sister sisters"),
+    ("sibling", "M", "brother brothers")) for w in words.split()}
+# An animal's own word for its young. 'the kittens' used to be every cat.
+YOUNG_WORDS = {"kitten", "kittens", "puppy", "puppies", "chick", "chicks"}
 CATALOG_VERB_GROUPS = {
     # what's in the park
     "rooms": ("rooms", "overview"),
@@ -660,7 +683,9 @@ CATALOG_VERB_GROUPS = {
     # people reach for first was not a word the park knew, so `needs`
     # dead-ended on "I don't know the word 'needs' yet". A feature you
     # cannot ask for by name is one you have to already know about.
-    "needs": ("needs", "what needs doing", "wants", "looking after"),
+    "needs": ("needs", "need", "what needs doing", "wants", "looking after"),
+    # The things they learn and keep, whatever each animal's own word is.
+    "train": ("train",),
     # Read my own rule files back to me and say what is wrong with them.
     # Until now a mistake in one was SILENT: a duration the park cannot read
     # makes the need vanish -- _parse_needs_text drops it and says nothing,
@@ -1115,7 +1140,7 @@ NEED_LEVEL_WORDS = {
     "call a learned one": "got it",
     # kept topped up
     "call a full one": "full",
-    "call a low one": "low on",
+    "call a low one": "low",
     "call an empty one": "empty",
 }
 
@@ -1355,6 +1380,16 @@ IRREGULAR_PAST = {
     "give": "gave", "take": "took", "make": "made", "hold": "held",
     "feel": "felt", "keep": "kept", "sweep": "swept", "read": "read",
     "put": "put", "let": "let", "cut": "cut", "set": "set",
+    "swim": "swam", "run": "ran", "sleep": "slept", "tell": "told",
+    "throw": "threw", "bring": "brought", "catch": "caught", "go": "went",
+    "come": "came", "see": "saw", "hear": "heard", "speak": "spoke",
+    "write": "wrote", "draw": "drew", "blow": "blew", "grow": "grew",
+    "hide": "hid", "ride": "rode", "lie": "lay", "stand": "stood",
+    "teach": "taught", "show": "showed", "lead": "led", "find": "found",
+    "fly": "flew", "swing": "swung", "dig": "dug", "build": "built",
+    "light": "lit", "spin": "spun", "wind": "wound", "bend": "bent",
+    "lend": "lent", "send": "sent", "buy": "bought", "wake": "woke",
+    "shake": "shook", "drink": "drank", "eat": "ate", "ring": "rang",
 }
 
 
@@ -1462,18 +1497,53 @@ def answer_words(vocab_dir, seed=True):
 # had to agree with each other by luck.
 #
 # Seeded into park_words/critter_fields.txt and room_fields.txt.
+# What you can change about an animal, a few at a time: what to call each
+# group, and what's in it. dev/edit_one_smoke.py checks nothing is left out.
+EDIT_GROUPS = (
+    (("how they look", "looks", "their looks"),
+     ("description", "colors", "descriptions", "pet_responses",
+      "disabilities", "disability_chance", "disability_family_mult")),
+    (("what they're called", "what theyre called", "called"),
+     ("name", "names", "name_generation", "sex_words")),
+    (("how you look after them", "look after them", "looking after them"),
+     ("care_action_label", "needs", "meter_draw")),
+    (("their babies", "babies"),
+     ("litter_size", "babies_word", "twin_chance", "breeding_age_seconds",
+      "gestation_seconds", "mother_dependency_seconds",
+      "breed_cooldown_seconds", "affection_litter_bonus",
+      "condition_litter_bonus")),
+    (("how they live", "live"),
+     ("compatible_room_types", "growth_pace", "elder_age_seconds")),
+)
+
+# Which part of a need: what you do, how long it lasts, what it's called.
+NEED_PART_WORDS = {
+    "word": ("word", "do", "say", "type"),
+    "time": ("long", "time", "last", "lasts", "often"),
+    "name": ("called", "name", "call"),
+}
+
+# Changing one thing in a list while editing: how it may be said.
+ONE_EDIT_WORDS = {
+    "add": ("add", "also", "put in", "a new one", "new one", "new"),
+    "remove": ("remove", "take out", "take away", "take one away",
+               "take one out", "take it away", "take it out", "delete", "drop",
+               "lose"),
+    "change": ("change", "swap", "replace"),
+}
+
 CRITTER_FIELD_WORDS = {
     # 'description' is the species' own blurb; 'descriptions' is the pool of
     # lines an individual creature gets. Two different things, confusingly
     # close -- which is exactly why the words for them are worth owning.
     "description": ("what they are", "what they look like", "about them",
                     "about", "species description", "blurb"),
-    "descriptions": ("description", "describe", "profile"),
+    "descriptions": ("what they're like", "description", "describe", "profile"),
     "colors": ("colours", "colors", "colour", "color", "colour list"),
     "names": ("names", "name pool"),
-    "pet_responses": ("reactions", "cuddles", "reaction"),
-    "babies_word": ("babies word", "babies", "baby word"),
-    "care_action_label": ("care word", "care", "care action"),
+    "pet_responses": ("what they do when you fuss them", "reactions", "cuddles", "reaction"),
+    "babies_word": ("the word for a group of babies", "babies word", "babies", "baby word"),
+    "care_action_label": ("the word for a fuss", "care word", "fuss word", "fuss", "care", "care action"),
     "growth_pace": ("how they grow", "growth", "grow"),
     # What this species needs looking after, beyond being petted. Registering
     # it here is what makes dev/species_questions_smoke go RED until the
@@ -1495,11 +1565,11 @@ CRITTER_FIELD_WORDS = {
                           "gestation", "expecting for"),
     "mother_dependency_seconds": ("how long babies need their mother",
                                   "baby dependency", "nursing"),
-    "name_generation": ("name style", "names style"),
-    "litter_size": ("litter size", "litter", "how many babies"),
-    "affection_litter_bonus": ("love boost", "cuddle boost", "affection boost",
+    "name_generation": ("how names are made", "name style", "names style"),
+    "litter_size": ("how many babies they have", "litter size", "litter", "how many babies"),
+    "affection_litter_bonus": ("extra babies when they're loved", "love boost", "cuddle boost", "affection boost",
                                "pet boost"),
-    "condition_litter_bonus": ("home boost", "comfort boost", "conditions",
+    "condition_litter_bonus": ("extra babies in a cosy home", "home boost", "comfort boost", "conditions",
                                "good home"),
     "compatible_room_types": ("where they live", "rooms", "which room",
                               "move them"),
@@ -1507,11 +1577,13 @@ CRITTER_FIELD_WORDS = {
     # is the one the game prints back, so translating this moves the menu too.
     "meter_draw": ("how much they use", "appetite", "upkeep", "how much care",
                    "draw"),
-    "twin_chance": ("twins", "twin chance", "twin"),
-    "disability_chance": ("disability chance",),
+    "twin_chance": ("how often they have twins", "twins", "twin chance", "twin"),
+    "disability_chance": ("how many have a disability", "disability chance"),
+    "disability_family_mult": ("family chance of a disability",
+                               "family disability chance", "family chance"),
     "disabilities": ("disabilities", "disability"),
-    "sex_words": ("boy/girl words", "sex words", "boy and girl words"),
-    "name": ("their name", "critter name", "rename"),
+    "sex_words": ("the words for boys and girls", "boy/girl words", "sex words", "boy and girl words"),
+    "name": ("the name of their kind", "their name", "critter name", "rename"),
 }
 
 ROOM_FIELD_WORDS = {

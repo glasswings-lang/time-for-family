@@ -107,8 +107,6 @@ def set_muted(on):
     SOUND_MUTED = bool(on)
 
 
-def is_muted():
-    return SOUND_MUTED
 
 
 # ===== NVDA controller client integration =====

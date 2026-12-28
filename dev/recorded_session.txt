@@ -18,95 +18,52 @@ A small, ordinary moment.
 You're out in the park. Step into a room with 'go to <room>' -- then a bare 'look' shows just that room.
 
 > help
-Type a command in plain words. <angle brackets> are yours to fill in; [square brackets] can be left out.
-
-  accepts <room>                             - which animals a room will take
-  adopt <kind of animal> [into <room>]       - without a room, the one you're standing in
-  autobreed [<room>] [<on or off>]           - with nothing after it, tells you which way it's set. Name a room to set just that one; add 'follow the park' to hand it back
-  backups                                    - what copies of this park exist, and what is in each one
-  bonds [<room or place>]                    - who is with whom. Out in the park: who is on their own, and where their people are
-  breed [<group or room>]                    - the room you're standing in
-  build <kind of room> [<your own words>]    - out in the park, and you need materials
-  care [<meter everywhere or meter or group or room or creature or kind of animal>]
-      reaches only where you're standing; the meter kinds are skipped for a bare 'pet'
-  change <room or kind of animal> [to <kind of room>]
-      either converts a room, or opens the editor
-  check my rules                             - reads your own needs and family files back and says what it couldn't use
-  convert <room> to <kind of room>           - convert <room> to <kind of room>
-  dig [<number>]
-  edit <kind of animal or kind of room>      - edit <animal or kind of room>
-  expand <room> [by <number>] [with <thing>]
-      expand <room> by <number>, or expand <room> with <a treasure or object>
-  forget <your own words>                    - forget <word> -- take back one you taught
-  give <thing> to <creature>                 - give <thing> to <creature>
-  go <place or room or direction>
-  help
-  keep <thing> in <room>                     - put something in a room. 'take <thing> from <room>' picks it up again
-  leave                                      - step back out to the park
-  list [<group or room>] [in <room>]
-  look [<creature or group or room or meter or kind of animal>] [in <room>]
-      with nothing after it, the room you're standing in
-  meters
-  move <group or creature> to <place or room>
-  mute [<your own words>]                    - mute sounds, ambient, or others -- ask with a bare 'mute'
-  needs [<creature or kind of animal>]       - with nothing after it, only what's running low where you're standing -- not everything
-  nickname <room> as <your own words>        - a name only you see: remember <room> as <name>
-  pause                                      - stops the clock -- nothing ages, nothing runs down -- until you say resume
-  reload                                     - re-read your word and species files
-  remove <room>                              - gives back what the room cost to build and to grow. Only an empty room -- move everyone somewhere else first
-  rename <creature or room> to <your own words>
-      rename <creature or room> to <new name>
-  reset [<your own words>]                   - reset confirm -- starts the park over
-  bring back [<your own words>]              - put a copy back. With nothing after it, lists them; name a date to choose one. Keeps what was there first
-  resume                                     - starts it again, and the paused stretch does not arrive all at once when it does
-  rooms
-  settings [<your own words>]                - the park's own dials; 'settings all' for every one
-  shrink <room> [to <number>] [by <number>]  - shrink <room> to <number>, or shrink <room> by <number>. Never goes below what lives there.
-  species [<letter>]
-  take <thing> from <room>                   - take <thing> from <room>
-  taught                                     - the words you've taught me, and what they point at
-  teach <your own words> = <word I know>     - your word for something the game already does
-  things
-  tidy [<your own words>]                    - tidy names -- gives anyone sharing a name their own
-  unmute [<your own words>]                  - the other way round
-  words [<your own words>]
-
-  Some things worth knowing about, that aren't their own word:
-      look memorial      everyone who grew up and left for the wild
-      look expecting     pairs who are going to have babies
-      make a new critter invent your own animal (I'll ask a few things)
-      make a new room    invent a kind of room for them to live in
-      let <animal> live in <room>   welcome a species into a room
-
-  Groups: pick by age (baby / adult / elder), sex (male / female),
-  mood (lonely), species, or room -- 'all the lonely adult cats',
-  'everyone in <room>'.
-
-  YOUR WORDS. Teach me one any time:
-      teach <your word> = <a word I know>      (teach fuss = pet)
-  It goes straight into park_words/actions.txt, where you can reword
-  it, delete it, or turn it off. Room nicknames live in rooms.txt
-  and 'make' words in create.txt. Say 'words' to see the files.
-
-  Say 'help <word>' for one thing on its own -- 'help move'.
+Type what you'd like to do, one thing at a time. For more about any of these, say help and its name:
+  help start: new here? Start with this.
+  help looking: look, go, leave, rooms, areas, list, who, memorial.
+  help caring: care, pet, refill, needs, train, adopt, move, rename.
+  help families: breed, autobreed, expecting.
+  help rooms: build, expand, shrink, convert, remove, accepts, let.
+  help things: dig, things, give, keep, take.
+  help making: make, edit, unfinished, carry on, discard.
+  help words: teach, taught, forget, remember, words, reload.
+  help park: settings, change, pause, resume, mute, backups, reset.
+  help world: growing up, the village, the den, the wild.
+Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time.
 
 > what can i do
-I don't know 'can i do' as something I do. Say 'help' on its own for the whole list.
+Type what you'd like to do, one thing at a time. For more about any of these, say help and its name:
+  help start: new here? Start with this.
+  help looking: look, go, leave, rooms, areas, list, who, memorial.
+  help caring: care, pet, refill, needs, train, adopt, move, rename.
+  help families: breed, autobreed, expecting.
+  help rooms: build, expand, shrink, convert, remove, accepts, let.
+  help things: dig, things, give, keep, take.
+  help making: make, edit, unfinished, carry on, discard.
+  help words: teach, taught, forget, remember, words, reload.
+  help park: settings, change, pause, resume, mute, backups, reset.
+  help world: growing up, the village, the den, the wild.
+Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time.
 
 > dig 200
-Dug 100 times and found: 6 acorns, 1 bell on a string, 2 bottle caps, 3 cozy baskets, 5 dewdrops, 1 empty seed packet, 2 fabric scraps, 3 feathers, 1 jar of buttons, 3 leaves, 2 moss, 3 mushroom caps, 2 padded cushions, 8 pebbles, 1 pebble with a hole through it, 9 pinecones, 4 ribbons, 1 rope tassel, 1 scratching post, 6 small bells, 7 sticks, 2 stones, 2 sun-warmed mats, 2 toy mice, 5 twigs, 5 twines, and 1 weathered postcard.
-You found a treasure: empty seed packet — The corner's folded down, like it might be needed again.
-You found a treasure: jar of buttons — Sounds like rain when you tilt it.
+Dug 200 times and found: 9 acorns, 1 antique brass button, 1 beeswax candle stub, 3 bells on a string, 6 bottle caps, 1 bundle of letters, 3 ceramic bowls, 1 child's spinning top, 4 cozy baskets, 10 dewdrops, 2 empty seed packets, 6 fabric scraps, 9 feathers, 2 jar of buttons, 8 leaves, 5 moss, 8 mushroom caps, 1 old key, 5 padded cushions, 10 pebbles, 1 pebble with a hole through it, 13 pinecones, 7 ribbons, 1 rope tassel, 3 scratching posts, 1 sea glass marble, 10 small bells, 11 sticks, 5 stones, 3 sun-warmed mats, 1 tarnished silver locket, 1 tarnished teaspoon, 6 toy mice, 10 twigs, 7 twines, 1 weathered postcard, 1 wind-up key, and 1 woven friendship bracelet.
+You found a treasure: antique brass button — Edges worn round by decades of fingertips.
+You found a treasure: beeswax candle stub — Still smells faintly of honey.
+You found a treasure: bundle of letters — Tied with garden twine. Nobody ever untied it.
+You found a treasure: child's spinning top — Wobbles for a moment, then remembers how.
+You found a treasure: old key — Doesn't seem to fit anything around here.
 You found a treasure: pebble with a hole through it — The kind you keep, and never quite say why.
-You found a treasure: weathered postcard — The address has faded; the wishes are still there.
+...and 8 more worth a look.
 
 > dig 200
-Dug 100 times and found: 4 acorns, 1 bell on a string, 6 bottle caps, 1 ceramic bowl, 1 cozy basket, 5 dewdrops, 5 fabric scraps, 2 feathers, 3 leaves, 7 moss, 7 mushroom caps, 5 pebbles, 1 pebble with a hole through it, 7 pinecones, 4 ribbons, 4 rope tassels, 1 rusted bicycle bell, 2 scratching posts, 4 small bells, 3 small horseshoes, 2 sticks, 4 stones, 2 toy mice, 3 twigs, 4 twines, 1 wind-up key, and 1 wooden bird whistle.
+Dug 200 times and found: 9 acorns, 4 bells on a string, 14 bottle caps, 2 ceramic bowls, 3 cozy baskets, 15 dewdrops, 9 fabric scraps, 6 feathers, 6 leaves, 12 moss, 10 mushroom caps, 4 padded cushions, 8 pebbles, 1 pebble with a hole through it, 12 pinecones, 8 ribbons, 6 rope tassels, 1 rusted bicycle bell, 4 scratching posts, 1 silver thimble, 4 small bells, 3 small horseshoes, 8 sticks, 8 stones, 1 tarnished teaspoon, 4 toy mice, 10 twigs, 8 twines, 1 wind-up key, and 2 wooden bird whistles.
 You found a treasure: pebble with a hole through it — The kind you keep, and never quite say why.
 You found a treasure: rusted bicycle bell — Still rings. Half a ring.
+You found a treasure: silver thimble — Just the size for a sparrow's hat.
+You found a treasure: tarnished teaspoon — Bent a little, from stirring something too thick.
 You found a treasure: wind-up key — There's no clock anywhere near here, and it still turns.
 You found a treasure: wooden bird whistle — Plays one clear note, a little out of tune.
-You found a treasure: small horseshoe — A pony's, not a horse's.
+...and 1 more worth a look.
 
 > build an indoor room
 Built Indoor 1 (an indoor room, 4 slots). It can house: brownie, cat, dog, hamster, mouse. Move a creature in with: move <creature> to Indoor 1.
@@ -146,7 +103,7 @@ Welcomed Hazel and Oak - a pair of rabbits - into the front yard. They've got a 
 Welcomed Florence and Beau - a pair of chickens - into the front yard. They've got a home from the moment they arrived.
 
 > what do i have
-I don't know 'do i have' as something I do. Say 'help' on its own for the whole list.
+I don't have any help on 'do i have'. Say 'help' on its own for what there is.
 
 > adopt a dog
 Welcomed Maple and Rusty - a pair of dogs - into Indoor 1. They've got a home from the moment they arrived.
@@ -296,7 +253,7 @@ Indoor 1 (an indoor room) - 4 of 4 slots filled:
   Care: Food full, Water full, Litter full.
 
 > what does everyone need
-I don't know 'does everyone need' as something I do. Say 'help' on its own for the whole list.
+I don't have any help on 'does everyone need'. Say 'help' on its own for what there is.
 
 > top up the water
 Topped up Water in Indoor 1 — it's full now.
@@ -359,7 +316,7 @@ Indoor 1 (an indoor room) - 4 of 4 slots filled:
 I couldn't find 'Rosey'. Did you mean a creature named Rusty? Say yes, or name the one you mean.
 
 > look at Pepper
-Pepper - a beloved baby female cat (newborn), cuddles 98%. Walks like a small lion through the garden.
+Pepper - a beloved baby female cat (newborn), cuddles 98%. Black and ginger. Walks like a small lion through the garden.
   Lives in: Indoor 1.
 Pet: content and well-loved. Sunning: stretched out and warm. Coming when called: not started. Age: 53 seconds. Still young: can pair or breed in 23 hours 59 minutes. Beloved (high affection).
   You and Pepper: met.
