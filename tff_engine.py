@@ -5014,25 +5014,13 @@ def wild_emigration_pass(state, elapsed_seconds=None):
     species_id) tuples — so the caller can build a single aggregated
     announcement instead of one per creature (NVDA flood prevention).
     """
-    chance_per_check = float(SETTINGS.get("wild_emigration_chance", 0.0) or 0.0)
-    if chance_per_check <= 0:
-        chance = 0.0
-    else:
-        check_seconds = max(60, int(SETTINGS.get("wild_emigration_check_seconds", 3600) or 3600))
-        if elapsed_seconds is None:
-            chance = chance_per_check
-        else:
-            n_checks = max(0.0, float(elapsed_seconds) / float(check_seconds))
-            # Capped at one check's worth, however long the gap was. This is
-            # the actual fix for the offline-depopulation bug this function
-            # used to be entirely disabled to avoid (see apply_elapsed_time's
-            # call site) -- a day closed no longer compounds toward near-
-            # certainty, it's the same one roll as a five-minute gap. That
-            # means the caller never has to zero elapsed_seconds to be safe,
-            # which is what let real live emigration go quiet for good.
-            n_checks = min(n_checks, 1.0)
-            chance = 1.0 - (1.0 - chance_per_check) ** n_checks
-    chance = max(0.0, min(1.0, chance))
+    each = min(1.0, max(0.0, float(SETTINGS.get("wild_emigration_chance", 0.0) or 0.0)))
+    check_seconds = max(60, int(SETTINGS.get("wild_emigration_check_seconds", 3600) or 3600))
+    # Capped at one check's worth, however long the gap was: a day closed is the
+    # same one roll as an hour, and never adds up to nearly everybody.
+    n_checks = 1.0 if elapsed_seconds is None else min(
+        1.0, max(0.0, float(elapsed_seconds) / check_seconds))
+    chance = 1.0 - (1.0 - each) ** n_checks
 
     emigrants = []           # (name, species_id) — left for the wild
     sanctuary_arrivals = []  # (name, species_id) — disabled, moved to village
@@ -5056,11 +5044,7 @@ def wild_emigration_pass(state, elapsed_seconds=None):
         pair_id = leaving_cat.get("pair_id")
         if not pair_id:
             return
-        for r in state.get("rooms", []):
-            for c in r["creatures"]:
-                if c.get("pair_id") == pair_id:
-                    c["pair_id"] = None
-        for c in state.get("village", []):
+        for c in all_creatures(state):
             if c.get("pair_id") == pair_id:
                 c["pair_id"] = None
         # No bonding bookkeeping to prune: the survivor's clock is its own

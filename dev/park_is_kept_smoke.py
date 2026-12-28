@@ -41,7 +41,7 @@ def check(ok, label, detail=""):
 
 def cat(name, sex="F", **more):
     c = E.new_creature("cat", sex)
-    c.update(name=name, age_seconds=9 * HOUR, affection=0.9, **more)
+    c.update({"name": name, "age_seconds": 9 * HOUR, "affection": 0.9, **more})
     c["mature_at"] = more.get("mature_at", time.time() - 10)
     return c
 
@@ -199,6 +199,22 @@ for gap, hosted in ((60, False), (3 * HOUR, False), (60, True), (3 * HOUR, True)
           (said, P.FOR_THE_FEED))
     check(("room to spare" in told or "waiting" in told) and "Tuck" in told,
           "   and that one is waiting for a room", told)
+
+print("-- leaving for the wild, the same shared as alone --")
+OLD = 400 * HOUR
+for much, gone in ((1.0, True), (0.0, False)):
+    E.SETTINGS["wild_emigration_chance"] = much
+    settled, restless = cat("Homely", settled=True), cat("Rover", affection=0.2)
+    settled["age_seconds"] = restless["age_seconds"] = OLD
+    _path, st = park("wild.json", room("Den House", settled), room("Alone", restless))
+    st["last_tick"] = time.time() - HOUR
+    lines = " ".join(S.tick_world(st, time.time()))
+    names = [c["name"] for c in E.all_creatures(st)]
+    check(("Rover" not in names) == gone and "Homely" in names
+          and ("Rover has gone to live in the wild" in lines) == gone,
+          "at %d%%: %s" % (much * 100, "Rover goes, and it's said; Homely stays"
+                           if gone else "nobody goes"), (names, lines))
+E.SETTINGS["wild_emigration_chance"] = 0.05
 
 print("-- auto-breeding, looked in on often --")
 path, st = park("breed.json", room("Den House", mum, cat("Bo", "M", pair_id="p1"),

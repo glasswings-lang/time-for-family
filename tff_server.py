@@ -297,6 +297,11 @@ def tick_world(state, now, timescale=1.0):
     expecting_warned = _safe(
         lambda: E.check_expecting_room_space(state))
     new_stages = _safe(lambda: E.life_stage_transitions_pass(state))
+    # Old ones who never settled may leave for the wild, by the park's own
+    # setting. Only solo play ever looked at it: a keeper set it to half and in
+    # a shared park nobody left (28 Dec 2026).
+    left, retired = _safe(lambda: E.wild_emigration_pass(
+        state, elapsed_seconds=delta)) or ([], [])
     # Resolve the den: overflow young that just grew up leave the nursery for
     # the wild (or the village if a disability keeps them from the wild); the
     # ones still growing stay, and a keep-cue fires once when they arrive. (The
@@ -307,6 +312,12 @@ def tick_world(state, now, timescale=1.0):
     _safe(lambda: E.clear_expired_dependencies(state, now=now))
     state["last_tick"] = now
     lines = _life_feed_lines(new_pairs, new_stages, new_friends)
+    for gone, key in ((left, "wild_emigration"), (retired, "sanctuary_arrival")):
+        names = [name for name, _species in gone]
+        if names:
+            lines.append(A.format_announcement(
+                key + ("_one" if len(names) == 1 else "_many"), name=names[0],
+                names=_cap_names(names), village_name=P._village_name(state)))
     lines.extend(_safe(lambda: _autobreed_feed_lines(state, conceived, now)) or [])
     lines.extend(_safe(lambda: _meter_feed_lines(state)) or [])
     lines.extend(_safe(lambda: _need_feed_lines(state)) or [])

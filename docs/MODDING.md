@@ -1391,17 +1391,8 @@ without the `| ok` flag):
   wild is a soft permadeath, framed as them living their own life
   out there.
 
-  > **Not currently running, and this section describes the intent rather
-  > than what happens.** The emigration roll was deliberately taken out of
-  > offline catch-up (a day away compounded to a ~71% chance per elder, so
-  > you came back to a park you never got to say goodbye to) and left to
-  > run "during active play" — but the caller for active play was the
-  > desktop window's tick, and it went when the window was retired. So no
-  > animal has left for the wild in either solo or hosted play since. The
-  > call site is still there, commented, in `apply_elapsed_time`. Nobody
-  > has turned it back on because switching it on means animals in an
-  > existing park starting to disappear, which is a decision for the person
-  > whose park it is, not for whoever notices.
+  One who has settled ("decided this is home") never leaves. This runs the
+  same in solo and shared parks; a long absence counts as one check.
 - **Sanctuary retirees** (creatures with a disability that doesn't
   have the `| ok` flag in their species' `disabilities.txt`) never
   emigrate. If they're still in a room when they retire, the
@@ -1409,19 +1400,15 @@ without the `| ok` flag):
   `sanctuary_arrival_one` / `_many`). They stay there permanently —
   the village earns its "sanctuary of the world" framing literally.
 
-Sanctuary moves DO still happen — the pass runs on every turn with the
-emigration chance forced to zero, so a disabled retiree still retires to the
-village. It is only the leaving-for-the-wild half that is dormant.
-
 Tuning levers (Settings):
 
-- **Turn it off** by setting `wild_emigration_chance` to 0. Nothing
-  emigrates, nothing moves to sanctuary, retirees just sit forever.
+- **Turn it off** by setting `wild_emigration_chance` to 0. Nobody
+  leaves; disabled retirees still move to the village.
 - **Speed it up** by raising `wild_emigration_chance` (toward 1.0)
   or lowering `wild_emigration_check_seconds` (toward 60).
 - **Mute the announcements** by blanking the relevant lines in
   `user_data/text/announcements.txt` (`wild_emigration_one`,
-  `wild_emigration_many`, `wild_emigration_offline_one/many`,
+  `wild_emigration_many`,
   `sanctuary_arrival_one/many`).
 
 ## Renaming the village

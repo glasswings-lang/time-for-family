@@ -2175,6 +2175,9 @@ def _command_body(save_path, text, who="", hosted=False):
     sanctuary_note = _sanctuary_note(save_path, _before_sanctuary)
     if sanctuary_note:
         note = f"{note}\n\n{sanctuary_note}" if note else sanctuary_note
+    if hosted and note:                 # everybody hears who left, not just you
+        FOR_THE_FEED.append(note)
+        note = ""
     final = f"{note}\n\n{reply}" if note else reply
     if _away:
         final = f"{_away}\n\n{final}"
