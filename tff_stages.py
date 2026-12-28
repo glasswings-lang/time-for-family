@@ -41,9 +41,9 @@ def stages_of(spec):
     if any("kind" not in s for s in stages):
         ever = any(s.get("babies") for s in stages)
         for i, stage in enumerate(stages):
-            to_come = ahead(stages, i)
             stage["kind"] = "adult" if stage.get("babies") else (
-                "baby" if any(s.get("babies") or not ever for s in to_come)
+                "baby" if any(s.get("babies") or not ever for s in
+                              ahead(stages, i))
                 else "elder")
     return stages
 

@@ -3494,7 +3494,8 @@ def load_state():
         # Somebody from before stages were kept goes into the one they were in
         # when the park was last awake: the clock's next tick does the rest,
         # and tells it.
-        if "stage" not in cat or "mature_at" in cat:
+        if cat.get("species", "cat") in SPECIES_DATA and (
+                "stage" not in cat or "mature_at" in cat):
             spec = SPECIES_DATA.get(cat.get("species", "cat"), {}).get("spec", {})
             settle_in(cat, spec, tff_stages.stages_of(spec),
                       state.get("last_tick", time.time()))
@@ -5172,9 +5173,10 @@ def baby_to_cat(baby, now=None):
 
 
 def begin_life(cat):
-    """The very start of their animal's list."""
-    cat.update(stage=tff_stages.stages_of(SPECIES_DATA.get(
-        cat["species"], {}).get("spec", {}))[0]["key"], stage_seconds=0.0)
+    """The very start of their animal's list; "" is the start of a list that
+    can't be read just now."""
+    cat.update(stage=tff_stages.stages_of(SPECIES_DATA[cat["species"]]["spec"])[
+        0]["key"] if cat["species"] in SPECIES_DATA else "", stage_seconds=0.0)
 
 
 def _legacy_days_to_seconds(days):
@@ -5402,7 +5404,13 @@ def lifecycle_pace():
 
 
 def _life(cat):
-    """(their animal's list of stages, where in it they are)."""
+    """(their animal's list of stages, where in it they are).
+
+    An animal the park doesn't know just now (its file is damaged, or nothing
+    has been loaded yet) counts as grown, and its creature is left exactly as it
+    is: writing that down would lose their place for good."""
+    if cat.get("species", "cat") not in SPECIES_DATA:
+        return tff_stages.stages_of({}), 0
     spec = SPECIES_DATA.get(cat.get("species", "cat"), {}).get("spec", {})
     stages = tff_stages.stages_of(spec)
     at = tff_stages.index_of(stages, cat.get("stage"))
@@ -5441,7 +5449,8 @@ def settle_in(cat, spec, stages, now):
     if grown_at is not None and grown_at > now:
         spent = stages[0]["seconds"] - (grown_at - now) / lifecycle_pace()
     else:
-        at = next((i for i, s in enumerate(stages) if s.get("babies")), 0)
+        at = next((i for i, s in enumerate(stages)
+                   if s.get("babies") or key == ""), 0)
         spent = cat_age_seconds(cat) - sum(s["seconds"] for s in stages[:at])
     cat.update(stage=stages[at]["key"], stage_seconds=spent)
     grow(cat, 0.0)
@@ -5452,6 +5461,8 @@ def grow(cat, seconds):
     """Give a creature `seconds` (on its own clock) of living, through as many
     stages as that takes, in order. (the stages it went into, whether its next
     one is somebody new)."""
+    if cat.get("species", "cat") not in SPECIES_DATA:
+        return [], False
     stages, at = _life(cat)
     spent, entered = cat.get("stage_seconds", 0.0) + seconds, []
     while True:
@@ -5544,7 +5555,7 @@ def needs_mother(cat):
     """Whether this stage of theirs, or this much of it, is spent with her."""
     much = stage_of(cat).get("mother")
     return much if isinstance(much, bool) else (
-        cat["stage_seconds"] * lifecycle_pace() < (much or 0))
+        cat.get("stage_seconds", 0.0) * lifecycle_pace() < (much or 0))
 
 
 def time_until_mature(cat):
@@ -6373,9 +6384,7 @@ def _status_line_for(cat):
         _p = format_announcement("status_age", age=format_duration_human(age))
     if _p:
         parts.append(_p)
-    if not ever_breeds(cat):
-        pass
-    elif not is_mature(cat):
+    if ever_breeds(cat) and not is_mature(cat):
         remaining = time_until_mature(cat)
         # Human-readable ("1 day 2 hours"), not "1560 minutes" -- avoids the
         # mental division that a dyscalculic reader shouldn't have to do.
@@ -6385,7 +6394,7 @@ def _status_line_for(cat):
                 remaining, under_minute_label="under a minute"))
         if _p:
             parts.append(_p)
-    elif is_elder(cat):
+    elif ever_breeds(cat) and is_elder(cat):
         _p = format_announcement(
             "status_elder_retired", stage=stage_of(cat)["name"].capitalize())
         if _p:

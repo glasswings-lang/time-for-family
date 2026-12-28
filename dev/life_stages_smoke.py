@@ -8,6 +8,7 @@ with each way a life can end: stay, the wild, round again, somebody new.
 Run from project root:   python dev/life_stages_smoke.py     Exit 0 = clean.
 """
 
+import json
 import pathlib
 import sys
 import time
@@ -352,7 +353,28 @@ said = P._describe_creature(c)
 check("seed" in said and "breed" not in said, "...and isn't told when it can",
       P._describe_creature(c))
 
-import json                                            # noqa: E402
+animal(egg, wing, old)
+c = dict(one("egg", 0.5), dependent_on="x")
+state = E.new_state()
+state.update(village=[c, dict(species="flit", id="b", name="Bo", age_seconds=0,
+                              mature_at=time.time() + HOUR)])
+E.save_state(state)
+was, away = json.dumps(E.load_state()["village"][0], sort_keys=True), \
+    E.SPECIES_DATA.pop("flit")
+E.save_state(state)
+lost = E.load_state()
+E.grow_everybody(lost, 0.1)
+check(lost["village"][0]["stage"] == "egg"
+      and lost["village"][0]["stage_seconds"] == 0.5 * HOUR
+      and "stage" not in lost["village"][1] and "mature_at" in lost["village"][1],
+      "an animal whose file can't be read keeps everybody's place", lost["village"])
+born = E.baby_to_cat({"id": "n", "name": "New", "species": "flit", "sex": "F"})
+E.SPECIES_DATA["flit"] = away
+check(E.stage_of(born)["name"] == "egg", "one born meanwhile starts at the start",
+      born)
+check(E.stage_of(lost["village"][0])["name"] == "egg", "...and they're there when "
+      "it comes back")
+
 from tff_species_author import update_species          # noqa: E402
 update_species("bird", {"growth_pace": "slow"})
 kept = json.loads((E.SPECIES_DIR / "bird.json").read_text(encoding="utf-8"))
