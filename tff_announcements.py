@@ -201,7 +201,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "edit_removed": "I took away {what}.",
     "edit_list_ask": "{whose}. {thing}, right now: {items}.{more}\nWould you like to add one, take one away, or change one?",
     "edit_list_more": "\nAnd {n} more. Say 'next' to hear them.",
-    "edit_need_which": "Would you like to change what you do, how long it lasts, or what it's called? Or take it away?",
+    "edit_need_which": "Would you like to change what you do, how long it lasts, who needs it, or what it's called? Or take it away?",
     "edit_one_missing": "I couldn't find '{word}' in there. Which one did you mean?",
     "edit_one_last": "That's the only one they have, so I'll keep it. You could add another first, or change it.",
     # A word that already has a job can't be given another.
@@ -477,22 +477,6 @@ DEFAULT_ANNOUNCEMENTS = {
     # threshold. Aggregated singular/plural variants follow the same
     # pattern as wild emigration to avoid NVDA-flooding a player whose
     # whole starter cohort hits a stage in the same offline window.
-    "creature_became_elder_one": "{name} is now an elder.",
-    "creature_became_elder_many": "Some have become elders: {names}.",
-    "creature_retired_one": "{name} has retired from breeding.",
-    "creature_retired_many": "Some have retired from breeding: {names}.",
-    "creature_became_elder_offline_one": (
-        "While you were away, {name} became an elder."
-    ),
-    "creature_became_elder_offline_many": (
-        "While you were away, some became elders: {names}."
-    ),
-    "creature_retired_offline_one": (
-        "While you were away, {name} retired from breeding."
-    ),
-    "creature_retired_offline_many": (
-        "While you were away, some retired from breeding: {names}."
-    ),
     # "Decided to stay" — when a creature's affection crosses the high
     # threshold, they commit to your home as theirs. Mechanically they
     # become exempt from the wild emigration roll (forever), but the
@@ -537,8 +521,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "status_age_just_born": "Age: just born.",
     "status_age": "Age: {age}.",
     "status_still_young": "Still young: can pair or breed in {remaining}.",
-    "status_elder_retired": "Elder. Retired from breeding.",
-    "status_elder": "Elder.",
+    "status_elder_retired": "{stage}. Retired from breeding.",
     "status_beloved": "Beloved (high affection).",
     # The 'personality' block (colour / description / disability) inside the
     # single-creature look, and the fallback when nothing's stamped.
@@ -621,6 +604,84 @@ DEFAULT_ANNOUNCEMENTS = {
     "joined_unknown":
         "I don't know how to do '{part}', so I haven't done any of that "
         "yet. Say it again without that bit, or another way.",
+    "need_ask_stage":
+        "Do they all need it, or only at one stage: {names}?",
+    "stage_for":
+        "{name} for {time}",
+    "stage_end_wild":
+        "they may leave for the wild",
+    "stage_name_short":
+        "What would you call that stage, in a word or two?",
+    "stage_name_taken":
+        "They already have a stage called {name}. What else could you call "
+        "it?",
+    "stage_name_a_word":
+        "{name} already means something when you're choosing animals. What "
+        "else could you call it?",
+    "stage_end_stay":
+        "they stay like that",
+    "word_then":
+        ", then ",
+    "stages_no_babies":
+        "None of those can have babies, so there won't ever be any.",
+    "stage_babies":
+        " (when they can have babies)",
+    "stage_end_same":
+        "round to {name} again",
+    "stage_end_new":
+        "somebody new, starting as {name}",
+    "stage_ask_name":
+        "What would you like to call it?",
+    "stage_ask_where":
+        "Which one does it come after? There's {names}. Or say it's first.",
+    "stage_ask_same":
+        "When it goes round again, is it the same one, or is it somebody "
+        "new?",
+    "need_ask_time_plain":
+        "How long, would you say? Like 6 hours, or 2 days.",
+    "stage_next_is":
+        "{next} comes after {name}. You can add another one after {name}, "
+        "or take {next} away.",
+    "stage_which_part":
+        "For {name}, would you like to change what it's called, how long it"
+        " lasts, whether they have babies then, whether they need their "
+        "mother, or what comes next? Or take it away?",
+    "word_to":
+        " to ",
+    "stage_moved":
+        "{names} went from {path}.",
+    "away_stages":
+        "While you were away: {what}",
+    "stage_after":
+        "{name}, after {was}",
+    "stage_anew":
+        "Somebody new, where a life came to its end: {names}.",
+    "edit_stages_ask":
+        "{whose}. Their life goes: {life}. Which stage would you like to "
+        "change? Or you can add a new one, or take one away.",
+    "stages_now":
+        "So their life goes: {life}.",
+    "edit_need_only":
+        "Only in the {stage} stage.",
+    "stage_ask_time":
+        "How long does the {name} stage last? Like 2 hours, or 3 days. Or "
+        "say it's for the rest of their life.",
+    "stage_ask_babies":
+        "Can they have babies in the {name} stage? Yes or no.",
+    "stage_ask_mother":
+        "Do they still need their mother in the {name} stage? Yes, no, or "
+        "for how long.",
+    "stage_ask_next":
+        "What comes after the {name} stage? Tell me what the next stage is "
+        "called. Or say one they've already been, to go round again. Or say"
+        " they stay like that, or that they leave for the wild.",
+    "stage_removed":
+        "I took away {old}. Anybody in that stage is in the {new} stage "
+        "now. ",
+    "stage_needs_gone":
+        " Only that stage needed {needs}, so that's gone too.",
+    "stage_ask_back":
+        "Back to which one? There's {names}.",
     "save_opened_a_copy":
         "I couldn't read your park when I opened it, so I've opened the newest "
         "good copy, from {when}. Anything after that is missing. I kept the "
@@ -1184,15 +1245,10 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_ask_meter_draw":
         "How much of a room's care do they use up? 1 is an ordinary appetite, "
         "0.5 is half as much, 3 is three times as much. (Or 'you pick'.)",
-    "make_species_ask_breeding_age":
-        "How old before they're grown up enough for babies? A length of time, "
-        "like '2 hours' or '3 days'. (Or 'you pick'.)",
-    "make_species_ask_elder_age":
-        "And how old before they're an elder, taking things gently? Like "
-        "'5 days'. (Or 'you pick'.)",
-    "make_species_ask_mother_dependency":
-        "How long do babies stay close to their mother? Like '2 hours'. "
-        "(Or 'you pick'.)",
+    "make_species_ask_stages":
+        "Now the stages of their life, one at a time. What are they called when "
+        "they've just been born? Like baby, or egg, or caterpillar. (Or 'you "
+        "pick', and they'll be a baby, then an adult, then an elder.)",
     "make_species_ask_gestation":
         "How long are they expecting, before a litter arrives? Like "
         "'30 minutes'. (Or 'you pick'.)",
@@ -1902,6 +1958,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  edit {animal}: change an animal you already have. You only touch the part you name.\n"
         "  edit {animal} colours: straight to one part. Then say add amber, remove grey, or change grey to silver.\n"
         "  edit {animal} what they need: hear its needs, and pick one to change.\n"
+        "  edit {animal} stages: the stages of its life. Add as many as you like, rename them, or take one away.\n"
         "  edit room type indoor: change a kind of room.\n"
         "  unfinished: the ones somebody started and hasn't finished.\n"
         "  carry on: go on with one. If there are a few, say which, like carry on with owl.\n"
@@ -2715,8 +2772,7 @@ _ANNOUNCEMENT_DOCS = {
         "{age} = human-readable duration (e.g. '1 day 2 hours')",
     "status_still_young":
         "{remaining} = time until this one can pair/breed (e.g. '3 hours')",
-    "status_elder_retired": "(no placeholders)",
-    "status_elder": "(no placeholders)",
+    "status_elder_retired": "{stage}",
     "status_beloved": "(no placeholders)",
     "rooms_overview_none": "(no placeholders)",
     "species_profile_footer": "{name} = the animal's name, singular",
@@ -2761,6 +2817,39 @@ _ANNOUNCEMENT_DOCS = {
     "adopt_none": "(no placeholders)",
     "group_name_unknown": "{who}",
     "joined_unknown": "{part}",
+    "need_ask_stage": "{names}",
+    "stage_for": "{name}; {time}",
+    "stage_end_wild": "(no placeholders)",
+    "stage_name_short": "(no placeholders)",
+    "stage_name_taken": "{name}",
+    "stage_name_a_word": "{name}",
+    "stage_end_stay": "(no placeholders)",
+    "word_then": "(no placeholders)",
+    "stages_no_babies": "(no placeholders)",
+    "stage_babies": "(no placeholders)",
+    "stage_end_same": "{name}",
+    "stage_end_new": "{name}",
+    "stage_ask_name": "(no placeholders)",
+    "stage_ask_where": "{names}",
+    "stage_ask_same": "(no placeholders)",
+    "need_ask_time_plain": "(no placeholders)",
+    "stage_next_is": "{next}; {name}",
+    "stage_which_part": "{name}",
+    "word_to": "(no placeholders)",
+    "stage_moved": "{names}; {path}",
+    "away_stages": "{what}",
+    "stage_after": "{name}; {was}",
+    "stage_anew": "{names}",
+    "edit_stages_ask": "{whose}; {life}",
+    "stages_now": "{life}",
+    "edit_need_only": "{stage}",
+    "stage_ask_time": "{name}",
+    "stage_ask_babies": "{name}",
+    "stage_ask_mother": "{name}",
+    "stage_ask_next": "{name}",
+    "stage_removed": "{old}; {new}",
+    "stage_needs_gone": "{needs}",
+    "stage_ask_back": "{names}",
     "save_opened_a_copy":
         "{when} = when the copy it opened was made; {kept} = the name of the "
         "kept file",
@@ -3301,14 +3390,6 @@ _ANNOUNCEMENT_DOCS = {
     "creature_renamed_saved": "{old_name}, {new_name}, {sex_word}, {species_word}",
     "creature_to_village": "{name}, {village_name}",
     "creature_came_home": "{name}, {room_name}",
-    "creature_became_elder_one": "{name}",
-    "creature_became_elder_many": "{names}",
-    "creature_retired_one": "{name}",
-    "creature_retired_many": "{names}",
-    "creature_became_elder_offline_one": "{name}",
-    "creature_became_elder_offline_many": "{names}",
-    "creature_retired_offline_one": "{name}",
-    "creature_retired_offline_many": "{names}",
     "creature_settled_one": "{name}",
     "creature_settled_many": "{names}",
     "creature_settled_offline_one": "{name}",

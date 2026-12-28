@@ -349,8 +349,8 @@ def _care_verb_word(mode):
     return {"meters": "refill", "affection": "pet"}.get(mode, "care")
 
 
-def _needs_met_by(species_id, word, key=""):
-    """The needs of this species that `word` looks after: every one whose file
+def _needs_met_by(cat, word, key=""):
+    """The needs of this one that `word` looks after: every one whose file
     says that word, not just the first the park found.
 
     22 Dec 2026: an ai's petting and its Conversation both say 'chat with', so
@@ -359,7 +359,7 @@ def _needs_met_by(species_id, word, key=""):
     Being allowed close and a star's Being watched, which could never be
     learned."""
     word = (word or "").strip().lower()
-    return [n for n in tff_engine.species_needs(species_id)
+    return [n for n in tff_engine.needs_of(cat)
             if (n.get("verb_present") or "").strip().lower() == word
             or (not word and n.get("key") == key)]
 
@@ -435,7 +435,7 @@ def tend_need(save_path, key, target_phrase="", who="", word=""):
     tail = _strip_lead((target_phrase or "").strip().lower(),
                        ("the", "a", "an", "some", "my", "all")).strip()
     here = [c for c in loc.get("creatures", [])
-            if _needs_met_by(c.get("species", "cat"), word, key)]
+            if _needs_met_by(c, word, key)]
     if tail:
         here = _need_group(state, loc, here, tail, key)
     # An animal's own word for a fuss is a fuss for anybody: 'sit by' was
@@ -447,7 +447,7 @@ def tend_need(save_path, key, target_phrase="", who="", word=""):
     # whatever it was taught to.
     if key == tff_engine.AFFECTION_NEED:
         for c in here:
-            for n in _needs_met_by(c.get("species", "cat"), word, key):
+            for n in _needs_met_by(c, word, key):
                 if n["key"] != key:
                     tff_engine.tend_creature_need(c, n["key"])
         _save(state)
@@ -462,10 +462,10 @@ def tend_need(save_path, key, target_phrase="", who="", word=""):
         return _say("need_nobody",
                     "No one in {room} needs that doing.",
                     room=loc.get("name", "here"))
-    met = _needs_met_by(here[0].get("species", "cat"), word, key)
+    met = _needs_met_by(here[0], word, key)
     need = next((n for n in met if n.get("verb_past")), met[0])
     for c in here:
-        for n in _needs_met_by(c.get("species", "cat"), word, key):
+        for n in _needs_met_by(c, word, key):
             tff_engine.tend_creature_need(c, n["key"])
     _save(state)
     # The park says it back in the file's own past-tense word -- the other half
@@ -493,7 +493,7 @@ def train(save_path, phrase="", who=""):
     loc = _here_room(state, who)
     lessons, who_for = {}, _strip_lead((phrase or "").strip().lower(), ("the",))
     for c in (loc or {}).get("creatures", []):
-        for n in tff_engine.species_needs(c.get("species", "cat")):
+        for n in tff_engine.needs_of(c):
             if not n.get("decay_seconds"):
                 lessons.setdefault((n["key"], n["verb_present"].lower()), (
                     _need_called(n).lower(), set()))[1].add(c.get("species", "cat"))
@@ -1064,7 +1064,7 @@ def care(save_path, room, mode="both", who=""):
         # would be a chore with no bulk way to do it, which is how you get a
         # room you stop visiting.
         tff_engine.raise_bond(c, who, tff_engine.BOND_PER_CARE)
-        for _n in tff_engine.species_needs(c.get("species", "cat")):
+        for _n in tff_engine.needs_of(c):
             if _n.get("decay_seconds"):      # training is taught, not tended
                 tff_engine.tend_creature_need(c, _n["key"],
                                               amount=_MASS_CARE_AFFECTION)
@@ -1166,8 +1166,7 @@ def needs_report(save_path, phrase="", who=""):
                         need=_need_called(n),
                         state=tff_engine.need_state_word(
                             n, tff_engine.creature_need_value(cat, n)))
-                   for n in tff_engine.species_needs(
-                       cat.get("species", "cat"))])
+                   for n in tff_engine.needs_of(cat)])
         if sid:
             needs = tff_engine.species_needs(sid)
             if not needs:
@@ -1203,10 +1202,10 @@ def needs_report(save_path, phrase="", who=""):
     wanted = {}             # what to type -> {how they are -> who}
     by_species = {}
     for cat in here.get("creatures", []) or []:
-        sid = cat.get("species", "cat")
-        if sid not in by_species:
-            by_species[sid] = tff_engine.species_needs(sid)
-        for need in by_species[sid]:
+        kind = cat.get("species", "cat"), tff_engine.stage_of(cat)["key"]
+        if kind not in by_species:
+            by_species[kind] = tff_engine.needs_of(cat)
+        for need in by_species[kind]:
             at = tff_engine.creature_need_value(cat, need)
             if tff_engine.need_level_key(need, at) in low_bands:
                 wanted.setdefault(_need_word(need, declared), {}).setdefault(

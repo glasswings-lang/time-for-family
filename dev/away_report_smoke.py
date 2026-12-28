@@ -135,7 +135,7 @@ def main():
     print("\na broken report must never cost you your turn")
     save2 = build_park(days_away=3)
     raw = json.loads(pathlib.Path(save2).read_text(encoding="utf-8"))
-    raw["_offline_life_stages"] = "not a list at all"
+    raw["_offline_stages"] = "not a list at all"
     pathlib.Path(save2).write_text(json.dumps(raw), encoding="utf-8")
     r = t.command(save2, "look")
     check("Rooms (" in r,

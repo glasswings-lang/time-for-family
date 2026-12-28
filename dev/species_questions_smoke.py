@@ -81,19 +81,21 @@ ANSWERS = [
     ("names", "Ember, Vesper for girls; Rook, Tamsin for boys"),
     ("name_style", "blended names"),
     ("sex_words", "vixen, tod"),
+    ("growth_pace", "slow"),
+    ("stages", "cub"), ("stages", "3 hours"), ("stages", "no"),
+    ("stages", "90 minutes"), ("stages", "lamplighter"), ("stages", "6 days"),
+    ("stages", "yes"), ("stages", "no"), ("stages", "they leave for the wild"),
     ("room_type", "glade"),
     ("care_action", "greet"),
     # One draining need and one training one, so the run-through proves both
     # shapes reach disk -- 'never' is the whole of training and is the half a
     # scripted answer would otherwise never exercise.
     ("needs", "grooming"), ("needs", "I brush them"), ("needs", "12 hours"),
+    ("needs", "all of them"),
     ("needs", "sitting"), ("needs", "practise"), ("needs", "they learn it"),
+    ("needs", "just the cubs"),
     ("needs", "that's all"),
     ("meter_draw", "0.5"),
-    ("growth_pace", "slow"),
-    ("breeding_age", "3 hours"),
-    ("elder_age", "6 days"),
-    ("mother_dependency", "90 minutes"),
     ("litter", "1 to 3"),
     ("babies_word", "a shimmer"),
     ("gestation", "40 minutes"),
@@ -113,9 +115,6 @@ EXPECTED = {
     "name_generation": "markov",
     "sex_label_female": "vixen", "sex_label_male": "tod",
     "meter_draw": 0.5,
-    "breeding_age_seconds": 3 * 3600,
-    "elder_age_seconds": 6 * 86400,
-    "mother_dependency_seconds": 90 * 60,
     "gestation_seconds": 40 * 60,
     "breed_cooldown_seconds": 5 * 3600,
     "twin_chance": 0.12,
@@ -164,6 +163,12 @@ def main():
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
         wrong = {k: (spec.get(k), v) for k, v in EXPECTED.items()
                  if spec.get(k) != v}
+        check([(s["name"], s["seconds"], s["babies"], s.get("mother"))
+               for s in spec["stages"]]
+              == [("cub", 3 * 3600, False, 90 * 60),
+                  ("lamplighter", 6 * 86400, True, False)]
+              and spec["stages"][-1]["then"] == "wild",
+              "the stages of their life did: %r" % spec["stages"])
         check(not wrong,
               f"all {len(EXPECTED)} answers landed"
               + ("" if not wrong else f" -- wrong: {wrong}"))
@@ -183,6 +188,9 @@ def main():
               and got.get("sitting", {}).get("decay_seconds") == 0,
               "the draining one kept its 12 hours and the taught one is "
               "'never' -- the half a one-shape answer would never exercise")
+        check(not got["grooming"].get("stage")
+              and got["sitting"].get("stage") == "cub",
+              "one is for all of them, and one only for the cubs")
         check(got.get("grooming", {}).get("verb_past") == "brushed",
               "and the park can say the action word back, worked out for you")
         blanks = needs_path.read_text(encoding="utf-8")
@@ -205,7 +213,7 @@ def main():
     bad = t.command(save, "loads and loads")       # meter_draw wants a number
     check("number" in bad.lower(), "an unreadable number is explained")
     good = t.command(save, "2")
-    check("grow up" in good.lower(),
+    check("how many babies" in good.lower(),
           "...and a good answer then moves on to the next question")
 
     print("\n-- 4. 'back' goes back one, and doesn't drop the critter --")

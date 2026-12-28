@@ -115,11 +115,6 @@ SURFACED = {
     "tff_play_core.py:_DEFAULT_SEX_WORDS": "park_words/describing.txt (sex)",
     "tff_play_core.py:_DEFAULT_STAGE_WORDS": "park_words/describing.txt (stage)",
     "tff_play_core.py:_DEFAULT_MOOD_WORDS": "park_words/describing.txt (mood)",
-    # The OTHER half of describing.txt, added 2026-08-10: not what you may
-    # type but what the park SAYS. The file only ran one way before --
-    # teach it 'wee = baby' and every reply still said "baby".
-    "tff_play_core.py:_LABEL_LINE_KEYS":
-        "park_words/describing.txt (call a ... = your word)",
     # The relation SET, and the line keys it generates. Every word in here is
     # renameable in describing.txt today -- the kin rows of _LABEL_LINE_KEYS
     # are now derived from this table rather than hand-written beside it, so
@@ -268,6 +263,12 @@ INTERNAL = {
     "tff_play_who.py:_NOBODY_BY_NAME": "pronouns, so they're never part of a name",
     "tff_play_care.py:everybody|her|here": "said about whoever is in the room",
     "tff_vocab.py:NEED_PART_WORDS": "said in full in the question it asks",
+    "tff_vocab.py:STAGE_PART_WORDS": "said in full in the question it asks",
+    "tff_vocab.py:STAGE_ANSWER_WORDS": "said in full in the question it asks",
+    "tff_vocab.py:STAGE_BACK_WORDS": "said in full in the question it asks",
+    "tff_play_authoring.py:_LASTS_FIELDS": "spec field names, not words",
+    "tff_stages.py:OLD_WAY": "spec field names, not words",
+    "tff_stages.py:WORKED_OUT": "spec field names, not words",
     "tff_vocab.py:YOUNG_WORDS": "an animal's own word for its young; babies is surfaced",
     # Changing one thing in a list while editing: the doing words, and which
     # lists are sentences.
@@ -321,7 +322,6 @@ INTERNAL = {
     "tff_play_authoring.py:_ANSWER_MAY_BE_A_VERB": "walkthrough field keys, not words",
     # Derived from a surfaced list, or a schema for one.
     "tff_play_core.py:_VALID_VIEW_TARGETS": "derived from the surfaced view vocabulary",
-    "tff_play_core.py:_DESCRIBING_KIND": "the allowed right-hand values of describing.txt",
     "tff_vocab.py:TWO_OBJECT_VERBS": "canonical group ids -- a grammar rule, not words",
     # These three moved tff_play.py -> tff_play_going.py 2026-08-31 with the
     # going bucket. Reasons unchanged; only the file did.
@@ -373,7 +373,6 @@ INTERNAL = {
                                          "save fields, read through so nothing "
                                          "is said twice",
     # Internal identifiers and storage formats, never typed or printed.
-    "tff_play_core.py:_SEX_CANON": "male/female -> the stored 'M'/'F'",
     "tff_play_where.py:_PLACE_KINDS": "internal place ids; the words live in places.txt",
     "tff_play_authoring.py:_SPECIES_QUESTIONS": "field key + announcement key; wording in announcements.txt",
     "tff_play_authoring.py:_ROOM_QUESTIONS": "field key + announcement key; wording in announcements.txt",
@@ -415,14 +414,10 @@ INTERNAL = {
     # _top_up_session_file, its only two users.
     "tff_play_core.py:_SESSION_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_VERB_NOTES_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_ON_WORDS_CACHE": "mtime/data cache dict",
-    "tff_vocab.py:_BESIDE_WORDS_CACHE": "mtime/data cache dict",
     "tff_vocab.py:_PLACEHOLDER_CACHE": "mtime/data cache dict",
     # Save-file field names, never spoken and never typed. Which kinds of
     # pending state count as "the game asked you something".
     "tff_play_where.py:_QUESTION_FIELDS": "save-state field names, not words",
-    "tff_play.py:_LIFE_STAGE_KEYS": "spec field names, not words",
-    "tff_play.py:_LIFE_STAGE_LABELS": "how each stage reads inside one sentence -- the words you EDIT with are in critter_fields.txt",
     # The bracket PAIRS are a rule, not a word: which characters count as
     # "this is a fill-in", not what the fill-in is called. The words inside
     # them are surfaced (park_words/placeholders.txt) and translatable.

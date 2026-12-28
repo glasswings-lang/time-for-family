@@ -48,16 +48,18 @@ check(" and " in lines[0] and ", and D and" not in lines[0],
       "...without a doubled 'and' where the cap meets the join")
 
 print("\nLife stages:")
-lines = S._life_feed_lines([], ([("Vega", "star")], [], []))
-check(len(lines) == 1 and "Vega" in lines[0], "one new elder is named")
+lines = S._life_feed_lines([], [("Vega", ["adult", "elder"], "")])
+check(len(lines) == 1 and "Vega" in lines[0] and "elder" in lines[0],
+      "one new elder is named")
 lines = S._life_feed_lines(
-    [], ([("A", "c")], [("B", "c")], [("C", "c"), ("D", "c")]))
+    [], [("A", ["egg", "wing"], ""), ("B", ["egg", "wing"], ""),
+         ("E", ["adult", "elder"], "")], None, [("C", "c"), ("D", "c")])
 check(len(lines) == 3,
-      "elder, retired and settled are three separate lines, one each")
+      "each way through, and settling, are separate lines, one each")
 
 print("\nNothing to say means nothing said:")
 check(S._life_feed_lines([], None) == [], "a quiet beat produces no lines")
-check(S._life_feed_lines([], ([], [], [])) == [], "...and neither do empty groups")
+check(S._life_feed_lines([], [], [], []) == [], "...and neither do empty groups")
 check(S._life_feed_lines(None, "garbage") == [],
       "bad input is silent, never a crash -- a beat must not stop the clock")
 

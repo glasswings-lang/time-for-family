@@ -144,10 +144,7 @@ def _load_direction_words():
     Read fresh each call, so an edit lands on the very next command."""
     path = _vocab_directions_path()
     _seed_file(path, _DIRECTIONS_TEMPLATE)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return set(_DEFAULT_DIRECTION_WORDS)
+    raw = tff_vocab.word_text(path)
     out = {w for w in (l.strip().lower() for l in raw.splitlines())
            if w and not w.startswith("#")}
     return out or set(_DEFAULT_DIRECTION_WORDS)
@@ -180,15 +177,7 @@ def _load_area_phrasings():
     path = _vocab_area_phrasings_path()
     _seed_file(path, _AREA_PHRASINGS_TEMPLATE)
     buckets = {"joiner": [], "here": [], "filler": [], "making": []}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        raw = _AREA_PHRASINGS_TEMPLATE
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        phrase, kind = line.split("=", 1)
+    for phrase, kind in tff_vocab.word_pairs(path):
         phrase, kind = phrase.strip().lower(), kind.strip().lower()
         if phrase and kind in buckets:
             buckets[kind].append(phrase)
@@ -239,15 +228,7 @@ def _load_room_areas():
     path = _vocab_areas_path()
     _seed_file(path, _AREAS_TEMPLATE)
     out = []
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        room_ref, area = line.split("=", 1)
+    for room_ref, area in tff_vocab.word_pairs(path):
         room_ref, area = room_ref.strip(), area.strip()
         if room_ref and area:
             out.append((room_ref, area))

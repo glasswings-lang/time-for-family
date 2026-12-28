@@ -68,7 +68,7 @@ check("put the moth aside" in said and "carry on with moth" in said,
       "'look' leaves the questions and says the moth is kept", said)
 tff_play_turn.forget_kept()
 said = say("Ada", "unfinished")
-check("moth (an animal): 4 of 26 questions answered, by Moss" in said,
+check("moth (an animal): 4 of 24 questions answered, by Moss" in said,
       "it's on the list, for anyone, after the park is opened again", said)
 said = say("Ada", "carry on with moth")
 check("names they might have" in said and "letter-brown" in said

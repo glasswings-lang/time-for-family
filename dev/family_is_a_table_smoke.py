@@ -18,7 +18,7 @@ the old code on purpose.
 **A new relation is ONE ROW.** The real proof, and the one that fails on the
 old code: append a row to FAMILY_TIERS and a creature must resolve to it, get
 its two label slots wired up, and PRINT as something sensible -- without
-touching `_relation_tier`, `_LABEL_LINE_KEYS`, `_DEFAULT_LABELS` or the
+touching `_relation_tier`, `_DEFAULT_LABELS` or the
 describing.txt seed. If any of those still needed a hand, the table is
 decoration.
 
@@ -148,17 +148,6 @@ def main():
               "right creature, not for everyone",
               tff_play._relation_tier(kid2, gran))
 
-        _lk = C.label_line_keys()
-        check(_lk.get("call a grandparent") == ("kin", "grandparent")
-              and _lk.get("call two or more grandparents")
-              == ("kin_many", "grandparent")
-              and _lk.get("call a partner") == ("kin", "partner"),
-              "both its describing.txt line keys wired themselves up, singular "
-              "and plural, with nothing hand-written -- and the shipped rows "
-              "are still there beside it, so this is not a map that got "
-              "replaced wholesale",
-              _lk.get("call a grandparent"))
-
         labels = C.describing_labels()
         check(labels.get(("kin", "grandparent")) == "grandparent"
               and labels.get(("kin_many", "grandparent")) == "grandparents"
@@ -176,10 +165,10 @@ def main():
     finally:
         C.FAMILY_TIERS = original
 
-    check(C.family_tier_keys() == ("partner", "friend", "parent", "child",
+    check(tuple(r[0] for r in C.family_tiers()) == ("partner", "friend", "parent", "child",
                                    "sibling", "close to"),
           "and the table is back to the shipped six afterwards (control)",
-          C.family_tier_keys())
+          tuple(r[0] for r in C.family_tiers()))
 
     print("\nit stays a field compare, however big the room")
     # Count reads. Resolving a relation must touch ONLY the two creatures

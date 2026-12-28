@@ -40,7 +40,6 @@ from tff_engine import (
     seed_room_pair, find_room_for_pair,
     has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
     process_expecting,
-    move_creature_to_room, move_creature_to_village,
     refill_meter, pet_cat, pet_village_cat, pet_den_cat,
     room_type_compatible_species,
     get_room_recipe, recipe_shortfall, format_recipe, format_shortfall,
@@ -81,7 +80,7 @@ __all__ = [
     "_DEFAULT_SPELLING_FIXES", "_DEFAULT_STAGE_WORDS",
     "_DEFAULT_TIDY_SYNONYM_FORMS", "_DEFAULT_VIEW_WORDS",
     "_DEFAULT_WALKTHROUGH_BREAKOUT", "_DESCRIBING_CACHE",
-    "_DESCRIBING_KIND", "_DIRECTIONS_TEMPLATE", "_DidYouMean",
+    "_DIRECTIONS_TEMPLATE", "_DidYouMean",
     "_RELATIONS_TEMPLATE",
     "relation_words", "relation_label", "relations_known",
     "_EVERYONE_TEMPLATE", "_EVERYWHERE_TEMPLATE", "_GROUPING_TEMPLATE",
@@ -92,7 +91,7 @@ __all__ = [
     "_paging_footer_words",
     "_POLITENESS_TEMPLATE", "_questions_template",
     "DEFAULT_CATALOG_QUESTIONS", "_ROLL_CALL_MAX",
-    "_ROOMS_TEMPLATE", "_ROOM_QUALIFIERS", "_SEX_CANON", "_TOPPED_UP",
+    "_ROOMS_TEMPLATE", "_ROOM_QUALIFIERS", "_TOPPED_UP",
     "_VOCAB_DIRNAME", "_VOCAB_DIR_OVERRIDE", "_actions_builtin_reference",
     "_aliases_path", "_append_learned_line", "_bondw", "_cap",
     "_cap_and_tally", "_session_key",
@@ -122,9 +121,9 @@ __all__ = [
     # __all__ the star-import brings across nothing and _relation_tier
     # raises NameError -- the failure that hit 39 of 57 smokes when this
     # module was first split out.
-    "FAMILY_TIERS", "relation_tier", "family_tier_keys",
+    "FAMILY_TIERS", "relation_tier",
     "FAMILY_HANDLES", "handle_ids", "family_tiers",
-    "label_line_keys", "meter_level_labels", "_meter_level_key",
+    "meter_level_labels", "_meter_level_key",
     "begin_turn_messages", "turn_said_any", "keys_saying",
     "_load_amount_words", "_load_paying_words",
     "_relation_tier", "_disabled_verbs", "_view_lead_noise",
@@ -135,10 +134,10 @@ __all__ = [
     "_load_answer_words", "_affirm_words", "_deny_words", "_picking_words",
     "_load_living_frame", "_load_living_words", "_living_token_set",
     "_has_living_trigger", "_living_lead_words",
-    "_session_words", "_top_up_session_file",
+    "_session_words",
     "_seed_creatures", "_seed_file", "_session_template", "_sexw",
     "_species_id_only", "_species_word", "_species_word_plural",
-    "_spellings_template", "_stage_word", "_stagew", "_strip_lead",
+    "_spellings_template", "_stage_word", "_stage_names", "_stagew", "_strip_lead",
     "_strip_room_qualifier", "_synonyms_for", "_unteachable",
     "_views_template", "_village_name", "_vocab_actions_path",
     "_vocab_area_phrasings_path", "_vocab_areas_path", "_vocab_create_path",
@@ -215,14 +214,19 @@ def _species_word_plural(species_id):
     return (plural or (_species_word(species_id) + "s")).lower()
 
 def _stage_word(cat):
-    """What this creature's life stage is CALLED -- yours, via describing.txt.
-    Which stage they are in is a rule; the word for it is not."""
-    labels = describing_labels()
-    if not is_mature(cat):
-        return labels[("stage", "baby")]
-    if is_elder(cat):
-        return labels[("stage", "elder")]
-    return labels[("stage", "adult")]
+    """What the stage this creature is in is called, by its own animal's list."""
+    return tff_engine.stage_of(cat)["name"]
+
+def _stage_names():
+    """{what you might type: the stage's name} for every stage any animal has:
+    'caterpillar', 'caterpillars'. A name of two words is typed as two and read
+    as one ('big-one'); a kind of animal's own name always means the animal."""
+    kinds = {w for sid in SPECIES_DATA
+             for w in (_species_word(sid), _species_word_plural(sid))}
+    names = {s["name"].lower() for d in SPECIES_DATA.values()
+             for s in tff_engine.tff_stages.stages_of(d["spec"])}
+    return {w.replace(" ", "-"): name for name in names for w in (
+        name, tff_engine.pluralize(name, 2)) if w not in kinds}
 
 def _mood_word_for(a, company=False):
     """The mood tier for a raw affection value. Shared so the pet reply can
@@ -417,10 +421,7 @@ def _load_room_qualifiers():
     import tff_vocab
     words = set(_ROOM_QUALIFIERS)
     off = tff_vocab.off_words(_vocab_dir())
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        raw = ""
+    raw = tff_vocab.word_text(path)
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -1299,15 +1300,7 @@ def _load_room_aliases():
     path = _vocab_rooms_path()
     _seed_file(path, _ROOMS_TEMPLATE)
     out = {}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        nick, target = line.split("=", 1)
+    for nick, target in tff_vocab.word_pairs(path):
         # Store article-stripped ('the cottage' -> 'cottage') so it matches
         # whether or not a command already peeled a leading 'the'.
         nick = _strip_lead(nick.strip().lower(), ("the", "a", "an")).strip()
@@ -1493,12 +1486,7 @@ def _vocab_grouping_path():
 
 # What a describing word is allowed to mean, and which bucket it lands in.
 # The right-hand side of a describing.txt line must be one of these.
-_DESCRIBING_KIND = {
-    "baby": "stage", "adult": "stage", "elder": "stage",
-    "male": "sex", "female": "sex",
-    "lonely": "mood", "content": "mood", "happy": "mood", "beloved": "mood",
-    "paired": "bond", "single": "bond",
-}
+
 
 # The OTHER half of describing.txt: not what you may type, but what the park
 # says back. Until 2026-08-10 this file only ran one way. You could teach the
@@ -1596,11 +1584,6 @@ Grandparents and cousins need no code: births stamp `grandparent_pair_ids`, so
 """
 
 
-def family_tier_keys():
-    """Just the keys, in order."""
-    return tuple(row[0] for row in family_tiers())
-
-
 def family_tiers():
     """The relation table: FAMILY_TIERS, as shipped."""
     # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd
@@ -1632,67 +1615,7 @@ def relation_tier(cat, other, friend_ids=None):
     return rows[-1][0] if rows else "close to"
 
 
-_LABEL_LINE_KEYS = {
-    "call a baby": ("stage", "baby"),
-    "call an adult": ("stage", "adult"),
-    "call an elder": ("stage", "elder"),
-    "call a lonely one": ("mood", "lonely"),
-    "call a content one": ("mood", "content"),
-    "call a happy one": ("mood", "happy"),
-    "call a beloved one": ("mood", "beloved"),
-    # Who someone is to someone else, and which sex they are. Same story:
-    # describing.txt took your words for these going in and answered in its
-    # own coming out.
-    # The kin lines are GENERATED from FAMILY_TIERS below --
-    # see the update() after this dict.
-    "call a male": ("sex", "male"),
-    "call a female": ("sex", "female"),
-    # And the same six for MORE than one of them. The 'Here with them:' line
-    # needs a plural, and until now it carried its own copy of all six words
-    # in code -- so renaming a partner in this file moved what one creature
-    # was CALLED and left the line listing them saying 'partner' anyway.
-    # The words a GROUP is called by when the park says a group back to you:
-    # 'all the lonely adult cats', 'all the bonded ones'. The singulars above
-    # were already yours; these were the plural and the catch-all nouns, in
-    # code, in the phrase echoed back on nearly every bulk command.
-    "call two or more males": ("sex_many", "male"),
-    "call two or more females": ("sex_many", "female"),
-    "call a paired one": ("bond", "paired"),
-    "call an unpaired one": ("bond", "single"),
-    "call a bunch of them": ("group", "ones"),
-    "call any creature at all": ("group", "creatures"),
-}
-
-
-def label_line_keys():
-    """{the describing.txt line: the slot it fills}, kin rows included.
-
-    Derived ON EVERY CALL rather than stamped into `_LABEL_LINE_KEYS` at
-    import. The kin half comes from FAMILY_TIERS, and generating it once at
-    import would mean a change to that table needed a RESTART to be seen --
-    which is the wrong shape for this project twice over. Every other word file
-    here is mtime-cached and takes effect next turn, and FAMILY_TIERS is headed
-    for a file of its own; wiring it up at import would quietly make that
-    impossible later, in a way whose only symptom is an edit that does nothing.
-
-    Caught by dev/family_is_a_table_smoke.py, which swaps the table and asks
-    for the line keys without restarting anything.
-    """
-    keys = dict(_LABEL_LINE_KEYS)
-    for row in family_tiers():
-        # A row is (key, this-one handle, the-other handle, one, more-than-one)
-        # -- unpacked by name rather than indexed, because indexing is what
-        # went wrong when the handles were added and the two line keys shifted
-        # along by one. The symptom was 'call a grandparent' filling the PLURAL
-        # slot, which reads like a wiring bug and is really an off-by-one.
-        _key, _mine, _theirs, _one, _many = row
-        keys[_one] = ("kin", _key)
-        keys[_many] = ("kin_many", _key)
-    return keys
-
 _DEFAULT_LABELS = {
-    ("stage", "baby"): "baby", ("stage", "adult"): "adult",
-    ("stage", "elder"): "elder",
     ("mood", "lonely"): "lonely", ("mood", "content"): "content",
     ("mood", "happy"): "happy", ("mood", "beloved"): "beloved",
     ("kin", "partner"): "partner", ("kin", "friend"): "friend",
@@ -1728,7 +1651,7 @@ def describing_labels():
     return _LABELS
 
 # The game stores sex as M/F internally; the file speaks plain words.
-_SEX_CANON = {"male": "M", "female": "F"}
+
 
 # The structural words of the 'let mice live in the barn' sentence: what it may
 # BEGIN with, and the word in the MIDDLE that separates the animal from the
@@ -1802,16 +1725,8 @@ _DESCRIBING_CACHE = {"mtime": None, "data": None}
 def _read_word_map(path):
     """Read a 'word = meaning' file into a list of (word, meaning) pairs, or
     None when it can't be read. Blank lines and #-comments skipped."""
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return None
     out = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        w, v = line.split("=", 1)
+    for w, v in tff_vocab.word_pairs(path):
         w, v = w.strip().lower(), v.strip().lower()
         if w and v:
             out.append((w, v))
@@ -2094,16 +2009,8 @@ def _load_vocab_actions():
     path = _vocab_actions_path()
     _seed_file(path, _ACTIONS_TEMPLATE)
     out = {"verbs": {}, "species": {}}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
     own = tff_engine.data_declared_verbs()  # once: 'tidy names' asks this a lot
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, meaning = line.split("=", 1)
+    for word, meaning in tff_vocab.word_pairs(path):
         word = word.strip().lower()
         if not word:
             continue
@@ -2149,10 +2056,7 @@ def _load_vocab_creatures():
         sid = _species_id_only(f.stem)
         if not sid:
             continue
-        try:
-            raw = tff_vocab.word_text(f)
-        except OSError:
-            continue
+        raw = tff_vocab.word_text(f)
         for line in raw.splitlines():
             line = line.strip().lower()
             if line and not line.startswith("#"):
@@ -2180,10 +2084,7 @@ def _load_everyone_words():
     the file can't be read, so the feature never silently dies."""
     path = _vocab_everyone_path()
     _seed_file(path, _EVERYONE_TEMPLATE)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return set(_DEFAULT_EVERYONE_WORDS)
+    raw = tff_vocab.word_text(path)
     out = set()
     for line in raw.splitlines():
         line = line.strip().lower()
@@ -2899,15 +2800,7 @@ def _load_paging_words():
     path = _vocab_paging_path()
     _seed_file(path, _PAGING_TEMPLATE)
     out = dict(_DEFAULT_PAGING_WORDS)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, tgt = line.split("=", 1)
+    for word, tgt in tff_vocab.word_pairs(path):
         word, tgt = word.strip().lower(), tgt.strip().lower()
         if word and tgt in ("next", "previous", "all"):
             out[word] = tgt
@@ -3278,10 +3171,7 @@ def _load_everywhere_words():
     on the very next command."""
     path = _vocab_everywhere_path()
     _seed_file(path, _EVERYWHERE_TEMPLATE)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return set(_DEFAULT_EVERYWHERE_WORDS)
+    raw = tff_vocab.word_text(path)
     out = {w for w in (l.strip().lower() for l in raw.splitlines())
            if w and not w.startswith("#")}
     return out or set(_DEFAULT_EVERYWHERE_WORDS)
@@ -3296,17 +3186,9 @@ def _load_view_words():
     path = _vocab_views_path()
     _seed_file(path, _views_template())
     out = {}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return dict(_DEFAULT_VIEW_WORDS)
     off = tff_vocab.off_words(_vocab_dir())
     removed = set()
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
+    for word, target in tff_vocab.word_pairs(path):
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         target = target.strip().lower()
         if not word:
@@ -3361,16 +3243,9 @@ def _load_amount_words():
     """
     path = _vocab_amounts_path()
     _seed_file(path, _AMOUNTS_TEMPLATE)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        raw = _AMOUNTS_TEMPLATE
     out = {}
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, kind = (s.strip().lower() for s in line.split("=", 1))
+    for word, kind in tff_vocab.word_pairs(path):
+        word, kind = word.lower(), kind.lower()
         if word and kind in ("add", "total"):
             out[word] = kind
     if not out:
@@ -3385,10 +3260,7 @@ def _load_paying_words():
     match inside it and leave 'paying' stuck on the end of the room name."""
     path = _vocab_paying_path()
     _seed_file(path, _PAYING_TEMPLATE)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        raw = _PAYING_TEMPLATE
+    raw = tff_vocab.word_text(path)
     words = []
     for line in raw.splitlines():
         line = line.strip()
@@ -3444,15 +3316,7 @@ def _disabled_verbs():
     path = _vocab_actions_path()
     _seed_file(path, _ACTIONS_TEMPLATE)
     off = set()
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return off
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
+    for word, target in tff_vocab.word_pairs(path):
         word = word.strip().lower()
         if word and target.strip().lower() in tff_vocab.off_words(_vocab_dir()):
             off.add(word)
@@ -3487,7 +3351,6 @@ def _session_words(kind):
             "none": set(_DEFAULT_SPECIES_NONE_WORDS),
             "yes": set(_DEFAULT_ROOM_OFFER_YES),
         }
-    _top_up_session_file()
     path = _vocab_session_path()
     _seed_file(path, _session_template())
     try:
@@ -3508,57 +3371,6 @@ def _session_words(kind):
     data = {k: frozenset(v) for k, v in buckets.items()}
     _SESSION_CACHE["mtime"], _SESSION_CACHE["data"] = mt, data
     return data.get(kind, frozenset())
-
-
-def _top_up_session_file():
-    """Append any KIND missing from an existing session_words.txt.
-
-    _seed_file only writes a file that isn't there, so a player who already
-    had this file would never see the kinds added later -- the words would
-    work (code defaults cover them) but be invisible and un-editable, which
-    is half the point of having the file at all. Appends only whole missing
-    sections, so hand-edits and deletions inside a kind the player already
-    has are left exactly alone. Best-effort; never breaks a turn.
-
-    WORDS BACK IN CODE (7 Dec 2026): does nothing now. The game's session
-    words come from the code; the keeper's file holds only its own.
-    """
-    return
-    path = _vocab_session_path()
-    try:
-        if not path.exists():
-            return
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return
-    present = set()
-    for _w, v in (_read_word_map(path) or []):
-        present.add(v)
-    missing = [k for k in ("skip", "cancel", "done", "back", "review", "none",
-                           "leave")
-               if k not in present]
-    if not missing:
-        return
-    blurbs = {
-        "back": "undo my last answer, ask me that one again",
-        "review": "show me everything you've got so far",
-        "none": "'they don't have any' (e.g. no disabilities)",
-        "skip": "'you pick for me' on this question",
-        "cancel": "back out of the whole walkthrough",
-        "done": "finished editing, that's all",
-        "leave": "not an answer -- drop the questions, run this instead",
-    }
-    add = ["", "#", "# --- added by a newer version of the game ---"]
-    for kind in missing:
-        add += ["#", "# --- %s ---   (%s)" % (kind, blurbs.get(kind, ""))]
-        add += ["%s = %s" % (w, kind)
-                for w in sorted(_SESSION_DEFAULTS.get(kind, ()))]
-    try:
-        nl = chr(10)
-        body = raw if raw.endswith(nl) else raw + nl
-        path.write_text(body + nl.join(add) + nl, encoding="utf-8")
-    except OSError:
-        pass
 
 
 # ----- moved down 2026-08-31 ------------------------------------------- #
@@ -3718,10 +3530,7 @@ def _load_living_words():
     Read fresh each call, so an edit lands on the very next command."""
     path = _vocab_living_path()
     _seed_file(path, _LIVING_TEMPLATE)
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return set(_DEFAULT_LIVING_WORDS)
+    raw = tff_vocab.word_text(path)
     out = {w for w in (l.strip().lower() for l in raw.splitlines())
            if w and not w.startswith("#")}
     return out or set(_DEFAULT_LIVING_WORDS)
@@ -3771,16 +3580,8 @@ def _load_create_words(include_starts=False):
     path = _vocab_create_path()
     _seed_file(path, _CREATE_TEMPLATE)
     out = {}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
     removed = set()
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, tgt = line.split("=", 1)
+    for word, tgt in tff_vocab.word_pairs(path):
         word, tgt = word.strip().lower(), tgt.strip().lower()
         if not word:
             continue

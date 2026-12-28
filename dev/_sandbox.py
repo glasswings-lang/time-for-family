@@ -190,3 +190,11 @@ def village_pair(state, species_id):
     pair = [E.new_creature(species_id, sex) for sex in "FM"]
     state.setdefault("village", []).extend(pair)
     return pair
+
+
+def old_at(species):
+    """How old an animal is when it goes into the last of its stages."""
+    import tff_engine
+    import tff_stages
+    return sum(s["seconds"] for s in tff_stages.stages_of(
+        tff_engine.SPECIES_DATA[species]["spec"]))

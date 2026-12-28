@@ -25,6 +25,7 @@ import re
 # engine in the import order, which is what lets both the engine (needs) and
 # the text layer (family) use the one reader.
 import tff_rules
+import tff_stages
 import shutil
 import time
 import uuid
@@ -2011,6 +2012,8 @@ def new_creature(species_id, sex, pair_id=None, name=None, age_seconds=None,
     disability = maybe_disability(species_id, chance_mult=disability_chance_mult)
     if disability:
         cat["disability"] = disability
+    if not age_seconds:             # anybody older comes to you grown: _life
+        begin_life(cat)
     return cat
 
 
@@ -2050,19 +2053,13 @@ def seed_room_pair(state, species_id, room, sexes=("F", "M")):
     for them. Caller must have already checked the room allows the species
     and has at least two free slots. Returns the two new creatures, or None
     if `species_id` is unknown."""
-    species_spec = SPECIES_DATA.get(species_id, {}).get("spec")
-    if not species_spec:
+    if not SPECIES_DATA.get(species_id, {}).get("spec"):
         return None
-    breeding_age = float(species_spec.get("breeding_age_seconds", 0) or 0)
-    pace = lifecycle_pace()
-    now = time.time()
     added = []
     for sex in sexes:
         cat = new_creature(species_id, sex, age_seconds=0.0,
                            avoid=taken_names(state))
-        cat["pair_id"] = None
-        if breeding_age > 0:
-            cat["mature_at"] = now + breeding_age * pace
+        grow(cat, 0.0)
         room.setdefault("creatures", []).append(cat)
         added.append(cat)
     return added
@@ -2492,6 +2489,8 @@ def render_needs_text(needs, species_label="them"):
         lines += ["when it is %s: %s" % (how, need[own]) for how, own in (
             ("full", "full_word"), ("low", "low_word"), ("empty", "empty_word"))
             if need.get(own)]
+        if need.get("stage"):
+            lines.append("only when they are: %s" % need["stage"])
         blocks.append("\n".join(lines))
     # THREE newlines between blocks is TWO blank lines. The keeper's instruction,
     # and it is easy to be off by one here: "\n\n" looks like a gap in the
@@ -2588,6 +2587,13 @@ def declared_needs(species_id):
     return parsed
 
 
+def needs_of(cat):
+    """What this one needs at the stage they're in: a caterpillar wants leaves
+    and a moth wants nectar. A need that names no stage is for all of them."""
+    return [n for n in species_needs(cat.get("species", "cat"))
+            if n.get("stage") in (None, "", stage_of(cat)["key"])]
+
+
 def species_needs(species_id):
     """Everything a creature of this species needs looking after -- petting
     first, then whatever its needs.txt declares. Never empty: every species can
@@ -2625,8 +2631,7 @@ def tend_creature_need(cat, key, amount=0.34):
     the first `brush` on a fresh cat would jump it from 0 to a third and read
     as though the animal had been neglected all along.
     """
-    needs = [n for n in species_needs(cat.get("species", "cat"))
-             if n.get("key") == key]
+    needs = [n for n in needs_of(cat) if n.get("key") == key]
     if not needs:
         return None
     need = needs[0]
@@ -2931,10 +2936,10 @@ def need_phrase(need, value):
 # different change. Compare the key, print the word -- the same rule
 # bond_tier/bond_word and need_level_key/need_state_word already follow.
 #
-# One honest wrinkle, found while writing this and worth keeping: **age is not
-# one clock.** Whether a creature is a baby is a `mature_at` TIMESTAMP; whether
-# it is an elder is its age against a species threshold. So its rung is not a
-# floor comparison over one value the way the other five are. That is exactly
+# One honest wrinkle, found while writing this and worth keeping: **how old
+# somebody is doesn't say which stage they're in.** A creature remembers its
+# stage (see stage_of). So its rung is not a floor comparison over one value
+# the way the other five are. That is exactly
 # why a measure reports a `rung` rather than exposing its floors -- an
 # interface built around floors would have had to special-case the one measure
 # that does not have any.
@@ -2951,22 +2956,6 @@ MEASURE_AGE = "age"
 LIFE_STAGES = ("elder", "adult", "baby")
 
 
-def life_stage_rung(cat):
-    """Which life stage a creature is on, as a stable key.
-
-    The rule, unchanged and read straight off the two existing predicates:
-    not mature yet -> baby; past the species' old-age threshold -> elder;
-    otherwise adult. Lifted here so a condition can ask for it the same way it
-    asks for anything else, and so the wording in tff_play_core keeps being
-    the only place that turns it into English.
-    """
-    if not is_mature(cat):
-        return "baby"
-    if is_elder(cat):
-        return "elder"
-    return "adult"
-
-
 def ladder_rungs(name):
     """Every rung key a ladder can report, highest first, or () if unknown.
 
@@ -2974,10 +2963,15 @@ def ladder_rungs(name):
     exists) from `sunning is sparkly` (a typo it must be able to complain
     about, by name, rather than silently never matching). Five ladders keep
     their rungs in LADDERS; life stages keep theirs in LIFE_STAGES, because
-    they are not floors over one value -- see life_stage_rung.
+    they are not floors over one value. The three every animal has a version
+    of come first (still growing, can have babies, past it), then every name
+    anybody's own stages have.
     """
     if name == "life stages":
-        return tuple(LIFE_STAGES)
+        return LIFE_STAGES + tuple(dict.fromkeys(
+            s["name"].lower() for d in SPECIES_DATA.values()
+            for s in tff_stages.stages_of(d["spec"])
+            if s["name"].lower() not in LIFE_STAGES))
     spec = LADDERS.get(name)
     if not spec:
         return ()
@@ -3037,7 +3031,7 @@ def _creature_measures(cat, keeper=""):
     """Every measure a CREATURE carries: its species' needs (affection is one
     of them already), its bond with `keeper`, and its age."""
     out = []
-    for need in species_needs(cat.get("species", "cat")):
+    for need in needs_of(cat):
         at = creature_need_value(cat, need)
         rate = need.get("decay_seconds") or 0.0
         out.append(_measure(
@@ -3054,7 +3048,7 @@ def _creature_measures(cat, keeper=""):
     seconds = cat_age_seconds(cat)
     out.append(_measure(
         MEASURE_AGE, "age", "age",
-        seconds, life_stage_rung(cat),
+        seconds, stage_of(cat)["kind"],
         ladder="life stages", rises=True, scale="seconds"))
     return out
 
@@ -3135,13 +3129,10 @@ def decay_creature_needs(state, elapsed_seconds):
     by_species = {}
     for room in state.get("rooms", []):
         for cat in room.get("creatures", []):
-            sid = cat.get("species", "cat")
-            if sid not in by_species:
-                by_species[sid] = species_needs(sid)
-            needs = by_species[sid]
-            if not needs:
-                continue
-            for need in needs:
+            kind = cat.get("species", "cat"), stage_of(cat)["key"]
+            if kind not in by_species:
+                by_species[kind] = needs_of(cat)
+            for need in by_species[kind]:
                 rate = need.get("decay_seconds") or 0
                 if rate <= 0:
                     continue            # never runs out; this is training
@@ -3361,7 +3352,7 @@ def load_state():
         for _c in _den:
             _grown = _c.get("den_role") == "parent" or is_mature(_c)
             for _k in ("litter_id", "ready_since", "den_announced",
-                       "dependent_on", "dependent_until"):
+                       "dependent_on"):
                 _c.pop(_k, None)
             if _grown:
                 _c.pop("den_role", None)
@@ -3497,18 +3488,16 @@ def load_state():
                 cat["age_seconds"] = float(cat["age_days"]) * legacy_spgd
             except (TypeError, ValueError):
                 cat["age_seconds"] = 0.0
-        cat.pop("age_days", None)
-        # Backfill life-stage announcement stamps so creatures that were
-        # already elder/retired BEFORE the milestone-announcement feature
-        # shipped don't all fire announcements on the first check after
-        # upgrade. A player loading a save with 30 elders shouldn't hear
-        # 30 "is now an elder" lines on launch — those transitions
-        # happened before the feature existed.
-        if is_too_old_to_breed(cat):
-            cat.setdefault("elder_announced", True)
-            cat.setdefault("retired_announced", True)
-        elif is_elder(cat):
-            cat.setdefault("elder_announced", True)
+        for old in ("age_days", "dependent_until", "elder_announced",
+                    "retired_announced"):
+            cat.pop(old, None)
+        # Somebody from before stages were kept goes into the one they were in
+        # when the park was last awake: the clock's next tick does the rest,
+        # and tells it.
+        if "stage" not in cat or "mature_at" in cat:
+            spec = SPECIES_DATA.get(cat.get("species", "cat"), {}).get("spec", {})
+            settle_in(cat, spec, tff_stages.stages_of(spec),
+                      state.get("last_tick", time.time()))
 
     def _migrate_colors(cat):
         # One-time roll for creatures that pre-date the colors feature.
@@ -3521,11 +3510,7 @@ def load_state():
         if rolled:
             cat["colors"] = rolled
 
-    for room in state.get("rooms", []):
-        for cat in room.get("creatures", []):
-            _migrate_age(cat)
-            _migrate_colors(cat)
-    for cat in state.get("village", []):
+    for cat in all_creatures(state):
         _migrate_age(cat)
         _migrate_colors(cat)
     # (An old repair for villagers whose age had stuck at 0 used to run here.
@@ -3723,7 +3708,7 @@ def hold_still(state, now):
     back."""
     gap = max(0.0, now - state.get("last_tick", now))
     for thing in list(all_creatures(state)) + (state.get("expecting") or []):
-        for key in ("mature_at", "dependent_until", "last_produced_at", "due_at"):
+        for key in ("last_produced_at", "due_at"):
             if thing.get(key):
                 thing[key] += gap
     rested = state.get("last_breed_per_pair") or {}
@@ -3792,13 +3777,6 @@ def apply_elapsed_time(state, now=None, timescale=1.0):
     # lifecycle_pace divides the elapsed wall-clock seconds so a value of
     # 0.5 means each real second counts as 2 seconds of aging (twice as
     # fast); 2.0 means each real second counts as 0.5 (twice as slow).
-    age_delta = elapsed / lifecycle_pace()
-    if age_delta > 0:
-        # Den young too — that's the whole point, they grow up in the den and
-        # disperse once mature (den_homecoming_pass).
-        for cat in all_creatures(state):
-            cat["age_seconds"] = cat_age_seconds(cat) + age_delta
-            cat.pop("age_days", None)
     # Each catch-up pass is wrapped in its own try/except: a crash in
     # one (e.g., a corrupted creature record) shouldn't stop the others
     # from running, AND shouldn't prevent last_tick from being advanced
@@ -3813,6 +3791,9 @@ def apply_elapsed_time(state, now=None, timescale=1.0):
             # so a missing key cleanly skips the announcement instead
             # of unpacking `[]` into a tuple expectation.
             state.pop(key, None)
+    # Den young too: they grow up in the den and leave once they have
+    # (den_homecoming_pass). Everything below goes by the stage each one is in.
+    _safe("_offline_stages", grow_everybody, state, elapsed / lifecycle_pace())
     # Catch up elder production after aging so creatures who crossed the
     # elder threshold during the away period are correctly handled. The
     # helper pure-mutates state["inventory"] and creature timestamps;
@@ -3858,21 +3839,19 @@ def apply_elapsed_time(state, now=None, timescale=1.0):
     # docstring saying exactly this was its purpose, and had zero callers
     # anywhere until 2026-09-02.
     _safe("_offline_expecting_no_room", check_expecting_room_space, state)
-    # Clear any mother-dependency tethers whose dependent_until passed
-    # during the away period. No announcement (consistent with the
+    # Clear any mother-dependency tethers that ended during the away
+    # period. No announcement (consistent with the
     # live tick): babies become independent quietly, and the player
     # discovers it the next time they try to move one solo.
-    _safe("_offline_dep_cleared", clear_expired_dependencies, state, now=now)
+    _safe("_offline_dep_cleared", clear_expired_dependencies, state)
     # Send home any den families whose young grew up while away — parents
     # back to the village, grown healthy young off to the wild, disabled
     # young to the sanctuary. Runs after breeding (which populates the
     # den) and aging (which grows the young toward maturity).
     _safe("_offline_den_home", den_homecoming_pass, state, now=now)
-    # Life-stage transitions BEFORE wild emigration so a creature that
-    # crossed max-breeding-age while away first gets the "retired"
-    # announcement, then becomes eligible for wild emigration in the
-    # same offline pass. Each list is one-shot per creature.
-    _safe("_offline_life_stages", life_stage_transitions_pass, state)
+    # Deciding to stay comes BEFORE leaving for the wild, so somebody who
+    # belongs here is never up for it.
+    _safe("_offline_settled", settling_pass, state)
     # Wild emigration, real elapsed time now (fixed 2026-09-02). It used to
     # be called with elapsed_seconds=0 always -- the comment here said that
     # was deliberate, to stop an offline gap compounding the per-check
@@ -4032,38 +4011,6 @@ def pet_den_cat(state, cat_id, amount=0.05):
     return None
 
 
-def move_creature_to_room(state, source_room_id, dest_room_id, cat_id):
-    """Move a creature from one room to another.
-
-    Pairs SURVIVE the move: the moved creature keeps its `pair_id`, and
-    the partner left behind keeps theirs too. They're a couple even
-    while temporarily in different rooms — they just can't breed until
-    they're reunited. Pairs only dissolve when one half dies — see
-    `_release_partner` in `wild_emigration_pass`.
-
-    Mother-dependency is enforced as a tethered group: when a creature
-    being moved has babies whose `dependent_on` points at them and
-    those babies are in the source room, the babies move with her and
-    the destination must have room for everyone. Moving a *dependent*
-    baby alone (whose mother is in the source room) is refused with
-    `"is_dependent"` so the caller can show a friendly redirect
-    message ("move {Mother} instead"). Once `dependent_until` has
-    passed, the tick clears `dependent_on` and the baby moves freely.
-
-    Returns `(moved_creature, reason)` where reason is None on success
-    or one of the strings: `"no_source"`, `"no_dest"`, `"not_found"`,
-    `"dest_full"`, `"is_dependent"`. Callers use the reason to choose
-    the right message.
-    """
-    source, dest = find_room(state, source_room_id), find_room(state, dest_room_id)
-    if source is None:
-        return None, "no_source"
-    if dest is None or dest is source:
-        return None, "no_dest"
-    cat = next((c for c in source["creatures"] if c["id"] == cat_id), None)
-    return relocate(state, cat, source, dest) if cat else (None, "not_found")
-
-
 def relocate(state, cat, where, dest):
     """Move `cat` out of `where` (a room, "village" or "den") into `dest` (a
     room or "village"), with any babies still nursing from them. (cat, None),
@@ -4084,7 +4031,7 @@ def relocate(state, cat, where, dest):
     for c in going:
         if where == "den":              # kept: the homecoming pass is done with it
             for k in ("litter_id", "den_role", "in_den_since", "ready_since",
-                      "den_announced", "dependent_on", "dependent_until"):
+                      "den_announced", "dependent_on"):
                 c.pop(k, None)
         if dest == "village":
             c["moved_to_village_at"] = time.time()
@@ -4170,35 +4117,6 @@ def consume_object(state, name):
     return _consume_collectible(state, "objects", name)
 
 
-def move_creature_to_village(state, room_id, cat_id):
-    """Move an adult creature from a room to the village.
-
-    Pairs SURVIVE the move (same model as `move_creature_to_room`): the
-    moved creature keeps its `pair_id`, the partner left in the room
-    keeps theirs. They're still a couple — they just can't breed across
-    locations (eligible_pairs is room-scoped, and the village doesn't
-    breed via pair logic at all). When the player adopts the village
-    half back into a room and the partner is also there, breeding
-    resumes without a fresh bonding period -- unless the one left behind
-    has found someone new meanwhile, which they may (see `_single`).
-    Otherwise pairs only dissolve on death / wild emigration — see `_release_partner` in
-    `wild_emigration_pass`.
-
-    Mother-dependency works the same way as in `move_creature_to_room`:
-    moving a mother brings all her source-room dependents along, and
-    moving a dependent baby alone is refused. The village has no slot
-    cap, so dest_full never fires here.
-
-    Returns `(moved_creature, reason)` where reason is None on success
-    or `"no_source"` / `"not_found"` / `"is_dependent"`.
-    """
-    room = find_room(state, room_id)
-    if room is None:
-        return None, "no_source"
-    cat = next((c for c in room["creatures"] if c["id"] == cat_id), None)
-    return relocate(state, cat, room, "village") if cat else (None, "not_found")
-
-
 def eligible_pairs(state, room_id):
     """Return pair_ids that are M+F, both members mature and not retired."""
     pairs = {}
@@ -4208,7 +4126,7 @@ def eligible_pairs(state, room_id):
             continue
         info = pairs.setdefault(pid, {"sexes": set(), "all_eligible": True})
         info["sexes"].add(cat["sex"])
-        if not is_mature(cat) or is_too_old_to_breed(cat):
+        if not is_mature(cat) or is_elder(cat):
             info["all_eligible"] = False
     return [
         pid for pid, info in pairs.items()
@@ -4287,6 +4205,9 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
     # somebody else in the room used to be given the litter instead.
     if target_pair is not None:
         pairs = [target_pair] if target_pair in pairs else []
+    if not pairs and room["creatures"] and not any(
+            map(ever_breeds, room["creatures"])):
+        return ("never", None)
     if not pairs:
         # Distinguish "no M+F pair structure exists" from "pairs exist but
         # at least one half is too young / too old", so the announcement
@@ -4311,7 +4232,7 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
             mf_members = [
                 c for pid in mf_pair_ids for c in structural_members[pid]
             ]
-            if not any(is_too_old_to_breed(c) for c in mf_members):
+            if not any(is_elder(c) for c in mf_members):
                 return ("all_young", None)
         # Check unpaired same-species M+F who could potentially form a
         # pair. If both are mature → still bonding (waiting on the
@@ -4324,12 +4245,12 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
         unpaired_m = [
             c for c in room["creatures"]
             if single(c) and c["sex"] == "M"
-            and not is_too_old_to_breed(c)
+            and not is_elder(c)
         ]
         unpaired_f = [
             c for c in room["creatures"]
             if single(c) and c["sex"] == "F"
-            and not is_too_old_to_breed(c)
+            and not is_elder(c)
         ]
         saw_growing = False
         for m in unpaired_m:
@@ -4672,7 +4593,7 @@ def den_homecoming_pass(state, now=None):
         # Grown up and still here -> off to live. Disabled young can't go to
         # the wild, so the sanctuary (village) becomes their home instead.
         for k in ("litter_id", "den_role", "in_den_since", "ready_since",
-                  "den_announced", "dependent_on", "dependent_until"):
+                  "den_announced", "dependent_on"):
             cat.pop(k, None)
         disability = cat.get("disability") or ""
         if disability and disability_blocks_emigration(
@@ -4833,23 +4754,14 @@ def check_expecting_room_space(state):
     return newly_warned
 
 
-def clear_expired_dependencies(state, now=None):
-    """Sweep every creature; if their `dependent_until` has passed,
-    drop the `dependent_on` and `dependent_until` fields. Cheap when
-    there are no dependents (most ticks). Also tolerates the case
-    where the mother no longer exists — `dependent_until` still
-    expires the link cleanly even if `dependent_on` points at a dead
-    id, so a baby orphaned mid-nursing isn't permanently stuck.
+def clear_expired_dependencies(state):
+    """Whoever has got past needing their mother may go about on their own.
+    Whether she's still here doesn't matter: a baby orphaned while nursing
+    isn't stuck for good.
     """
-    if now is None:
-        now = time.time()
-    cleared = 0
     for cat in all_creatures(state):
-        if "dependent_until" in cat and cat["dependent_until"] <= now:
-            cat.pop("dependent_on", None)
-            cat.pop("dependent_until", None)
-            cleared += 1
-    return cleared
+        if "dependent_on" in cat and not needs_mother(cat):
+            cat.pop("dependent_on")
 
 
 def process_expecting(state, now=None):
@@ -4901,10 +4813,6 @@ def process_expecting(state, now=None):
         # mother (e.g., emigrated during gestation) — babies born
         # mother-less just skip the dependency stamp.
         species_id = record.get("species") or "cat"
-        species_spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
-        mother_dependency = float(
-            species_spec.get("mother_dependency_seconds", 0) or 0
-        )
         mother_id = None
         babies = record.get("babies") or []
         if babies:
@@ -4966,10 +4874,9 @@ def process_expecting(state, now=None):
             # same room. Spillover babies (placed in a non-mother
             # room) skip the stamp for the same reason as
             # village-bound babies.
-            if (mother_dependency > 0 and mother_id
+            if (mother_id and needs_mother(cat)
                     and any(c.get("id") == mother_id for c in target["creatures"])):
                 cat["dependent_on"] = mother_id
-                cat["dependent_until"] = now + mother_dependency
             target["creatures"].append(cat)
             if reason == PLACEMENT_PRIMARY:
                 kept_by_room.setdefault(target["id"], []).append(baby["name"])
@@ -4993,6 +4900,19 @@ def process_expecting(state, now=None):
         })
     state["expecting"] = surviving
     return births
+
+
+def release_partner(state, gone):
+    """Somebody has gone for good: their mate, wherever they are, may find
+    someone new. The only thing that ends a pair; moving never does (the
+    player might bring them back together later)."""
+    pair_id = gone.get("pair_id")
+    if not pair_id:
+        return
+    for c in all_creatures(state):
+        if c.get("pair_id") == pair_id:
+            c["pair_id"] = None
+    state.get("last_breed_per_pair", {}).pop(pair_id, None)
 
 
 def wild_emigration_pass(state, elapsed_seconds=None):
@@ -5029,29 +4949,6 @@ def wild_emigration_pass(state, elapsed_seconds=None):
     remembered = state.setdefault("remembered", [])
     now = time.time()
 
-    def _release_partner(leaving_cat):
-        """When a creature dies (wild emigration), free the other half of
-        any pair so the survivor can re-pair via progress_pairing. The
-        partner could be anywhere — same room, another room, or the
-        village — because pairs survive moves now. Scans everywhere
-        rather than just the leaving cat's room.
-
-        Death is the only event that dissolves a pair. Move and
-        sanctuary-move keep pairs intact (the player might bring them
-        back together later); only true loss clears the pair_id so the
-        survivor isn't left committed to a ghost.
-        """
-        pair_id = leaving_cat.get("pair_id")
-        if not pair_id:
-            return
-        for c in all_creatures(state):
-            if c.get("pair_id") == pair_id:
-                c["pair_id"] = None
-        # No bonding bookkeeping to prune: the survivor's clock is its own
-        # (starting fresh, since it spent none of this waiting), and the one
-        # that left took its clock with it.
-        state.get("last_breed_per_pair", {}).pop(pair_id, None)
-
     # Which room each creature was in when they left, so the memorial can
     # record who they were close to at the end (the room list is mutated as
     # they go, so this has to be captured before the walk).
@@ -5071,11 +4968,9 @@ def wild_emigration_pass(state, elapsed_seconds=None):
     # else healthy rolls for the wild right from their room.
     for room in state["rooms"]:
         for cat in list(room["creatures"]):
-            if not is_too_old_to_breed(cat):
-                continue
+            if not may_leave(cat) or is_settled(cat):
+                continue  # not time yet, or decided to stay: no roll, no move
             _leaving_room[id(cat)] = room
-            if is_settled(cat):
-                continue  # decided to stay; no roll, no move
             disability = cat.get("disability") or ""
             if disability and disability_blocks_emigration(cat.get("species", "cat"), disability):
                 # Sanctuary move: same rules as a normal move-to-village
@@ -5098,7 +4993,7 @@ def wild_emigration_pass(state, elapsed_seconds=None):
                 # Wild emigration is the one event that ends a pair —
                 # the leaving creature is gone for good, so release the
                 # surviving partner (wherever they are) to re-pair.
-                _release_partner(cat)
+                release_partner(state, cat)
                 room["creatures"].remove(cat)
                 remember(cat)
                 emigrants.append((cat["name"], cat.get("species", "cat")))
@@ -5108,9 +5003,7 @@ def wild_emigration_pass(state, elapsed_seconds=None):
     # in a room and were moved out). Disabled retirees in sanctuary
     # already; leave them. Healthy retirees roll for the wild.
     for cat in list(village):
-        if not is_too_old_to_breed(cat):
-            continue
-        if is_settled(cat):
+        if not may_leave(cat) or is_settled(cat):
             continue
         disability = cat.get("disability") or ""
         if disability and disability_blocks_emigration(cat.get("species", "cat"), disability):
@@ -5118,8 +5011,8 @@ def wild_emigration_pass(state, elapsed_seconds=None):
         if chance > 0 and random.random() < chance:
             # Same as the room-emigration branch above: death dissolves
             # the pair. The surviving partner could be in any room or
-            # still in the village — _release_partner scans everywhere.
-            _release_partner(cat)
+            # still in the village — release_partner scans everywhere.
+            release_partner(state, cat)
             village.remove(cat)
             remember(cat)
             emigrants.append((cat["name"], cat.get("species", "cat")))
@@ -5253,7 +5146,6 @@ def baby_to_cat(baby, now=None):
         now = real_now
     elapsed_since_birth = max(0.0, real_now - now)
     species_id = baby.get("species", "cat")
-    spec = SPECIES_DATA.get(species_id, {}).get("spec", {})
     cat = {
         "id": baby["id"],
         "name": baby["name"],
@@ -5272,17 +5164,17 @@ def baby_to_cat(baby, now=None):
     cat.update({k: baby[k] for k in (
         "colors", "disability", "twin_of", "parent_ids", "grandparent_pair_ids")
         if baby.get(k)})
-    # Babies grow up before they can auto-pair or breed. Set a real-time
-    # mature-at timestamp; species' breeding_age_seconds tunes how long it
-    # takes, lifecycle_pace then scales the wait so a single setting moves
-    # all life-stages together. 0 (or missing) breeding_age = mature
-    # immediately, current behavior. Anchored to `now` (the birth moment),
-    # so a baby born during offline catch-up matures on schedule from
-    # its own birth, not from when the player relaunched.
-    breeding_age = float(spec.get("breeding_age_seconds", 0) or 0)
-    if breeding_age > 0:
-        cat["mature_at"] = now + breeding_age * lifecycle_pace()
+    # Born into the first stage there is, and as far on from there as the time
+    # since: a baby born while nobody was watching has been growing too.
+    begin_life(cat)
+    grow(cat, cat["age_seconds"])
     return cat
+
+
+def begin_life(cat):
+    """The very start of their animal's list."""
+    cat.update(stage=tff_stages.stages_of(SPECIES_DATA.get(
+        cat["species"], {}).get("spec", {}))[0]["key"], stage_seconds=0.0)
 
 
 def _legacy_days_to_seconds(days):
@@ -5356,10 +5248,6 @@ def _spec_seconds(spec, seconds_key, days_key):
     return 0.0
 
 
-def species_elder_age_seconds(spec):
-    return _spec_seconds(spec, "elder_age_seconds", "elder_age_days")
-
-
 def room_type_compatible_species(type_id):
     """Return a list of species ids whose specs claim this room type as
     compatible. **Species `compatible_room_types` is the single source
@@ -5402,21 +5290,6 @@ def room_allows_species(room, species_id):
     if not allowed:
         return True
     return species_id in allowed
-
-
-def species_old_age_seconds(spec):
-    """Returns the 'they're old now' threshold — the single milestone at
-    which a creature both becomes an elder (eligible for the production
-    pass) AND retires from breeding (eligible for wild emigration).
-
-    After the elder/retire merge, this is just elder_age_seconds. For
-    legacy modder specs that only set max_breeding_age_seconds (the
-    pre-merge retirement threshold), we fall back to that so the spec
-    keeps working without a forced re-edit.
-    """
-    if "elder_age_seconds" in spec or "elder_age_days" in spec:
-        return species_elder_age_seconds(spec)
-    return _spec_seconds(spec, "max_breeding_age_seconds", "max_breeding_age_days")
 
 
 def species_breed_cooldown_seconds(spec):
@@ -5528,22 +5401,163 @@ def lifecycle_pace():
     return max(0.01, pace)
 
 
+def _life(cat):
+    """(their animal's list of stages, where in it they are)."""
+    spec = SPECIES_DATA.get(cat.get("species", "cat"), {}).get("spec", {})
+    stages = tff_stages.stages_of(spec)
+    at = tff_stages.index_of(stages, cat.get("stage"))
+    if at is None or "mature_at" in cat:
+        at = settle_in(cat, spec, stages, time.time())
+    return stages, at
+
+
+def stage_of(cat):
+    """The stage this creature is in, out of its animal's own list.
+
+    A creature REMEMBERS its stage and since when; it is never worked out from
+    age, or adding a stage would move everybody and an old cat could wake up a
+    teenager. The one time it's worked out is the first time, for somebody from
+    before stages were kept."""
+    stages, at = _life(cat)
+    return stages[at]
+
+
+def settle_in(cat, spec, stages, now):
+    """Put somebody in a stage who isn't in one, and say which it is."""
+    gone, key = spec.get("stages_gone") or {}, cat.get("stage")
+    at = tff_stages.index_of(stages, key)
+    for _ in gone:                  # theirs was taken away: on to the next
+        if at is None:
+            key = gone.get(key)
+            at = tff_stages.index_of(stages, key)
+    cat.pop("stage_done", None)
+    grown_at = cat.pop("mature_at", None)
+    if at is not None and grown_at is None:
+        cat.update(stage=key, stage_seconds=0.0)
+        return at
+    # From before stages were kept. Still growing said so with a time to be
+    # grown by; anybody without one was grown, however old they are.
+    at = 0
+    if grown_at is not None and grown_at > now:
+        spent = stages[0]["seconds"] - (grown_at - now) / lifecycle_pace()
+    else:
+        at = next((i for i, s in enumerate(stages) if s.get("babies")), 0)
+        spent = cat_age_seconds(cat) - sum(s["seconds"] for s in stages[:at])
+    cat.update(stage=stages[at]["key"], stage_seconds=spent)
+    grow(cat, 0.0)
+    return tff_stages.index_of(stages, cat["stage"])
+
+
+def grow(cat, seconds):
+    """Give a creature `seconds` (on its own clock) of living, through as many
+    stages as that takes, in order. (the stages it went into, whether its next
+    one is somebody new)."""
+    stages, at = _life(cat)
+    spent, entered = cat.get("stage_seconds", 0.0) + seconds, []
+    while True:
+        here, to = stages[at], tff_stages.next_index(stages, at)
+        if to is None:
+            # Nowhere further to go. Their time is up, and that's kept as said
+            # rather than counted: if a stage is ever added after this one,
+            # they start on the wait for it then, instead of all going at once.
+            cat.pop("stage_done", None)
+            if spent >= here["seconds"]:
+                cat["stage_done"], spent = True, here["seconds"]
+            break
+        if cat.pop("stage_done", None):
+            spent = seconds
+        if spent < here["seconds"]:
+            break
+        if to <= at and not stages[-1].get("same", True):
+            cat["stage_seconds"] = here["seconds"]
+            return entered, True
+        # Only what's really left of THIS stretch of time carries over, so
+        # making a stage shorter moves people on one stage at a time.
+        spent = min(spent - here["seconds"], seconds)
+        if to <= at:                # round again, and never the same lap twice
+            lap = sum(s["seconds"] for s in stages[to:at + 1])
+            if lap <= 0:            # a loop with no time in it goes nowhere
+                break
+            spent %= lap
+        at = to
+        entered.append(stages[at])
+        cat["stage"] = stages[at]["key"]
+    cat["stage_seconds"] = spent
+    return entered, False
+
+
+def grow_everybody(state, seconds):
+    """Everybody gets `seconds` older, wherever they live. Returns who went into
+    a new stage: [(name, [from, to, to...], whose life came round or "")]."""
+    news = []
+    for cat in list(all_creatures(state)):
+        cat["age_seconds"] = cat_age_seconds(cat) + seconds
+        cat.pop("age_days", None)
+        before, was = stage_of(cat)["name"], ""
+        entered, somebody_new = grow(cat, seconds)
+        if somebody_new:
+            was = cat.get("name", "?")
+            _start_again(state, cat)
+        if was or not all(s.get("quiet") for s in entered):
+            news.append((cat["name"], [before] + [s["name"] for s in entered],
+                         was))
+    return news
+
+
+def _start_again(state, cat):
+    """This one's life is over, and somebody new is where they were. They're
+    remembered like anybody who has left; the new one takes after them, and has
+    its own name and nobody yet."""
+    state.setdefault("remembered", []).append(
+        memorial_entry(cat, time.time(), reason="again"))
+    release_partner(state, cat)
+    new = new_creature(cat.get("species", "cat"), random.choice("FM"),
+                       age_seconds=0.0, avoid=taken_names(state), parents=[cat])
+    den = {k: cat[k] for k in ("den_role", "in_den_since", "den_announced",
+                               "moved_to_village_at") if k in cat}
+    cat.clear()
+    cat.update(new, **den)
+
+
 def is_mature(cat):
-    """A creature is mature if no mature_at timestamp is set (legacy / starter
-    creatures) or if the current time has passed the timestamp.
-    """
-    mature_at = cat.get("mature_at")
-    if mature_at is None:
-        return True
-    return time.time() >= mature_at
+    """Old enough for babies, now or once upon a time: not still on the way to
+    the first stage that can have them."""
+    return stage_of(cat)["kind"] != "baby"
+
+
+def is_elder(cat):
+    """Past having babies: none of the stages still to come can."""
+    return stage_of(cat)["kind"] == "elder"
+
+
+def ever_breeds(cat):
+    """Whether any stage of this animal's can have babies at all."""
+    return any(s.get("babies") for s in _life(cat)[0])
+
+
+def may_leave(cat):
+    """Their list says the wild comes next, and their time here is up."""
+    return stage_of(cat).get("then") == "wild" and bool(cat.get("stage_done"))
+
+
+def needs_mother(cat):
+    """Whether this stage of theirs, or this much of it, is spent with her."""
+    much = stage_of(cat).get("mother")
+    return much if isinstance(much, bool) else (
+        cat["stage_seconds"] * lifecycle_pace() < (much or 0))
 
 
 def time_until_mature(cat):
     """Seconds remaining until this creature is mature, or 0 if already mature."""
-    mature_at = cat.get("mature_at")
-    if mature_at is None:
+    stages, at = _life(cat)
+    if is_mature(cat):
         return 0
-    return max(0, int(mature_at - time.time()))
+    left = -cat.get("stage_seconds", 0.0)
+    for stage in [stages[at]] + tff_stages.ahead(stages, at):
+        if stage.get("babies"):
+            break
+        left += stage["seconds"]
+    return max(0, int(left * lifecycle_pace()))
 
 
 def is_settled(cat):
@@ -5604,8 +5618,6 @@ SETTLED_AFFECTION = ladder_floor("affection", "beloved")
 # in so no park re-announces anything; still WRITTEN by their own code until
 # each site is moved over, so this commit changes no behaviour at all.
 _MARK_ALIASES = {
-    "elder_announced": ("became elder", ""),
-    "retired_announced": ("retired", ""),
     "den_announced": ("went to the den", ""),
     "no_room_warned": ("no room for the litter", ""),
 }
@@ -6060,7 +6072,8 @@ def condition_holds(text, state, cat, room, keeper=""):
             return False, (
                 "'%s' can be %s -- not '%s'."
                 % (bare, _or_words([_rung_label(r) for r in rungs]), right))
-        return m["rung"] == match, ""
+        return match == m["rung"] or (m["kind"] == MEASURE_AGE and
+                                      match == stage_of(cat)["name"].lower()), ""
 
     # 2. a thing, wherever it is
     for thing in _things_around(state, cat, room):
@@ -6204,23 +6217,9 @@ def _join_names(names):
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def life_stage_transitions_pass(state):
-    """Detect creatures that have JUST crossed a life-stage threshold —
-    became elder, retired from breeding, or decided this is home —
-    since the last check. Stamps a one-shot flag on the creature so
-    each transition fires exactly once per creature, even if the
-    engine re-checks across many ticks. Returns
-    (new_elders, new_retirees, new_settled) — all lists of
-    (name, species_id).
-
-    A creature can appear in BOTH new_elders/new_retirees and
-    new_settled in the same pass (becoming an elder doesn't preclude
-    deciding to stay). The elder/retired tracks de-dup against each
-    other — retired implies elder, so a creature that crossed both at
-    once goes in retired only.
-    """
-    new_elders = []
-    new_retirees = []
+def settling_pass(state):
+    """Who has just decided this is home: [(name, species_id)]. Said once each,
+    and it never comes undone."""
     # Which room each creature is standing in, filled as we walk below, so the
     # settling check can ask whether anyone they know is here with them.
     _room_of = {}
@@ -6244,15 +6243,7 @@ def life_stage_transitions_pass(state):
         species = cat.get("species", "cat")
         if cat_age_seconds(cat) <= 0:
             return
-        if is_too_old_to_breed(cat) and not cat.get("retired_announced"):
-            cat["retired_announced"] = True
-            cat["elder_announced"] = True  # implies elder, no double-fire
-            new_retirees.append((cat.get("name", "?"), species))
-        elif is_elder(cat) and not cat.get("elder_announced"):
-            cat["elder_announced"] = True
-            new_elders.append((cat.get("name", "?"), species))
-        # Settling check is independent of elder/retired — a creature
-        # can settle at any age once their affection is high enough.
+        # A creature can settle at any age once their affection is high enough.
         # Only room creatures gain affection (village affection doesn't
         # decay or grow), but a creature moved to the village while
         # already settled keeps the stamp; the check below silently
@@ -6286,28 +6277,7 @@ def life_stage_transitions_pass(state):
     for cat in state.get("village", []):
         check(cat)
 
-    return new_elders, new_retirees, new_settled
-
-
-def is_elder(cat):
-    """True if the creature has crossed their species' 'old enough'
-    threshold — the same milestone as is_too_old_to_breed after the
-    elder/retire merge. 0 (or missing) means this species never
-    becomes elder. Uses species_old_age_seconds so legacy specs that
-    only set max_breeding_age_seconds still flip both flags together.
-    """
-    sid = cat.get("species", "cat")
-    spec = SPECIES_DATA.get(sid, {}).get("spec", {})
-    threshold = species_old_age_seconds(spec)
-    return threshold > 0 and cat_age_seconds(cat) >= threshold
-
-
-def is_too_old_to_breed(cat):
-    """True once the creature is old (= elder). After the elder/retire
-    merge, the same threshold gates both becoming an elder and retiring
-    from breeding — there is no in-between stage.
-    """
-    return is_elder(cat)
+    return new_settled
 
 
 def is_beloved(cat, threshold=None):
@@ -6385,7 +6355,7 @@ def _status_line_for(cat):
     # What this species needs looking after, in its own words. Shown on the
     # single-creature view only: a room listing that carried every need for
     # every animal would be the wall the roll-call caps exist to prevent.
-    for need in species_needs(cat.get("species", "cat")):
+    for need in needs_of(cat):
         at = creature_need_value(cat, need)
         # Which rung is a rule; the word for it is the player's. Both ladders
         # -- kept-topped-up and taught -- live in need_state_word.
@@ -6403,7 +6373,9 @@ def _status_line_for(cat):
         _p = format_announcement("status_age", age=format_duration_human(age))
     if _p:
         parts.append(_p)
-    if not is_mature(cat):
+    if not ever_breeds(cat):
+        pass
+    elif not is_mature(cat):
         remaining = time_until_mature(cat)
         # Human-readable ("1 day 2 hours"), not "1560 minutes" -- avoids the
         # mental division that a dyscalculic reader shouldn't have to do.
@@ -6413,12 +6385,9 @@ def _status_line_for(cat):
                 remaining, under_minute_label="under a minute"))
         if _p:
             parts.append(_p)
-    elif is_too_old_to_breed(cat):
-        _p = format_announcement("status_elder_retired")
-        if _p:
-            parts.append(_p)
     elif is_elder(cat):
-        _p = format_announcement("status_elder")
+        _p = format_announcement(
+            "status_elder_retired", stage=stage_of(cat)["name"].capitalize())
         if _p:
             parts.append(_p)
     if is_beloved(cat):
@@ -6677,7 +6646,7 @@ def _bonding_groups(room, single):
     for c in room.get("creatures", []):
         if not single(c):
             continue
-        if not is_mature(c) or is_too_old_to_breed(c):
+        if not is_mature(c) or is_elder(c):
             continue
         males, females = groups.setdefault(c.get("species"), ([], []))
         (males if c.get("sex") == "M" else females).append(c)
@@ -6736,12 +6705,12 @@ def closest_growing_pair(state, room_id):
     unpaired_m = [
         c for c in room["creatures"]
         if single(c) and c["sex"] == "M"
-        and not is_too_old_to_breed(c)
+        and not is_elder(c)
     ]
     unpaired_f = [
         c for c in room["creatures"]
         if single(c) and c["sex"] == "F"
-        and not is_too_old_to_breed(c)
+        and not is_elder(c)
     ]
     best = None
     for m in unpaired_m:

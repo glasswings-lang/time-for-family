@@ -52,6 +52,7 @@ Depends only on `tff_engine`, `tff_play_core`, `tff_play_turn` and
 """
 
 import difflib
+import itertools
 import re
 
 import tff_engine
@@ -89,7 +90,7 @@ __all__ = [
     "_resolve_gift_item",
     "_colour_words", "_family_of", "_peel_count", "_species_sex_words", "_is_group_vocab_token",
     "_group_vocabulary", "_did_you_mean_group", "_bare_group_scope",
-    "_creature_matches", "_group_label", "_load_group_words",
+    "_creature_matches", "_in_stage", "_group_label", "_load_group_words",
     "_resolve_room_type", "_parse_collective_scope", "_as_room_type",
     "_resolve_group_location", "_peel_room_name",
     "_group_filter_did_you_mean", "_resolve_group_filters",
@@ -152,7 +153,7 @@ def _is_group_vocab_token(tok):
     return (
         t in _load_grouping_words()[1] or t in _sexw() or t in _stagew()
         or t in _moodw() or t in _bondw() or t in _number_words()
-        or t in _species_sex_words() or t == "disabled"
+        or t in _species_sex_words() or t == "disabled" or t in _stage_names()
         or _as_room_type(t) is not None
         or _resolve_species(t) is not None
     )
@@ -164,7 +165,7 @@ def _group_vocabulary():
     and in the plural. Used only to GUESS at a typo -- resolution stays exact.
     """
     vocab = set()
-    for group in (_sexw(), _stagew(), _moodw(), _bondw()):
+    for group in (_sexw(), _stagew(), _moodw(), _bondw(), _stage_names()):
         vocab |= {w for w in group if w}
     vocab |= {"everyone", "everybody", "all"}
     # Walk SPECIES_DATA, not _loaded_species_list(). That helper returns a
@@ -272,6 +273,25 @@ def _colour_words(owners=None):
             for w in re.split(r"[\s-]+", str(c).lower())}
 
 
+def _in_stage(cat, said):
+    """Whether `said` is the stage this one is in. An animal's own names come
+    first: 'babies' is the babies, whatever else is still growing. For an
+    animal with no stage called that, a baby is anybody still growing up and an
+    elder is anybody past having babies."""
+    mine = tff_engine.stage_of(cat)
+    stages = SPECIES_DATA.get(cat.get("species", "cat"), {}).get(
+        "spec", {}).get("stages") or [mine]
+    plain = _stagew().get(said, said)
+    if said in tff_vocab.YOUNG_WORDS and _resolve_species(said) == cat.get(
+            "species"):             # a kitten is a baby cat, and only a cat
+        plain = "baby"
+    for word, part in itertools.product((said, plain),
+                                        ("name", "key")):
+        if any(s[part].lower() == word for s in stages):
+            return mine[part].lower() == word
+    return mine["kind"] == plain
+
+
 def _creature_matches(cat, filters, room=None):
     """True when `cat` satisfies every attribute in `filters` (a dict with any
     of 'sex', 'stage', 'mood', 'species')."""
@@ -282,7 +302,7 @@ def _creature_matches(cat, filters, room=None):
         sex_val = "F" if cat.get("sex") == "F" else "M"
         if sex_val != filters["sex"]:
             return False
-    if "stage" in filters and _stage_word(cat) != filters["stage"]:
+    if "stage" in filters and not _in_stage(cat, filters["stage"]):
         return False
     if "mood" in filters and _mood_word(cat, room) != filters["mood"]:
         return False
@@ -318,8 +338,7 @@ def _group_label(filters, location_label):
     if "bond" in filters:
         adjs.append(labels[("bond", "paired" if filters["bond"] == "paired"
                             else "single")])
-    stage_word = labels.get(("stage", filters.get("stage")),
-                            filters.get("stage"))
+    stage_word = filters.get("stage")
     adjs += filters.get("said", [])
     if "species" in filters:
         noun = _species_word_plural(filters["species"])
@@ -352,15 +371,7 @@ def _load_group_words():
     path = _vocab_groups_path()
     _seed_file(path, _groups_template())
     out = {}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
+    for word, target in tff_vocab.word_pairs(path):
         # Store article-stripped ('the oldies' -> 'oldies') so it matches
         # whether or not a command already peeled a leading 'the' (the care /
         # look dispatch does), exactly like room nicknames.
@@ -417,6 +428,10 @@ def _parse_collective_scope(phrase):
     # / 'old timers' -> the adult / elder groups (the two-word forms the
     # single-word stage table can't catch).
     raw = _LITTLE_ONES_RE.sub("babies", raw)
+    for _ph in _stage_names():              # 'the big ones' -> 'the big-ones'
+        if "-" in _ph:
+            raw = re.sub(r"\b%s\b" % re.escape(_ph.replace("-", " ")), _ph,
+                         raw, flags=re.I)
     raw = re.sub(r"\bgrown\s+ups?\b", "adults", raw, flags=re.I)
     raw = re.sub(r"\bold\s+timers?\b", "elders", raw, flags=re.I)
     low = raw.lower()
@@ -618,11 +633,13 @@ def _resolve_group_filters(tokens, state=None):
     # Read the operator's describing / grouping words once for the whole phrase
     # rather than per token.
     _sexd, _staged, _moodd, _bondd = _load_describing_words()
-    _filler = _load_grouping_words()[1]
+    _filler, _own = _load_grouping_words()[1], _stage_names()
     for t in tokens:
         if t in _filler or (t == "and" and "colors" in filters):
             continue
-        if t in tff_vocab.YOUNG_WORDS:
+        if t in _own:
+            filters["stage"] = _own[t]
+        elif t in tff_vocab.YOUNG_WORDS:
             filters.update(stage="baby", species=_resolve_species(t))
         elif t == "disabled":
             filters["disabled"] = True
@@ -678,7 +695,8 @@ def _several_kinds(state, phrase, include_village):
         return None
     # A place at the end is for all of them: 'cats and dogs in the pond'.
     place = re.search(r"\s(?:in|from)\s.*$", parts[-1], re.I)
-    stages, found, unknown = _load_describing_words()[1], [], []
+    stages = {**_load_describing_words()[1], **_stage_names()}
+    found, unknown = [], []
     for part in parts:
         if _name_key(part) in everyone and not {part.lower()} <= _colour_words():
             cat, where = everyone[_name_key(part)]
@@ -1110,15 +1128,7 @@ def _load_meter_words():
     path = _vocab_meters_path()
     _seed_file(path, _meters_template())
     out = {}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
+    for word, target in tff_vocab.word_pairs(path):
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         target = target.strip().lower()
         if word and target:
@@ -1335,10 +1345,7 @@ def _load_newcomer_words():
     defaults if the file can't be read, so the feature never silently dies."""
     path = _vocab_newcomers_path()
     _seed_file(path, _NEWCOMERS_TEMPLATE)
-    try:
-        lines = tff_vocab.word_text(path).splitlines()
-    except OSError:
-        lines = list(_DEFAULT_NEWCOMER_WORDS)
+    lines = tff_vocab.word_text(path).splitlines()
     out = set()
     for line in lines:
         w = line.strip().lower()

@@ -133,11 +133,10 @@ st, room, cats = park()
 fill(cats, 1.0)
 check(tff_engine.moments_pass(st) == [],
       "with one of two conditions true it stays quiet")
-elder_at = tff_engine.species_old_age_seconds(
-    tff_engine.SPECIES_DATA.get(SPECIES, {}).get("spec", {}))
+elder_at = _sandbox.old_at(SPECIES)
 check(elder_at > 0, "the test species really does become an elder", elder_at)
 for c in cats:
-    c.pop("mature_at", None)
+    c.pop("stage", None)
     c["age_seconds"] = elder_at + 1.0
 check(tff_engine.moments_pass(st) == ["Cinders dozes."],
       "and speaks once BOTH are, with no joining word anywhere in the file")

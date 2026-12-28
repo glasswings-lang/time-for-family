@@ -369,15 +369,7 @@ def load(vocab_dir, seed=True):
     if _CACHE["key"] == key and _CACHE["data"] is not None:
         return _CACHE["data"]
     rules, off = [], set()
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        raw = _seed_text()
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        left, right = line.split("=", 1)
+    for left, right in tff_vocab.word_pairs(path):
         left, right = left.strip(), right.strip()
         if not left:
             continue

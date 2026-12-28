@@ -1,15 +1,15 @@
 # Life stages an animal's own file decides
 
-**The keeper's design, 28 Dec 2026. Agreed in talk, not built yet.** In its
-words: "proper life stages ... that way nothing of a life stage gets coded in,
+**The keeper's design, 28 Dec 2026. Built the same day, on the branch
+`life-stages`; `dev/life_stages_smoke.py` holds every row below.** In its words: "proper life stages ... that way nothing of a life stage gets coded in,
 you can have an arbitrary number, and it's just... kind of a lifecycle loop."
 
-## Now
+## Before
 
-Every animal has exactly baby, adult and elder, fixed in code. The lengths can
-be changed; the stages can't be added to, renamed or gone round again. The code
-asks two questions, "is it grown" (`is_mature`) and "is it old" (`is_elder`,
-`is_too_old_to_breed`), in about forty places. Those are what change.
+Every animal had exactly baby, adult and elder, fixed in code. The lengths could
+be changed; the stages couldn't be added to, renamed or gone round again. The code
+asked two questions, "is it grown" (`is_mature`) and "is it old" (`is_elder`,
+`is_too_old_to_breed`), in about forty places. Those are what changed.
 
 ## The shape
 

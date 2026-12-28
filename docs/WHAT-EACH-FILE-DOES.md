@@ -80,6 +80,7 @@ one included.
 
 | file | what it does |
 |---|---|
+| `tff_stages.py` | The list of stages an animal's life goes through, and what comes after what. |
 | `tff_species_author.py` | Safely writes a new animal to disk. |
 | `tff_room_author.py` | Safely writes a new room type to disk. |
 

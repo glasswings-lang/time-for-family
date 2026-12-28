@@ -39,6 +39,8 @@ def _breed_tag(cat):
     tells you at a glance who can start a family and who can't -- yet or any
     more. The detailed `look at <one>` view carries the fuller status line; this
     is the one-liner version. Breeding-age adults get no tag (it's implied)."""
+    if not tff_engine.ever_breeds(cat):
+        return ""
     if not tff_engine.is_mature(cat):
         # Human-readable ("1 day 2 hours"), not "1560 minutes" -- no mental
         # division to know what it means.
@@ -46,7 +48,7 @@ def _breed_tag(cat):
                     when=tff_engine.format_age_for_list(
                         tff_engine.time_until_mature(cat),
                         under_minute_label="under a minute"))
-    if tff_engine.is_too_old_to_breed(cat):
+    if tff_engine.is_elder(cat):
         return _say("breed_tag_too_old", ", too old to breed")
     return ""
 
@@ -95,13 +97,15 @@ def _describe_creature(cat, tag=True, room=None):
     # the shape holding them together was English in Python. {a} is worked out
     # from whatever the mood word turns out to be -- it used to be a flat 'a',
     # so a mood beginning with a vowel read "a anxious cat".
-    mood = _mood_word(cat, room)
-    return _say(
+    mood, stage, kind = _mood_word(cat, room), _stage_word(cat), _species_word(sid)
+    if stage.lower() == kind:       # a moth's last stage is 'moth'
+        stage = ""
+    return " ".join(_say(
         "creature_line",
         "{name} - {a} {mood} {stage} {sex} {kind} ({age}), {fuss}{tag}",
-        name=name, a=_an(mood), mood=mood, stage=_stage_word(cat),
-        sex=_sex_word(cat, sid), kind=_species_word(sid), age=age_phrase,
-        fuss=_fuss_phrase(pct), tag=(_breed_tag(cat) if tag else ""))
+        name=name, a=_an(mood), mood=mood, stage=stage,
+        sex=_sex_word(cat, sid), kind=kind, age=age_phrase,
+        fuss=_fuss_phrase(pct), tag=(_breed_tag(cat) if tag else "")).split())
 
 
 # ----- and one newborn, introduced ------------------------------------- #

@@ -61,7 +61,7 @@ def room_says(cats):
 
 elders = lambda: [cat("Old Ann", "F", "p1", elder=True),
                   cat("Old Bob", "M", "p1", elder=True)]
-check(all(E.is_too_old_to_breed(c) for c in elders()), "control: the elders really are elders")
+check(all(E.is_elder(c) for c in elders()), "control: the elders really are elders")
 
 r, _ = room_says(elders())
 check("retirement" in r and "no more litters" not in r,

@@ -36,7 +36,6 @@ from tff_engine import (
     seed_room_pair, find_room_for_pair,
     has_compatible_room, build_new_room, attempt_breed, attempt_breed_all,
     process_expecting,
-    move_creature_to_room, move_creature_to_village,
     refill_meter, pet_cat, pet_village_cat, pet_den_cat,
     room_type_compatible_species,
     room_allows_species,
@@ -1346,46 +1345,6 @@ def _resolve_pending(save_path, pend, text, who=""):
 
 
 
-
-
-
-
-# A species' life stages, in the order a life happens. Editable at last: the
-# growth-pace answer is NOT stored -- it multiplies these once when the species
-# is made and the word is thrown away -- so without these a species made
-# "normal" was stuck normal, and nothing could tell you what it was.
-_LIFE_STAGE_KEYS = ("breeding_age_seconds", "elder_age_seconds",
-                    "breed_cooldown_seconds", "gestation_seconds",
-                    "mother_dependency_seconds")
-
-_LIFE_STAGE_LABELS = {
-    "breeding_age_seconds": "grown up at",
-    "elder_age_seconds": "an elder at",
-    "breed_cooldown_seconds": "rest between litters",
-    "gestation_seconds": "expecting for",
-    "mother_dependency_seconds": "babies need their mother for",
-}
-
-
-def _life_stage_words(spec):
-    """A species' life, in plain time. What "however you set it" should have
-    said. Global pace is named too, because it multiplies all of this and is
-    the commonest reason a number doesn't match what the park feels like."""
-    parts = []
-    for key in _LIFE_STAGE_KEYS:
-        secs = spec.get(key)
-        if secs:
-            parts.append("%s %s" % (_LIFE_STAGE_LABELS[key],
-                                    tff_engine.format_duration_human(int(secs))))
-    if not parts:
-        return "not set yet"
-    pace = tff_engine.lifecycle_pace()
-    tail = ("" if pace == 1 else
-            _say("critter_life_pace_note",
-                 " (and the park's own pace makes all of it {pace}x "
-                 "{direction})", pace=("%g" % (pace if pace > 1 else 1 / pace)),
-                 direction="slower" if pace > 1 else "faster"))
-    return _join_readable(parts) + tail
 
 
 

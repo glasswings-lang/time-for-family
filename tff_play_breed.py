@@ -113,6 +113,9 @@ def _breed_one(state, target, only=None):
                  "The pairs here tried but none caught this time - it's a "
                  "chance, not a wait, so you can try again right away. "
                  "Petting them helps: a beloved pair catches more often."),
+        "never": ("breed_never",
+                  "No stage of their lives can have babies, for the animals here. "
+                  "You can change that: say 'edit', what they are, and 'stages'."),
         "no_pairs": ("breed_no_pairs",
                      "There are no breeding pairs here yet. You need an adult "
                      "male and female of the same species in this room."),

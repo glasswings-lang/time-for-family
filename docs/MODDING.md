@@ -740,10 +740,12 @@ Create `assets/types/species/dragon.json`:
   "litter_label": "brood",
   "litter_label_plural": "broods",
   "name_generation": "pool",
-  "breeding_age_seconds": 86400,
-  "elder_age_seconds": 72000,
+  "stages": [
+    {"key": "egg", "name": "egg", "seconds": 86400, "babies": false, "mother": 7200},
+    {"key": "dragon", "name": "dragon", "seconds": 432000, "babies": true},
+    {"key": "ancient", "name": "ancient", "seconds": 0, "babies": false, "then": "wild"}
+  ],
   "gestation_seconds": 3600,
-  "mother_dependency_seconds": 7200,
   "breed_cooldown_seconds": 86400,
   "meter_draw": 3,
   "disability_chance": 0
@@ -786,8 +788,6 @@ What each field does:
 - **`gestation_seconds`** *(optional)* — how long between a successful
   breeding and the babies actually arriving. While it runs, the pair shows
   up under `look expecting`, by name.
-- **`mother_dependency_seconds`** *(optional)* — how long a newborn needs
-  its mother nearby before it can be moved on its own.
 - **`breed_cooldown_seconds`** *(optional)* — how long a pair rests between
   litters.
 - **`starter_pairs`** — when the player builds a room compatible with
@@ -839,37 +839,23 @@ What each field does:
   of `litter_label`. Used in summary lines that span multiple births of
   the same species ("Three clutches arrived…"). Same back-compat
   fallback to the older `basket_label_plural`.
-- **`breeding_age_seconds`** *(optional, default 0)* — how long a baby of
-  this species must wait *after they're born* before they can
-  auto-pair or breed. 0 (or missing) = mature immediately. Defaults
-  shipped (in real seconds): cats / fish = 86400 (24h), bird / chicken =
-  64800 (18h), rabbit = 43200 (12h), hamster = 21600 (6h). Existing
-  creatures with no `mature_at` timestamp on them are treated as already
-  mature, so older saves don't break.
-- **`elder_age_seconds`** *(optional, default 0)* — the **single
-  "they're old now" milestone**. When a creature's `age_seconds`
-  reaches this number, three things happen at once:
-  1. The description box shows an "Elder." tag.
-  2. They **retire from breeding**: pairs with them are skipped by
-     both auto-pairing and breed attempts.
-  3. (If **the wild** is enabled in Settings) they become eligible
-     for wild emigration — see "The wild" below — unless they have
-     a sanctuary disability.
-  0 (or missing) = this species never becomes elder and never retires.
-  All life-stage fields are in real (wall-clock) seconds; the species
-  editor accepts plain language like `"3 days"` or `"60 hours"` and
-  stores the parsed seconds. Defaults shipped (after the May 2026 4×
-  speed-up): cat / dog = 72000 (20h), chicken = 54000 (15h),
-  rabbit / fish = 45000 (12.5h).
-- **`max_breeding_age_seconds`** *(legacy, deprecated)* — pre-merge
-  specs split "becomes elder" from "retires from breeding" into two
-  stages. The two have been merged into `elder_age_seconds`. If a
-  legacy modder spec carries only `max_breeding_age_seconds` (no
-  `elder_age_seconds`), the engine falls back to it via the
-  `species_old_age_seconds()` helper, so the spec keeps working
-  without a forced re-edit. Don't write new specs that use this key
-  — open the spec in the species editor and Save once to migrate
-  cleanly.
+- **`stages`** — the stages of its life, in order, as many as you like. In
+  the game: `edit dragon stages`, one small question at a time. Each one has:
+  - `key`: what a creature remembers it's in. Never change it; change `name`.
+  - `name`: what it's called. You can type it: `look eggs`.
+  - `seconds`: how long it lasts, before the park's own pace.
+  - `babies`: whether they can have babies in it.
+  - `mother`: whether they still need their mother: `true`, or for the first
+    so many seconds of it. A baby who does goes where she goes.
+  - `then`, on the last one only: `"stay"`, `"wild"` (they may leave once its
+    `seconds` are up; see "The wild"), or the `key` of an earlier stage to go
+    round again. With that, `same` is `false` when it's somebody new.
+  `stages_gone` is written by the game when a stage is taken away, so anybody
+  who was in it goes on to the right one.
+- **The older way** (`breeding_age_seconds`, `elder_age_seconds`,
+  `mother_dependency_seconds`, and the older ones ending in `_days`) still
+  works in a file you've written by hand: it's read as baby, adult and elder
+  with those lengths. Changing the animal in the game writes the list instead.
 - **`min_babies` / `max_babies`** *(optional, override the global
   Settings)* — the smallest and biggest number of babies that arrive
   in a single successful breeding for this species. Same fall-back
@@ -887,13 +873,6 @@ Old saves and old species JSONs that used the legacy game-day fields
 the new `_seconds` fields on load — multiplied by the legacy default
 of 3600 seconds per game day. Modder JSONs are not rewritten on disk
 until you next save them through an editor.
-
-After the **elder/retire merge**, a legacy spec carrying both
-`elder_age_seconds` and `max_breeding_age_seconds` will treat
-`elder_age_seconds` as the single milestone for both becoming an
-elder and retiring from breeding. Specs carrying only
-`max_breeding_age_seconds` are honored as a fallback. Saving the
-spec through the species editor drops the legacy key.
 
 ### 2. Make the species' text files
 
@@ -1342,7 +1321,8 @@ for a species is the modder's call, not the game's.
 
 ## Elders and what they produce
 
-When a creature crosses its species' `elder_age_seconds` threshold,
+When a creature goes into a stage with no more babies to come (an elder,
+unless you've made your own stages),
 **three** things happen at once (the elder and retire stages are
 merged):
 
@@ -1378,8 +1358,8 @@ missed is caught up at startup and announced via the
 
 ## The wild
 
-When a creature crosses its `elder_age_seconds` threshold (the merged
-"they're old now" milestone), two things can happen — and which one
+When a creature's last stage says the wild comes next, and its time there is
+up, two things can happen — and which one
 depends on whether they have a sanctuary disability (any disability
 without the `| ok` flag):
 

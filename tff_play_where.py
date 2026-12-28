@@ -133,17 +133,7 @@ def _load_place_words():
     path = _vocab_places_path()
     _seed_file(path, _PLACES_TEMPLATE)
     out = {}
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return {"village": "village", "sanctuary": "village", "den": "den",
-                "nursery": "den", "park": "park", "grounds": "park",
-                "outside": "park"}
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, kind = line.split("=", 1)
+    for word, kind in tff_vocab.word_pairs(path):
         word = _strip_lead(word.strip().lower(), ("the", "a", "an")).strip()
         kind = kind.strip().lower()
         if word and kind in _PLACE_KINDS:

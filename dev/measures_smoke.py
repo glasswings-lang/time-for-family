@@ -163,19 +163,19 @@ cases = [
     ("baby", {"mature_at": now + 10_000, "age_seconds": 1.0}),
     ("adult", {"mature_at": None, "age_seconds": 1.0}),
 ]
-elder_at = tff_engine.species_old_age_seconds(
-    tff_engine.SPECIES_DATA.get(SPECIES, {}).get("spec", {}))
+elder_at = _sandbox.old_at(SPECIES)
 if elder_at > 0:
     cases.append(("elder", {"mature_at": None, "age_seconds": elder_at + 1.0}))
 
 bad = []
 for want, fields in cases:
     probe = dict(cat)
-    probe.pop("mature_at", None)
+    for k in ("mature_at", "stage"):
+        probe.pop(k, None)
     probe.update({k: v for k, v in fields.items() if v is not None})
     probe["created_at"] = now - fields["age_seconds"]
     got = tff_engine.measure_on(probe, "age")
-    stage = tff_engine.life_stage_rung(probe)
+    stage = tff_engine.stage_of(probe)["kind"]
     if got is None or got["rung"] != stage or stage != want:
         bad.append((want, stage, None if got is None else got["rung"]))
 check(not bad, "the age measure reports the same life stage the rules do",
@@ -291,13 +291,13 @@ finally:
 check(planted and planted[0],
       "control: a wrong meter rung would have been caught")
 
-real_stage = tff_engine.life_stage_rung
-tff_engine.life_stage_rung = lambda cat: "wrong"
+real_stage = tff_engine.stage_of
+tff_engine.stage_of = lambda cat: {"kind": "wrong", "key": "wrong"}
 try:
     m = tff_engine.measure_on(cat, "age")
     planted.append(m is not None and m["rung"] == "wrong")
 finally:
-    tff_engine.life_stage_rung = real_stage
+    tff_engine.stage_of = real_stage
 check(planted[1], "control: a wrong life stage would have been caught")
 
 check(tff_engine.measure_on(cat, "no such measure at all") is None

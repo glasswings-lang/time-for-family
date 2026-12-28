@@ -50,10 +50,16 @@ NEW_SPECIES_DEFAULTS = {
     "starter_age_min_seconds": 1800,     # 30 minutes
     "starter_age_max_seconds": 7200,     # 2 hours
     "starter_pairs": 1,
-    "breeding_age_seconds": 14400,       # 4 hours — time for a baby to mature
-    "elder_age_seconds": 216000,         # 60 hours — becomes an elder, retires
     "gestation_seconds": 1800,           # 30 minutes
-    "mother_dependency_seconds": 3600,   # 1 hour
+    # Baby for 4 hours (the first of them with their mother), then adult until
+    # 60, then an elder until they leave for the wild.
+    "stages": [
+        {"key": "baby", "name": "baby", "seconds": 14400, "babies": False,
+         "mother": 3600},
+        {"key": "adult", "name": "adult", "seconds": 201600, "babies": True,
+         "quiet": True},
+        {"key": "elder", "name": "elder", "seconds": 0, "babies": False,
+         "then": "wild"}],
     # How much of a room's care one of them uses. 1 is an ordinary appetite;
     # a room FULL of ordinary appetites drains at the rate its room type
     # describes. Half as hungry as a rabbit -> 0.5; a shoal that clouds the
@@ -96,6 +102,7 @@ _TEXT_POOL_FILES = [
 # The words themselves now live in tff_vocab.KIND_WORDS (single source), so the
 # same table seeds the editable park_words/room_types.txt and this authoring
 # resolver -- no second hard-coded copy to drift.
+import tff_stages
 import tff_vocab
 _ROOM_TYPE_SYNONYMS = tff_vocab.KIND_WORDS
 
@@ -117,9 +124,7 @@ def _pace_factor(pace):
 
 
 _PACE_SCALED_KEYS = (
-    "starter_age_min_seconds", "starter_age_max_seconds",
-    "breeding_age_seconds", "elder_age_seconds",
-    "gestation_seconds", "mother_dependency_seconds",
+    "starter_age_min_seconds", "starter_age_max_seconds", "gestation_seconds",
 )
 
 # Safe fallbacks so a species always works the moment it's made, even when the
@@ -340,7 +345,8 @@ def write_species_files(spec, text_pools, only=None):
     try:
         SPECIES_DIR.mkdir(parents=True, exist_ok=True)
         with open(SPECIES_DIR / f"{sid}.json", "w", encoding="utf-8") as f:
-            json.dump(spec, f, indent=2)
+            json.dump(dict(spec, stages=tff_stages.to_keep(
+                tff_stages.stages_of(spec))), f, indent=2)
     except OSError as e:
         return f"Couldn't write the species file: {e}"
 
@@ -394,8 +400,8 @@ def build_and_write_species(values):
       min_babies, max_babies, starter_pairs, care_action_label,
       sex_label_female / _male, twin_chance, disability_chance,
       and any *_seconds age field either as raw seconds or a friendly phrase
-        ('4 hours') under its plain name (breeding_age, elder_age, gestation,
-        mother_dependency, breed_cooldown, starter_age_min, starter_age_max).
+        ('4 hours') under its plain name (gestation,
+        breed_cooldown, starter_age_min, starter_age_max).
 
     Missing pools get generic-but-safe fallbacks so the species works the
     instant it's made. Returns (species_id, None) on success or
@@ -432,6 +438,9 @@ def build_and_write_species(values):
     if factor and factor != 1.0:
         for key in _PACE_SCALED_KEYS:
             spec[key] = max(1, int(round(spec[key] * factor)))
+    # The stages, when they've said: theirs, as they said them.
+    spec["stages"] = values.get("stages") or tff_stages.scaled(
+        spec["stages"], factor or 1.0)
 
     # Explicit duration overrides — accept raw seconds or a friendly phrase
     # under the field's plain name. Applied after pace so a specific answer
@@ -439,10 +448,7 @@ def build_and_write_species(values):
     duration_aliases = {
         "starter_age_min": "starter_age_min_seconds",
         "starter_age_max": "starter_age_max_seconds",
-        "breeding_age": "breeding_age_seconds",
-        "elder_age": "elder_age_seconds",
         "gestation": "gestation_seconds",
-        "mother_dependency": "mother_dependency_seconds",
         "breed_cooldown": "breed_cooldown_seconds",
     }
     for alias, key in duration_aliases.items():
@@ -653,6 +659,9 @@ def update_species(sid, values):
         for k in _PACE_SCALED_KEYS:
             base = spec.get(k) or NEW_SPECIES_DEFAULTS.get(k, 0)
             spec[k] = max(1, int(round(base * factor)))
+        spec["stages"] = tff_stages.scaled(tff_stages.stages_of(spec), factor)
+    for k in ("stages", "stages_gone"):
+        spec[k] = values.get(k) or spec.get(k) or {}
 
     # The individual life stages, in seconds, already parsed by the text layer.
     for k in _PACE_SCALED_KEYS + ("breed_cooldown_seconds",):

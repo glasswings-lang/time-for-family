@@ -212,8 +212,14 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "name style answered -> asks the boy/girl words", r[:70])
 
     r = do("you pick")
+    check("grow up" in r.lower(),
+          "sex words answered -> asks how fast they grow up", r[:70])
+    r = do("fast")
+    check("stages of their life" in r.lower(),
+          "pace answered -> asks for the stages of their life", r[:70])
+    r = do("you pick")
     check("live" in r.lower(),
-          "sex words answered -> asks where they live", r[:70])
+          "the stages answered -> asks where they live", r[:70])
 
     r = do("an aviary")
     check("care for them" in r.lower() or "pet them" in r.lower(),
@@ -231,17 +237,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
           "needs answered -> asks how much care they use", r[:70])
 
     r = do("you pick")
-    check("grow" in r.lower(),
-          "appetite answered -> asks growth pace", r[:70])
-
-    r = do("fast")
-    check("grown up enough" in r.lower(),
-          "pace answered -> asks how old before babies", r[:70])
-
-    for _ in range(3):        # breeding age, elder age, mother dependency
-        r = do("you pick")
-    check("babies" in r.lower() or "how many" in r.lower(),
-          "the growing-up questions answered -> asks litter size", r[:70])
+    check("how many" in r.lower(),
+          "appetite answered -> asks litter size", r[:70])
 
     r = do("2 to 3")
     check("call their babies" in r.lower() or "clutch" in r.lower(),
@@ -301,9 +298,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check(any("bright-eyed" in ln for ln in desc_body),
           "the description answer landed in the descriptions pool", desc_body)
     # 'fast' pace should have shortened maturity vs the normal-pace default.
-    check(spec.get("breeding_age_seconds", 99999) < 14400,
-          "'fast' growth shortened time-to-mature",
-          spec.get("breeding_age_seconds"))
+    check(0 < spec["stages"][0]["seconds"] < 14400,
+          "'fast' growth shortened time-to-mature", spec["stages"])
 
     # --- Parity: what the wx editor can set, the walkthrough can set too ---
     def _pool(fname):
@@ -422,6 +418,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         do("Vega, Lyra")          # names
         do("you pick")            # how names are made
         do("you pick")            # boy/girl words
+        do("you pick")            # how fast they grow
+        do("you pick")            # the stages of their life
         do("aviary")
         r = do(word)
         check(bool(r.strip()) and "nothing was saved" not in r.lower(),

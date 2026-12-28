@@ -202,14 +202,12 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("you pick")             # names
     do("you pick")             # how names are made
     do("you pick")             # boy/girl words
+    do("fast")                 # growth pace
+    do("you pick")             # the stages of their life
     do("the water")            # where they live
     do("you pick")             # care action
     do("nothing")              # anything else they need looking after
     do("you pick")             # how much care they use
-    do("fast")                 # growth pace
-    do("you pick")             # grown up at
-    do("you pick")             # an elder at
-    do("you pick")             # babies stay with mum
     do("3 to 20")              # litter size
     do("you pick")             # babies word
     do("you pick")             # expecting for
@@ -240,8 +238,8 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("make a new critter")
     answers = ["Nubbin / Nubbins", "you pick", "brown", "you pick",   # who
                "you pick", "you pick", "you pick",                    # names, style, sexes
+               "normal", "you pick",                                  # growing up
                "indoors", "you pick", "nothing", "you pick",          # home, care, needs, appetite
-               "normal", "you pick", "you pick", "you pick",          # growing up
                "1 to 2", "you pick", "you pick", "you pick",          # babies
                "you pick", "you pick", "you pick",
                "you pick", "none", "you pick", "you pick"]            # themselves

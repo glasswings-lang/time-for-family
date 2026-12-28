@@ -84,15 +84,7 @@ def _load_spelling_fixes():
     fixes = dict(_DEFAULT_SPELLING_FIXES)
     path = _vocab_spellings_path()
     _seed_file(path, _spellings_template())
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return fixes
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        wrong, right = line.split("=", 1)
+    for wrong, right in tff_vocab.word_pairs(path):
         wrong, right = wrong.strip().lower(), right.strip()
         if wrong and right:
             fixes[wrong] = right
@@ -233,16 +225,8 @@ def _load_phrasing_rewrites():
         ordered = sorted(by_phrase.items(), key=lambda pv: -len(pv[0]))
         return [_compile(p, v) for p, v in ordered]
 
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return _force_movement(tff_play_core.shipped_phrasings())
     pairs = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        phrase, verb = line.split("=", 1)
+    for phrase, verb in tff_vocab.word_pairs(path):
         phrase = phrase.strip().lower()
         verb = verb.strip().lower()
         if phrase and verb:
@@ -255,16 +239,8 @@ def _raw_phrasing_pairs():
     list if the file can't be read -- same fallback as the prefix loader."""
     path = _vocab_phrasings_path()
     _seed_file(path, _phrasings_template())
-    try:
-        raw = tff_vocab.word_text(path)
-    except OSError:
-        return list(tff_play_core.shipped_phrasings())
     pairs = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        phrase, verb = line.split("=", 1)
+    for phrase, verb in tff_vocab.word_pairs(path):
         phrase, verb = phrase.strip().lower(), verb.strip().lower()
         if phrase and verb:
             pairs.append((phrase, verb))

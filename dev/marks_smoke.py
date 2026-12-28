@@ -4,7 +4,7 @@ WHAT THIS IS FOR
 ----------------
 The park does this seven times, by hand, in three different shapes:
 
-    said once, forever    elder_announced, retired_announced, den_announced
+    said once, forever    den_announced
     said once, re-arms    no_room_warned (cleared when a room appears, so a
                           future loss can warn afresh)
     keyed, re-arms        needs_low_noticed (per need, on a creature)
@@ -116,16 +116,15 @@ check(tff_engine.marked(cat, "  NEED IS LOW ", key="Sunning"),
 
 # ------------------------- the one that matters: an old park says nothing twice
 
-old_cat = {"elder_announced": True, "retired_announced": True,
+old_cat = {"den_announced": True,
            "needs_low_noticed": {"grooming": True}}
-check(tff_engine.marked(old_cat, "became elder")
-      and tff_engine.marked(old_cat, "retired")
+check(tff_engine.marked(old_cat, "went to the den")
       and tff_engine.marked(old_cat, "need is low", key="grooming"),
       "a park saved before marks existed is read correctly", old_cat)
-check(tff_engine.speak_once(old_cat, "became elder", True) is False
+check(tff_engine.speak_once(old_cat, "went to the den", True) is False
       and tff_engine.speak_once(old_cat, "need is low", True,
                                 key="grooming") is False,
-      "so it does NOT wake up and re-announce every elder it has -- the flood "
+      "so it does NOT wake up and re-announce everyone it has -- the flood "
       "this check exists to prevent")
 
 old_room = {"meters_low_noticed": {"food": True}}
@@ -135,9 +134,9 @@ check(tff_engine.marked(old_room, "meter is low", key="food")
 
 # Clearing has to reach BOTH stores or the halves disagree in silence, which
 # is this codebase's oldest failure shape.
-was = tff_engine.clear_mark(old_cat, "became elder")
-check(was and not tff_engine.marked(old_cat, "became elder")
-      and not old_cat.get("elder_announced"),
+was = tff_engine.clear_mark(old_cat, "went to the den")
+check(was and not tff_engine.marked(old_cat, "went to the den")
+      and not old_cat.get("den_announced"),
       "clearing a mark clears the hand-written twin too, so they cannot "
       "disagree", old_cat)
 check(tff_engine.speak_once(old_cat, "became elder", True) is True,

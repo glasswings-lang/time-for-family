@@ -130,9 +130,9 @@ def _cat(key):
 
 C("edit cat")
 _shown = C("how they grow")
-check("elder at" in _shown, "'how they grow' shows the real stages in plain time",
+check("then elder" in _shown, "'how they grow' shows the real stages in plain time",
       _shown[:70])
-check("elder at" in _shown and "however you set it" not in _shown,
+check("then elder" in _shown and "however you set it" not in _shown,
       "...not the placeholder that answered nothing")
 C("done")
 
@@ -141,21 +141,32 @@ C("done")
 # 72,000 -> 432,000, starter age 25,920 -> 3,600. A shipped or hand-tuned
 # species lost its character to one word, silently, while the editor showed
 # "however you set it" as the current value.
-_before = {k: _cat(k) for k in SA._PACE_SCALED_KEYS}
+import tff_stages                                     # noqa: E402
+
+
+def _times():
+    """Every length in a cat's life: each stage's, and the ones beside them."""
+    return dict({k: _cat(k) for k in SA._PACE_SCALED_KEYS},
+                **{s["key"]: s["seconds"] for s in tff_stages.stages_of(json.load(
+                    open(_ty / "species" / "cat.json", encoding="utf-8")))
+                   if s["seconds"]})
+
+
+_before = _times()
 C("edit cat"); C("how they grow"); C("slow"); C("done")
-_after = {k: _cat(k) for k in SA._PACE_SCALED_KEYS}
+_after = _times()
 check(all(abs(_after[k] / _before[k] - 2.0) < 0.01 for k in _before),
       "'slow' doubles the species' OWN stages, every one of them")
-check(_after["elder_age_seconds"]
-      != SA.NEW_SPECIES_DEFAULTS["elder_age_seconds"] * 2,
+_preset = {s["key"]: s["seconds"] for s in SA.NEW_SPECIES_DEFAULTS["stages"]}
+check(_after["adult"] != _preset["adult"] * 2,
       "...and does NOT land on the generic preset, which is the old bug")
-check(_before["elder_age_seconds"]
-      != SA.NEW_SPECIES_DEFAULTS["elder_age_seconds"],
-      "positive control: cat's own elder age differs from the preset")
+check(_before["adult"] != _preset["adult"],
+      "positive control: how long a cat is an adult differs from the preset")
 
-C("edit cat"); C("when they become an elder"); C("5 days"); C("done")
-check(_cat("elder_age_seconds") == 432000,
-      "a single stage can be set in plain time", str(_cat("elder_age_seconds")))
+C("edit cat"); C("when they grow up"); C("adult"); C("how long it lasts")
+C("5 days"); C("done")
+check(_times()["adult"] == 432000,
+      "a single stage can be set in plain time", str(_times()))
 C("edit cat"); C("rest between litters")
 _bad = C("bananas")
 C("done")

@@ -165,16 +165,16 @@ path, st = park("pause.json", room("Den House", mum, cat("Bo", "M", pair_id="p1"
 st["last_tick"] -= 5 * 86400
 st["den"][0]["mature_at"] -= 5 * 86400
 st["expecting"][0]["due_at"] -= 5 * 86400
-hosted = json.loads(json.dumps(st))
 E.save_state(st)
+hosted = E.load_state()
 P.command(path, "resume")
 P.command(path, "look")
 now = on_disk(path)
 check([c["name"] for c in now["den"]] == ["Pip"] and now["expecting"]
-      and abs(now["den"][0]["mature_at"] - soon) < 60,
+      and abs(E.time_until_mature(now["den"][0]) - 2 * HOUR) < 60,
       "five days paused, and nobody grew up or was born", now["den"])
 S.tick_world(hosted, time.time())
-check(abs(hosted["den"][0]["mature_at"] - soon) < 60, "the same when it's shared")
+check(abs(E.time_until_mature(hosted["den"][0]) - 2 * HOUR) < 60, "the same when it's shared")
 
 print("-- news --")
 
@@ -245,7 +245,7 @@ check({c["name"] for c in E.companions_present(kid, r)} == {"Mum", "Half"}
       and E.has_company(kid, r) and E.has_company(mum, room("x", mum, kid))
       and not E.has_company(kid, room("y", kid, cat("Nobody"))),
       "a mother with a new mate is still their mother")
-baby = cat("Kit", mature_at=soon, dependent_on=mum["id"], dependent_until=soon)
+baby = cat("Kit", mature_at=time.time() + 24 * HOUR - 60, dependent_on=mum["id"])
 path, _ = park("village.json", room("Den House"), village=[mum, baby])
 said = P.command(path, "move Mum to Den House")
 check("Welcomed Mum" in said and [c["name"] for c in on_disk(path)["rooms"][0]["creatures"]]

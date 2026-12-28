@@ -69,7 +69,7 @@ from tff_play_looking import *       # noqa: F401,F403
 __all__ = [
     "_away_report", "_park_news", "_departure_note", "FOR_THE_FEED",
     "_snapshot_details", "_format_arrivals", "_save_trouble", "_babies_born",
-    "_remembered_count", "_need_feed_lines", "_life_feed_lines",
+    "_remembered_count", "_need_feed_lines", "_life_feed_lines", "_stage_lines",
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
     "NEWS_SEP", "_AWAY_REPORT_MIN_SECONDS",
@@ -222,7 +222,7 @@ def _need_feed_lines(state):
     by_species = {}
     for room in state.get("rooms", []):
         for cat in room.get("creatures", []):
-            sid = cat.get("species", "cat")
+            sid = cat.get("species", "cat"), tff_engine.stage_of(cat)["key"]
             if sid not in by_species:
                 # Petting is excluded from the UNSOLICITED notice, and only
                 # from this one. The park has told you about low affection
@@ -238,7 +238,7 @@ def _need_feed_lines(state):
                 # loop, still tended by the same verb, still shown in the
                 # detail view and still answered by `needs`. What is special
                 # is that it already HAS a notice, and nothing else does.
-                by_species[sid] = [n for n in tff_engine.species_needs(sid)
+                by_species[sid] = [n for n in tff_engine.needs_of(cat)
                                    if n.get("decay_seconds")
                                    and n.get("key") != tff_engine.AFFECTION_NEED]
             needs = by_species[sid]
@@ -273,9 +273,29 @@ def _need_feed_lines(state):
     return [l for l in lines if l]
 
 
-def _life_feed_lines(pairs, stages, friendships=None):
-    """The park's own life, as feed lines: pairs forming, and creatures
-    crossing into elderhood, retirement, or deciding a room is home.
+def _stage_lines(news):
+    """Who has gone into a new stage, as tff_engine.grow_everybody tells it:
+    one line for everybody who went the same way, however many there are, and
+    every stage they went through in order. Then anybody new, where somebody's
+    life came round to its beginning."""
+    ways, anew = {}, []
+    for name, path, was in news if isinstance(news, list) else []:
+        if was:
+            anew.append(_say("stage_after", "{name}, after {was}", name=name,
+                             was=was))
+        else:
+            ways.setdefault(tuple(path), []).append(name)
+    said = _say("word_to", " to ")
+    return [_say("stage_moved", "{names} went from {path}.",
+                 names=_cap_and_tally(names, "one"), path=said.join(path))
+            for path, names in ways.items()] + ([_say(
+                "stage_anew", "Somebody new, where a life came to its end: "
+                "{names}.", names=_cap_and_tally(anew, "one"))] if anew else [])
+
+
+def _life_feed_lines(pairs, stages, friendships=None, settled=None):
+    """The park's own life, as feed lines: pairs forming, and creatures going
+    into a new stage, or deciding a room is home.
 
     Every one of these was already computed on each beat and thrown away. The
     wording comes from announcements.txt keys that have been registered and
@@ -317,21 +337,14 @@ def _life_feed_lines(pairs, stages, friendships=None):
                 friend_descriptions=_cap_names(
                     ["%s and %s" % (a, b) for a, b, _r in friendships])))
 
-    if stages and len(stages) == 3:
-        elders, retirees, settled = stages
-        for group, one_key, many_key in (
-            (elders, "creature_became_elder_one", "creature_became_elder_many"),
-            (retirees, "creature_retired_one", "creature_retired_many"),
-            (settled, "creature_settled_one", "creature_settled_many"),
-        ):
-            names = [n for n, _sp in (group or []) if n]
-            if not names:
-                continue
-            if len(names) == 1:
-                lines.append(tff_announcements.format_announcement(one_key, name=names[0]))
-            else:
-                lines.append(tff_announcements.format_announcement(
-                    many_key, names=_cap_names(names)))
+    lines += _stage_lines(stages)
+    names = [n for n, _sp in settled or [] if n]
+    if len(names) == 1:
+        lines.append(tff_announcements.format_announcement(
+            "creature_settled_one", name=names[0]))
+    elif names:
+        lines.append(tff_announcements.format_announcement(
+            "creature_settled_many", names=_cap_names(names)))
     return [l for l in lines if l]
 
 
@@ -556,7 +569,8 @@ def _departure_note(save_path, before_count, state=None):
     # The live park, for the reason _sanctuary_note gives: a `look` hasn't
     # written it yet, so read off the disk nobody had left.
     rem = (state or _load(save_path)).get("remembered", [])
-    new = rem[before_count:]
+    # One whose life came round again is told by _stage_lines, with who's there.
+    new = [d for d in rem[before_count:] if d.get("reason") != "again"]
     if not new:
         return ""
 
@@ -677,8 +691,9 @@ def _park_news(state, pop, who=""):
         state, pop("_offline_conceptions"), time.time()))
     try:
         lines.extend(_life_feed_lines(pop("_offline_pairs") or [],
-                                      pop("_offline_life_stages") or None,
-                                      pop("_offline_friends") or []) or [])
+                                      pop("_offline_stages") or [],
+                                      pop("_offline_friends") or [],
+                                      pop("_offline_settled")) or [])
     except Exception:                       # pragma: no cover
         pass
     # The den first among the rest: a young one who is ready to be welcomed
@@ -806,34 +821,19 @@ def _away_report(state, who=""):
     lines.extend(_autobreed_feed_lines(
         state, pop("_offline_conceptions"), time.time()))
 
-    # Life stages -- (new_elders, new_retirees, new_settled), each (name, species)
-    stages = pop("_offline_life_stages") or []
-    if len(stages) == 3:
-        elders, retirees, settled = stages
-        for group, one_key, one_dflt, many_key, many_dflt, noun in (
-            (elders, "creature_became_elder_offline_one",
-             "While you were away, {name} became an elder.",
-             "creature_became_elder_offline_many",
-             "While you were away, some became elders: {names}.", "elder"),
-            (retirees, "creature_retired_offline_one",
-             "While you were away, {name} retired from breeding.",
-             "creature_retired_offline_many",
-             "While you were away, some retired from breeding: {names}.",
-             "one"),
-            (settled, "creature_settled_offline_one",
-             "While you were away, {name} decided this is home.",
-             "creature_settled_offline_many",
-             "While you were away, some decided this is home: {names}.",
-             "one"),
-        ):
-            names = [n for n, _sp in (group or []) if n]
-            if not names:
-                continue
-            if len(names) == 1:
-                lines.append(_say(one_key, one_dflt, name=names[0]))
-            else:
-                lines.append(_say(many_key, many_dflt,
-                                  names=_cap_and_tally(names, noun)))
+    grown = _stage_lines(pop("_offline_stages"))
+    if grown:
+        lines.append(_say("away_stages", "While you were away: {what}",
+                          what=" ".join(grown)))
+    names = [n for n, _sp in pop("_offline_settled") or [] if n]
+    if len(names) == 1:
+        lines.append(_say("creature_settled_offline_one",
+                          "While you were away, {name} decided this is home.",
+                          name=names[0]))
+    elif names:
+        lines.append(_say("creature_settled_offline_many",
+                          "While you were away, some decided this is home: "
+                          "{names}.", names=_cap_and_tally(names, "one")))
 
     # Who left for the wild, and who retired to the village, isn't reported
     # here: _departure_note and _sanctuary_note say it once, every turn.

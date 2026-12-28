@@ -41,11 +41,6 @@ except Exception:                       # pragma: no cover
     _E = None
 
 
-def _mature(c, now):
-    ma = c.get("mature_at")
-    return ma is None or now >= ma
-
-
 def _breed_ready(state, room, now):
     """Would the engine actually breed a pair in this room right now? Uses the
     engine's own eligible_pairs (bonded + mature + not-too-old + off-cooldown +
@@ -77,7 +72,7 @@ def _breed_ready(state, room, now):
             pass
     by_sp = {}
     for c in room.get("creatures", []):
-        if not _mature(c, now):
+        if _E is not None and not _E.is_mature(c):
             continue
         sp = c.get("species")
         sex = "m" if str(c.get("sex", "")).lower().startswith("m") else "f"

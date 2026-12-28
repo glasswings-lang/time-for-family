@@ -89,9 +89,6 @@ def _beside_words_seed():
     return chr(10).join(lines)
 
 
-_BESIDE_WORDS_CACHE = {"key": None, "data": None}
-
-
 def beside_words(vocab_dir, seed=True):
     """The words meaning "beside the park", merged with
     park_words/beside_the_park.txt.
@@ -101,41 +98,9 @@ def beside_words(vocab_dir, seed=True):
     tuple inside tff_play_settings where nobody could translate or reword
     them. A list of English in code is a list only English speakers have.
     """
-    words = set(BESIDE_TARGETS)
-    path = Path(vocab_dir) / "beside_the_park.txt"
-    if seed:
-        seed_file(path, _beside_words_seed())
-    try:
-        key = (str(path), path.stat().st_mtime)
-    except OSError:
-        key = (str(path), None)
-    if _BESIDE_WORDS_CACHE["key"] == key and _BESIDE_WORDS_CACHE["data"] is not None:
-        return _BESIDE_WORDS_CACHE["data"]
-    try:
-        raw = word_text(path)
-    except OSError:
-        out = frozenset(words)
-        _BESIDE_WORDS_CACHE["key"], _BESIDE_WORDS_CACHE["data"] = key, out
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = line.split("=", 1)
-            w, t = w.strip().lower(), t.strip().lower()
-            if w and t in OFF_TARGETS:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    out = frozenset(words or BESIDE_TARGETS)
-    _BESIDE_WORDS_CACHE["key"], _BESIDE_WORDS_CACHE["data"] = key, out
-    return out
+    return own_word_set(Path(vocab_dir) / "beside_the_park.txt", BESIDE_TARGETS,
+                        _beside_words_seed())
 
-
-_ON_WORDS_CACHE = {"key": None, "data": None}
 
 # --------------------------------------------------------------------------
 # What 'mute' can quiet. Three separate kinds of noise share a shared park's
@@ -240,38 +205,8 @@ def mute_targets(vocab_dir, seed=True):
 
 def on_words(vocab_dir, seed=True):
     """The words meaning "switch this on", merged with park_words/turning_on.txt."""
-    words = set(ON_TARGETS)
-    path = Path(vocab_dir) / "turning_on.txt"
-    if seed:
-        seed_file(path, _on_words_seed())
-    try:
-        key = (str(path), path.stat().st_mtime)
-    except OSError:
-        key = (str(path), None)
-    if _ON_WORDS_CACHE["key"] == key and _ON_WORDS_CACHE["data"] is not None:
-        return _ON_WORDS_CACHE["data"]
-    try:
-        raw = word_text(path)
-    except OSError:
-        out = frozenset(words)
-        _ON_WORDS_CACHE["key"], _ON_WORDS_CACHE["data"] = key, out
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = line.split("=", 1)
-            w, t = w.strip().lower(), t.strip().lower()
-            if w and t in OFF_TARGETS:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    out = frozenset(words or ON_TARGETS)
-    _ON_WORDS_CACHE["key"], _ON_WORDS_CACHE["data"] = key, out
-    return out
+    return own_word_set(Path(vocab_dir) / "turning_on.txt", ON_TARGETS,
+                        _on_words_seed())
 
 
 def off_words(vocab_dir, seed=True):
@@ -426,6 +361,41 @@ def word_text(path):
             + "\n".join(mine) + "\n")
 
 
+_WORD_SET_CACHE = {}
+
+
+def own_word_set(path, shipped, template):
+    """The words in the file at `path`: the game's, and the keeper's on top. A
+    bare line adds one, 'word = off' takes one out. Turning off the last one
+    leaves the shipped words, or there'd be no way to say it at all."""
+    seed_file(path, template)
+    try:
+        when = path.stat().st_mtime
+    except OSError:
+        when = None
+    if str(path) in _WORD_SET_CACHE and _WORD_SET_CACHE[str(path)][0] == when:
+        return _WORD_SET_CACHE[str(path)][1]
+    words = set(shipped)
+    for line in word_text(path).lower().splitlines():
+        word, _, means = (x.strip() for x in line.partition("="))
+        if means in _off_set(path):
+            words.discard(word)
+        elif word and not word.startswith("#"):
+            words.add(word)
+    _WORD_SET_CACHE[str(path)] = when, frozenset(words or shipped)
+    return _WORD_SET_CACHE[str(path)][1]
+
+
+def word_pairs(path):
+    """(left, right) of every 'left = right' line in the word file at `path`,
+    the game's own words and the keeper's. Blank lines and #-comments are for
+    the reader."""
+    for line in word_text(path).splitlines():
+        left, equals, right = line.strip().partition("=")
+        if equals and not left.startswith("#"):
+            yield left.strip(), right.strip()
+
+
 def parse_map_file(path):
     """Read a 'word = target' file into (overrides, removed).
 
@@ -435,15 +405,7 @@ def parse_map_file(path):
     removed   -- {word} for 'word = off' lines (turn a built-in off).
     A missing or unreadable file yields ({}, set()). '#' lines are comments."""
     overrides, removed = {}, set()
-    try:
-        raw = word_text(path)
-    except OSError:
-        return overrides, removed
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, target = line.split("=", 1)
+    for word, target in word_pairs(path):
         word = _strip_articles(word)
         target = target.strip().lower()
         if not word or not target:
@@ -775,29 +737,11 @@ EMOTE_WORDS = (
 )
 
 
-def _emotes_seed():
-    lines = [
-        "# Emote words -- things you DO that aren't moves (a purr, a smile).",
-        "# They change nothing in the park; they just get a warm little reply.",
-        "#",
-        "#   twirl           (add your own -- one word per line)",
-        "#   yawn = off      (turn a shipped one off)",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The ones the game ships with ---",
-    ]
-    lines += list(EMOTE_WORDS)
-    lines += ["#", "# --- Your own emotes go below ---", "#   e.g.   twirl", ""]
-    return "\n".join(lines)
-
-
 def emote_words(vocab_dir, seed=True):
     """The emote word set: built-ins plus any bare words added in
     park_words/emotes.txt, minus any turned off with 'word = off'. Bare lines
     (no '=') are additions; read fresh each call."""
-    return _merged_set(EMOTE_WORDS, Path(vocab_dir) / "emotes.txt",
-                       _emotes_seed(), seed)
+    return set(EMOTE_WORDS)
 
 
 # --------------------------------------------------------------------------
@@ -848,86 +792,14 @@ CREATION_LEAD_WORDS = (
 )
 
 
-def _looking_seed():
-    lines = [
-        "# Looking words -- what a plain 'look' SHOWS you, and how you ask",
-        "# where you are. Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   your word = park | here | whereami",
-        "#   park      -- the whole park, even while you're stood in a room",
-        "#   here      -- just the room you're standing in",
-        "#   whereami  -- the whole question 'where am I?'",
-        "#",
-        "#   partout = park      (add your own, any language)",
-        "#   about = off         (turn a shipped one off)",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for target in ("park", "here", "whereami"):
-        for word in sorted(w for w, t in LOOKING_WORDS.items() if t == target):
-            lines.append(f"{word} = {target}")
-    lines += ["#", "# --- Your own looking words go below ---", ""]
-    return "\n".join(lines)
-
-
-def _going_seed():
-    lines = [
-        "# Going phrases -- the ways you say you're moving somewhere.",
-        "# Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   your phrase = in | out",
-        "#   in   -- stepping INTO a room / the village / the den",
-        "#   out  -- stepping back OUT to the park",
-        "#",
-        "#   wander to = in       (add your own, any length)",
-        "#   visit = off          (turn a shipped one off)",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The phrases the game ships with ---",
-    ]
-    for target in ("in", "out"):
-        for ph in sorted(p for p, t in GOING_PHRASES.items() if t == target):
-            lines.append(f"{ph} = {target}")
-    lines += ["#", "# --- Your own going phrases go below ---", ""]
-    return "\n".join(lines)
-
-
-def _merged_set(builtin, path, seed_text, seed=True):
-    """A built-in word SET overlaid with an editable file: a bare line adds a
-    word, 'word = off' removes one, anything else on the right adds it too.
-
-    The set counterpart to _merged (which does word -> value maps). Extracted
-    from emote_words when little_words needed the identical body -- a second
-    copy of this loop is a second place for the 'word = off' contract to drift,
-    and that contract is the only way a player can remove a shipped word.
-    """
-    # WORDS BACK IN CODE (7 Dec 2026, the keeper's call: "I wish we'd never
-    # pulled words out to begin with"). Every caller passes a shipped word
-    # list (emotes, joining words, little words); the file is no longer read.
-    return set(builtin)
-
-
-def _merged(builtin, path, valid, seed_text, seed=True):
-    """Built-in map overlaid with an editable file: a line adds or changes a
-    word, 'word = off' removes one, and only the listed target values count."""
-    # WORDS BACK IN CODE (7 Dec 2026): every caller passes a shipped word map
-    # (looking, going, time, growing words); the file is no longer read.
-    return dict(builtin)
-
-
 def looking_words(vocab_dir, seed=True):
     """Merged looking-word map (word -> park | here | whereami)."""
-    return _merged(LOOKING_WORDS, Path(vocab_dir) / "looking.txt",
-                   ("park", "here", "whereami"), _looking_seed(), seed)
+    return dict(LOOKING_WORDS)
 
 
 def going_phrases(vocab_dir, seed=True):
     """Merged going-phrase map (phrase -> in | out)."""
-    return _merged(GOING_PHRASES, Path(vocab_dir) / "going.txt",
-                   ("in", "out"), _going_seed(), seed)
+    return dict(GOING_PHRASES)
 
 
 # --------------------------------------------------------------------------
@@ -945,38 +817,6 @@ TWO_OBJECT_VERBS = frozenset(("move", "convert", "change", "rename", "give",
 OBJECT_SEPARATORS = frozenset(("to", "into", "onto"))
 
 
-def _joining_words_seed():
-    lines = [
-        "# The words that JOIN two things in one command.",
-        "#",
-        "#   move Mittens TO Indoor 1",
-        "#   convert the pond INTO a glade",
-        "#   rename Indoor 1 TO the cat cottage",
-        "#",
-        "# Without one of these the game only sees a single thing, so 'move",
-        "# Mittens Indoor 1' can't tell what is being moved where.",
-        "#",
-        "# If you are playing in another language, put your own joining word",
-        "# here -- this and little_words.txt are the two files that decide",
-        "# whether a whole sentence can be read.",
-        "#",
-        "#   nach            (add your own -- one word per line)",
-        "#   onto = off      (turn a shipped one off)",
-        "#",
-        "# Careful with names: the command is split on the LAST joining word,",
-        "# so a room called 'the room to the left' still works, but adding a",
-        "# very common word here will make names containing it harder to use.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The ones the game ships with ---",
-    ]
-    lines += sorted(OBJECT_SEPARATORS)
-    lines += ["#", "# --- Your own joining words go below ---",
-              "#   e.g.   nach", ""]
-    return "\n".join(lines)
-
-
 def joining_words(vocab_dir, seed=True):
     """The two-object separator set: built-ins plus anything added in
     park_words/joining_words.txt, minus anything turned off.
@@ -985,9 +825,7 @@ def joining_words(vocab_dir, seed=True):
     were the only way to express "A goes to B", so no other language could say
     it at all.
     """
-    return _merged_set(OBJECT_SEPARATORS,
-                       Path(vocab_dir) / "joining_words.txt",
-                       _joining_words_seed(), seed)
+    return set(OBJECT_SEPARATORS)
 
 # Leading noise stripped from the front of an object phrase: articles,
 # common leading prepositions, and possessives. ("the front yard" -> "front
@@ -1002,34 +840,6 @@ LEADING_NOISE = frozenset((
 ))
 
 
-def _little_words_seed():
-    lines = [
-        "# The little words the game steps over when it reads what you typed.",
-        "#",
-        "# 'pet the grey cat' and 'pet grey cat' mean the same thing, because",
-        "# 'the' is on this list. So do 'move Mittens INTO the pond' and",
-        "# 'look AT the memorial'.",
-        "#",
-        "# These are the words that make the game understand ENGLISH. If you",
-        "# want it to understand another language, this is the file: turn the",
-        "# English ones off and put your own in.",
-        "#",
-        "#   ze              (add your own -- one word per line)",
-        "#   up = off        (turn a shipped one off)",
-        "#",
-        "# A room's own name always wins over anything here, so a room called",
-        "# 'the front yard' stays findable whatever this file says.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The ones the game ships with ---",
-    ]
-    lines += sorted(LEADING_NOISE)
-    lines += ["#", "# --- Your own little words go below ---",
-              "#   e.g.   ze", ""]
-    return "\n".join(lines)
-
-
 def little_words(vocab_dir, seed=True):
     """The leading-noise word set: built-ins plus anything added in
     park_words/little_words.txt, minus anything turned off with 'word = off'.
@@ -1039,8 +849,7 @@ def little_words(vocab_dir, seed=True):
     another language has to be able to change. Hard-coded, they made the game
     permanently English.
     """
-    return _merged_set(LEADING_NOISE, Path(vocab_dir) / "little_words.txt",
-                       _little_words_seed(), seed)
+    return set(LEADING_NOISE)
 
 
 # --------------------------------------------------------------------------
@@ -1207,15 +1016,7 @@ def _read_verb_notes_file(path):
     'off' (or an empty one) silences that verb's note rather than restoring
     the shipped one."""
     out = {}
-    try:
-        raw = word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        verb, note = line.split("=", 1)
+    for verb, note in word_pairs(path):
         verb = verb.strip().lower()
         note = note.strip()
         if not verb:
@@ -1307,10 +1108,7 @@ def placeholder_words(vocab_dir, seed=True):
     if _PLACEHOLDER_CACHE["mtime"] == mtime and _PLACEHOLDER_CACHE["data"]:
         return _PLACEHOLDER_CACHE["data"]
     merged = dict(base)
-    try:
-        raw = word_text(path)
-    except OSError:
-        return base
+    raw = word_text(path)
     for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -1463,15 +1261,7 @@ def answer_words(vocab_dir, seed=True):
     if seed:
         seed_file(path, _answers_seed())
     out = {"yes": set(AFFIRM_WORDS), "no": set(DENY_WORDS)}
-    try:
-        raw = word_text(path)
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, val = line.split("=", 1)
+    for word, val in word_pairs(path):
         word, val = word.strip().lower(), val.strip().lower()
         if not word:
             continue
@@ -1508,12 +1298,11 @@ EDIT_GROUPS = (
     (("how you look after them", "look after them", "looking after them"),
      ("care_action_label", "needs", "meter_draw")),
     (("their babies", "babies"),
-     ("litter_size", "babies_word", "twin_chance", "breeding_age_seconds",
-      "gestation_seconds", "mother_dependency_seconds",
+     ("litter_size", "babies_word", "twin_chance", "gestation_seconds",
       "breed_cooldown_seconds", "affection_litter_bonus",
       "condition_litter_bonus")),
     (("how they live", "live"),
-     ("compatible_room_types", "growth_pace", "elder_age_seconds")),
+     ("compatible_room_types", "growth_pace", "stages")),
 )
 
 # Which part of a need: what you do, how long it lasts, what it's called.
@@ -1521,7 +1310,27 @@ NEED_PART_WORDS = {
     "word": ("word", "do", "say", "type"),
     "time": ("long", "time", "last", "lasts", "often"),
     "name": ("called", "name", "call"),
+    "stage": ("who", "stage", "when", "everyone", "which"),
 }
+
+# Which part of a stage of life, while changing one.
+STAGE_PART_WORDS = {
+    "name": ("called", "name", "call", "rename"),
+    "babies": ("babies", "baby", "breed", "breeding"),
+    "mother": ("mother", "mum", "mom"),
+    "time": ("long", "time", "last", "lasts"),
+    "next": ("next", "after", "comes", "then"),
+}
+
+# What an answer about a stage means, tried in this order.
+STAGE_ANSWER_WORDS = {
+    "wild": ("the wild", "^wild", "leave", "leaves"),
+    "stay": ("rest of", "stay", "stays", "forever", "always", "nothing"),
+    "new": ("not the same", "new", "someone else", "somebody else", "different"),
+    "same": ("same", "it is", "them"),
+    "start": ("first", "start", "beginning", "before"),
+}
+STAGE_BACK_WORDS = frozenset(("back", "again", "round", "around"))
 
 # Changing one thing in a list while editing: how it may be said.
 ONE_EDIT_WORDS = {
@@ -1555,16 +1364,17 @@ CRITTER_FIELD_WORDS = {
     # NOT stored -- it multiplies these six once when the species is made and
     # the word is discarded -- so without these a species made "normal" was
     # stuck normal forever, with nothing able to tell you what it was.
-    "breeding_age_seconds": ("when they can breed", "breeding age",
-                             "when they grow up", "grown up at"),
-    "elder_age_seconds": ("when they become an elder", "elder age",
-                          "when they get old", "old at"),
+    # The words that used to name when they grow up, get old and stop needing
+    # their mother all mean the list those are in now.
+    "stages": ("the stages of their life", "stages", "life stages", "stage",
+               "when they can breed", "breeding age", "when they grow up",
+               "grown up at", "when they become an elder", "elder age",
+               "when they get old", "old at", "how long babies need their mother",
+               "baby dependency", "nursing"),
     "breed_cooldown_seconds": ("rest between litters", "breeding rest",
                                "litter cooldown", "cooldown"),
     "gestation_seconds": ("how long a pregnancy lasts", "pregnancy",
                           "gestation", "expecting for"),
-    "mother_dependency_seconds": ("how long babies need their mother",
-                                  "baby dependency", "nursing"),
     "name_generation": ("how names are made", "name style", "names style"),
     "litter_size": ("how many babies they have", "litter size", "litter", "how many babies"),
     "affection_litter_bonus": ("extra babies when they're loved", "love boost", "cuddle boost", "affection boost",
@@ -1740,6 +1550,7 @@ NEED_FIELD_WORDS = {
     "full_word": ("when it is full", "when full"),
     "empty_word": ("when it is empty", "when empty"),
     "low_word": ("when it is low", "when low"),
+    "stage": ("only when they are", "only at", "stage"),
 }
 
 
@@ -1851,28 +1662,8 @@ def _leaving_seed():
 def leaving_words(vocab_dir, seed=True):
     """The words that mean 'I'm done for now'. Bare lines add; 'word = off'
     removes."""
-    path = Path(vocab_dir) / "leaving.txt"
-    if seed:
-        seed_file(path, _leaving_seed())
-    _off_live = _off_set(path)
-    words = set(LEAVING_WORDS)
-    try:
-        raw = word_text(path)
-    except OSError:
-        return words
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            w, t = (x.strip().lower() for x in line.split("=", 1))
-            if w and t in _off_live:
-                words.discard(w)
-            elif w:
-                words.add(w)
-        else:
-            words.add(line.lower())
-    return words
+    return own_word_set(Path(vocab_dir) / "leaving.txt", LEAVING_WORDS,
+                        _leaving_seed())
 
 
 # --------------------------------------------------------------------------
@@ -1939,45 +1730,9 @@ def time_labels(vocab_dir):
     return {k: v for k, v in TIME_LABELS.items()}
 
 
-def _time_words_seed():
-    L = [
-        "# Time words -- what you type for 'how long should this take'.",
-        "# Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   your word = second | minute | hour | day",
-        "#   heure = hour        (add your own, any language)",
-        "#   hrs = off           (turn a shipped one off)",
-        "#",
-        "# How long each unit IS stays fixed -- an hour is an hour. What you",
-        "# CALL it is yours.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for unit in ("second", "minute", "hour", "day"):
-        for w in [w for w, u in TIME_WORDS.items() if u == unit]:
-            L.append(f"{w} = {unit}")
-    L += [
-        "#",
-        "# --- and what the park CALLS them back ---",
-        "# The lines above are words YOU may type. These four are the words",
-        "# the park says to you: '2 hours', '30 minutes'. Give one word and",
-        "# the game adds an 's' for more than one; give two, separated by a",
-        "# comma, and it uses yours exactly.",
-        "#   call an hour = heure, heures",
-    ]
-    for line_key, unit in _TIME_LABEL_KEYS.items():
-        L.append("%s = %s, %s" % (line_key, TIME_LABELS[unit][0],
-                                  TIME_LABELS[unit][1]))
-    L += ["#", "# --- Your own time words go below ---", ""]
-    return "\n".join(L)
-
-
 def time_words(vocab_dir, seed=True):
     """{word: seconds} -- the merged time-unit map."""
-    merged = _merged(TIME_WORDS, Path(vocab_dir) / "time_words.txt",
-                     tuple(UNIT_SECONDS), _time_words_seed(), seed)
+    merged = dict(TIME_WORDS)
     return {w: UNIT_SECONDS[u] for w, u in merged.items() if u in UNIT_SECONDS}
 
 
@@ -2014,33 +1769,9 @@ PACE_WORDS = {
 }
 
 
-def _growing_seed():
-    L = [
-        "# Growing-up words -- what you say when the game asks how fast a new",
-        "# animal grows up. Hand-edit / translate freely.",
-        "#",
-        "# Each line is:   your word = fast | normal | slow",
-        "#   speedy = fast       (add your own)",
-        "#   rapid = off         (turn a shipped one off)",
-        "#",
-        "# There are only these three speeds -- how much each one changes the",
-        "# numbers is a rule. What you CALL them is yours.",
-        "#",
-        "# Lines starting with # are ignored. Works next turn.",
-        "#",
-        "# --- The words the game ships with ---",
-    ]
-    for target in ("fast", "normal", "slow"):
-        for w in [w for w, t in PACE_WORDS.items() if t == target]:
-            L.append(f"{w} = {target}")
-    L += ["#", "# --- Your own growing-up words go below ---", ""]
-    return "\n".join(L)
-
-
 def pace_words(vocab_dir, seed=True):
     """Merged growth-pace word map (word -> fast | normal | slow)."""
-    return _merged(PACE_WORDS, Path(vocab_dir) / "growing.txt",
-                   ("fast", "normal", "slow"), _growing_seed(), seed)
+    return dict(PACE_WORDS)
 
 
 def resolve_kind(phrase, kind_map, whole_only=False):

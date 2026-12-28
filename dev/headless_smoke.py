@@ -431,7 +431,7 @@ def main():
     settled_alone = _mk(200, settled=True)
     st4 = {"rooms": [dict(room, creatures=[settled_alone])], "village": [],
            "den": [], "remembered": []}
-    tff.life_stage_transitions_pass(st4)
+    tff.settling_pass(st4)
     check(settled_alone.get("settled") is True,
           "a settled creature with no company stays settled (never un-settles)")
 

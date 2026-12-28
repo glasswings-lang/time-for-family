@@ -71,7 +71,10 @@ Three consequences, all load-bearing:
 """
 
 import copy
+import json
 import time
+
+import tff_stages
 
 
 # True once tff_play has injected its globals. Anything reading this module
@@ -138,17 +141,9 @@ def _create_off_words():
     added themselves, which is not what anyone means by turning one off.
     """
     off = set()
-    try:
-        import tff_vocab
-        raw = tff_vocab.word_text(_vocab_create_path())
-    except OSError:
-        return off
     live = tff_vocab.off_words(_vocab_dir())
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        word, tgt = (x.strip().lower() for x in line.split("=", 1))
+    for word, tgt in tff_vocab.word_pairs(_vocab_create_path()):
+        word, tgt = word.lower(), tgt.lower()
         if word and tgt in live:
             off.add(word)
     return off
@@ -334,16 +329,14 @@ _SPECIES_QUESTIONS = [
     ("names", "make_species_ask_names"),
     ("name_style", "make_species_ask_name_style"),
     ("sex_words", "make_species_ask_sex_words"),
+    # --- growing up, before what they need: a need can be one stage's ---
+    ("growth_pace", "make_species_ask_growth"),
+    ("stages", "make_species_ask_stages"),
     # --- where they live, and what they need ---
     ("room_type", "make_species_ask_room"),
     ("care_action", "make_species_ask_care"),
     ("needs", "make_species_ask_needs"),
     ("meter_draw", "make_species_ask_meter_draw"),
-    # --- growing up ---
-    ("growth_pace", "make_species_ask_growth"),
-    ("breeding_age", "make_species_ask_breeding_age"),
-    ("elder_age", "make_species_ask_elder_age"),
-    ("mother_dependency", "make_species_ask_mother_dependency"),
     # --- babies ---
     ("litter", "make_species_ask_litter"),
     ("babies_word", "make_species_ask_babies_word"),
@@ -365,13 +358,11 @@ _SPECIES_QUESTIONS = [
 # afterwards now understand the same words, which is the convergence this
 # project keeps asking for, and it means these arrived already tested.
 _SPECIES_FINE_DETAIL_FIELDS = {
+    "stages": "stages",
     "name_style": "name_generation",
     "sex_words": "sex_words",
     "needs": "needs",
     "meter_draw": "meter_draw",
-    "breeding_age": "breeding_age_seconds",
-    "elder_age": "elder_age_seconds",
-    "mother_dependency": "mother_dependency_seconds",
     "gestation": "gestation_seconds",
     "breed_cooldown": "breed_cooldown_seconds",
     "twins": "twin_chance",
@@ -408,9 +399,7 @@ _SPECIES_ANSWER_KEYS = {
     "reactions": "pet_responses", "disabilities": "disabilities disability_chance",
     "name_style": "name_generation", "sex_words": "sex_label_female sex_label_male",
     "needs": "needs",
-    "meter_draw": "meter_draw", "breeding_age": "breeding_age_seconds",
-    "elder_age": "elder_age_seconds",
-    "mother_dependency": "mother_dependency_seconds",
+    "meter_draw": "meter_draw", "stages": "stages",
     "gestation": "gestation_seconds", "breed_cooldown": "breed_cooldown_seconds",
     "twins": "twin_chance", "affection_bonus": "affection_litter_bonus",
     "condition_bonus": "condition_litter_bonus",
@@ -451,9 +440,7 @@ def _species_answers_so_far(answers):
         # field is how a wrong answer survives to the finished critter.
         ("name_generation", "Names are"), ("sex_label_female", "Females are"),
         ("sex_label_male", "Males are"), ("meter_draw", "Care they use"),
-        ("breeding_age_seconds", "Grown up at"),
-        ("elder_age_seconds", "An elder at"),
-        ("mother_dependency_seconds", "Babies stay with mum for"),
+        ("stages", "Their life goes"),
         ("gestation_seconds", "Expecting for"),
         ("breed_cooldown_seconds", "Rest between litters"),
         ("twin_chance", "Chance of twins"),
@@ -467,7 +454,9 @@ def _species_answers_so_far(answers):
         v = answers.get(key)
         if not v:
             continue
-        if isinstance(v, list):
+        if key == "stages":
+            v = _life_words(answers)
+        elif isinstance(v, list):
             v = ", ".join(x["label"] if isinstance(x, dict) else str(x) for x in v)
         elif key.endswith("_seconds"):
             v = tff_engine.format_duration_human(v)
@@ -534,7 +523,8 @@ def _split_gendered_names(answer):
     if not f or not m:
         return None
     return f, m
-_SPECIES_QUESTION_BY_KEY = {key: ann for key, ann in _SPECIES_QUESTIONS}
+
+
 def _ask_prompt(ann_key):
     """The current wording for a walkthrough question, from the announcements
     store (so it's player-editable in announcements.txt). Falls back to the
@@ -1048,6 +1038,8 @@ def _edit_field_current(sid, field_key):
     data = SPECIES_DATA.get(sid, {})
     spec = data.get("spec", {})
     items = _edit_items({"sid": sid}, field_key)
+    if field_key == "stages":
+        return _life_words(spec)
     if items:
         return (items[0].replace("{name}", "the " + _species_word(sid)).rstrip(".")
                 if field_key in _EDIT_PROSE else ", ".join(items[:12]))
@@ -1059,8 +1051,8 @@ def _edit_field_current(sid, field_key):
         # Was literally "however you set it", which answers nothing. The pace
         # word is not stored -- it multiplies the stages once and is discarded
         # -- so the honest answer is the stages themselves.
-        return _life_stage_words(spec)
-    if field_key in _LIFE_STAGE_KEYS:
+        return _life_words(spec)
+    if field_key in _LASTS_FIELDS:
         secs = spec.get(field_key)
         return (tff_engine.format_duration_human(int(secs)) if secs
                 else "not set yet")
@@ -1121,6 +1113,7 @@ def _edit_group(low):
                         options=_one_of([labels[f] for f in fields]))
     return ""
 _EDIT_PROSE = frozenset({"descriptions", "pet_responses", "disabilities"})
+_LASTS_FIELDS = ("breed_cooldown_seconds", "gestation_seconds")
 _edit_page = lambda field: 10 if field in _EDIT_PROSE else 40
 
 
@@ -1147,12 +1140,19 @@ def _edit_items(session, field):
                 (data.get("spec") or {}).get("compatible_room_types") or []]
     if field == "needs":
         return [n["label"] for n in tff_engine.declared_needs(sid)]
+    if field == "stages":
+        return [s["name"] for s in tff_stages.stages_of(data["spec"])]
     if field == "colors" or field in _EDIT_PROSE:
         return list(data.get(field) or [])
     return None
 
 
-def _need_as_said(need):
+def _need_as_said(need, stages=()):
+    if need.get("stage"):
+        return _need_as_said(dict(need, stage="")) + " " + _say(
+            "edit_need_only", "Only in the {stage} stage.",
+            stage=next((s["name"] for s in stages if s["key"] == need["stage"]),
+                       need["stage"]))
     if need.get("decay_seconds"):
         return _say("edit_need_row", "For {need}, you {word} them. It lasts {time}.",
                     need=need["label"].lower(), word=need["verb_present"].lower(),
@@ -1174,6 +1174,11 @@ def _edit_list_ask(session, field, label, start=0):
         "name", session["rid"]) if session.get("rid")
         else _species_word_plural(session["sid"]))
     session["walk"] = {}
+    if field == "stages":
+        return _say("edit_stages_ask", "{whose}. Their life goes: {life}. Which "
+                    "stage would you like to change? Or you can add a new one, or take one away.",
+                    whose=whose[:1].upper() + whose[1:],
+                    life=_life_words(SPECIES_DATA[session["sid"]]["spec"]))
     if field == "needs" and items:
         return _say("edit_needs_ask", "{whose} need {needs}. Which one would you "
                     "like to change? Or you can add a new one, or take one away.",
@@ -1332,7 +1337,7 @@ def _edit_first_need(session):
                 "song, or time in the sun.")
 
 
-def _new_need(walk, raw, needs, care):
+def _new_need(walk, raw, needs, care, stages=()):
     """One answer towards a new need: what it is, what you do for it, whether it
     runs out, how long it lasts. (the need, None), or (None, what to ask)."""
     new = walk["new"]
@@ -1357,15 +1362,39 @@ def _new_need(walk, raw, needs, care):
         new.update(verb_present=word, verb_past=tff_engine.past_tense(word))
         return None, _say("need_ask_runs_out", "Does it wear off, so you do it "
                           "again another day? Or do they learn it, and keep it?")
-    seconds = _lasts(raw)
-    if seconds is None:
-        return None, _ask_need_time()
-    new["decay_seconds"] = seconds
+    if "decay_seconds" not in new:
+        seconds = _lasts(raw)
+        if seconds is None:
+            return None, _ask_need_time()
+        new["decay_seconds"] = seconds
+        # Only asked of an animal whose stages somebody has thought about.
+        if stages and len(stages) > 1:
+            return None, _ask_need_stage(stages)
+    elif not _set_need_stage(new, stages, raw):
+        return None, _ask_need_stage(stages)
     return walk.pop("new"), None
 
 
-def _change_need(save_path, needs, need, part, raw, care):
+def _ask_need_stage(stages):
+    return _say("need_ask_stage", "Do they all need it, or only at one stage: "
+                "{names}?", names=_one_of([s["name"] for s in stages]).lower())
+
+
+def _set_need_stage(need, stages, raw):
+    """'all of them', or the one stage that needs it. False if it's neither."""
+    low = raw.lower().strip(" .,!?")
+    one = _stage_in(stages, low)
+    need["stage"] = one["key"] if one else ""
+    return bool(one or low in _affirm_words()
+                or set(low.split()) & (_load_everyone_words() | {"all"}))
+
+
+def _change_need(save_path, needs, need, part, raw, care, sid):
     """Change one part of one need. "" when it's done, or what to ask."""
+    if part == "stage":
+        stages = tff_stages.stages_of(SPECIES_DATA[sid]["spec"])
+        return "" if _set_need_stage(need, stages, raw) else _ask_need_stage(
+            stages)
     if part == "time":
         seconds = _lasts(raw)
         if seconds is None:
@@ -1390,18 +1419,303 @@ def _change_need(save_path, needs, need, part, raw, care):
     return ""
 
 
+# ----- the stages of their life, one small question at a time ------------- #
+#
+# docs/design/life-stages.md. The same few questions whether you're making an
+# animal or changing one: `walk` holds the list so far and what's still to ask,
+# as [which stage, which question].
+
+def _life_words(spec):
+    """An animal's whole life in one breath: 'caterpillar for 2 days, then moth,
+    when they can have babies, then they leave for the wild'."""
+    stages, parts = tff_stages.stages_of(spec), []
+    for s in stages:
+        part = s["name"] if not s["seconds"] else _say(
+            "stage_for", "{name} for {time}", name=s["name"],
+            time=tff_engine.format_duration_human(int(s["seconds"])))
+        parts.append(part + (_say("stage_babies", " (when they can have babies)")
+                             if s.get("babies") else ""))
+    last, back = stages[-1], tff_stages.next_index(stages, len(stages) - 1)
+    parts.append(
+        _say("stage_end_wild", "they may leave for the wild")
+        if last.get("then") == "wild" else
+        _say("stage_end_stay", "they stay like that") if back is None else
+        _say("stage_end_same", "round to {name} again", name=stages[back]["name"])
+        if last.get("same", True) else
+        _say("stage_end_new", "somebody new, starting as {name}",
+             name=stages[back]["name"]))
+    pace = tff_engine.lifecycle_pace()
+    return _say("word_then", ", then ").join(parts) + (
+        "" if pace == 1 else
+        _say("critter_life_pace_note",
+             " (and the park's own pace makes all of it {pace}x "
+             "{direction})", pace=("%g" % (pace if pace > 1 else 1 / pace)),
+             direction="slower" if pace > 1 else "faster"))
+
+
+def _ask_stage(walk):
+    """The next question."""
+    key, part = walk["todo"][0]
+    stages = walk["list"]
+    at = tff_stages.index_of(stages, key)
+    name = stages[at]["name"] if at is not None else ""
+    return {
+        "first": lambda: _ask_prompt("make_species_ask_stages"),
+        "name": lambda: _say("stage_ask_name", "What would you like to call it?"),
+        "where": lambda: _say(
+            "stage_ask_where", "Which one does it come after? There's {names}. "
+            "Or say it's first.", names=_join_readable([s["name"] for s in stages])),
+        "time": lambda: _say(
+            "stage_ask_time", "How long does the {name} stage last? Like 2 "
+            "hours, or 3 days. Or say it's for the rest of their life.", name=name),
+        "babies": lambda: _say(
+            "stage_ask_babies", "Can they have babies in the {name} stage? Yes "
+            "or no.", name=name),
+        "mother": lambda: _say(
+            "stage_ask_mother", "Do they still need their mother in the {name} "
+            "stage? Yes, no, or for how long.", name=name),
+        "next": lambda: _say(
+            "stage_ask_next", "What comes after the {name} stage? Tell me what the next "
+            "stage is called. Or say one they've already been, to go round "
+            "again. Or say they stay like that, or that they leave for the "
+            "wild.", name=name),
+        "same": lambda: _say(
+            "stage_ask_same", "When it goes round again, is it the same one, or "
+            "is it somebody new?"),
+    }[part]()
+
+
+def _stage_in(stages, low):
+    """The stage somebody named, anywhere in what they said: the longest name
+    that fits, so 'big kitten' isn't 'kitten'."""
+    return max((s for s in stages if re.search(r"\b(%s|%s)\b" % tuple(
+        re.escape(n) for n in (s["name"].lower(), tff_engine.pluralize(
+            s["name"].lower(), 2))), low)), key=lambda s: len(s["name"]),
+        default=None)
+
+
+def _put_stage(walk, name, at):
+    """A new stage in the list, and what there is to ask about it."""
+    stages = walk["list"]
+    key = tff_stages.new_key(stages, name, walk.get("gone") or ())
+    waiting = [t for t in walk["todo"][1:] if t[0]]
+    before = stages[at - 1] if at else None
+    stages.insert(at, {"key": key, "name": name, "seconds": 0, "babies": False})
+    walk["todo"] = [[key, "time"], [key, "babies"]] + (
+        [[key, "mother"]] if not before or before.get("mother") else []) + (
+        [[key, "next"]] if at == len(stages) - 1 else [])
+    # The one that used to be last may never have had a length: it needs one,
+    # now there's something to go on to.
+    if before and at == len(stages) - 1 and not before["seconds"]:
+        waiting.append([before["key"], "time"])
+    walk["todo"] += waiting
+
+
+def _stage_name(walk, raw, but=None):
+    """(a name for a stage, ""), or (None, why it can't be that)."""
+    name = _strip_lead(" ".join(raw.lower().split()).strip(" .,!?'\""),
+                       ("a", "an", "the", "they", "it", "is", "are", "then",
+                        "become", "becomes", "called")).strip()
+    if not re.fullmatch(r"[\w' -]+", name) or len(name.split()) > 3:
+        return None, _say("stage_name_short", "What would you call that stage, in "
+                          "a word or two?")
+    if any(s["name"].lower() == name for s in walk["list"] if s["key"] != but):
+        return None, _say("stage_name_taken", "They already have a stage called "
+                          "{name}. What else could you call it?", name=name)
+    if _is_skip(raw) or set(re.split(r"[ -]", name)) <= _colour_words() or any(
+            name in words for words in (
+                _sexw(), _moodw(), _bondw(), _load_everyone_words(),
+                _number_words(), _load_grouping_words()[1], ("disabled",))
+            ) or _as_room_type(name) is not None:
+        return None, _say("stage_name_a_word", "{name} already means something "
+                          "when you're choosing animals. What else could you "
+                          "call it?", name=name)
+    return name, ""
+
+
+def _answer_stage(walk, raw):
+    """One answer about somebody's stages. "" when there's no more to ask, or
+    what to say next."""
+    walk["was"] = json.loads(json.dumps(walk))
+    (key, part), stages = walk["todo"][0], walk["list"]
+    if _is_skip(raw):               # 'you pick', at any of them
+        raw = {"time": "1 day", "babies": "no", "mother": "no", "next": "stay",
+               "same": "same", "where": "first"}.get(part, raw)
+    low = raw.lower().strip(" .,!?")
+    at = tff_stages.index_of(stages, key)
+    here = stages[at] if at is not None else {}
+    is_last = at == len(stages) - 1
+    means = next((what for what, words in tff_vocab.STAGE_ANSWER_WORDS.items()
+                  if re.search(r"\b(%s)\b" % "|".join(words), low)), "")
+    yes, no = low in _affirm_words(), low in _deny_words()
+    again = set(low.split()) & tff_vocab.STAGE_BACK_WORDS
+    one = _stage_in(stages, low)
+    if part == "next" and one and not again and low not in (
+            one["name"].lower(), tff_engine.pluralize(one["name"].lower(), 2)):
+        one = None                  # 'big kitten', after 'kitten', is a new one
+    seconds = _lasts(raw)
+    if part in ("first", "name"):
+        called, *spot = re.split(r"\s+(?=(?:after|before) )", raw, maxsplit=1)
+        name, said = _stage_name(walk, called, key)
+        if said:
+            return said
+        if at is not None:
+            here["name"] = name
+        elif not stages:
+            _put_stage(walk, name, 0)
+            return _ask_stage(walk)
+        else:
+            walk["new"], walk["todo"] = name, [["", "where"]]
+            return _answer_stage(walk, spot[0]) if spot else _ask_stage(walk)
+    elif part == "where":
+        if one is None and means != "start":
+            return _ask_stage(walk)
+        _put_stage(walk, walk.pop("new"), tff_stages.index_of(
+            stages, one["key"]) + (means != "start") if one else 0)
+        return _ask_stage(walk)
+    elif part == "time":
+        if (means == "stay" or seconds == 0) and is_last:
+            here.update(then="stay", seconds=0)
+            walk["todo"] = [t for t in walk["todo"] if t != [key, "next"]]
+        elif not seconds:
+            return _say("need_ask_time_plain", "How long, would you say? Like 6 "
+                        "hours, or 2 days.")
+        else:
+            here["seconds"] = seconds
+            if is_last and here.get("then") == "stay":
+                walk["todo"].append([key, "next"])
+    elif part == "babies":
+        if not (yes or no):
+            return _ask_stage(walk)
+        here["babies"] = yes
+    elif part == "mother":
+        if not (yes or no or seconds):
+            return _ask_stage(walk)
+        here["mother"] = seconds or yes
+    elif part == "same":
+        if means not in ("new", "same"):
+            return _ask_stage(walk)
+        here["same"] = means == "same"
+        if here["same"] and here["then"] == key:    # round to itself: it stays
+            here["then"] = "stay"
+    elif one is not None:
+        here["then"] = one["key"]
+        here.pop("same", None)
+        walk["todo"].append([key, "same"])
+        if not here["seconds"]:
+            walk["todo"].append([key, "time"])
+    elif means in ("stay", "wild"):
+        here["then"] = means
+    elif again:
+        return _say("stage_ask_back", "Back to which one? There's {names}.",
+                    names=_join_readable([s["name"] for s in stages]))
+    else:
+        name, said = _stage_name(walk, raw)
+        if said:
+            return said
+        _put_stage(walk, name, at + 1)
+        return _ask_stage(walk)
+    walk["todo"].pop(0)
+    return _ask_stage(walk) if walk["todo"] else ""
+
+
+def _stages_said(spec):
+    """How it all goes now, and a word about babies if there can't be any."""
+    return _say("stages_now", "So their life goes: {life}.", life=_life_words(spec)) + (
+        "" if any(s.get("babies") for s in spec["stages"]) else " " + _say(
+            "stages_no_babies", "None of those can have babies, so there won't "
+            "ever be any."))
+
+
+def _edit_stages(session, raw):
+    """One answer about changing an animal's stages: (the values to save, None),
+    or (None, the next question)."""
+    spec = SPECIES_DATA[session["sid"]]["spec"]
+    walk = session.setdefault("walk", {})
+    if "list" not in walk:
+        walk.update(list=tff_stages.tidy(tff_stages.stages_of(spec)), todo=[],
+                    gone=dict(spec.get("stages_gone") or {}))
+    stages, gone = walk["list"], walk["gone"]
+    if not walk["todo"]:
+        op, rest = _walk_op(raw)
+        op = walk["do"] = op or walk.get("do")
+        at = _find_one([s["name"] for s in stages], rest)
+        at = walk.get("at") if at is None else at
+        if op == "add":
+            walk["todo"] = [["", "name"]]
+            if not rest:
+                return None, _ask_stage(walk)
+        elif at is None:
+            return None, (_edit_list_ask(session, "stages", "") if not op else
+                          _say("edit_walk_which", "Which one? If they have "
+                               "numbers, the number will do."))
+        elif op == "remove":
+            if len(stages) == 1:
+                session["walk"] = {}
+                return None, _say("edit_one_last", "That's the only one they "
+                                  "have, so I'll keep it. You could add another "
+                                  "first, or change it.")
+            end = {k: v for k, v in stages[-1].items() if k in ("then", "same")}
+            old = stages.pop(at)
+            to = (stages[at:] or stages)[-1 if at == len(stages) else 0]
+            if end["then"] == old["key"]:
+                end["then"] = to["key"]
+            stages[-1].update(end)
+            gone[old["key"]] = to["key"]
+            spec_now = {"stages": tff_stages.tidy(stages)}
+            needs = tff_engine.declared_needs(session["sid"])
+            theirs = [n["label"].lower() for n in needs
+                      if n.get("stage") == old["key"]]
+            session["did"] = _say(
+                "stage_removed", "I took away {old}. Anybody in that stage is "
+                "in the {new} stage now. ", old=old["name"], new=to["name"]
+                ) + _stages_said(spec_now) + (_say(
+                    "stage_needs_gone", " Only that stage needed {needs}, so "
+                    "that's gone too.", needs=_join_readable(theirs))
+                    if theirs else "")
+            return dict(spec_now, stages_gone=gone, needs=[
+                n for n in needs if n.get("stage") != old["key"]]), None
+        else:
+            said = set(re.findall(r"[a-z]+", raw.lower())) if "at" in walk else ()
+            walk["at"], key = at, stages[at]["key"]
+            part = next((p for p, words in tff_vocab.STAGE_PART_WORDS.items()
+                         if set(said) & set(words)), None)
+            if part == "next" and at < len(stages) - 1:
+                return None, _say(
+                    "stage_next_is", "{next} comes after {name}. You can add "
+                    "another one after {name}, or take {next} away.",
+                    next=stages[at + 1]["name"], name=stages[at]["name"])
+            if part is None:
+                return None, _say(
+                    "stage_which_part", "For {name}, would you like to change what "
+                    "it's called, how long it lasts, whether they have babies "
+                    "then, whether they need their mother, or what comes next? "
+                    "Or take it away?", name=stages[at]["name"])
+            walk["todo"] = [[key, part]]
+            return None, _ask_stage(walk)
+        raw = rest
+    said = _answer_stage(walk, raw)
+    if said:
+        return None, said
+    spec_now = {"stages": tff_stages.tidy(stages)}
+    session["did"] = _stages_said(spec_now)
+    return dict(spec_now, stages_gone=gone), None
+
+
 def _edit_one_need(save_path, session, raw):
     """One answer about an animal's needs. (the needs to save, None), or (None,
     the next question)."""
     care = _care_now(session["sid"])
+    stages = tff_stages.stages_of(SPECIES_DATA[session["sid"]]["spec"])
     needs = [dict(n) for n in tff_engine.declared_needs(session["sid"])]
     labels = [n["label"] for n in needs]
     walk = session.setdefault("walk", {})
     op, rest = _walk_op(raw)
     if "new" in walk or (op == "add" and rest):
         walk.setdefault("new", {})
-        need, said = _new_need(walk, raw if op != "add" else rest, needs, care)
-        session["did"] = "" if said else _need_as_said(need)
+        need, said = _new_need(walk, raw if op != "add" else rest, needs, care,
+                               () if any("quiet" in s for s in stages) else stages)
+        session["did"] = "" if said else _need_as_said(need, stages)
         return (None, said) if said else (needs + [need], None)
     if op == "add":
         return None, _edit_first_need(session)
@@ -1432,11 +1746,13 @@ def _edit_one_need(save_path, session, raw):
                 "need_ask_or_learn", "Or say they learn it, and keep it."),
             "name": lambda: _say("need_ask_name", "What would you like to call "
                                  "it?"),
-        }.get(part, lambda: _need_as_said(needs[at]) + " " + _say(
+            "stage": lambda: _ask_need_stage(stages),
+        }.get(part, lambda: _need_as_said(needs[at], stages) + " " + _say(
             "edit_need_which", "Would you like to change what you do, how long "
-            "it lasts, or what it's called? Or take it away?"))()
-    said = _change_need(save_path, needs, needs[at], part, raw, care)
-    session["did"] = _need_as_said(needs[at])
+            "it lasts, who needs it, or what it's called? Or take it away?"))()
+    said = _change_need(save_path, needs, needs[at], part, raw, care,
+                        session["sid"])
+    session["did"] = _need_as_said(needs[at], stages)
     return (None, said) if said else (needs, None)
 
 
@@ -1451,6 +1767,8 @@ def _edit_one_of(save_path, session, field, label, raw):
     if field == "needs":
         needs, said = _edit_one_need(save_path, session, raw)
         return (None, said) if said else ({"needs": needs}, None)
+    if field == "stages":
+        return _edit_stages(session, raw)
     items = _edit_items(session, field)
     if _paging_intent(raw) == "next":
         start = session.get("from", 0) + _edit_page(field)
@@ -1691,7 +2009,7 @@ def _edit_values_for(field_key, value):
         sing = parts[0]
         plur = parts[1] if len(parts) > 1 else _pluralize_word(sing)
         return {"litter_label": sing, "litter_label_plural": plur}, None
-    if field_key in _LIFE_STAGE_KEYS:
+    if field_key in _LASTS_FIELDS:
         try:
             return {field_key: int(tff_engine.parse_duration(v))}, None
         except (ValueError, TypeError):
@@ -1796,8 +2114,10 @@ def _advance_edit_session(save_path, session, text, who=""):
     sid = session.get("sid")
     raw = (text or "").strip()
     low = raw.lower().strip(" .,!?")
-    if (low in _session_words('done') and not (session.get("walk") or {}).get(
-            "maybe")) or _says_cancel(low):
+    # 'no' is how you say you're done, unless it's the answer to a question.
+    asked = session.get("walk") or {}
+    if (low in _session_words('done') and not asked.get("maybe") and not (
+            asked.get("todo") and low in _deny_words())) or _says_cancel(low):
         _set_edit_session(save_path, None, who)
         return _say("edit_done", "All done editing {critter}. They're all set.",
                     critter=_species_word_plural(sid))
@@ -2475,10 +2795,11 @@ def _advance_species_session(save_path, session, text, who=""):
                 session["walk"] = walk
             else:
                 need, said = _new_need(walk, answer, answers.get("needs") or [],
-                                       answers.get("care_action_label"))
+                                       answers.get("care_action_label"),
+                                       answers.get("stages"))
                 if need:
                     answers["needs"] = (answers.get("needs") or []) + [need]
-                    said = _need_as_said(need) + " " + _say(
+                    said = _need_as_said(need, answers.get("stages") or ()) + " " + _say(
                         "need_ask_more", "What else do they need? Or say that's "
                         "all.")
                     walk = {"new": {}}
@@ -2488,7 +2809,25 @@ def _advance_species_session(save_path, session, text, who=""):
             _set_species_session(save_path, session, who)
             return said
 
+    if key == "stages" and not (_is_skip(answer) and not session.get(
+            "walk", {}).get("list")) and (
+            "was" in session.get("walk", {}) or _plain not in _session_words('back')):
+        walk = session.setdefault("walk", {"list": [], "todo": [["", "first"]]})
+        if _plain in _session_words('back'):
+            walk = session["walk"] = walk["was"]
+            said = _ask_stage(walk)
+        else:
+            said = _answer_stage(walk, answer)
+        if not said:
+            answers["stages"] = tff_stages.tidy(session.pop("walk")["list"])
+            return _stages_said(answers) + "\n\n" + _next_species_question(
+                save_path, session, answers, step, who)
+        walk["asked"] = said
+        _set_species_session(save_path, session, who)
+        return said
+
     if _plain in _session_words('back'):
+        session.pop("walk", None)
         if step <= 0:
             return ("We're at the very first question, so there's nothing to go "
                     "back to.\n\n" + _species_question(session, 0))
@@ -2690,8 +3029,15 @@ def _next_species_question(save_path, session, answers, step, who=""):
 
     # All questions answered -- build it.
     from tff_species_author import build_and_write_species
-    sid, err = build_and_write_species(dict(_all_about(session.get("based_on")),
-                                            **answers))
+    session.pop("walk", None)
+    values = dict(_all_about(session.get("based_on")), **answers)
+    # A need that came from another animal, for a stage this one hasn't got, is
+    # for all of them.
+    keys = {s["key"] for s in values.get("stages") or ()}
+    if values.get("needs"):
+        values["needs"] = [n if n.get("stage") in keys else dict(n, stage="")
+                           for n in values["needs"]]
+    sid, err = build_and_write_species(values)
     if err:
         _set_species_session(save_path, None, who)      # kept, to try again
     else:
