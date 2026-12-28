@@ -3749,18 +3749,25 @@ def drain_meters(state, seconds):
                 * room_meter_load(room, meter, counts)))
 
 
-def apply_elapsed_time(state):
-    now = time.time()
+def apply_elapsed_time(state, now=None, timescale=1.0):
+    """Everything that happens as time goes by. THE clock: there is one.
+
+    A park played alone comes through here on each move, a shared one on each
+    heartbeat as well. Until 28 Dec 2026 the server had its own copy of this
+    list, and whatever was fixed in one was missing from the other: breeding,
+    births being told, who leaves for the wild. Add new passes here and nowhere
+    else. `timescale` is a test's way of making a day go by quickly.
+    """
+    if now is None:
+        now = time.time()
     if state.get("time_paused"):
         # The clock doesn't run while paused -- advance last_tick anyway so
         # the paused stretch is never replayed as a catch-up window on
-        # resume. Same shape as tick_world's own delta<=0 early return;
-        # this is the second of the two clocks (see decay_creature_needs)
-        # and it has to agree with the first, not almost agree.
+        # resume.
         hold_still(state, now)
         state["_offline_elapsed"] = 0.0
         return
-    elapsed = max(0.0, now - state.get("last_tick", now))
+    elapsed = max(0.0, now - state.get("last_tick", now)) * max(0.0, timescale)
     # How long the player was actually gone, recorded so the catch-up report can
     # tell an absence from an ordinary tick. Pairs can ripen during a two-second
     # window (their timer was already full), and announcing that as "while you
@@ -3787,16 +3794,9 @@ def apply_elapsed_time(state):
     # fast); 2.0 means each real second counts as 0.5 (twice as slow).
     age_delta = elapsed / lifecycle_pace()
     if age_delta > 0:
-        for room in state["rooms"]:
-            for cat in room["creatures"]:
-                cat["age_seconds"] = cat_age_seconds(cat) + age_delta
-                cat.pop("age_days", None)
-        for cat in state.get("village", []):
-            cat["age_seconds"] = cat_age_seconds(cat) + age_delta
-            cat.pop("age_days", None)
-        # Den young age too — that's the whole point, they grow up in the
-        # den and disperse once mature (den_homecoming_pass).
-        for cat in state.get("den", []):
+        # Den young too — that's the whole point, they grow up in the den and
+        # disperse once mature (den_homecoming_pass).
+        for cat in all_creatures(state):
             cat["age_seconds"] = cat_age_seconds(cat) + age_delta
             cat.pop("age_days", None)
     # Each catch-up pass is wrapped in its own try/except: a crash in
@@ -3835,13 +3835,13 @@ def apply_elapsed_time(state):
     # The rooms are used up as it goes, an hour at a time: drained for the
     # whole absence first, every hour of it saw empty bowls and nobody bred.
     state["_drained"] = 0.0
-    _safe("_offline_breeding", auto_breed_offline_catchup, state, elapsed)
+    _safe("_offline_breeding", auto_breed_offline_catchup, state, elapsed, now)
     drain_meters(state, elapsed - state.pop("_drained"))
     # Settle a batch of anyone still nesting from an oversized `breed`. Here as
     # well as in the server's heartbeat so a SOLO park -- which has no
     # heartbeat at all -- still delivers them, a batch per turn, instead of
     # leaving a queue that nothing ever comes back for.
-    _safe("_offline_nesting", deliver_nesting, state)
+    _safe("_offline_nesting", deliver_nesting, state, now=now)
     # Independently mature any expecting records whose due_at has
     # passed. Covers the case where AUTO_BREEDING was off (the catchup
     # above early-returned and didn't process_expecting), so the
@@ -3850,7 +3850,7 @@ def apply_elapsed_time(state):
     # AUTO_BREEDING is on, the catchup loop already matured records
     # during its iteration and this final pass usually finds nothing
     # — that's fine, returns an empty list.
-    _safe("_offline_births", process_expecting, state)
+    _safe("_offline_births", process_expecting, state, now=now)
     # Warn about any expecting pair whose baby just lost its room (someone
     # else moved in, a room shrank, etc.) -- after births above, so a record
     # that just delivered this same pass is never warned about space it no
@@ -3862,7 +3862,7 @@ def apply_elapsed_time(state):
     # during the away period. No announcement (consistent with the
     # live tick): babies become independent quietly, and the player
     # discovers it the next time they try to move one solo.
-    _safe("_offline_dep_cleared", clear_expired_dependencies, state)
+    _safe("_offline_dep_cleared", clear_expired_dependencies, state, now=now)
     # Send home any den families whose young grew up while away — parents
     # back to the village, grown healthy young off to the wild, disabled
     # young to the sanctuary. Runs after breeding (which populates the
@@ -4690,7 +4690,7 @@ def den_homecoming_pass(state, now=None):
     return result
 
 
-def auto_breed_offline_catchup(state, elapsed_seconds):
+def auto_breed_offline_catchup(state, elapsed_seconds, now=None):
     """Run auto-breeding catch-up rolls for time the player was away.
 
     Mirrors the on-tick cadence: one full pass per
@@ -4741,7 +4741,7 @@ def auto_breed_offline_catchup(state, elapsed_seconds):
     # a pair that conceives in iteration 0 with a gestation shorter
     # than the window will give birth in a later iteration, not stay
     # pending until live play resumes.
-    sim_now = time.time() - elapsed_seconds - banked
+    sim_now = (now or time.time()) - elapsed_seconds - banked
     for _ in range(n_intervals):
         sim_now += interval
         lived = interval - banked

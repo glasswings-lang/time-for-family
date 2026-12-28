@@ -16,6 +16,18 @@ The keeper was explicit that the game is **not in a state for this yet**, and th
 other environmental work comes first. This file exists so the shape is written
 down, not so it gets built.
 
+## Where it stands (28 Dec 2026)
+
+Done since this was written: a shared park and one played alone run on one clock
+(`dev/one_clock_smoke.py`); two servers can't open the same park on one port; a
+visitor who never finishes asking is let go; other programs wait their turn for
+the save. The server loads with every Windows-only piece blocked, but it has not
+been run on a real Linux machine.
+
+Not started: everything under "The hard part is who anybody is", below. A
+service on Linux is stopped with a signal the server doesn't listen for yet, so
+the last few seconds of looking around wouldn't be written down.
+
 ## The easy part is the part that looks hard
 
 **HTTPS should not be written in Python.** Put a reverse proxy (Caddy, nginx)

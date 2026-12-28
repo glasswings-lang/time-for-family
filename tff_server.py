@@ -163,18 +163,6 @@ def _safe(fn):
         return None
 
 
-def _snapshot_ids(state):
-    ids = {}
-    for room in state.get("rooms", []):
-        for c in room.get("creatures", []):
-            ids[c.get("id")] = c.get("name", "a little one")
-    for c in state.get("village", []):
-        ids[c.get("id")] = c.get("name", "a little one")
-    for c in state.get("den", []):
-        ids[c.get("id")] = c.get("name", "a little one")
-    return ids
-
-
 def _species_word(species):
     spec = E.SPECIES_DATA.get(species, {}).get("spec", {})
     return spec.get("name", "creature").lower()
@@ -184,154 +172,24 @@ def _species_word(species):
 # things a hosted one does -- see the block above _away_report there. The names
 # stay bound here so every call site in this file, and every test that reaches
 # for one, goes on working.
-_join_names = P._join_names
-_snapshot_details = P._snapshot_details
-_format_arrivals = P._format_arrivals
-_FEED_NAME_CAP = P._FEED_NAME_CAP
-_cap_names = P._cap_names
 _autobreed_feed_lines = P._autobreed_feed_lines
-_litter_word = P._litter_word
 _meter_feed_lines = P._meter_feed_lines
-_need_feed_lines = P._need_feed_lines
 _life_feed_lines = P._life_feed_lines
-_den_feed_lines = P._den_feed_lines
-_expecting_no_room_lines = P._expecting_no_room_lines
 
 
 def tick_world(state, now, timescale=1.0):
-    """Advance the shared world by the real time elapsed since state['last_tick']
-    (x timescale): age everyone, bond pairs, auto-breed on the game's interval,
-    deliver babies, move life stages, let elders produce. Mirrors the desktop
-    game's on_tick, so a HOSTED park lives whether or not anyone is issuing
-    commands -- the fix for 'no breeding, nobody's kept'. Mutates state in place
-    and advances last_tick. Each engine pass is wrapped so one bad pass can't
-    stop the clock. Returns a list of feed lines (den homecoming + the "ready to
-    leave, keep one?" prompt) so world events that happen offscreen aren't SILENT
-    -- the fix for 'everything happens outside the window and NVDA never hears
-    it'."""
-    if state.get("time_paused"):
-        # Same rule as apply_elapsed_time: the clock doesn't run while
-        # paused, and last_tick still moves so the paused stretch is never
-        # replayed as a catch-up window on resume. Two clocks, one rule.
-        E.hold_still(state, now)
-        return []
-    last = state.get("last_tick", now)
-    delta = max(0.0, now - last) * max(0.0, timescale)
-    # Cap a single beat's advance (48 game-hours) so a stale last_tick -- the
-    # server was off, or timescale multiplies a long real gap -- can't warp the
-    # whole park in one jump. During a live run last_tick stays fresh, so this
-    # only ever bites the first beat after a gap.
-    delta = min(delta, 48 * 3600.0)
-    if delta <= 0:
-        state["last_tick"] = now
-        return []
-    pace = E.lifecycle_pace() or 1
-    age_delta = delta / pace
-    # Age every creature, wherever it lives.
-    lists = [r.get("creatures", []) for r in state.get("rooms", [])]
-    lists.append(state.get("village", []))
-    lists.append(state.get("den", []))
-    for clist in lists:
-        for c in clist:
-            c["age_seconds"] = E.cat_age_seconds(c) + age_delta
-            c.pop("age_days", None)
-    # Meter decay, so 'care for' keeps meaning.
-    E.drain_meters(state, delta)
-    # Everything each species needs looking after, PETTING INCLUDED.
-    # Deliberately the SAME function apply_elapsed_time calls, not a mirror of
-    # it.
-    #
-    # Affection used to be a hand-copy here too -- a second decay loop written
-    # out beside apply_elapsed_time's, needed because the heartbeat ate the
-    # elapsed window every few seconds and a command's own catch-up then saw
-    # ~0. That reason still holds; what changed is that petting is a need now,
-    # so this one call covers it and the copy is gone. Room creatures only,
-    # unchanged: you cannot pet the village offscreen, and decaying it there
-    # would quietly kill breeding.
-    E.decay_creature_needs(state, delta)
-    # Captured, not discarded: these are the park's own life and the feed is
-    # how anyone hears it. Both passes already computed this on every beat.
-    new_pairs = _safe(lambda: E.progress_pairing(state, delta)) or []
-    new_friends = _safe(lambda: E.progress_friendships(state, delta)) or []
-    # Auto-breed once per auto_breed_interval of GAME time accumulated (so the
-    # rate is unchanged; the world just no longer needs the app open to advance).
-    # Absent means OFF -- see the same rule in E.catch_up_auto_breeding. The
-    # heartbeat is the one that ran day and night, so this default mattered
-    # most here.
-    #
-    # The gate is `any_auto_breeding`, not the park-wide flag, and each room is
-    # asked for its own answer. Both of those were wrong here, in opposite
-    # directions, and only while the park was actually RUNNING: the park-wide
-    # flag alone meant a room switched on by itself never bred unless the whole
-    # park was on, and breeding every room regardless meant a room switched OFF
-    # bred anyway. The offline catch-up has always done this correctly -- the
-    # helpers exist for exactly this, and `any_auto_breeding`'s own note says
-    # "a park switched off can still have one room that was switched on". So
-    # the per-room switch worked while you were away and was ignored while you
-    # were there, which is the hardest possible version to notice.
-    conceived = []
-    if _safe(lambda: E.any_auto_breeding(state)):
-        interval = max(60, int(E.SETTINGS.get("auto_breed_interval_seconds", 3600) or 3600))
-        acc = state.get("_hb_breed_acc", 0.0) + delta
-        n = min(48, int(acc // interval))
-        state["_hb_breed_acc"] = acc - n * interval
-        for _ in range(n):
-            for room in list(state.get("rooms", [])):
-                if not _safe(lambda room=room: E.room_auto_breeding(state, room)):
-                    continue
-                res = _safe(lambda room=room:
-                            E.attempt_breed(state, room["id"], now=now))
-                # KEEP the result. Every other pass on this beat had its
-                # results wired to the feed; this one still dropped them, so
-                # auto-breeding bred in total silence -- babies appeared and
-                # nothing ever said a pair was expecting. The words were
-                # already written and registered (`auto_breed_conceived_*`),
-                # and had simply never had a caller.
-                if res and res[0] == "conceived" and res[1]:
-                    conceived.append((room, res[1]))
-    # Settle a batch of whatever is still nesting. This is what makes a big
-    # `breed` stop being a wait: the command starts the litters, the world
-    # brings them in while the player carries on.
-    _safe(lambda: E.deliver_nesting(state, now=now))
-    _safe(lambda: E.process_expecting(state, now=now))
-    expecting_warned = _safe(
-        lambda: E.check_expecting_room_space(state))
-    new_stages = _safe(lambda: E.life_stage_transitions_pass(state))
-    # Old ones who never settled may leave for the wild, by the park's own
-    # setting. Only solo play ever looked at it: a keeper set it to half and in
-    # a shared park nobody left (28 Dec 2026).
-    left, retired = _safe(lambda: E.wild_emigration_pass(
-        state, elapsed_seconds=delta)) or ([], [])
-    # Resolve the den: overflow young that just grew up leave the nursery for
-    # the wild (or the village if a disability keeps them from the wild); the
-    # ones still growing stay, and a keep-cue fires once when they arrive. (The
-    # GUI runs it too; it's the den's exit door.) The result carries what
-    # happened so the feed can SPEAK it (arrivals alone can't say "keep one").
-    den_res = _safe(lambda: E.den_homecoming_pass(state, now=now))
-    produced = _safe(lambda: E.elder_production_pass(state, now=now))
-    _safe(lambda: E.clear_expired_dependencies(state, now=now))
-    state["last_tick"] = now
-    lines = _life_feed_lines(new_pairs, new_stages, new_friends)
-    for gone, key in ((left, "wild_emigration"), (retired, "sanctuary_arrival")):
-        names = [name for name, _species in gone]
-        if names:
-            lines.append(A.format_announcement(
-                key + ("_one" if len(names) == 1 else "_many"), name=names[0],
-                names=_cap_names(names), village_name=P._village_name(state)))
-    lines.extend(_safe(lambda: _autobreed_feed_lines(state, conceived, now)) or [])
-    lines.extend(_safe(lambda: _meter_feed_lines(state)) or [])
-    lines.extend(_safe(lambda: _need_feed_lines(state)) or [])
-    if den_res:
-        lines.extend(_den_feed_lines(state, den_res))
-    if produced:
-        summary = E.summarize_production(produced)
-        if summary:
-            lines.append(A.format_announcement(
-                "elders_produced", summary=summary))
-    lines.extend(_expecting_no_room_lines(state, expecting_warned) or [])
-    # The keeper's own moments. They only ever spoke in a park played alone.
-    lines.extend(_safe(lambda: E.moments_pass(state, None)) or [])
-    return lines
+    """One beat of a shared park: the same clock and the same news as a park
+    played alone (E.apply_elapsed_time, P._away_report), so the two can't drift
+    apart. Mutates state in place. Returns what there is to tell, for the feed.
+
+    None for who: the feed is everybody's, so anybody's bond counts for a moment
+    about how close somebody is."""
+    left = len(state.get("remembered", []))
+    retired = len(state.get("sanctuary_log", []))
+    E.apply_elapsed_time(state, now, timescale)
+    return [line for line in (P._away_report(state, None),
+                              P._departure_note("", left, state),
+                              P._sanctuary_note("", retired, state)) if line]
 
 
 class Heartbeat(threading.Thread):
@@ -362,8 +220,6 @@ class Heartbeat(threading.Thread):
         with park.lock, tff_lock.save_lock(park.save_path):
             E.STATE_FILE = Path(park.save_path)
             state = E.load_state()
-            trouble = P._save_trouble(lambda k: state.pop(k, None))
-            before = _snapshot_ids(state)
             events = tick_world(state, time.time(), self.timescale)
             E.save_state(state)
             # The park's own scheduled copy. A hosted park can run for days
@@ -371,26 +227,9 @@ class Heartbeat(threading.Thread):
             # would never fire on the very parks most worth protecting --
             # the one lost on 2026-09-02 was hosted and idle.
             _safe(lambda: P.maybe_auto_backup(park.save_path))
-            after = _snapshot_details(state)
-            arrived = [rec for i, rec in after.items() if i not in before]
-            # The world's own voice in the feed. Both the AUTHOR name and the
-            # arrival TEXT come from announcements.txt so an operator can
-            # reword either without touching Python -- 'the sanctuary' was
-            # hard-coded twice in the server before, and neither reached the
-            # editable-text layer everything else uses. Keys: world_voice_name
-            # (the who) and world_voice_arrival (the text).
+            # The world's own voice, reworded in announcements.txt.
             _voice = A.format_announcement("world_voice_name")
-            if arrived:
-                park.feed.append({
-                    "who": _voice,
-                    "text": A.format_announcement(
-                        "world_voice_arrival",
-                        arrivals=_format_arrivals(arrived),
-                        names=", ".join(name for name, _, _ in arrived))})
-            # The rich den lines (ready-to-leave / send-offs) are already
-            # composed by the engine's own announcement calls, so they flow
-            # verbatim -- only the author name needs the file-edit hook.
-            for line in trouble + events:
+            for line in events:
                 park.feed.append({"who": _voice, "text": line})
             # A quiet observation, on its own, without being asked. This is
             # what an ambient moment was always meant to be: hanging it off a

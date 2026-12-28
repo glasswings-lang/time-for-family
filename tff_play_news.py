@@ -151,7 +151,7 @@ def _sanctuary_count(save_path):
         return 0
 
 
-def _sanctuary_note(save_path, before_count):
+def _sanctuary_note(save_path, before_count, state=None):
     """A disabled retiree's arrival at the village, said every single turn
     it happens -- never gated behind "were you away long enough", the trap
     _departure_note's own history already warns about. sanctuary_log is
@@ -168,7 +168,7 @@ def _sanctuary_note(save_path, before_count):
     already-ticked object, not a disk round-trip.
     """
     try:
-        state = _load(save_path)
+        state = state or _load(save_path)
     except Exception:
         return ""
     log = state.get("sanctuary_log", [])
@@ -548,14 +548,14 @@ def _autobreed_feed_lines(state, conceived, now):
         summary=_cap_names([_litter(rec, room) for room, rec in conceived]))]
 
 
-def _departure_note(save_path, before_count):
+def _departure_note(save_path, before_count, state=None):
     """A warm one-line send-off for anyone who left for the wild since
     `before_count` -- the memorial is append-only, so entries past that index
     are this turn's departures. Aggregated (never a per-creature flood), and it
     points at 'look memorial' so the player learns they can see who's gone."""
     # The live park, for the reason _sanctuary_note gives: a `look` hasn't
     # written it yet, so read off the disk nobody had left.
-    rem = _load(save_path).get("remembered", [])
+    rem = (state or _load(save_path)).get("remembered", [])
     new = rem[before_count:]
     if not new:
         return ""
@@ -724,7 +724,7 @@ def _park_news(state, pop, who=""):
         state, pop("_offline_expecting_no_room")) or [])
     # Everything else this turn computed and nobody is saying yet. Popped, not
     # left: an unread key is re-read on the next turn and said twice.
-    for _k in ("_offline_sanctuary", "_offline_dep_cleared"):
+    for _k in ("_offline_sanctuary", "_offline_dep_cleared", "_offline_nesting"):
         pop(_k)
     # One per line, and NO trailing one: the caller already puts a blank line
     # between the news and your reply, and a third newline reads as a gap
@@ -872,7 +872,7 @@ def _away_report(state, who=""):
     # `_offline_breeding` is no longer here: it carried the litters born while
     # you were away and was thrown out with the plumbing. It is popped and
     # reported alongside the other births, above.
-    for _quiet in ("_offline_friends", "_offline_dep_cleared"):
+    for _quiet in ("_offline_friends", "_offline_dep_cleared", "_offline_nesting"):
         pop(_quiet)
 
     if not lines:
