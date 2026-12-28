@@ -2026,7 +2026,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  Quill can't come in: stop just that one.\n"
         "  Quill can't change animals: that's editing kinds of animal and kinds of room. People can, until you say they can't.\n"
         "  Quill can remove rooms: only you can, until you say so.\n"
-        "  Quill can change settings: that's pausing time too. Only you can, until you say so.\n"
+        "  Quill can change settings: that's also pausing time, babies for the whole park at once, and forgetting or changing words you've taught me. Only you can, until you say so.\n"
         "  Quill can replace the park: that's reset, and bring back. Only you can, until you say so.\n"
         "  turn the shared password off: the one everybody used before. Do this once they all have their own.\n"
         "Only the owner can say these. When you open the park to host it, that's you, and there's nothing to type. To take any of them back, say the same thing with can or can't.",

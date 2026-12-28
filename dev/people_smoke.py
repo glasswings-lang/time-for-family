@@ -84,13 +84,15 @@ check(tff_client.ServerBackend(URL, quill, "Quill").ping()
 
 print("[what each may do]")
 NO = "only some people"
+moss("teach zibble = pet")
 state = P._load(save)
 state["rooms"] = [{"id": "r", "name": "Attic", "type": "indoor", "slot_count": 4,
                    "creatures": [], "allowed_species": [], "meters": {}}]
 E.STATE_FILE = pathlib.Path(save)
 P._save(state)
 for line in ("reset confirm", "reset", "bring back 1", "pause", "remove Attic",
-             "remove Attic for good", "change how fast life goes to 1x"):
+             "remove Attic for good", "autobreed park off", "autobreed on",
+             "forget zibble", "teach zibble = dig", "change how fast life goes to 1x"):
     check(NO in say("Quill", quill, line), "a kin can't '%s'" % line,
           say("Quill", quill, line))
 check(P._load(save)["rooms"] and "What would you like to change" in say(
@@ -100,6 +102,12 @@ say("Quill", quill, "done")
 check("can't change animals now" in moss("Quill can't change animals"), "told not to")
 check(NO in say("Quill", quill, "edit cat"), "...they can't")
 check("can remove rooms now" in moss("quill can remove rooms"), "told they may")
+check("ON in Attic" in say("Quill", quill, "autobreed Attic on"), "babies in one "
+      "room are anybody's to decide")
+check("Got it" in say("Quill", quill, "teach wuzzle = pet"), "and a kin can teach "
+      "a new word")
+check("zibble" in moss("taught") and "forgotten" in moss("forget wuzzle"),
+      "the owner's word is still there, and the owner can take one back")
 said = say("Quill", quill, "remove Attic for good")
 check("Attic" in said and NO not in said and not P._load(save)["rooms"], "...they can")
 said = moss("who can come in")

@@ -53,7 +53,7 @@ from tff_play_describe import _describe_creature, _meet_line
 __all__ = [
     "breed", "autobreed", "autobreed_status",
     "_breed_one", "_newcomers", "_park_population",
-    "_autobreed_parse", "_autobreed_exceptions_line",
+    "_autobreed_parse", "_autobreed_park", "_autobreed_exceptions_line",
 ]
 
 
@@ -482,6 +482,12 @@ def autobreed(save_path, on, room=None):
                     "breed unless you say 'breed {room}'. The rest of the "
                     "park is unaffected. Say 'autobreed {room} park' to put "
                     "it back with the rest.", room=name)
+    return _autobreed_park(state, on)
+
+
+@_needs("settings")
+def _autobreed_park(state, on):
+    """The whole park at once. One room is anybody's; this is the owner's."""
     tff_engine.set_auto_breeding(state, on)
     _save(state)
     extra = _autobreed_exceptions_line(state)

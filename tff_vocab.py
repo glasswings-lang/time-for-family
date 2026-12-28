@@ -461,8 +461,7 @@ def kind_words(vocab_dir, seed=True):
     call so a hand-edit takes on the next turn. Values are whatever the file/seed
     say (ids or display names); the caller validates against the live types."""
     path = Path(vocab_dir) / "room_types.txt"
-    if seed:
-        seed_file(path, room_types_seed())
+    seed_file(path, room_types_seed())
     overrides, removed = parse_map_file(path)
     merged = dict(KIND_WORDS)
     merged.update(overrides)
@@ -1036,8 +1035,7 @@ def verb_notes(vocab_dir, defaults, seed=True):
     """{verb: the note to print}. Shipped notes overlaid with the player's
     park_words/what_each_does.txt. An empty value means print no note."""
     path = Path(vocab_dir) / "what_each_does.txt"
-    if seed:
-        seed_file(path, _verb_notes_seed(defaults))
+    seed_file(path, _verb_notes_seed(defaults))
     try:
         mtime = path.stat().st_mtime
     except OSError:
@@ -1105,8 +1103,7 @@ def placeholder_words(vocab_dir, seed=True):
     """{how it's written: the field the game fills in}. A bare line means the
     word is its own field ('name' -> 'name')."""
     path = Path(vocab_dir) / "placeholders.txt"
-    if seed:
-        seed_file(path, _placeholder_seed())
+    seed_file(path, _placeholder_seed())
     base = {w: w for w in PLACEHOLDER_WORDS}
     try:
         mtime = path.stat().st_mtime

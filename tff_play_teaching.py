@@ -725,6 +725,7 @@ def my_words(which=""):
     return "\n".join(lines)
 
 
+@_needs("settings")
 def forget(word):
     """Operator undoes a taught word -- removes any LEARNED alias for `word`
     (verb or creature) so it stops counting as a move / animal. Built-in words
@@ -779,6 +780,11 @@ def teach(word, meaning):
     taken = _word_taken(word)
     if taken and meaning in tff_vocab.AFFECTION_CARE_WORDS and _means_a_fuss(word):
         return _say("teach_already_fuss", "It already does. {why}", why=taken)
+    # Teaching a word again is changing what somebody taught: whoever may not
+    # forget it may not do that either, and `forget` is what tells them so.
+    if "settings" in NOT_THEIRS and any(
+            word in had for had in _player_added_words().values()):
+        return forget(word)
     if taken:
         return _say("teach_taken", "I can't teach that one. {why} Pick another "
                     "word for '{means}'.", why=taken, means=meaning)
