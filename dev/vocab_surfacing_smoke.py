@@ -250,6 +250,7 @@ TODO_SURFACE = {
 }
 
 INTERNAL = {
+    "tff_feed.py:_ABOUT_THEM": "English grammar for 'you' becoming a name, not words anybody types",
     # What may follow 'leave', 'pause' and 'reset' without being something else.
     "tff_play.py:_LEAVE_WORDS": "filler after a word that's already surfaced",
     "tff_play.py:_PAUSE_WORDS": "filler after a word that's already surfaced",

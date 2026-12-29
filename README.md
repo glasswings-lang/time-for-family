@@ -22,6 +22,8 @@ The game is text — a MUD-style command line — and there are a few ways to re
 
 **On Windows, without Python** — run `Time-for-Family-Setup.exe` and open Time for Family from the Start menu. It's the launcher described next, with everything it needs beside it. To make that installer yourself: `python installer/build_windows.py`.
 
+**On a Mac, without Python** — unzip `Time-for-Family-Mac.zip`, move Time for Family into Applications and open it. It isn't signed by a registered developer, so the first time, macOS stops it: open System Settings, Privacy & Security, and choose Open Anyway. It's for Macs with an Apple chip, macOS 11 or later, and speaks through VoiceOver. Your parks are in your Library, under Application Support/Time for Family. To make it yourself, on a Mac: `python installer/build_mac.py`.
+
 **By launcher (easiest, screen-reader-friendly)** — a small window opens, you pick how you want to play, hit Enter, you're in:
 
 ```
