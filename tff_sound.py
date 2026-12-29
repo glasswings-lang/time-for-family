@@ -11,7 +11,9 @@ the UI toggles it through set_muted()/is_muted().
 import ctypes
 import functools
 import math
+import shutil
 import struct
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -76,10 +78,18 @@ _live_sounds = []
 # which broke the whole "leave it running and check in later" promise.
 SOUND_MUTED = False
 def play_sound(name):
-    if SOUND_MUTED:
-        return
     path = SOUNDS_DIR / f"{name}.wav"
-    if not path.exists():
+    if SOUND_MUTED or not path.exists():
+        return
+    # wx's own player on Linux reads one strict kind of .wav, not the keeper's
+    # recordings, and says so in a box on top of the game that has to be found
+    # and closed before anything else works. So: whichever player the computer
+    # has ("true" is the command that does nothing).
+    if "gtk3" in wx.PlatformInfo:
+        subprocess.Popen(
+            [shutil.which("pw-play") or shutil.which("paplay")
+             or shutil.which("aplay") or "true", str(path)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return
     sound = wx.adv.Sound(str(path))
     if not sound.IsOk():
@@ -121,13 +131,6 @@ def _nvda():
         except (OSError, AttributeError):
             continue
     return None
-
-
-def nvda_available():
-    try:
-        return bool(_nvda()) and _nvda().nvdaController_testIfRunning() == 0
-    except OSError:
-        return False
 
 
 def _voiceover_speak(text):
@@ -200,7 +203,7 @@ def nvda_speak(text):
     if sys.platform == "darwin":
         return _voiceover_speak(text)
     try:
-        return (nvda_available()
+        return (bool(_nvda()) and _nvda().nvdaController_testIfRunning() == 0
                 and _nvda().nvdaController_speakText(text) == 0)
     except OSError:
         return False

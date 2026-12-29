@@ -28,6 +28,7 @@ Maintainer: Glasswings <glasswings-lang@users.noreply.github.com>
 Section: games
 Priority: optional
 Depends: python3 (>= 3.9), python3-wxgtk4.0
+Recommends: pipewire-bin | pulseaudio-utils | alsa-utils
 Homepage: https://github.com/glasswings-lang/time-for-family
 Description: gentle game about caring for creatures, in words
  Care for creatures, build them rooms, give them things, and make new kinds of
