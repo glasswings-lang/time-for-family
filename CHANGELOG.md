@@ -1,5 +1,9 @@
 # What's changed
 
+## 1.0.1 (29 December 2026)
+
+- There's a file for Fedora and openSUSE now, and one for Arch and any other kind of Linux.
+
 ## 1.0.0 (29 December 2026)
 
 The first full release, for Windows, Mac and Linux.

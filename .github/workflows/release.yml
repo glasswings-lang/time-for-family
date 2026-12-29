@@ -1,0 +1,119 @@
+# One release, every copy. Pushing a tag like v1.2.3 makes the game for Windows,
+# Mac and every kind of Linux from that one commit, installs and plays each of
+# them, and publishes only if ALL of it worked. So no copy can be left behind.
+#
+# To release: change VERSION, say what's new in CHANGELOG.md, commit, then
+#     git tag -a v1.2.3 -m "Time for Family 1.2.3" && git push origin master v1.2.3
+#
+# To try it all without publishing: push to a branch called try-release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+    branches: [try-release]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, VERSION and CHANGELOG agree
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "v$v" = "$GITHUB_REF_NAME" ]
+          grep -q "^## $v " CHANGELOG.md
+      - run: sudo apt-get update -q && sudo apt-get install -yq python3-wxgtk4.0
+      - name: Every check that needs no window
+        run: |
+          ls dev/*_smoke.py | grep -vE "/(console|launcher|ui)_smoke" |
+          xargs -P 4 -I{} sh -c 'timeout 600 /usr/bin/python3 {} > /tmp/$(basename {}).txt 2>&1 || {
+            echo "== {}"; grep -E "^ *FAIL|Error" /tmp/$(basename {}).txt | head -8; echo {} >> /tmp/bad; }'
+          [ ! -e /tmp/bad ]
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pyinstaller wxPython
+      - run: python installer/build_windows.py
+      - run: python installer/try_it.py
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: dist/Time-for-Family-Setup.exe, if-no-files-found: error}
+
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      # This Python goes back to macOS 11; the machine's own doesn't.
+      - run: |
+          pip3 install -q --break-system-packages uv
+          uv venv -q --python 3.12 --python-preference only-managed /tmp/make
+          uv pip install -q --python /tmp/make/bin/python pyinstaller wxPython pyobjc-framework-Cocoa
+      - run: /tmp/make/bin/python installer/build_mac.py
+      - uses: actions/upload-artifact@v4
+        with: {name: mac, path: dist/Time-for-Family-Mac.zip, if-no-files-found: error}
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq rpm
+      - run: python3 installer/build_linux.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          if-no-files-found: error
+          path: |
+            dist/time-for-family.deb
+            dist/time-for-family.rpm
+            dist/time-for-family-linux.tar.gz
+
+  # Installed and played on each, with Orca listening to it.
+  play:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        on: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04",
+             "fedora:latest", "opensuse/tumbleweed", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: linux, path: dist}
+      - name: Install it and play it
+        run: |
+          docker run --rm --shm-size=1g -v "$PWD:/w" -w /w "${{ matrix.on }}" sh installer/try_in_a_box.sh
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [checks, windows, mac, linux, play]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: out, merge-multiple: true}
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          { awk -v v="$v" '/^## /{on=($2==v); next} on' CHANGELOG.md > /tmp/new
+            sed -e "/^WHATS-NEW$/{r /tmp/new" -e 'd}' installer/release-page.md; } > /tmp/page.md
+          test -s /tmp/new
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "Time for Family ${v%.0}" --notes-file /tmp/page.md \
+            out/Time-for-Family-Setup.exe out/Time-for-Family-Mac.zip \
+            out/time-for-family.deb out/time-for-family.rpm out/time-for-family-linux.tar.gz

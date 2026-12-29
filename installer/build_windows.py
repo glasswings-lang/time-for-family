@@ -25,7 +25,7 @@ NAME = "Time for Family"
 
 # What a player has no use for.
 STAYS_HOME = ("dev/", "deploy/", "githooks/", "installer/", "docs/design/",
-              ".gitignore", "CLAUDE.md", "CONTRIBUTING.md", "play.bat",
+              ".gitignore", ".github/", "CLAUDE.md", "CONTRIBUTING.md", "play.bat",
               "docs/forbidden-strings.example.txt", "docs/TESTING.md",
               "docs/CONVENTIONS.md")
 
