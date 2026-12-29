@@ -17,8 +17,8 @@ fedora)
     GAME=/usr/bin/time-for-family ;;
 opensuse*)
     zypper -nq --no-gpg-checks install --allow-unsigned-rpm ./dist/time-for-family.rpm \
-        xvfb-run xorg-x11-server-Xvfb xauth xdotool orca at-spi2-core dbus-1-x11 \
-        dbus-1-daemon procps >/tmp/got.txt 2>&1 || { tail -20 /tmp/got.txt; exit 1; }
+        xvfb-run xorg-x11-server-Xvfb xauth xdotool orca at-spi2-core \
+        dbus-1-daemon dbus-1-tools procps >/tmp/got.txt 2>&1 || { tail -20 /tmp/got.txt; exit 1; }
     GAME=/usr/bin/time-for-family ;;
 arch)
     tar xzf dist/time-for-family-linux.tar.gz -C /opt
@@ -31,5 +31,6 @@ arch)
         at-spi2-core dbus procps-ng which >/tmp/got.txt 2>&1 || { tail -20 /tmp/got.txt; exit 1; }
     GAME=/opt/time-for-family/time-for-family ;;
 esac
-export GAME
-bash installer/try_it_linux.sh
+# As an ordinary person: Orca says nothing for root, and nobody plays as root.
+useradd -m player
+exec su player -s /bin/bash -c "GAME=$GAME bash installer/try_it_linux.sh"
