@@ -35,3 +35,7 @@ dev/baselines/
 
 # Personal scratchpad for git commit messages (git commit -F msg.txt); never tracked
 msg.txt
+
+# The Windows copy of the game, made by installer/build_windows.py.
+/build/
+/dist/

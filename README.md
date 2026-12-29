@@ -18,7 +18,9 @@ The game is evolving from a "creature park" toward a fuller **wildlife sanctuary
 
 ## Playing it
 
-The game is text — a MUD-style command line — and there are three ways to reach it. Pick whichever fits your setup.
+The game is text — a MUD-style command line — and there are a few ways to reach it. Pick whichever fits your setup.
+
+**On Windows, without Python** — run `Time-for-Family-Setup.exe` and open Time for Family from the Start menu. It's the launcher described next, with everything it needs beside it. To make that installer yourself: `python installer/build_windows.py`.
 
 **By launcher (easiest, screen-reader-friendly)** — a small window opens, you pick how you want to play, hit Enter, you're in:
 
@@ -46,7 +48,7 @@ python tff_play.py mypark.json
 
 You type a command, it prints the reply, and so on until you say `quit`. This is the same text layer everything else sits on top of, and it's what AI "kin" play through in [Hearthkin](https://github.com/glasswings-lang/hearthkin) — each kin runs commands here and reads the replies back.
 
-Sample commands, in any of the three:
+Sample commands, in any of them:
 
 ```
 look
