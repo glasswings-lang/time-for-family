@@ -56,7 +56,8 @@ def modules_needed(files):
                 want.add(node.module)
     # What only the other kind of computer has: tff_lock and tff_sound each use
     # whichever is there.
-    elsewhere = ("msvcrt",) if sys.platform == "darwin" else ("fcntl", "AppKit")
+    elsewhere = ("msvcrt",) if sys.platform == "darwin" else (
+        "fcntl", "AppKit", "objc")
     return sorted(m for m in want
                   if m.split(".")[0] not in ours and m not in elsewhere)
 

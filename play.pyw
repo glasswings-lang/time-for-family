@@ -37,6 +37,7 @@ if ".pyw" not in importlib.machinery.SOURCE_SUFFIXES:
 
 import tff_engine
 import tff_console
+import tff_sound
 
 SETTINGS = tff_engine.USER_DATA_DIR / "launcher.json"
 DEFAULT_PARK = tff_engine.USER_DATA_DIR / "server_park.json"
@@ -134,6 +135,9 @@ class LauncherDialog(wx.Dialog):
             panel, style=wx.TE_READONLY | wx.TE_MULTILINE | wx.TE_WORDWRAP)
         self.explain.SetName("What this mode does")
         self.explain.SetMinSize((-1, 62))
+        for box in (self.park, self.addr, self.pw, self.port, self.name,
+                    self.explain):
+            tff_sound.name_box(box)
         outer.Add(self.explain, 0, wx.EXPAND | wx.ALL, 8)
 
         row = wx.BoxSizer(wx.HORIZONTAL)

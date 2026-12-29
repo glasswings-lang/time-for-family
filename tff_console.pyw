@@ -142,6 +142,8 @@ class ConsoleFrame(wx.Frame):
             "move Misy to Indoor 1, care for Indoor 1, pet Wisker). "
             "Up/Down recalls earlier commands. 'quit' closes the window."
         )
+        for box in (self.transcript, self.input):
+            tff_sound.name_box(box)
         self.input.Bind(wx.EVT_TEXT_ENTER, self.on_enter)
         self.input.Bind(wx.EVT_KEY_DOWN, self.on_key)
         sizer.Add(self.input, 0, wx.EXPAND | wx.ALL, 6)

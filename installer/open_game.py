@@ -10,6 +10,10 @@ where docs/MODDING.md says they are. A Mac program may not write inside itself,
 and updating one replaces all of it, parks included. So there they live in the
 player's own Library, under Application Support/Time for Family.
 
+On Linux there's no packed program, only this file: Python and the window toolkit
+come from the system. The game is installed for everybody on the computer and
+nobody may write to it, so parks are in ~/.local/share/time-for-family.
+
 If it can't open, it says why in a window. A program with no window that stops
 quietly is a double-click that does nothing, which tells a player nothing at all.
 """
@@ -21,6 +25,7 @@ import sys
 import traceback
 
 MAC = sys.platform == "darwin"
+LINUX = sys.platform.startswith("linux")
 BESIDE = os.path.dirname(os.path.abspath(
     sys.executable if getattr(sys, "frozen", False) else __file__))
 if MAC:
@@ -29,18 +34,23 @@ if MAC:
 else:
     GAME = os.path.join(BESIDE, "game")
     KEEP = BESIDE
+    if LINUX:
+        KEEP = os.path.join(os.environ.get("XDG_DATA_HOME") or
+                            os.path.expanduser("~/.local/share"),
+                            "time-for-family")
 
 
 def _get_ready():
-    if MAC:
+    if MAC or LINUX:
         os.makedirs(KEEP, exist_ok=True)
         os.environ.setdefault("TFF_USER_DATA", KEEP)
-        # The Mac's own list of who to trust, or no https park can be joined:
-        # the Python in here was built elsewhere and looks for one that isn't.
-        os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
         sys.dont_write_bytecode = True
         # play.pyw is a name only Windows' Python knows to look for.
         importlib.machinery.SOURCE_SUFFIXES.append(".pyw")
+    if MAC:
+        # The Mac's own list of who to trust, or no https park can be joined:
+        # the Python in here was built elsewhere and looks for one that isn't.
+        os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
     sys.path.insert(0, GAME)
     os.chdir(GAME)
 
@@ -59,6 +69,12 @@ def _say_why():
         subprocess.run(["osascript", "-e", "on run a", "-e",
                         'display alert "Time for Family couldn\'t open" '
                         "message (item 1 of a)", "-e", "end run", said])
+        return
+    if LINUX:
+        print(said, file=sys.stderr)
+        import wx
+        _app = wx.App(False)
+        wx.MessageBox(said, "Time for Family couldn't open")
         return
     import ctypes
     ctypes.windll.user32.MessageBoxW(
@@ -83,6 +99,7 @@ def _check():
     at. installer/build_mac.py runs it on what it made."""
     import urllib.request
     import AppKit
+    import objc  # noqa: F401
     import play  # noqa: F401  (the whole window side, imported for real)
     import tff_client
     import tff_engine

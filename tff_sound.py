@@ -2,8 +2,8 @@
 Time for Family -- sound generation + NVDA speech (the presentation's voice).
 
 Synthesises the chime .wav files on first run, plays them, and pushes
-announcements to the screen reader: NVDA via its controller DLL, or VoiceOver
-on a Mac. Imported by
+announcements to the screen reader: NVDA via its controller DLL, VoiceOver on a
+Mac, Orca on Linux. Imported by
 the UI modules. The mute flag lives here with its only reader (play_sound);
 the UI toggles it through set_muted()/is_muted().
 """
@@ -39,31 +39,20 @@ SOUND_RECIPES = {
 
 
 def synthesize(notes, total_duration=0.5, sample_rate=22050, volume=0.25):
-    n = int(total_duration * sample_rate)
-    out = []
-    for i in range(n):
-        t = i / sample_rate
-        s = 0.0
-        for freq, offset in notes:
-            note_t = t - offset
-            if note_t < 0:
-                continue
-            note_dur = total_duration - offset
-            if note_t >= note_dur:
-                continue
-            # per-note envelope: quick attack, slower decay, prevents clicks
-            env = min(1.0, note_t * 30.0, (note_dur - note_t) * 8.0)
-            s += volume * env * math.sin(2.0 * math.pi * freq * note_t)
-        s = max(-1.0, min(1.0, s))
-        out.append(int(s * 32767))
-    return out, sample_rate
+    def heard(t, freq, offset):
+        # per-note envelope: quick attack, slower decay, prevents clicks
+        env = min(1.0, (t - offset) * 30.0,
+                  (total_duration - offset - (t - offset)) * 8.0)
+        return volume * env * math.sin(2.0 * math.pi * freq * (t - offset))
+    return [int(max(-1.0, min(1.0, sum(
+        heard(i / sample_rate, freq, offset) for freq, offset in notes
+        if 0 <= i / sample_rate - offset < total_duration - offset))) * 32767)
+        for i in range(int(total_duration * sample_rate))], sample_rate
 
 
 def write_wav(path, samples, sample_rate):
     with wave.open(str(path), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
+        wf.setparams((1, 2, sample_rate, 0, "NONE", None))
         wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
 
 
@@ -72,8 +61,7 @@ def ensure_sounds():
     for name, notes in SOUND_RECIPES.items():
         path = SOUNDS_DIR / f"{name}.wav"
         if not path.exists():
-            samples, rate = synthesize(notes)
-            write_wav(path, samples, rate)
+            write_wav(path, *synthesize(notes))
 
 
 # wx.adv.Sound async play needs the Sound object alive while playing;
@@ -121,14 +109,12 @@ def set_muted(on):
 def _nvda():
     """NVDA's own library, looked for once; None when there isn't one."""
     primary = "nvdaControllerClient%d.dll" % (struct.calcsize("P") * 8)
-    candidates = [
-        str(PROJECT_DIR / "lib" / primary),
-        str(PROJECT_DIR / primary),
-        primary,
-        str(Path(r"C:\Program Files (x86)\NVDA") / primary),
-        str(Path(r"C:\Program Files\NVDA") / primary),
-    ]
-    for path in candidates:
+    for path in (
+            str(PROJECT_DIR / "lib" / primary),
+            str(PROJECT_DIR / primary),
+            primary,
+            str(Path(r"C:\Program Files (x86)\NVDA") / primary),
+            str(Path(r"C:\Program Files\NVDA") / primary)):
         try:
             lib = ctypes.windll.LoadLibrary(path)
             lib.nvdaController_speakText.argtypes = [ctypes.c_wchar_p]
@@ -152,23 +138,68 @@ def _voiceover_speak(text):
     try:
         import AppKit
     except ImportError:
-        return False
+        return
     AppKit.NSAccessibilityPostNotificationWithUserInfo(
         AppKit.NSApp.mainWindow() or AppKit.NSApp,
         AppKit.NSAccessibilityAnnouncementRequestedNotification,
         {AppKit.NSAccessibilityAnnouncementKey: text,
          AppKit.NSAccessibilityPriorityKey: AppKit.NSAccessibilityPriorityHigh})
-    return True
+
+
+@functools.lru_cache(maxsize=None)
+def _gtk():
+    """The library wx is drawing with on Linux. Asked directly, so there's
+    nothing more to install."""
+    gtk = ctypes.CDLL("libgtk-3.so.0")
+    gtk.gtk_widget_get_accessible.restype = gtk.gtk_bin_get_child.restype = (
+        ctypes.c_void_p)
+    gtk.atk_object_get_type.restype = ctypes.c_size_t
+    return gtk
+
+
+def _orca_sees(window, inside=False):
+    """What stands for this window to a Linux screen reader. A box of many lines
+    is a scrolling frame with the real one `inside`."""
+    widget = ctypes.c_void_p(int(window.GetGtkWidget()))
+    if inside:
+        widget = ctypes.c_void_p(_gtk().gtk_bin_get_child(widget))
+    return ctypes.c_void_p(_gtk().gtk_widget_get_accessible(widget))
+
+
+def _orca_speak(text):
+    # 'notification' is since ATK 2.50, and 'announcement' the one before it.
+    _gtk().g_signal_emit_by_name(
+        _orca_sees(wx.GetApp().GetTopWindow()),
+        b"notification" if _gtk().g_signal_lookup(
+            b"notification", ctypes.c_size_t(_gtk().atk_object_get_type()))
+        else b"announcement",
+        ctypes.c_char_p(text.encode("utf-8")), ctypes.c_int(2))
+
+
+def name_box(box):
+    """Tell the screen reader what a text box is for: whatever SetName said.
+
+    NVDA works it out from the words in front of the box. Nothing does that on
+    Linux, where every box was just "text", or can be counted on to on a Mac."""
+    if "gtk3" in wx.PlatformInfo:
+        _gtk().atk_object_set_name(_orca_sees(box, box.IsMultiLine()),
+                                   box.GetName().encode("utf-8"))
+    elif sys.platform == "darwin":
+        import objc
+        view = objc.objc_object(c_void_p=box.GetHandle())
+        (view.documentView() if box.IsMultiLine() else view
+         ).setAccessibilityLabel_(box.GetName())
 
 
 def nvda_speak(text):
+    """Say it through whichever screen reader this kind of computer has."""
+    if "gtk3" in wx.PlatformInfo:
+        return _orca_speak(text)
     if sys.platform == "darwin":
         return _voiceover_speak(text)
-    if not nvda_available():
-        return False
     try:
-        _nvda().nvdaController_speakText(text)
-        return True
+        return (nvda_available()
+                and _nvda().nvdaController_speakText(text) == 0)
     except OSError:
         return False
 
