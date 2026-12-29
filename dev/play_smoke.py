@@ -3141,7 +3141,8 @@ def main():
           "changing something else leaves the recipe alone")
     _R("done")
 
-    _R("make a room"); _R("Glow Nook"); _R("cat"); _R("food"); _R("skip")
+    _R("make a room"); _R("Glow Nook"); _R("cat"); _R("that's all")
+    _R("food"); _R("that's all"); _R("skip")
     check(_recipe("glow_nook") == {"stick": 4, "leaf": 4, "stone": 3, "moss": 2},
           "'skip' still gives the sensible default, as it always did")
 
