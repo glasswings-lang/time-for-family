@@ -60,6 +60,7 @@ say("Moss", "make a new critter")
 say("Moss", "moth / moths")
 say("Moss", ABOUT)
 say("Moss", "dawn grey, letter-brown, candle-yellow")
+say("Moss", "that's all")
 said = say("Moss", "arrives when you stop; fits through narrow places")
 said = say("Moss", "that's all")
 check("names they might have" in said, "four answers in", said)
@@ -83,6 +84,7 @@ check(kept["description"] == ABOUT and kept["descriptions"] == [
 
 check("Dug" in say("Moss", "dig 5"), "Moss's moves are moves meanwhile")
 say("Ada", "Hesper, Dust, Wick")
+say("Ada", "that's all")
 said = say("Moss", "carry on with the moth")
 check("Ada was answering" in said and "yours now" in said,
       "taking it over says who had it", said)

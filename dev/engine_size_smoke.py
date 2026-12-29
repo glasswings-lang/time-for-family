@@ -12,7 +12,7 @@ the one to notice. The default instinct is an adapter layer, a compatibility
 shim, the old path kept "just in case", two ways to do everything, and the
 file quietly doubles. So this is a ratchet instead of a promise.
 
-**RATCHET: `MAX_MACHINERY` is 14671, and may only go DOWN.**
+**RATCHET: `MAX_MACHINERY` is 14664, and may only go DOWN.**
 
 The bargain it enforces is the one `what-a-file-can-say.md` set for this idea
 before any of it was built, and which had already been forgotten once: *the

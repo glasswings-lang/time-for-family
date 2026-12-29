@@ -60,8 +60,8 @@ said = say("teach sit nicely = pet")
 check("Got it" in said, "and can be taught again", said)
 
 say("make a new critter")
-for line in ("newtling / newtlings", "a small wet one", "green", "quick; shy", "that's all",
-             "Pip, Dot", *["you pick"] * 5):
+for line in ("newtling / newtlings", "a small wet one", "green", "that's all", "quick; shy", "that's all",
+             "Pip, Dot", "that's all", *["you pick"] * 5):
     said = say(line)
 check("How do you give them a fuss" in said, "making one, up to the care word", said)
 said = say("dig")
@@ -97,8 +97,8 @@ say("cancel")
 # The otter, as it was promised.
 say("discard newtling")
 say("make a new critter")
-for line in ("otter / otters", "a sleek one that floats on its back", "brown",
-             "playful; damp", "that's all", "Pebble, Kelp", *["you pick"] * 5):
+for line in ("otter / otters", "a sleek one that floats on its back", "brown", "that's all",
+             "playful; damp", "that's all", "Pebble, Kelp", "that's all", *["you pick"] * 5):
     said = say(line)
 said = say("splash with")
 check(answers()["care_action_label"] == "Splash with",
@@ -189,7 +189,7 @@ for word in ("scoot up to", "splash with", "sit by", "sit with", "cuddle", "gree
         ok, said = fussed(word, where)
         check(ok, "'%s' is a fuss in %s" % (word, where), said)
 say("make a new critter")
-for line in ("scooter / scooters", "small", "red", "quick", "Zip",
+for line in ("scooter / scooters", "small", "red", "that's all", "quick", "that's all", "Zip", "that's all",
              *["you pick"] * 5):
     say(line)
 said = say("scoot up to")

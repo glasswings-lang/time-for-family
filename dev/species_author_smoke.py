@@ -190,7 +190,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check("colour" in r.lower() or "color" in r.lower(),
           "name answered -> asks colours", r[:70])
 
-    r = do("brown, grey, and white")
+    do("brown, grey, and white")
+    r = do("that's all")
     check("like" in r.lower() or "profile" in r.lower(),
           "colours answered -> asks for a description", r[:70])
 
@@ -205,7 +206,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check("name" in r.lower(),
           "description answered -> asks for a couple of names", r[:70])
 
-    r = do("Chirp, Pip, Sky")
+    do("Chirp, Pip, Sky")
+    r = do("that's all")
     check("whole names" in r.lower() or "blend" in r.lower(),
           "names answered -> asks how names are made", r[:70])
 
@@ -223,7 +225,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     check("live" in r.lower(),
           "the stages answered -> asks where they live", r[:70])
 
-    r = do("an aviary")
+    do("an aviary")
+    r = do("that's all")
     check("care for them" in r.lower() or "pet them" in r.lower(),
           "home answered -> asks how you care for them", r[:70])
 
@@ -418,13 +421,17 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
         do("stellar-owl / stellar-owls")
         do("a small owl made of starlight")
         do("nebula blue, comet white")
+        do("that's all")
         do("stardust trails; nebula eyes")
+        do("that's all")
         do("Vega, Lyra")          # names
+        do("that's all")
         do("you pick")            # how names are made
         do("you pick")            # boy/girl words
         do("you pick")            # how fast they grow
         do("you pick")            # the stages of their life
         do("aviary")
+        do("that's all")
         r = do(word)
         check(bool(r.strip()) and "nothing was saved" not in r.lower(),
               "answering the care question with '%s' doesn't throw it away" % word,

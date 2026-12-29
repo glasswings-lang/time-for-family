@@ -352,10 +352,34 @@ _SPECIES_QUESTIONS = [
     ("disability_chance", "make_species_ask_disability_chance"),
     ("disability_family", "make_species_ask_disability_family"),
 ]
-# The questions with as many answers as you like, and what each one fills.
-_ASKED_FOR_ANOTHER = {"description": "descriptions",
+# The questions with as many answers as you like, whose answers are lines of
+# their own, and the pool each one fills.
+_ASKED_FOR_ANOTHER = {"colors": "colors", "description": "descriptions",
                       "reactions": "pet_responses",
                       "disabilities": "disabilities"}
+
+
+def _no_more(answer):
+    """Is this the end of a question that takes as many answers as you like?"""
+    plain = answer.lower().strip(" .,!?")
+    return not answer or _is_skip(answer) or plain in (
+        _session_words("none") | _session_words("done") | _deny_words())
+
+
+def _is_there_another(keep, save_path, session, who):
+    """Keep what's been said so far, and ask if there's another.
+
+    EVERY question that can have more than one answer ends here, in both
+    walkthroughs. Enter sends what you type, so "a few, one per line" can't be
+    answered: the park took the first, moved on, and wrote the rest down as
+    answers to whatever it asked next. It was put right for what they're born
+    with and nowhere else, and the keeper, who'd asked for all of them, found
+    three hellos saved as things lumes are born with (29 Dec 2026)."""
+    keep(save_path, session, who)
+    return _say("make_species_more_disabilities",
+                "Is there another one? Say it, or say that's all.")
+
+
 # The twelve questions added on 2026-08-09, and the edit-field each one fills.
 # They deliberately reuse `_edit_values_for` -- the parser the `edit <critter>
 # <thing>` flow already uses -- rather than growing a second copy that reads
@@ -495,7 +519,9 @@ def _split_gendered_names(answer):
     # which half is which by the gender word it carries.
     parts = [p for p in re.split(r"[;\n]|(?<=[a-z])\s+and\s+(?=[A-Z])", answer)
              if p and p.strip()]
-    if len(parts) != 2:
+    # On its own it has to say so: 'Buck' is a name, 'Buck for boys' is both.
+    if len(parts) != 2 and not (len(parts) == 1 and re.search(
+            r":|\bfor\b", answer)):
         return None
     tagged = {}
     for part in parts:
@@ -506,7 +532,7 @@ def _split_gendered_names(answer):
             tagged["f"] = part
         elif is_m and not is_f:
             tagged["m"] = part
-    if "f" not in tagged or "m" not in tagged:
+    if len(tagged) != len(parts):
         return None
 
     def _names(chunk):
@@ -524,10 +550,8 @@ def _split_gendered_names(answer):
                 out.append(n)
         return out
 
-    f, m = _names(tagged["f"]), _names(tagged["m"])
-    if not f or not m:
-        return None
-    return f, m
+    f, m = (_names(tagged.get(which, "")) for which in "fm")
+    return (f, m) if f or m else None
 
 
 def _ask_prompt(ann_key):
@@ -2620,12 +2644,17 @@ def _advance_room_session(save_path, session, text, who=""):
     _plain = answer.lower().strip(" .,!?")
     if _plain in _session_words("review"):
         return ("\n".join("  %s: %s" % (k.replace("_", " "), v if isinstance(v, str)
-                                        else ", ".join(v)) for k, v in answers.items()
+                                        else ", ".join(
+                                            "%s %s" % x for x in v.items())
+                                        if isinstance(v, dict) else
+                                        ", ".join(v)) for k, v in answers.items()
                           if v) or _say("blurb_nothing_yet", "Nothing yet -- we're "
                                         "just getting started.")
                 ) + "\n\n" + _ask_prompt(_ROOM_QUESTIONS[step][1])
     if _plain in _session_words("back"):
-        step = max(0, step - 1)
+        # Partway through a list, it's that list they want again.
+        if _ROOM_QUESTIONS[step][0] not in answers:
+            step = max(0, step - 1)
         answers.pop(_ROOM_QUESTIONS[step][0], None)
         session["answers"], session["step"] = answers, step
         _set_room_session(save_path, session, who)
@@ -2648,29 +2677,39 @@ def _advance_room_session(save_path, session, text, who=""):
         if _same:
             return _same
         answers["name"] = answer
+    elif not _no_more(answer) and _plain in _affirm_words():
+        return _is_there_another(_set_room_session, save_path, session, who)
     elif key == "species":
-        if not _is_skip(answer) and answer:
+        if not _no_more(answer):
             from tff_room_author import resolve_house_species
             unknown = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", answer)
                        if p and not resolve_house_species({"species": p})]
-            if unknown and _plain not in _load_everyone_words() | {"anyone", "anybody"}:
+            everyone = _plain in _load_everyone_words() | {"anyone", "anybody"}
+            if unknown and not everyone:
                 return _say("make_room_unknown_animal", "I don't know any {who}. "
                             "Your animals are: {options}. Who should live there? "
                             "(Or 'you pick', for anybody.)",
                             who=_join_or(unknown), options=_loaded_species_list())
-            answers["species"] = answer  # resolved to real ids at build time
+            # resolved to real ids at build time
+            answers["species"] = answer if everyone else ", ".join(
+                filter(None, (answers.get("species"), answer)))
+            if not everyone:
+                return _is_there_another(_set_room_session, save_path, session, who)
     elif key == "meters":
-        if not _is_skip(answer) and answer:
-            answers["meters"] = answer
+        if not _no_more(answer):
+            answers["meters"] = ", ".join(
+                filter(None, (answers.get("meters"), answer)))
+            return _is_there_another(_set_room_session, save_path, session, who)
     elif key == "build_recipe":
-        # Same skip test the other three use -- one way to say "you pick".
-        if not answer or _is_skip(answer):
-            answers["build_recipe"] = {}      # {} -> the author's usual default
+        if _no_more(answer):
+            answers.setdefault("build_recipe", {})  # {} -> the usual default
         else:
             parsed, err = _parse_build_recipe(answer)
             if err:
                 return err                    # ask again, same step
-            answers["build_recipe"] = parsed
+            answers["build_recipe"] = dict(answers.get("build_recipe") or {},
+                                           **parsed)
+            return _is_there_another(_set_room_session, save_path, session, who)
 
     # Advance, skipping any question already answered (e.g. a preset species).
     step += 1
@@ -2686,14 +2725,11 @@ def _advance_room_session(save_path, session, text, who=""):
     rid, err = build_and_write_room_type(answers)
     if err:
         _set_room_session(save_path, None, who)         # kept, to try again
-    else:
-        _drop_draft(save_path, session.get("draft"))
-    if err:
         return _say("make_room_failed",
                     "Hmm, I couldn't finish making it: {why} You can try "
                     "again.", why=err)
-    spec = ROOM_TYPES.get(rid, {})
-    name = spec.get("name", rid)
+    _drop_draft(save_path, session.get("draft"))
+    name = ROOM_TYPES.get(rid, {}).get("name", rid)
     house = room_type_compatible_species(rid)
     # NOT `who` -- that's the PLAYER now (sessions are per-player).
     dwellers = (_join_readable([_species_word_plural(s) for s in house])
@@ -2846,7 +2882,9 @@ def _advance_species_session(save_path, session, text, who=""):
         if step <= 0:
             return ("We're at the very first question, so there's nothing to go "
                     "back to.\n\n" + _species_question(session, 0))
-        step -= 1
+        # Partway through a list, it's that list they want again.
+        step -= not (key != "needs" and any(
+            f in answers for f in _SPECIES_ANSWER_KEYS[key].split()))
         for filled in _SPECIES_ANSWER_KEYS[_SPECIES_QUESTIONS[step][0]].split():
             answers.pop(filled, None)
         session["answers"], session["step"] = answers, step
@@ -2918,65 +2956,48 @@ def _advance_species_session(save_path, session, text, who=""):
             # never split -- unlike every other pool answer, this is one piece
             # of writing and its commas and sentences are the author's.
             answers["description"] = answer.strip()
-    elif key == "colors":
-        if not _is_skip(answer) and answer:
-            answers["colors"] = answer
-    elif key == "room_type":
-        if not _is_skip(answer) and answer:
-            # Check it actually names somewhere to live before storing it.
-            # Unvalidated, this quietly accepted a re-sent list of COLOURS as
-            # the habitat, and the critter ended up living wherever the
-            # fallback put it. Re-asking costs one turn; a wrong home is
-            # baked in until someone notices.
-            from tff_species_author import resolve_room_type
-            picks = [p.strip() for p in re.split(r"[,\n]| and ", answer)
-                     if p.strip()]
-            good = [r for r in (resolve_room_type(p) for p in picks) if r]
-            if good:
-                answers["room_type"] = answer
-                answers["compatible_room_types"] = sorted(set(good))
+    elif key in ("room_type", "names", *_ASKED_FOR_ANOTHER):
+        if not _no_more(answer):
+            more = {}
+            if _plain in _affirm_words():
+                pass                    # yes, there's another: go on, then
+            elif key == "room_type":
+                # Check it actually names somewhere to live before storing it.
+                # Unvalidated, this quietly accepted a re-sent list of COLOURS as
+                # the habitat, and the critter ended up living wherever the
+                # fallback put it. Re-asking costs one turn; a wrong home is
+                # baked in until someone notices.
+                from tff_species_author import resolve_room_type
+                good = [resolve_room_type(p.strip()) for p in
+                        re.split(r"[,\n]| and ", answer) if p.strip()]
+                if not all(good):
+                    return ("I don't know anywhere called that -- I've got "
+                            + _room_type_menu() + ". Where should they live? "
+                            "(Or 'you pick', or 'back'.)")
+                more = {"compatible_room_types": good, "room_type": [answer]}
+            elif key == "names":
+                # A player who wants boy names and girl names WILL answer in one
+                # breath -- "Luna, Athena ... for girls; Barnaby, Hoot ... for
+                # boys" -- or a line for each. Otherwise it's one shared pool.
+                both = [n.strip() for n in re.split(r"[,;\n/]| and ", answer)
+                        if n.strip()]
+                more = dict(zip(("names_female", "names_male"),
+                                _split_gendered_names(answer) or (both, both)))
             else:
-                return ("I don't know anywhere called that -- I've got "
-                        + _room_type_menu() + ". Where should they live? "
-                        "(Or 'you pick', or 'back'.)")
-    elif key == "names":
-        if not _is_skip(answer) and answer:
-            # A player who wants boy names and girl names WILL answer in one
-            # breath -- "Luna, Athena ... for girls; Barnaby, Hoot ... for
-            # boys". Splitting on commas alone turned that into one pool with
-            # "Mistral for females; Barnaby" sitting in it as a single name.
-            split = _split_gendered_names(answer)
-            if split:
-                answers["names_female"], answers["names_male"] = split
-            else:
-                names = [n.strip() for n in re.split(r"[,\n/]| and ", answer)
-                         if n.strip()]
-                if names:
-                    # Otherwise: one shared, unisex pool (whimsical critters).
-                    answers["names_female"] = names
-                    answers["names_male"] = names
-    elif key in _ASKED_FOR_ANOTHER:
-        # One at a time, until they say that's all. Enter sends what you type, so
-        # "a few, one per line" couldn't be done: a kin sent one hello, the park
-        # moved on, and the next three were saved as things lumes are born with
-        # (29 Dec 2026). Never cut at a comma: "wings that never fold, so they
-        # rest open" had become two things to be born with (22 Dec 2026).
-        if answer and not (_is_skip(answer) or _plain in (
-                _session_words("none") | _session_words("done")
-                | _deny_words())):
-            pool = _ASKED_FOR_ANOTHER[key]
-            answers[pool] = (answers.get(pool) or []) + (
-                [] if _plain in _affirm_words() else _as_lines(re.sub(
-                    r"(?<=[.!*])\s*/\s*", "\n", answer), prose=True))
+                # Never cut at a comma, but for colours: "wings that never fold,
+                # so they rest open" had become two things to be born with.
+                more = {_ASKED_FOR_ANOTHER[key]: _as_lines(re.sub(
+                    r"(?<=[.!*])\s*/\s*", "\n", answer), prose=key != "colors")}
+            for pool, lines in more.items():
+                answers[pool] = list(dict.fromkeys(
+                    (answers.get(pool) or []) + lines))
             # A list nobody ever rolls for is just a text file, so it gets a
             # real (small) chance until the next question sets one.
-            if pool == "disabilities":
+            if key == "disabilities":
                 answers.setdefault("disability_chance",
                                    _DEFAULT_DISABILITY_CHANCE)
             session["answers"] = answers
-            _set_species_session(save_path, session, who)
-            return _say("make_species_more_disabilities",
-                        "Is there another one? Say it, or say that's all.")
+            return _is_there_another(_set_species_session, save_path, session, who)
     elif key in _SPECIES_FINE_DETAIL_FIELDS:
         # The twelve later questions, all read by the same parser the `edit`
         # flow uses. An unreadable answer RE-ASKS with that parser's own hint
@@ -3043,12 +3064,10 @@ def _next_species_question(save_path, session, answers, step, who=""):
     sid, err = build_and_write_species(values)
     if err:
         _set_species_session(save_path, None, who)      # kept, to try again
-    else:
-        _drop_draft(save_path, session.get("draft"))
-    if err:
         return _say("make_animal_failed",
                     "Hmm, I couldn't finish making it: {why} You can try "
                     "again.", why=err)
+    _drop_draft(save_path, session.get("draft"))
     word = _species_word(sid)
     plural = (SPECIES_DATA.get(sid, {}).get("spec", {}).get("name_plural")
               or _pluralize_word(word))

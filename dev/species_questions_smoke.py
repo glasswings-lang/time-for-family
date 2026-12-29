@@ -76,17 +76,17 @@ ORIGINAL = {
 ANSWERS = [
     ("name", "glimmerfox"),
     ("about", "a small bright fox that hums"),
-    ("colors", "amber, dusk"),
+    ("colors", "amber, dusk"), ("colors", "that's all"),
     ("description", "quick and curious; soft-footed"),
     ("description", "sleeps in hats, mostly"), ("description", "that's all"),
-    ("names", "Ember, Vesper for girls; Rook, Tamsin for boys"),
+    ("names", "Ember, Vesper for girls; Rook, Tamsin for boys"), ("names", "that's all"),
     ("name_style", "blended names"),
     ("sex_words", "vixen, tod"),
     ("growth_pace", "slow"),
     ("stages", "cub"), ("stages", "3 hours"), ("stages", "no"),
     ("stages", "90 minutes"), ("stages", "lamplighter"), ("stages", "6 days"),
     ("stages", "yes"), ("stages", "no"), ("stages", "they leave for the wild"),
-    ("room_type", "glade"),
+    ("room_type", "glade"), ("room_type", "that's all"),
     ("care_action", "greet"),
     # One draining need and one training one, so the run-through proves both
     # shapes reach disk -- 'never' is the whole of training and is the half a

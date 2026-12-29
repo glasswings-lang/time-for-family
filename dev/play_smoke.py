@@ -621,6 +621,7 @@ def main():
     do("wording nook")                     # name
     do("you pick")                         # who lives here
     do("food, water")                      # what you look after
+    do("that's all")
     r = do("items")                        # the way out the refusal offered
     check("?" in r and "left those questions" not in r.lower(),
           "a read-only word mid-walkthrough doesn't throw the room away",
@@ -3111,7 +3112,8 @@ def main():
             return None
 
     _R("look")
-    _R("make a room"); _R("Moss Hollow"); _R("cat"); _R("food, water")
+    _R("make a room"); _R("Moss Hollow"); _R("cat"); _R("that's all")
+    _R("food, water"); _R("that's all")
     _typo = _R("moss 5, dewdrp 4")
     check("dewdrop" in _typo,
           "a typo'd material is caught with the real name suggested", _typo[:60])
@@ -3120,7 +3122,7 @@ def main():
     _bad = _R("unobtainium 3")
     check("unobtainium" in _bad,
           "a material that doesn't exist is refused by name", _bad[:60])
-    _R("moss 5, dewdrop 4, pinecone 2")
+    _R("moss 5, dewdrop 4, pinecone 2"); _R("that's all")
     check(_recipe("moss_hollow") == {"moss": 5, "dewdrop": 4, "pinecone": 2},
           "the recipe you gave is what gets saved", str(_recipe("moss_hollow")))
 

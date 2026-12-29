@@ -64,7 +64,7 @@ DEFAULT_ANNOUNCEMENTS = {
     # creation OR afterwards -- to choose.
     "make_room_ask_recipe":
         "Last one: what does it take to build? Something like 'moss 5, "
-        "dewdrop 4, pinecone 2' -- or say 'skip' for the usual sticks and "
+        "dewdrop 4, pinecone 2', and I'll ask if there's more -- or say 'skip' for the usual sticks and "
         "leaves.",
     "make_room_recipe_unknown":
         "I don't know of '{item}' to build with. Say 'items' to see what "
@@ -1240,8 +1240,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "near one. ('Long and ribbon-like, almost a sea snake, trailing faint "
         "light as it swims.') Or say 'you pick'.",
     "make_species_ask_colors":
-        "What colours do they come in? List a few like 'brown, white, grey' -- "
-        "or say 'you pick'.",
+        "What colours do they come in? Like 'brown', or 'brown, white, grey'. "
+        "I'll ask if there are more. (Or say 'you pick'.)",
     "make_species_ask_description":
         "What are they like, and what do they look like? Anything for their "
         "profile -- 'soft and quick, with big dark eyes', 'trails little "
@@ -1249,14 +1249,14 @@ DEFAULT_ANNOUNCEMENTS = {
         "Each of them gets one of these. (Or say 'you pick'.)",
     "make_species_ask_room":
         "Where do they live -- indoors, outdoors, an aviary, the water, or a "
-        "forest glade?",
+        "forest glade? Tell me one, and I'll ask if there's another.",
     "make_species_ask_care": "How do you give them a fuss? Finish this: I ... them. Like 'I pet them', 'I hug them', or 'I sit by them'. Or say 'you pick'.",
     "make_species_ask_growth":
         "Roughly how fast do they grow up -- fast, normal, or slow? (Or 'you "
         "pick'.)",
     "make_species_ask_names":
-        "Give me a couple of names they might have, like 'Hoot, Luna' -- or say "
-        "'you pick' and I'll borrow some to start. If you'd like different "
+        "Give me a couple of names they might have, like 'Hoot, Luna', and I'll "
+        "ask if there are more -- or say 'you pick' and I'll borrow some. If you'd like different "
         "names for boys and girls, say so: 'Luna, Willow for girls; Hoot, "
         "Barnaby for boys'.",
     "make_species_ask_litter":
@@ -1401,12 +1401,13 @@ DEFAULT_ANNOUNCEMENTS = {
         "A new kind of room! What's it called? Like 'grotto' or 'glimmer pool'. "
         "(Say 'cancel' any time to stop.)",
     "make_room_ask_species":
-        "Which animals live here? Name one or a few, like 'glimmer' or "
-        "'fish, snail' -- or say 'you pick' and it's open to everybody, "
+        "Which animals live here? Like 'glimmer', or 'fish, snail', and I'll "
+        "ask if there's another -- or say 'you pick' and it's open to everybody, "
         "so you can build it now and decide who lives there later.",
     "make_room_ask_meters":
-        "And what do you look after in here? A few words like 'food, "
-        "water' or 'spring, forage' -- or say 'you pick' for food and water.",
+        "And what do you look after in here? Like 'food', or 'spring, forage', "
+        "and I'll ask if there's another -- or say 'you pick' for food and "
+        "water.",
 
     # ---- "Did you mean?" / "I don't know that word" (text layer) ----
     # The gentle nudges the game gives when you typo a word. Every one is

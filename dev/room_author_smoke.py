@@ -148,16 +148,19 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     r = do("Grotto")
     check("live here" in r.lower() or "animals" in r.lower(),
           "name answered -> asks which animals live here", r[:70])
-    r = do("fish, snail")
+    do("fish, snail")
+    r = do("that's all")
     check("look after" in r.lower() or "food" in r.lower(),
           "species answered -> asks what you look after", r[:70])
-    r = do("food, water")
+    do("food, water")
+    r = do("that's all")
     check("build" in r.lower() and ("moss" in r.lower() or "skip" in r.lower()),
           "meters answered -> asks what it takes to build one", r[:90])
     # The walkthrough gained this fourth question when it turned out there was
     # no way, at creation OR afterwards, to choose what a room you invented
     # costs -- the old window's "Build recipe" box went with the window.
-    r = do("moss 5, dewdrop 4")
+    do("moss 5, dewdrop 4")
+    r = do("that's all")
     check("build grotto" in r.lower() or "you can build" in r.lower(),
           "recipe answered -> the room type is finished", r[:90])
     check("grotto" in tff_engine.ROOM_TYPES,
@@ -198,6 +201,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("Glimmer / Glimmers")   # name
     do("you pick")             # what they are (species write-up)
     do("silver, gold")         # colours
+    do("that's all")
     do("you pick")             # description
     do("you pick")             # names
     do("you pick")             # how names are made
@@ -205,6 +209,7 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
     do("fast")                 # growth pace
     do("you pick")             # the stages of their life
     do("the water")            # where they live
+    do("that's all")
     do("you pick")             # care action
     do("nothing")              # anything else they need looking after
     do("you pick")             # how much care they use
@@ -236,10 +241,10 @@ def _run(tff_engine, author, tff_play, species_dir, room_types_dir, state_file, 
 
     # Declining is graceful too.
     do("make a new critter")
-    answers = ["Nubbin / Nubbins", "you pick", "brown", "you pick",   # who
+    answers = ["Nubbin / Nubbins", "you pick", "brown", "that's all", "you pick",   # who
                "you pick", "you pick", "you pick",                    # names, style, sexes
                "normal", "you pick",                                  # growing up
-               "indoors", "you pick", "nothing", "you pick",          # home, care, needs, appetite
+               "indoors", "that's all", "you pick", "nothing", "you pick",          # home, care, needs, appetite
                "1 to 2", "you pick", "you pick", "you pick",          # babies
                "you pick", "you pick", "you pick",
                "you pick", "none", "you pick", "you pick"]            # themselves

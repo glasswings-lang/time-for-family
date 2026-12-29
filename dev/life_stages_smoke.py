@@ -201,7 +201,7 @@ said = go("no", "no", "flutterby", "3 hours", "yes", "back to caterpillar",
 check("caterpillar for 2 hours, then chrysalis for 1 hour, then flutterby for 3 "
       "hours (when they can have babies), then somebody new, starting as "
       "caterpillar" in said, "and it says the whole life back", said)
-said = go("indoor", "feed", "leaves", "munch", "6 hours")
+said = go("indoor", "that's all", "feed", "leaves", "munch", "6 hours")
 check("caterpillar, chrysalis" in said, "a need is asked which stage it's for", said)
 said = go("caterpillars", "that's all", *["you pick"] * 9, "none", "you pick",
           "you pick", "no")
