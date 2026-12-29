@@ -103,6 +103,8 @@ one included.
 | `play.pyw` | The launcher — solo, host, or join. |
 | `tff_console.pyw` | The window you actually play in. |
 | `tff_term.py` | The same game from a plain terminal. |
+| `deploy/set-up.py` | Puts a park on a website that's already on the server, with one command, and takes it off. |
+| `deploy/page.html` | What somebody sees who opens that address in a browser. |
 | `installer/open_game.py` | What the Windows, Mac and Linux programs do: open the game packed beside them. |
 | `installer/build_windows.py` | Makes the Windows copy and its installer. |
 | `installer/build_mac.py` | Makes the Mac copy. Run it on a Mac. |

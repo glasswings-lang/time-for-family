@@ -153,23 +153,42 @@ def settings(owner):
             re.search(r"(?m)^owner = (.*)$", words).group(1).strip())
 
 
-def put_line(site, words):
-    """Change the website's settings; put them back if nginx won't have them."""
-    before = site.read_text()
-    site.write_text(words)
+def put(files):
+    """Write each file, or take it away if there's nothing to go in it."""
+    for path, words in files.items():
+        if words is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(words)
+
+
+def change_website(files):
+    """Change the website's settings, all of them or none. Gives back what puts
+    them as they were. Both files have to go back together: the website can go on
+    running with one of them broken, and then not start again after a restart."""
+    before = {p: p.read_text() if p.exists() else None for p in files}
+    put(files)
     good, why = run("nginx", "-t")
     if good:
         good, why = run("systemctl", "reload", "nginx")
     if not good:
-        site.write_text(before)
-        run("systemctl", "reload", "nginx")
-        stop("the website's settings didn't pass, so I put the old ones back. "
-             "The website is as it was.\n%s" % why)
+        put_back(before)
+        stop("the website's settings didn't pass, so I put the old ones back.\n%s"
+             % why)
+    return before
+
+
+def put_back(before):
+    put(before)
+    if not (run("nginx", "-t")[0] and run("systemctl", "reload", "nginx")[0]):
+        stop("PLEASE GET HELP WITH THIS ONE. The website's settings don't pass, "
+             "even as they were before. It may be running now and not start again "
+             "after a restart.")
 
 
 def remove(site, words):
-    put_line(site, words.replace(LINE, ""))
-    SNIPPET.unlink(missing_ok=True)
+    change_website({site: words.replace(LINE, ""), SNIPPET: None})
     run("systemctl", "disable", "--now", "time-for-family")
     SERVICE.unlink(missing_ok=True)
     run("systemctl", "daemon-reload")
@@ -225,23 +244,32 @@ def main():
         page.parent.chmod(0o755)
         page.chmod(0o644)
 
-    SNIPPET.parent.mkdir(exist_ok=True)
-    SNIPPET.write_text(NGINX.format(root=ROOT, path="/" + name, port=port))
+    # If they're broken already, it isn't this that broke them, and this could
+    # never tell whether it had put them back.
+    if not run("systemctl", "is-active", "nginx")[0]:
+        stop("the web server isn't running, so no website here is. The park is "
+             "running, but nobody can reach it until that's put right.")
+    good, why = run("nginx", "-t")
+    if not good:
+        stop("the website's settings had a mistake in them before I touched "
+             "them, so I left them alone.\n%s" % why)
+    with_line = words
     if LINE not in words:
+        with_line = words[:spot] + LINE + words[spot:]
         kept = KEEP / ("%s website settings from before.txt" % host)
         if not kept.exists():
             shutil.copyfile(site, kept)
             os.chown(kept, owner.pw_uid, owner.pw_gid)
-        put_line(site, words[:spot] + LINE + words[spot:])
-    else:
-        put_line(site, words)
+    before = change_website({
+        SNIPPET: NGINX.format(root=ROOT, path="/" + name, port=port),
+        site: with_line})
     time.sleep(1)
 
     found = {"page": answer("https://%s/" % where),
              "park": answer("https://%s/ping" % where),
              "home": answer("https://%s/" % host)}
     if found != {"page": 200, "park": 401, "home": home_before}:
-        put_line(site, words.replace(LINE, ""))
+        put_back(before)
         stop("the address didn't answer the way it should, so I put the "
              "website's settings back. %s, and the front page was %s before."
              % (found, home_before))
@@ -253,7 +281,9 @@ def main():
     print("\nIT WORKED.\n\nIn the game, choose Join someone else's park.\n"
           "Address: %s\nYour name: %s" % (where, whose))
     if new:
-        print("Password: %s\nOnce you're in, say: new password for me" % new.group(1))
+        print("Password: %s\nOnce you're in, say: new password for me\n"
+              "Then close the game, and come in again with the new one."
+              % new.group(1))
     else:
         print("Password: the one you already have.")
     return 0

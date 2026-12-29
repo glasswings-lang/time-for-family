@@ -1,5 +1,26 @@
 # Running a park on a Linux server
 
+## The short way: on a website you already have
+
+If the server already has a secure website on it (nginx and certbot), the park can
+share it, at an address like example.com/park. No new name, nothing to install.
+
+1. Copy the game's folder into your own account there, as `time-for-family`.
+2. Sign in to the server, and type this, with your website's name:
+
+       sudo python3 time-for-family/deploy/set-up.py example.com/park
+
+It asks whose park it is, sets everything up, checks it, and says whether it worked.
+If anything's wrong, it puts the website's settings back. Then:
+
+- Your park is in `time-for-family/user_data`. Copy that folder home for a backup.
+- The page people see in a browser is `park/index.html` in your website's folder.
+- A newer version: copy the new files over the old ones, then
+  `sudo systemctl restart time-for-family`
+- Take it off the website, keeping the park: the same command with ` --remove` after it.
+
+The rest of this page is the long way, with a name of its own for the park.
+
 You need a server you can sign in to, a name that points at it (like
 park.example.com), Python 3.10 or newer, nginx and certbot. Nothing else: the
 park uses only what comes with Python.

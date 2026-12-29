@@ -685,7 +685,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "people_password":
         "This is {name}'s password:\n{password}\nI'll only say it once, so "
         "put it where it's needed now. For one of your kin, that's the "
-        "password box in their park settings. If it's lost, say 'new "
+        "password box in their park settings. If it's yours, close the "
+        "game and come in again with it. If it's lost, say 'new "
         "password for {name}'.",
     "people_owner":
         "{name}: the owner. You can do everything.",
