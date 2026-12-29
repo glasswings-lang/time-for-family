@@ -14,13 +14,14 @@ Hosting runs the server in this process, in a background thread, and points
 the console at it -- so "host" and "play" are one window, not two. Closing the
 console stops the world, exactly as closing host.bat's window did.
 
-Your choices (including the password) are remembered in user_data/launcher.json
+Your choices (including the password) are remembered in your own launcher.json
 so the next launch is double-click, Enter. That file is local and gitignored;
 the password is a door-lock for your park, kept in plain text there.
 """
 
 import importlib.machinery
 import json
+import os
 import secrets
 import socket
 import sys
@@ -39,17 +40,36 @@ import tff_engine
 import tff_console
 import tff_sound
 
-SETTINGS = tff_engine.USER_DATA_DIR / "launcher.json"
+
+def _settings_file():
+    """Where your sign-in is kept: with YOU, not with this copy of the game.
+
+    It was in the game's own folder, so a new copy started knowing nothing, and
+    showed its made-up defaults as if they were what you'd said (the keeper, 29
+    Dec 2026: "even updates to clients don't do that"). On a Mac and on Linux the
+    installed game already keeps everything in your own folder, and says so in
+    TFF_USER_DATA."""
+    yours = os.environ.get("APPDATA")
+    if yours and not os.environ.get("TFF_USER_DATA"):
+        return Path(yours) / "Time for Family" / "launcher.json"
+    return tff_engine.USER_DATA_DIR / "launcher.json"
+
+
+SETTINGS = _settings_file()
+# Where it was before, so nobody has to sign in again for it having moved.
+BEFORE = tff_engine.USER_DATA_DIR / "launcher.json"
 DEFAULT_PARK = tff_engine.USER_DATA_DIR / "server_park.json"
 
 MODE_SOLO, MODE_HOST, MODE_JOIN = "solo", "host", "join"
 
 
 def load_settings():
-    try:
-        return json.loads(SETTINGS.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    for kept in (SETTINGS, BEFORE):
+        try:
+            return dict(json.loads(kept.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    return {}
 
 
 def save_settings(d):
@@ -106,7 +126,7 @@ class LauncherDialog(wx.Dialog):
         self.browse.Bind(wx.EVT_BUTTON, self._on_browse)
 
         self.l_addr = wx.StaticText(panel, label="&Address of the park:")
-        self.addr = wx.TextCtrl(panel, value=s.get("addr") or "http://127.0.0.1:8765")
+        self.addr = wx.TextCtrl(panel, value=s.get("addr") or "")
         self.addr.SetName("Address of the park")
 
         self.l_pw = wx.StaticText(panel, label="Pass&word:")
@@ -118,7 +138,7 @@ class LauncherDialog(wx.Dialog):
         self.port.SetName("Port")
 
         self.l_name = wx.StaticText(panel, label="Your &name:")
-        self.name = wx.TextCtrl(panel, value=s.get("name") or "you")
+        self.name = wx.TextCtrl(panel, value=s.get("name") or "")
         self.name.SetName("Your name")
 
         for w in (self.l_park, self.park, self.browse,
@@ -207,6 +227,12 @@ class LauncherDialog(wx.Dialog):
 
     def _on_ok(self, evt):
         m = self.mode()
+        if m == MODE_JOIN and not self.addr.GetValue().strip():
+            wx.MessageBox("Which park? Whoever's hosting it can tell you its "
+                          "address.", "Address needed",
+                          wx.OK | wx.ICON_WARNING)
+            self.addr.SetFocus()
+            return
         if m in (MODE_HOST, MODE_JOIN) and not self.pw.GetValue().strip():
             wx.MessageBox("A shared park needs a password -- it's the only "
                           "thing keeping strangers out.", "Password needed",
@@ -281,36 +307,61 @@ def main():
     tff_engine.load_text_assets()
 
     app = wx.App(False)
-    dlg = LauncherDialog()
-    if dlg.ShowModal() != wx.ID_OK:
+    s = load_settings()
+    if not (straight_in(s) or ask()):
         return 0
-    mode = dlg.mode()
-    park = dlg.park.GetValue().strip()
-    name = dlg.name.GetValue().strip() or "you"
-    pw = dlg.pw.GetValue()
-    addr = dlg.addr.GetValue().strip()
-    port = dlg.port.GetValue().strip()
-    dlg.Destroy()
-
-    if mode == MODE_SOLO:
-        frame = tff_console.ConsoleFrame(park, name=name)
-    else:
-        if mode == MODE_HOST:
-            try:
-                key = secrets.token_urlsafe(24)
-                addr = start_host(park, pw, port, name, key)
-                pw = key
-            except Exception as exc:
-                wx.MessageBox("Couldn't start the park: %s" % exc,
-                              "Not hosting", wx.OK | wx.ICON_ERROR)
-                return 1
-        frame = tff_console.ConsoleFrame(None, name=name, server=addr,
-                                         password=pw)
-        if mode == MODE_HOST:
-            frame._append("", where_to_join(port))
-    frame.Show()
+    if not open_park():
+        return 1
     app.MainLoop()
     return 0
+
+
+def straight_in(s):
+    """Have you been in this park before? Then opening the game is going back
+    to it, and nobody's asked anything. Hosting always asks: it opens your park
+    to other people, and that should never happen by itself."""
+    return bool(s.get("got_in")) and s.get("mode") in (MODE_SOLO, MODE_JOIN)
+
+
+def ask():
+    """The start window. True when they pressed Play; what they chose is kept."""
+    dlg = LauncherDialog()
+    try:
+        return dlg.ShowModal() == wx.ID_OK
+    finally:
+        dlg.Destroy()
+
+
+def open_park():
+    """Open the park that was last chosen. None if it couldn't be."""
+    s = load_settings()
+    mode, name, pw = s.get("mode"), s.get("name") or "you", s.get("password")
+    addr = s.get("addr") if mode != MODE_SOLO else None
+    if mode == MODE_HOST:
+        try:
+            pw = secrets.token_urlsafe(24)
+            addr = start_host(s["park"], s["password"], s["port"], name, pw)
+        except Exception as exc:
+            wx.MessageBox("Couldn't start the park: %s" % exc,
+                          "Not hosting", wx.OK | wx.ICON_ERROR)
+            return None
+
+    def got_in():
+        save_settings(dict(load_settings(), got_in=True))
+
+    def change():
+        # Yours stays open behind the start window until there's another.
+        if ask() and open_park():
+            frame.Close()
+
+    # A park you're hosting closes with its window, so that one has no Change.
+    frame = tff_console.ConsoleFrame(
+        s.get("park"), name=name, server=addr, password=pw, got_in=got_in,
+        change=None if mode == MODE_HOST else change)
+    if mode == MODE_HOST:
+        frame._append("", where_to_join(s["port"]))
+    frame.Show()
+    return frame
 
 
 if __name__ == "__main__":

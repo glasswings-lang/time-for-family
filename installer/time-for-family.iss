@@ -5,9 +5,16 @@
 ; Installing a newer one over it leaves parks alone, and so does uninstalling:
 ; only files this put there are ever taken away.
 
+; try_it.py installs under another name and id: under this one, taking its copy
+; away again would take the Start menu entry of the one really installed.
+#ifndef Guid
+#define Guid "7D1B6C1E-52C8-4E0B-9C0E-5B7E3A0F6D21"
+#define Title "Time for Family"
+#endif
+
 [Setup]
-AppId={{7D1B6C1E-52C8-4E0B-9C0E-5B7E3A0F6D21}
-AppName=Time for Family
+AppId={{{#Guid}}
+AppName={#Title}
 AppVersion=1.0
 AppPublisher=Glasswings
 AppPublisherURL=https://github.com/glasswings-lang/time-for-family
@@ -22,7 +29,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayName=Time for Family
+UninstallDisplayName={#Title}
 CloseApplications=yes
 RestartApplications=no
 
@@ -33,8 +40,8 @@ Name: "desktopicon"; Description: "Put Time for Family on the desktop"
 Source: "..\dist\Time for Family\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Time for Family"; Filename: "{app}\Time for Family.exe"
-Name: "{autodesktop}\Time for Family"; Filename: "{app}\Time for Family.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#Title}"; Filename: "{app}\Time for Family.exe"
+Name: "{autodesktop}\{#Title}"; Filename: "{app}\Time for Family.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Time for Family.exe"; Description: "Play now"; Flags: nowait postinstall skipifsilent

@@ -108,7 +108,10 @@ def _diff_message(before, after):
 
 
 class ConsoleFrame(wx.Frame):
-    def __init__(self, save_path, name="you", server=None, password=None):
+    def __init__(self, save_path, name="you", server=None, password=None,
+                 got_in=None, change=None):
+        """`got_in` is called once the park has answered, and `change` when
+        they press Change park (no button without it)."""
         super().__init__(None, title="Time for Family - Console", size=(760, 560))
         self.name = name
         # Two ways to play, same UI: a LOCAL park file, or a REMOTE server.
@@ -147,6 +150,11 @@ class ConsoleFrame(wx.Frame):
         self.input.Bind(wx.EVT_TEXT_ENTER, self.on_enter)
         self.input.Bind(wx.EVT_KEY_DOWN, self.on_key)
         sizer.Add(self.input, 0, wx.EXPAND | wx.ALL, 6)
+        self._got_in = got_in
+        if change:
+            other = wx.Button(panel, label="Change &park...")
+            other.Bind(wx.EVT_BUTTON, lambda _evt: change())
+            sizer.Add(other, 0, wx.LEFT | wx.BOTTOM, 6)
 
         panel.SetSizer(sizer)
         self.CreateStatusBar()
@@ -240,8 +248,11 @@ class ConsoleFrame(wx.Frame):
             return
         if exc is not None:
             reply = ("Couldn't reach the park: %s\nCheck the address and "
-                     "password, or that the server is running." % exc)
+                     "password with the Change park button, or that the "
+                     "server is running." % exc)
             seen = 0
+        elif self._got_in:
+            self._got_in()
         self._feed_seen = seen
         # Replace the placeholder rather than appending under it, so the
         # transcript reads the way it always has: one echo, one reply.

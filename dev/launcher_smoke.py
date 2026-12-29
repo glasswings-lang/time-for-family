@@ -44,7 +44,10 @@ def check(cond, label):
 import play                                            # noqa: E402
 
 # Never read or write the real user_data/launcher.json.
-play.SETTINGS = pathlib.Path(tempfile.mkdtemp()) / "launcher.json"
+play.SETTINGS = pathlib.Path(tempfile.mkdtemp()) / "you" / "launcher.json"
+play.SETTINGS.parent.mkdir()
+play.BEFORE = play.SETTINGS.parent.parent / "in-the-game" / "launcher.json"
+play.BEFORE.parent.mkdir()
 
 tff_engine.ensure_user_data_dir()
 tff_engine.load_types()
@@ -129,6 +132,84 @@ check("build_server" in src and "serve_forever" in src,
       "start_host builds the real server and serves it")
 check("daemon=True" in src,
       "the host thread is a daemon (closing the console stops the world)")
+
+# Your sign-in is yours, not this copy of the game's. A new copy opened with
+# made-up defaults as if they'd always been there (the keeper, 29 Dec 2026).
+import json                                             # noqa: E402
+import os                                               # noqa: E402
+import types                                            # noqa: E402
+was = {k: os.environ.pop(k, None) for k in ("APPDATA", "TFF_USER_DATA")}
+os.environ["APPDATA"] = str(play.SETTINGS.parent)
+kept = play._settings_file()
+check(tff_engine.USER_DATA_DIR not in kept.parents
+      and play.SETTINGS.parent in kept.parents,
+      "your sign-in is kept in your own folder, not in the game's")
+os.environ["TFF_USER_DATA"] = "somewhere"
+check(play._settings_file().parent == tff_engine.USER_DATA_DIR,
+      "a copy told where to keep things keeps it there")
+for k, v in was.items():
+    os.environ.pop(k, None)
+    if v is not None:
+        os.environ[k] = v
+
+fresh = play.LauncherDialog()
+check((fresh.addr.GetValue(), fresh.pw.GetValue(), fresh.name.GetValue())
+      == ("", "", ""), "with nothing saved, nothing's made up")
+fresh.Destroy()
+play.BEFORE.write_text(json.dumps({
+    "mode": "join", "addr": "moss.test/park", "password": "latchkey",
+    "name": "Quill"}), encoding="utf-8")
+old = play.LauncherDialog()
+check((old.addr.GetValue(), old.pw.GetValue(), old.name.GetValue())
+      == ("moss.test/park", "latchkey", "Quill"),
+      "what an older copy saved is still found")
+old.Destroy()
+
+# Opening the game goes back to the park you were in.
+opened = []
+
+
+class Window:
+    def __init__(self, park, name="", server=None, password=None, got_in=None,
+                 change=None):
+        self.__dict__.update(server=server, password=password, name=name,
+                             got_in=got_in, change=change, closed=False)
+        opened.append(self)
+
+    def Show(self):
+        pass
+
+    def Close(self):
+        self.closed = True
+
+    def _append(self, *a):
+        pass
+
+
+play.tff_console = types.SimpleNamespace(ConsoleFrame=Window)
+check(not play.straight_in(play.load_settings()),
+      "one that's never got in is asked")
+play.open_park()
+opened[-1].got_in()
+check(play.straight_in(play.load_settings()) and play.SETTINGS.exists(),
+      "once you've got in, the next time goes straight there")
+check((opened[-1].server, opened[-1].password, opened[-1].name)
+      == ("moss.test/park", "latchkey", "Quill"), "as you, to that park")
+check(not play.straight_in(dict(play.load_settings(), mode="host")),
+      "but hosting is never opened by itself")
+
+# Change park: cancelling keeps the one you're in; choosing closes it.
+play.ask = lambda: False
+opened[-1].change()
+check(len(opened) == 1 and not opened[0].closed, "changing your mind stays put")
+play.ask = lambda: True
+opened[-1].change()
+check(len(opened) == 2 and opened[0].closed, "another park closes the first")
+play.start_host = lambda *a, **k: "http://127.0.0.1:1"
+play.save_settings(dict(play.load_settings(), mode="host", port="1", park="p.json"))
+play.open_park()
+check(opened[-1].change is None and opened[-1].server,
+      "a park you're hosting has no Change: closing it would shut it")
 
 print()
 if _failures:

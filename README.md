@@ -32,7 +32,7 @@ The game is text — a MUD-style command line — and there are a few ways to re
 python play.pyw
 ```
 
-Choices are Solo (your park, this machine), Host and play (open your park to kins and friends over the network), or Join someone (play in a park someone else is hosting). Your last choices are remembered for next time. This exists because meeting a black cmd prompt for a password is a miserable thing to do with a screen reader.
+Choices are Solo (your park, this machine), Host and play (open your park to kins and friends over the network), or Join someone (play in a park someone else is hosting). Once you've got into a park, opening the game takes you straight back there; the **Change park** button in the window gets you the picker again. Hosting always asks first. Your sign-in is kept in your own folder (on Windows, `%APPDATA%\Time for Family`), so a new copy of the game still has it. This exists because meeting a black cmd prompt for a password is a miserable thing to do with a screen reader.
 
 **By the console directly** — same in-game experience, no picker up front:
 

@@ -28,7 +28,7 @@ from it or a ratchet number here stops matching the code.
 - `dev/did_you_mean_smoke.py` — every suggestion is answerable: contains "yes", and `yes` resolves it. Pins the invariant, not the wording.
 - `dev/question_forms_smoke.py` — politeness words and normalisation.
 - `dev/own_sentences_smoke.py` — what the park says is in the code; `announcements.txt` holds only the keeper's own lines.
-- `dev/launcher_smoke.py` — `play.pyw` builds and each mode shows only its own fields.
+- `dev/launcher_smoke.py` — `play.pyw` builds, each mode shows only its own fields, your sign-in is yours and not the copy's, and opening the game goes straight back to your park (29 Dec 2026).
 - `dev/orphan_messages_smoke.py` — messages the game can no longer SAY. RATCHET: `ALLOWED_ORPHANS` is **40** of 703, and may only go DOWN.
 - `dev/announcement_registry_smoke.py` — every `_say` key is shipped and documented, or it never reaches `announcements.txt`. RATCHET: must stay at **0**.
 - `dev/hardcoded_sentences_smoke.py` — whole SENTENCES nobody can reword, the hole the other two ratchets can't see. RATCHET: `MAX_HARDCODED` is **69**, and may only go DOWN. Don't narrow the scan to lower it.

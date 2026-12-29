@@ -28,7 +28,6 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SETUP = ROOT / "dist" / "Time-for-Family-Setup.exe"
 u = ctypes.WinDLL("user32", use_last_error=True)
 k = ctypes.WinDLL("kernel32", use_last_error=True)
 DESK = "tff-try-%d" % os.getpid()
@@ -131,7 +130,8 @@ def until(fn, seconds, what):
 class Player:
     """One opening of the program, driven through its own window."""
 
-    def __init__(self, home, mode, **boxes):
+    def __init__(self, home, mode=None, **boxes):
+        """No `mode`: it should go straight in, and ask nothing."""
         self.p = start('"%s"' % (home / "Time for Family.exe"))
         try:
             self._come_in(mode, boxes)
@@ -140,6 +140,19 @@ class Player:
             raise
 
     def _come_in(self, mode, boxes):
+        if mode:
+            self._answer(mode, boxes)
+        self.win = until(lambda: [h for h in windows(self.p.pid)
+                                  if "Console" in text(h)], 40,
+                         "the game window")[0]
+        try:
+            until(lambda: len(self.said()) > 30, 40, "the park to say something")
+        except AssertionError as exc:
+            raise AssertionError("%s; windows: %s" % (exc, [
+                (text(h), [(cls(c), text(c)[:200]) for c in inside(h)])
+                for h in windows(self.p.pid)])) from None
+
+    def _answer(self, mode, boxes):
         first = until(lambda: [h for h in windows(self.p.pid)
                                if "Time for Family" in text(h)], 40,
                       "the opening window")[0]
@@ -156,15 +169,6 @@ class Player:
                         send(h, 0x0C, 0, ctypes.c_wchar_p(val))
                 label = ""
         u.PostMessageW(next(h for h in kids if text(h) == "&Play"), 0xF5, 0, 0)
-        self.win = until(lambda: [h for h in windows(self.p.pid)
-                                  if "Console" in text(h)], 40,
-                         "the game window")[0]
-        try:
-            until(lambda: len(self.said()) > 20, 40, "the park to say something")
-        except AssertionError as exc:
-            raise AssertionError("%s; windows: %s" % (exc, [
-                (text(h), [(cls(c), text(c)[:200]) for c in inside(h)])
-                for h in windows(self.p.pid)])) from None
 
     def edits(self):
         return [h for h in inside(self.win) if "edit" in cls(h).lower()]
@@ -239,7 +243,7 @@ def alone(home):
         me.type("adopt cat", "welcom")
         me.type("teach zzfuss = pet", "zzfuss")
         assert me.close() == 0, "it didn't close cleanly"
-        me = Player(home, "Just me")
+        me = Player(home)
         assert "empty and waiting" not in me.said(), me.said()[:300]
         me.type("look", "cat")
         heard = (home / "game" / "heard.txt").read_text(encoding="utf-8")
@@ -268,8 +272,18 @@ def together(home, guest):
         visitor.type("adopt dog", "dog")
         until(lambda: "bramble" in owner.said().lower(), 15,
               "the host to hear what the visitor did")
+        assert visitor.close() == 0
+        # A new copy of the game, on the same person's computer.
+        new = guest.with_name("guest-new")
+        shutil.copytree(guest, new)
+        shutil.rmtree(new / "game" / "user_data")
+        visitor = Player(new)
+        visitor.type("dig", "dug")
+        until(lambda: owner.said().lower().count("bramble") > 1, 15,
+              "the host to hear who came back")
         assert visitor.close() == 0 and owner.close() == 0
-        return "one hosted, one joined, and the host heard it happen"
+        return ("one hosted, one joined, the host heard it happen, and a new "
+                "copy went straight back in")
     finally:
         owner.kill()
         if visitor:
@@ -279,6 +293,14 @@ def together(home, guest):
 def main():
     top = Path(tempfile.mkdtemp(prefix="tff-try-"))
     home = top / "installed"
+    # The same installer, under another name: see time-for-family.iss.
+    from build_windows import inno
+    subprocess.run([str(inno()), "/Qp", "/DGuid=0F2A7C44-9B1D-4C55-8E0A-TRYINGITOUT1",
+                    "/DTitle=Time for Family (trying it out)", "/O" + str(top),
+                    "/Ftry-setup", str(ROOT / "installer" / "time-for-family.iss")],
+                   check=True)
+    global SETUP
+    SETUP = top / "try-setup.exe"
     p = start('"%s" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="" /DIR="%s"'
               % (SETUP, home))
     assert finished(p, 120) == 0, "the installer didn't finish"
@@ -291,6 +313,10 @@ def main():
         launch = home / "game" / "play.pyw"
         door = launch.read_text(encoding="utf-8")
         assert 'host="0.0.0.0"' in door
+        # Each pretend player's own folder, never the real one.
+        mine = 'os.environ.get("APPDATA")'
+        assert door.count(mine) == 1
+        door = door.replace(mine, 'str(Path(__file__).parents[1] / "you")')
         for f, s in ((sound, whole + QUIET),
                      (launch, door.replace('host="0.0.0.0"', 'host="127.0.0.1"'))):
             f.write_text(s, encoding="utf-8")
