@@ -10,6 +10,11 @@ debian|ubuntu)
     apt-get update -q >/dev/null
     apt-get install -yq ./dist/time-for-family.deb xvfb xauth xdotool orca \
         at-spi2-core dbus-x11 procps python3-pyatspi >/tmp/got.txt 2>&1 || { tail -20 /tmp/got.txt; exit 1; }
+    # These two put a voice on as well. There are no speakers here, so it never
+    # answers, and Orca waits for it for good, in any window at all: caught with
+    # py-spy inside speechd's client, 29 Dec 2026. What's checked is what Orca
+    # says, not the sound of it, and it says it just the same without.
+    mv /usr/bin/speech-dispatcher /usr/bin/speech-dispatcher.off
     GAME=/usr/games/time-for-family ;;
 fedora)
     dnf install -yq ./dist/time-for-family.rpm xorg-x11-server-Xvfb xauth xdotool \

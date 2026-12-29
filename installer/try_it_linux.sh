@@ -21,7 +21,7 @@ chmod +x "$HOME/bin/pw-play"; export PATH="$HOME/bin:$PATH"
 cat > "$HOME/play.sh" <<'IN'
 "$(ls /usr/libexec/at-spi-bus-launcher /usr/lib/at-spi-bus-launcher /usr/libexec/at-spi2/at-spi-bus-launcher 2>/dev/null | head -1)" --launch-immediately 2>/dev/null &
 orca --replace --debug --debug-file="$HOME/orca.txt" >/dev/null 2>&1 &
-# Slow the first time on a computer: wait until it's writing, then let it settle.
+# Wait until it's writing, then let it settle.
 for i in $(seq 60); do [ -s "$HOME/orca.txt" ] && break; sleep .5; done
 sleep 5
 win() { for i in $(seq 60); do W=$(xdotool search --onlyvisible --name "$1" 2>/dev/null | tail -1); [ -n "$W" ] && return 0; sleep .25; done; echo "never saw: $1"; return 1; }
