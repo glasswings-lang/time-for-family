@@ -131,6 +131,13 @@ class Player:
 
     def __init__(self, home, mode, **boxes):
         self.p = start('"%s"' % (home / "Time for Family.exe"))
+        try:
+            self._come_in(mode, boxes)
+        except BaseException:
+            self.kill()              # nobody can see it to close it
+            raise
+
+    def _come_in(self, mode, boxes):
         first = until(lambda: [h for h in windows(self.p.pid)
                                if "Time for Family" in text(h)], 40,
                       "the opening window")[0]
