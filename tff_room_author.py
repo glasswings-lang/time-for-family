@@ -28,7 +28,6 @@ import re
 
 import tff_engine
 import tff_vocab
-from tff_species_author import _made
 from tff_engine import ROOM_TYPES_DIR, SPECIES_DIR, ROOM_TYPES, SPECIES_DATA
 
 
@@ -276,7 +275,7 @@ def build_and_write_room_type(values):
     # kept truthful so a hand-reader of the JSON sees who lives here).
     spec["compatible_species"] = list(house)
 
-    return _made(rid, write_room_type_file(spec, house_species=house))
+    return tff_engine.made(rid, write_room_type_file(spec, house_species=house))
 
 
 # What a player can change about a room they already made, mapped to the value
@@ -347,4 +346,4 @@ def update_room_type(rid, values):
                 # should be able to do by omission.
                 remove_room_type_from_species(sid, rid)
 
-    return _made(rid, write_room_type_file(spec, house_species=house))
+    return tff_engine.made(rid, write_room_type_file(spec, house_species=house))

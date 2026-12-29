@@ -3272,6 +3272,19 @@ def _newest_copy(save_path):
         return state
 
 
+def made(which, err):
+    """What making or changing an animal or a room ends with: (its id, None), or
+    (None, what went wrong). It's read back in at once, so it can be adopted or
+    built this turn and not only after a reload."""
+    if err:
+        return None, err
+    try:
+        load_types()
+    except Exception:
+        pass
+    return which, None
+
+
 def load_state():
     if STATE_FILE.exists():
         try:
