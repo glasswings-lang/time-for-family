@@ -24,6 +24,8 @@ The game is text — a MUD-style command line — and there are a few ways to re
 
 **On a Mac, without Python** — unzip `Time-for-Family-Mac.zip`, move Time for Family into Applications and open it. It isn't signed by a registered developer, so the first time, macOS stops it: open System Settings, Privacy & Security, and choose Open Anyway. It's for Macs with an Apple chip, macOS 11 or later, and speaks through VoiceOver. Your parks are in your Library, under Application Support/Time for Family. To make it yourself, on a Mac: `python installer/build_mac.py`.
 
+**On Debian, Ubuntu and their relatives** — download `time-for-family.deb` and install it with `sudo apt install ./time-for-family.deb`; it brings in what it needs. Then open Time for Family from your menu, or type `time-for-family`. It's the same window, drawn with GTK 3, and speaks through Orca. Your parks are in `~/.local/share/time-for-family`. On any other Linux, install wxPython from your system's own packages and run `python3 play.pyw`. To make the package yourself: `python3 installer/build_linux.py`.
+
 **By launcher (easiest, screen-reader-friendly)** — a small window opens, you pick how you want to play, hit Enter, you're in:
 
 ```
