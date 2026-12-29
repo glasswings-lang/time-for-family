@@ -103,12 +103,7 @@ def parks_in(rows):
     just keeps appending. A replay treating such a file as one park fails
     everything from the older world for reasons that are not bugs.
     """
-    out = []
-    for r in rows or ():
-        pid = park_of(r)
-        if pid and pid not in out:
-            out.append(pid)
-    return out
+    return [p for p in dict.fromkeys(map(park_of, rows or ())) if p]
 
 
 def who_of(row):
@@ -130,12 +125,7 @@ def players_in(rows):
     that read as somebody fighting the parser may belong to a kin whose tool
     call leaked into the park instead.
     """
-    out = []
-    for r in rows or ():
-        w = who_of(r)
-        if w and w not in out:
-            out.append(w)
-    return out
+    return [w for w in dict.fromkeys(map(who_of, rows or ())) if w]
 
 
 def rows_by(rows, who):

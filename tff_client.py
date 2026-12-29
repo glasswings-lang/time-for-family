@@ -11,10 +11,12 @@ LocalBackend talks to tff_play + tff_feed on disk. ServerBackend talks HTTP to
 tff_server. The console picks one at startup and uses it everywhere.
 """
 
+import http.client
 import json
 import re
-import urllib.request
-from urllib.parse import quote
+import time
+import urllib.error
+from urllib.parse import quote, urlsplit
 
 import tff_people
 import tff_play
@@ -135,23 +137,47 @@ class ServerBackend:
         self.base = normalize_server_address(base_url) or base_url.rstrip("/")
         self.password = password or ""
         self.name = name
+        self._line, self._used = None, 0.0
+
+    def _ask(self, path, payload=None):
+        """One question to the park, and its answer.
+
+        The line is kept open between them. A new one for each meant shaking hands
+        with a park on the internet all over again, every time: more than half of
+        the wait for a command, and the news is asked for every second too. (The
+        keeper, 29 Dec 2026: "the linode game lags".) One that's been quiet for
+        half a minute isn't trusted, because the other end may have hung up."""
+        at = urlsplit(self.base)
+        if self._line and time.monotonic() - self._used > 30:
+            self._line = None
+        if not self._line:
+            self._line = (http.client.HTTPSConnection if at.scheme == "https"
+                          else http.client.HTTPConnection)(at.netloc, timeout=20)
+        try:
+            self._line.request(
+                "POST" if payload else "GET", at.path + path,
+                json.dumps(payload).encode("utf-8") if payload else None,
+                {"Content-Type": "application/json"})
+            r = self._line.getresponse()
+            said = r.read()
+        except BaseException:
+            self._line = None
+            raise
+        self._used = time.monotonic()
+        if r.status >= 400:
+            raise urllib.error.HTTPError(self.base + path.split("?")[0], r.status,
+                                         r.reason, r.headers, None)
+        return json.loads(said)
 
     def command(self, text, say=None):
         payload = {"name": self.name, "password": self.password, "text": text}
         if say:
             payload["say"] = say
-        body = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
-            self.base + "/command", data=body,
-            headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)["reply"]
+        return self._ask("/command", payload)["reply"]
 
     def _feed(self, since):
-        url = self.base + "/feed?since=%d&password=%s" % (
-            since, quote(self.password, safe=""))
-        with urllib.request.urlopen(url, timeout=20) as r:
-            return json.load(r)
+        return self._ask("/feed?since=%d&password=%s" % (
+            since, quote(self.password, safe="")))
 
     def read_new(self, seen):
         d = self._feed(seen)
@@ -161,6 +187,4 @@ class ServerBackend:
         return self._feed(0)["count"]
 
     def ping(self):
-        url = self.base + "/ping?password=%s" % quote(self.password, safe="")
-        with urllib.request.urlopen(url, timeout=10) as r:
-            return json.load(r).get("ok", False)
+        return self._ask("/ping?password=%s" % quote(self.password, safe="")).get("ok", False)

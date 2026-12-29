@@ -727,6 +727,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "dig_most_at_once":
         "That's {n}, the most this park digs at once. "
         "To lift that: 'change digs at once to 0'.",
+    "edit_which_room":
+        "Which one? Say 'edit' and its name. Your rooms are: {options}.",
     "save_opened_a_copy":
         "I couldn't read your park when I opened it, so I've opened the newest "
         "good copy, from {when}. Anything after that is missing. I kept the "
@@ -2928,6 +2930,7 @@ _ANNOUNCEMENT_DOCS = {
     "people_waiting": "(no placeholders)",
     "not_yours": "(no placeholders)",
     "dig_most_at_once": "{n} = how many it dug before stopping",
+    "edit_which_room": "{options}",
     "save_opened_a_copy":
         "{when} = when the copy it opened was made; {kept} = the name of the "
         "kept file",

@@ -164,8 +164,10 @@ def parse(text, *, verb_map=None, kind_map=None, number_words=None,
 
 def _name_key(name):
     """Article-agnostic match form: 'the front yard' and 'front yard' share a
-    key, so a real name resolves whichever way it's typed."""
-    return re.sub(r"^(?:the|a|an)\s+", "", (name or "").strip().lower()).strip()
+    key, so a real name resolves whichever way it's typed. So do 'lamp-room 5'
+    and 'lamp room 5'."""
+    return re.sub(r"^(?:the|a|an)\s+", "", re.sub(
+        r"[\s_-]+", " ", (name or "").strip().lower())).strip()
 
 
 def resolve_reference(phrase, scope):

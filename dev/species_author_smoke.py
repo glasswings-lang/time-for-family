@@ -449,9 +449,10 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     # for, and a whole set of star responses written as "[name] pulses" would
     # otherwise have printed those five characters at their forever.
     import tff_engine as _E
-    check(_E._fill_name("{name} purrs", "Wisp") == "Wisp purrs",
-          "{name} is filled in")
-    check(_E._fill_name("[name] pulses", "Wisp") == "Wisp pulses",
+    def _filled(line):
+        return _E._accept_any_placeholder_brackets(line).format(name="Wisp")
+    check(_filled("{name} purrs") == "Wisp purrs", "{name} is filled in")
+    check(_filled("[name] pulses") == "Wisp pulses",
           "...and so is [name], which is what a person actually writes")
 
 

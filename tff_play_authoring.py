@@ -1899,6 +1899,13 @@ def _start_edit_session(save_path, rest, who=""):
                     "chinchilla', a kind of room, like 'edit the grain bin', or "
                     "one of the park's settings, like 'change how fast life goes'.")
     low = text.lower()
+    # "edit room", "edit room type", "edit the lamp room type": they've said it's a
+    # room. This comes before the dials, or a bare 'edit room' is asked whether
+    # they mean how many friendships are checked, or how well kept a room is.
+    said = re.fullmatch(r"(?:kinds? of )?rooms?(?: (?:types?|kinds?))?(?: (.+))?", low)
+    if said:
+        return _begin_room_edit(save_path, text[said.start(1):]
+                                if said[1] else "", who)
     # A park dial, if the phrase names one. Tried first because the names are
     # distinctive sentences ('how fast life goes'), so it cannot shadow a
     # critter or a room -- and returns None when it isn't one, falling straight
@@ -1906,9 +1913,7 @@ def _start_edit_session(save_path, rest, who=""):
     _dial = _begin_setting_edit(save_path, text, who)
     if _dial is not None:
         return _dial
-    # Explicit kind wins, so 'edit room X' / 'edit critter X' never has to guess.
-    if low.startswith("room "):
-        return _begin_room_edit(save_path, text[5:].strip(), who)
+    # Explicit kind wins, so 'edit critter X' never has to guess.
     if low.startswith(("critter ", "animal ", "creature ")):
         return _begin_critter_edit(save_path, text.split(None, 1)[1], who)
     # A ROOM YOU OWN is not the same thing as the room TYPE it was built from.
@@ -2205,6 +2210,9 @@ def _begin_critter_edit(save_path, phrase, who=""):
 @_needs("animals")
 def _begin_room_edit(save_path, phrase, who=""):
     rid, remainder = _resolve_room_type_in_phrase(phrase)
+    if not phrase:
+        return _say("edit_which_room", "Which one? Say 'edit' and its name. Your "
+                    "rooms are: {options}.", options=_loaded_room_list())
     if rid is None:
         return _say("edit_no_room", "I couldn't find a room called '{token}' to "
                     "change. Your rooms are: {options}.",

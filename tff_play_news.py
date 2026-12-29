@@ -18,7 +18,7 @@ lines, reaching up into `tff_play` exactly ZERO times** -- larger than three of
 the buckets lifted that day and cleaner than any of them was to start with.
 
 Only the dispatcher calls into it from outside (`_away_report`,
-`_departure_note`, `_remembered_count`, all from `_command_body`), which is
+`_departure_note`, all from `_command_body`), which is
 downward and exactly what a dispatcher is for.
 
 THE RULE IN HERE THAT IS EASY TO BREAK
@@ -69,11 +69,11 @@ from tff_play_looking import *       # noqa: F401,F403
 __all__ = [
     "_away_report", "_park_news", "_departure_note", "FOR_THE_FEED",
     "_snapshot_details", "_format_arrivals", "_save_trouble", "_babies_born",
-    "_remembered_count", "_need_feed_lines", "_life_feed_lines", "_stage_lines",
+    "_need_feed_lines", "_life_feed_lines", "_stage_lines",
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
     "NEWS_SEP", "_AWAY_REPORT_MIN_SECONDS",
-    "_sanctuary_count", "_sanctuary_note", "_expecting_no_room_lines",
+    "_sanctuary_note", "_expecting_no_room_lines",
 ]
 
 
@@ -128,27 +128,6 @@ def _litter_word(rec):
         return spec.get("litter_label") or "litter"
     except Exception:
         return "litter"
-
-
-def _remembered_count(save_path):
-    """How many creatures are in the save's memorial right now (raw read, no
-    time advance). 0 if the save doesn't exist yet or can't be read."""
-    try:
-        with open(save_path, encoding="utf-8") as f:
-            return len(json.load(f).get("remembered", []))
-    except (OSError, ValueError):
-        return 0
-
-
-def _sanctuary_count(save_path):
-    """How many entries are in the save's sanctuary_log right now (raw read,
-    no time advance). Same job as _remembered_count, same reason: read
-    before the command runs so the caller can diff after."""
-    try:
-        with open(save_path, encoding="utf-8") as f:
-            return len(json.load(f).get("sanctuary_log", []))
-    except (OSError, ValueError):
-        return 0
 
 
 def _sanctuary_note(save_path, before_count, state=None):

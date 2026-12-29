@@ -391,11 +391,10 @@ def _resolve_room_type(name, synonyms=True):
     `synonyms=False` (group scoping via `_as_room_type`) uses only the player's
     OWN taught words, matched whole-phrase, so a creature named 'Wild' or 'the
     wild ones' isn't reinterpreted as a room-type filter by a shipped synonym."""
-    if not name:
+    if not _spaced(name):
         return None
-    key = name.strip().lower()
     for tid, spec in ROOM_TYPES.items():
-        if tid.lower() == key or (spec.get("name", "")).lower() == key:
+        if _spaced(name) in (_spaced(tid), _spaced(spec.get("name"))):
             return tid
     if synonyms:
         return tff_vocab.resolve_kind(name, _kind_words(True), whole_only=False)
@@ -1588,8 +1587,7 @@ def _resolve_gift_item(phrase, stock):
     containing/contained by one name. Several equally good matches ask which."""
     # A dash is a space on the way in, so "moss-covered stone", typed just as
     # the park spells it, matches (22 Dec 2026: it didn't).
-    def _plain(words):
-        return " ".join((words or "").lower().replace("-", " ").split())
+    _plain = _spaced
     low = _plain(phrase)
     for name in stock:
         if _plain(name) == low:

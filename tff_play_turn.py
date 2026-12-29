@@ -37,8 +37,10 @@ across a module boundary is a marble in two buckets at once.
 Depends only on `tff_engine` and `tff_play_core`. Reaches back into nothing.
 """
 
+import json
 import os
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import tff_engine
@@ -57,6 +59,7 @@ from tff_play_core import _ensure_content
 
 __all__ = [
     "begin_turn", "end_turn", "forget_parks", "forget_kept",
+    "as_it_was", "gone_so_far", "_gone", "_wrote",
     "_file_stamp",
     "_load", "_save", "_save_later", "_save_time_later",
     "_flush_deferred_saves", "flush_park",
@@ -122,6 +125,62 @@ def forget_kept(path=None):
         _KEPT.clear()
     else:
         _KEPT.pop(str(Path(path)), None)
+
+
+@contextmanager
+def as_it_was(save_path):
+    """The park as it was left, for looking at and nothing else: its clock isn't
+    moved on, and nothing is written.
+
+    For what has to be known before a command's own turn begins (is this player
+    halfway through the editor?). Loading it the usual way there moved time on,
+    and whatever happened in that moment was found, thrown away and never told.
+    What's read here is kept, so the turn that follows doesn't read it again."""
+    global _LOAD_DEPTH
+    key = str(Path(save_path))
+    if key not in _LOADED:
+        _ensure_content()
+        tff_engine.STATE_FILE = Path(save_path)
+        stamp = _file_stamp(key)
+        if key not in _KEPT or stamp is None or _KEPT[key][0] != stamp:
+            _KEPT[key] = stamp, tff_engine.load_state()
+        _LOADED[key] = _KEPT[key][1]
+    _LOAD_DEPTH += 1
+    try:
+        yield _LOADED[key]
+    finally:
+        _LOAD_DEPTH -= 1
+        if _LOAD_DEPTH == 0:
+            _LOADED.clear()
+
+
+# {path: (the file's stamp, (how many remembered, how many in the log))}.
+_GONE = {}
+
+
+def _wrote(path, state):
+    """Remember what's now on disk, for gone_so_far."""
+    _GONE[path] = _file_stamp(path), _gone(state)
+
+
+def _gone(state):
+    return len(state.get("remembered", [])), len(state.get("sanctuary_log", []))
+
+
+def gone_so_far(save_path):
+    """How many had left for the wild, and for the village, as of the FILE.
+
+    Not the park in memory: its clock has already moved on by the time a command
+    asks, and whoever left in that moment would never be told of. But the file
+    was read whole, twice a command, for these two numbers; now only when
+    somebody else has written it."""
+    key = str(Path(save_path))
+    if key not in _GONE or _GONE[key][0] != _file_stamp(key):
+        try:
+            _wrote(key, json.loads(Path(key).read_text(encoding="utf-8")))
+        except (OSError, ValueError, AttributeError):
+            return 0, 0
+    return _GONE[key][1]
 
 
 def begin_turn():
@@ -235,6 +294,7 @@ def _save(state):
     _WORLD_MOVED.discard(path)                        # it's on disk now
     _DEFERRED.pop(path, None)                         # a real save covers it
     tff_engine.save_state(state)
+    _wrote(path, state)
     # The park just landed, so the bookkeeping clock starts again from here.
     _LAST_WRITE[path] = time.monotonic()
     # Point the cache at what's now on disk, so a later read in the same
@@ -308,6 +368,7 @@ def _flush_deferred_saves(force=False):
         try:
             tff_engine.STATE_FILE = Path(path)
             tff_engine.save_state(state)
+            _wrote(path, state)
             _LAST_WRITE[path] = now
             _WORLD_MOVED.discard(path)
         except Exception:

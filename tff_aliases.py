@@ -69,7 +69,8 @@ def _save(store_path, data):
 
 def _room_names(save_path, creatures=False):
     try:
-        data = json.loads(Path(save_path).read_text(encoding="utf-8"))
+        data = save_path if isinstance(save_path, dict) else json.loads(
+            Path(save_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     there = data.get("rooms", [])
@@ -148,7 +149,7 @@ def translate(store_path, player, text, save_path=None):
     """Rewrite THIS player's nicknames into real room names, before the game
     sees the line.
 
-    `save_path` is what keeps a nickname in its place, and it matters more than
+    `save_path` (or the park itself, already read) is what keeps a nickname in its place, and it matters more than
     it looks. Two rules, both learned the hard way on a real park:
 
       * A nickname NEVER beats a real room. 'the house' is a room. It was also

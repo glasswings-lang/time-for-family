@@ -1427,10 +1427,11 @@ def real_room_names(save_path, store, who, text):
     ones -- unless they're in the middle of making or changing something. What
     they type then is their own writing: with a room nicknamed 'the nest',
     'nestles into your arm' was saved as 'Indoor 1les into your arm'."""
-    if any(ask(save_path, who) is not None for ask in (
-            _get_species_session, _get_room_session, _get_edit_session)):
-        return text
-    return tff_aliases.translate(store, who, text, save_path=save_path)
+    with tff_play_turn.as_it_was(save_path) as park:
+        if any(ask(save_path, who) is not None for ask in (
+                _get_species_session, _get_room_session, _get_edit_session)):
+            return text
+        return tff_aliases.translate(store, who, text, save_path=park)
 
 
 # What can come after 'leave' and 'pause' without being something else to do.
@@ -2083,13 +2084,12 @@ def _command_body(save_path, text, who="", hosted=False):
     # load, so creatures can grow up and set off between turns). Snapshot the
     # memorial before, diff after, and lead the reply with a warm send-off --
     # a raised creature heading off to live is a moment to mark, not swallow.
-    _before = _remembered_count(save_path)
+    _before, _before_sanctuary = tff_play_turn.gone_so_far(save_path)
     # Same idea, for a disabled retiree finding a permanent home at the
     # village instead of the wild -- see sanctuary_entry / _sanctuary_note.
     # This one was computed for a long time and never said at all; fixed
     # 2026-09-02, deliberately every-turn like the memorial above, not
     # gated behind an "away long enough" threshold.
-    _before_sanctuary = _sanctuary_count(save_path)
     # The account of your absence goes FIRST, before whatever you typed -- it is
     # news, and news read out after the answer to a question gets missed.
     _away = ""

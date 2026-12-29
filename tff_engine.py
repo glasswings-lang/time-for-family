@@ -936,24 +936,6 @@ def maybe_disability(species_id, chance_mult=1.0):
     return description if description else None
 
 
-def _fill_name(template, cat_name):
-    """Put the creature's name into a written line.
-
-    Accepts [name] as well as {name}. The files say {name} and every shipped
-    pool uses it, but square brackets are what a person reaches for when
-    they're writing a fill-in-the-blank by hand -- the keeper wrote a whole set of
-    star responses as "[name] pulses a little brighter", and every one of them
-    would have printed those five characters at them, forever, with nothing to
-    say why. Nothing else in these pools uses square brackets, so accepting
-    both costs nothing and saves a silent disappointment.
-    """
-    text = _accept_any_placeholder_brackets(str(template))
-    try:
-        return text.format(name=cat_name)
-    except (KeyError, IndexError, ValueError, AttributeError):
-        return text
-
-
 # ===== User-editable text assets =====
 # TEXT_DIR moved up top with the other path constants; see USER_DATA_DIR
 # block. This stub kept here for orientation when scrolling the file.
@@ -5771,13 +5753,9 @@ def forget_marks(subject, name=""):
     "say that again" is a thing a person will eventually want and should not
     need a maintainer for.
     """
-    gone = 0
-    for got, key in marks_on(subject):
-        if name and got != " ".join(str(name).split()).lower():
-            continue
-        if clear_mark(subject, got, key):
-            gone += 1
-    return gone
+    only = " ".join(str(name).split()).lower()
+    return sum(bool(clear_mark(subject, got, key))
+               for got, key in marks_on(subject) if not name or got == only)
 
 
 # ----- what part of the day it is ---------------------------------------- #
@@ -7549,29 +7527,6 @@ def individuate_carried(state, name, now=None):
     return rec, None
 
 
-def restack_carried(state, name, thing):
-    """Put one individual back in the pile, if it has stopped being different.
-
-    The inverse of individuate_carried and the other half of the rule: a
-    pointer you turned on and off again is an ordinary pointer, and leaving it
-    a permanent singleton would make it read as a different object forever.
-    Returns True when it was merged back.
-    """
-    if thing_state(thing):
-        return False                      # still different from its neighbours
-    _section, slot = _carried_slot(state, name)
-    if not isinstance(slot, dict):
-        return False
-    ones = slot.get("ones")
-    if not isinstance(ones, list) or thing not in ones:
-        return False
-    ones.remove(thing)
-    slot["count"] = _slot_parts(slot)[0] + 1
-    if not ones:
-        slot.pop("ones", None)
-    return True
-
-
 def settle_carried(state):
     """Put every carried thing that has stopped being different back in its
     pile. Returns how many were merged.
@@ -7583,9 +7538,7 @@ def settle_carried(state):
     inv = (state.get("inventory") or {})
     for section in ("objects", "treasures"):
         for _name, slot in (inv.get(section) or {}).items():
-            if not isinstance(slot, dict):
-                continue
-            ones = slot.get("ones")
+            ones = slot.get("ones") if isinstance(slot, dict) else None
             if not isinstance(ones, list) or not ones:
                 continue
             plain = [t for t in ones if not thing_state(t)]

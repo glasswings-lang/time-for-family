@@ -140,10 +140,10 @@ check(err is None and b is a and tff_engine.carried_total(st2, POINTER) == 1,
 st, room, cat = fresh()
 one, _ = tff_engine.individuate_carried(st, POINTER)
 tff_engine.set_thing_state(one, "on")
-check(not tff_engine.restack_carried(st, POINTER, one),
+check(tff_engine.settle_carried(st) == 0 and tff_engine.thing_is(one, "on"),
       "a thing that is still different stays out of the pile")
 tff_engine.clear_thing_state(one, "on")
-check(tff_engine.restack_carried(st, POINTER, one)
+check(tff_engine.settle_carried(st) == 1
       and st["inventory"]["objects"][POINTER]["count"] == 3
       and "ones" not in st["inventory"]["objects"][POINTER],
       "turned off, it goes back in the pile and leaves nothing behind",

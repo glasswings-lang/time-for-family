@@ -108,14 +108,14 @@ __all__ = [
     "_disambiguate", "_effective_aliases",
     "_ensure_content", "_needs", "NOT_THEIRS", "_first_int", "_groups_template", "_join_or",
     "_join_readable", "_kind_words", "_known_species_names", "_letter_arg",
-    "_load_aliases", "_load_describing_words", "_load_everyone_words",
+    "_aliases_text", "_load_aliases", "_load_describing_words", "_load_everyone_words",
     "_load_room_aliases", "_load_vocab_actions", "_load_vocab_creatures",
     "_meter_word", "_meters_template", "_migrate_learned_to_files",
     "_mood_word", "_mood_word_for", "_moodw", "_name_key",
     "_partial_matches", "_placeholder_words",
     "normalize_placeholders", "_vocab_placeholders_path", "_phrasings_template", "_prefer_occupied",
     "_prefer_occupied_pairs", "_read_word_map", "_render_page",
-    "_resolve_action_meaning", "_resolve_room", "_resolve_species",
+    "_resolve_action_meaning", "_resolve_room", "_resolve_species", "_spaced",
     "_room_types_template", "_say", "_seed_all_word_files",
     "describing_labels",
     # The relation SET, its walker, and its keys. Without these three in
@@ -342,25 +342,29 @@ def _meter_level_key(value):
 def _meter_word(value):
     return meter_level_labels()[_meter_level_key(value)]
 
+@functools.lru_cache(maxsize=4096)
+def _spaced(name):
+    """A name to compare by: a dash or an underscore is a space on the way in, so
+    'lamp room' finds the lamp-room, and what it's called stays as it is."""
+    return " ".join(re.split(r"[\s_-]+", (name or "").strip().lower())).strip()
+
+
 def _resolve_species(name):
     """Match a species by id or display name (case-insensitive). Returns the
     species id, or None."""
-    if not name:
+    if not _spaced(name):
         return None
     key = name.strip().lower()
     for sid, data in SPECIES_DATA.items():
         spec = data.get("spec") or {}
-        if sid.lower() == key:
-            return sid
-        if (spec.get("name", "")).lower() == key:
-            return sid
         # The species' OWN declared plural ('mice' -> mouse). The naive
         # singularise pass below only unwinds regular '+s'/'+ies' plurals, so
         # an irregular plural a species declares (name_plural) would otherwise
         # never resolve -- 'adopt mice' / 'look at the mice' hit a wall while
         # every regular-plural species worked. Data-driven, so any modder's
         # irregular plural is covered too.
-        if (spec.get("name_plural", "") or "").lower() == key:
+        if _spaced(name) in (_spaced(sid), _spaced(spec.get("name")),
+                             _spaced(spec.get("name_plural")) or None):
             return sid
     # Creature-nicknames ('bunny' -> rabbit) from the editable per-species file,
     # plus anything chat-taught.
@@ -958,10 +962,17 @@ _ALIASES_PATH_OVERRIDE = None
 def _aliases_path():
     return _ALIASES_PATH_OVERRIDE or (tff_engine.USER_DATA_DIR / "aliases.json")
 
+@functools.lru_cache(maxsize=8)
+def _aliases_text(path, when):
+    """The taught words' file, read once for each time it's changed. One command
+    asked for it 83 times, and opened it every time."""
+    return Path(path).read_text(encoding="utf-8")
+
+
 def _load_aliases():
     try:
-        with open(_aliases_path(), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(_aliases_text(
+            _aliases_path(), tff_vocab.changed_at(_aliases_path())))
     except (OSError, ValueError):
         data = {}
     if not isinstance(data, dict):

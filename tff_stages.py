@@ -75,7 +75,10 @@ def _starting_list(spec):
 
 
 def index_of(stages, key):
-    return next((i for i, s in enumerate(stages) if s["key"] == key), None)
+    # Asked about every animal, several times a command: a plain loop is quicker.
+    for i, stage in enumerate(stages):
+        if stage["key"] == key:
+            return i
 
 
 def next_index(stages, i):
