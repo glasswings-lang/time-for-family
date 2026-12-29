@@ -86,7 +86,8 @@ def normalize_server_address(raw, default_port=DEFAULT_PARK_PORT):
         box:9000               https://box:9000
 
     A secure address with no port means the secure door, 443, and a name off the
-    internet with nothing else is a secure address: 'park.example.com'.
+    internet with nothing else is a secure address: 'park.example.com'. A park can
+    share a website, too, so what's after a slash is kept: 'example.com/park'.
 
     Scheme optional (http assumed), port optional (the park's usual one),
     trailing slash and stray spaces ignored, an https address left alone, and
@@ -105,11 +106,11 @@ def normalize_server_address(raw, default_port=DEFAULT_PARK_PORT):
     # door every website has. A number, a machine at home, or anything that says
     # which door, is taken at its word.
     scheme = "https" if re.fullmatch(
-        r"(?!.*\.(local|lan|home)$)([\w-]+\.)+[a-z]{2,}", raw, re.I) else "http"
+        r"(?!.*\.(local|lan|home)$)([\w-]+\.)+[a-z]{2,}(/.*)?", raw, re.I) else "http"
     if "://" in raw:
         scheme, raw = raw.split("://", 1)
     default_port = "443" if scheme.lower() == "https" else default_port
-    raw = raw.split("/", 1)[0]                  # drop any path
+    raw, _, path = raw.partition("?")[0].partition("/")
     if raw.startswith("["):                     # [::1]:8765 -- bracketed IPv6
         host, _, rest = raw.partition("]")
         host += "]"
@@ -123,7 +124,7 @@ def normalize_server_address(raw, default_port=DEFAULT_PARK_PORT):
         host, port = raw, default_port
     if not host:
         return ""
-    return "%s://%s:%s" % (scheme, host, port)
+    return ("%s://%s:%s/%s" % (scheme, host, port, path)).rstrip("/")
 
 
 class ServerBackend:

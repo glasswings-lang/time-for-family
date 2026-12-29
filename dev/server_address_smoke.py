@@ -52,7 +52,12 @@ check(norm("127.0.0.1:8765") == FULL, "...without the http bit")
 check(norm("127.0.0.1") == FULL, "...without the port either")
 check(norm("http://127.0.0.1:8765/") == FULL, "a trailing slash is ignored")
 check(norm("  127.0.0.1:8765  ") == FULL, "stray spaces are ignored")
-check(norm("http://127.0.0.1:8765/park") == FULL, "a pasted path is dropped")
+check(norm("example.com/park/") == "https://example.com:443/park",
+      "a park sharing a website keeps what's after the slash")
+check(norm("https://example.com/park?x=1") == "https://example.com:443/park",
+      "...but not a question mark and what follows")
+check(norm("127.0.0.1:9000/park") == "http://127.0.0.1:9000/park",
+      "...with a port, too")
 
 # The secure door every website has, 29 Dec 2026: this used to knock on 8765.
 check(norm("park.example.com") == "https://park.example.com:443",
