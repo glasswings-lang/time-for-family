@@ -1465,6 +1465,7 @@ SETTING_SPECS = [
     # No '=' inside a label: the file's own lines are `label = dial`, so an
     # equals sign in the label split the line in the wrong place and the dial
     # lost its own name in the file that names it.
+    ("digs_at_once", "count", "digs at once (0 means no limit)", False),
     ("digs_per_day", "count", "digs allowed per day (0 means no limit)", False),
     ("slot_expansion_common_cost", "count", "what one more space costs", False),
     ("dig_chance_nothing", "chance", "chance a dig finds nothing", False),

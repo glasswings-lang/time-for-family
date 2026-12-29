@@ -729,7 +729,7 @@ def take(save_path, item_phrase, room_phrase, who=""):
 
 def dig(save_path, times=1, who=""):
     """Dig in the park to gather materials for building rooms. Pass `times`
-    to dig many times in one go (1-1000) — one big dig gathers a real haul so
+    to dig many times in one go — one big dig gathers a real haul so
     you can afford a room without spamming the command. Any daily digs budget
     (the digs_per_day setting) still applies, but the default is unlimited
     (digs_per_day = 0), so normally you can dig as much as you like.
@@ -742,13 +742,12 @@ def dig(save_path, times=1, who=""):
         return _say("dig_not_in_park",
                     "Digging happens out in the park. Say 'go to the park' "
                     "first, then dig.")
-    try:
-        times = int(times)
-    except (TypeError, ValueError):
-        times = 1
-    # A thousand at once, since 28 Dec 2026: 'dig 1000' quietly dug a hundred,
-    # and Christmas Day was a hundred and ninety lines of 'dig 100'.
-    times = max(1, min(1000, times))
+    # How many at once is the park's own setting, and it says so when it stops
+    # you. It was a number in here, first a hundred and then a thousand, and
+    # 'dig 500' dug a hundred without a word. (The keeper, 29 Dec 2026: "it's
+    # certainly not a park setting, that I know of".)
+    asked = max(1, times)
+    times = min(asked, tff_engine.SETTINGS["digs_at_once"] or asked)
     found = {}
     # do_dig has always said WHICH kind of thing you turned up -- a common or
     # uncommon item, an object, or a treasure -- and hands back a description
@@ -795,6 +794,10 @@ def dig(save_path, times=1, who=""):
         lines = [_say("dig_report_many",
                       "Dug {digs_done} times and found: {haul}.",
                       digs_done=digs_done, haul=haul)]
+    if digs_done == times < asked:
+        lines.append(_say("dig_most_at_once",
+                          "That's {n}, the most this park digs at once. To "
+                          "lift that: 'change digs at once to 0'.", n=times))
     # TREASURES get a line of their own. Objects don't: they are already in
     # the tally above, and describing every kind turned up made a 100-dig
     # report a second pass over the same haul -- reported by the keeper as

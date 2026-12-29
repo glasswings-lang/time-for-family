@@ -2724,7 +2724,8 @@ def _strip_lead(text, leads):
     return " ".join(words)
 
 def _first_int(text, default=1):
-    said = text.lower().replace(",", " ").split()
+    # "10,000" is one number. It used to be ten, and then some noughts.
+    said = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text.lower()).replace(",", " ").split()
     words = _number_words()
     for tok in said:
         if tok.isdigit() or (tok in words and tok not in ("a", "an")):

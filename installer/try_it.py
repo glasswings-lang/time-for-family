@@ -5,7 +5,9 @@
 Run build_windows.py first. This installs the real installer into a throwaway
 folder, opens the real program, types into it, and uninstalls it. It all happens
 on a separate Windows desktop nobody is looking at, so no window can take a
-screen reader away from what it's reading. If that desktop can't be made it
+screen reader away from what it's reading, and it starts with every key up: a
+new window copies which keys are down on the REAL keyboard, and one opened while
+somebody held Ctrl went on thinking so, and ignored Enter. If that desktop can't be made it
 stops, rather than doing it on yours. Speech and sound are recorded instead of
 played, and hosting answers this computer only, so Windows doesn't ask about it.
 
@@ -175,11 +177,14 @@ class Player:
         box = min(self.edits(), key=lambda h: len(text(h)))
         send(box, 0x0C, 0, ctypes.c_wchar_p(line))
         u.PostMessageW(box, 0x100, 13, 1)
-        return until(lambda: wait_for.lower() in self.said()[before:]
-                     .lower().replace("> " + line.lower(), "")
-                     and self.said()[before:], 40,
-                     "%r after typing %r; it says: %s"
-                     % (wait_for, line, self.said()[-300:]))
+        try:
+            return until(lambda: wait_for.lower() in self.said()[before:]
+                         .lower().replace("> " + line.lower(), "")
+                         and self.said()[before:], 40, repr(wait_for))
+        except AssertionError as exc:
+            raise AssertionError("%s after typing %r; still in the box: %r; "
+                                 "it says: %s" % (exc, line, text(box),
+                                                  self.said()[-300:])) from None
 
     def close(self):
         u.PostMessageW(self.win, 0x10, 0, 0)
@@ -198,6 +203,19 @@ def a_port():
 QUIET = '''
 
 # --- added by installer/try_it.py, in its throwaway copy only ---
+import faulthandler
+import os
+faulthandler.dump_traceback_later(
+    30, file=open(PROJECT_DIR / ("waiting-%d.txt" % os.getpid()), "w"))
+
+
+def _keys_up():
+    ctypes.windll.user32.SetKeyboardState((ctypes.c_ubyte * 256)())
+
+
+_keys_up()
+
+
 def play_sound(name):
     with open(PROJECT_DIR / "heard.txt", "a", encoding="utf-8") as fh:
         fh.write("sound %s %s\\n" % (name, wx.adv.Sound(
@@ -205,6 +223,7 @@ def play_sound(name):
 
 
 def nvda_speak(text):
+    _keys_up()
     nvda_available()
     with open(PROJECT_DIR / "heard.txt", "a", encoding="utf-8") as fh:
         fh.write("speech %s %d\\n" % (_nvda_lib is not None, len(text)))
@@ -300,6 +319,9 @@ def main():
                     failed.append(name)
                     print("  FAIL  %s: %s: %s" % (name, type(exc).__name__, exc),
                           flush=True)
+                    # Where each one had got to, half a minute in.
+                    for note in top.glob("*/game/waiting-*.txt"):
+                        print("%s\n%s" % (note.parts[-3], note.read_text()))
         mine = home / "game" / "user_data" / "server_park.json"
         mine.parent.mkdir()
         mine.write_text(json.dumps({"a": "park"}), encoding="utf-8")

@@ -173,6 +173,9 @@ DEFAULT_SETTINGS = {
     # youngster waits in the den until it grows up, then heads to the wild
     # unless you welcomed it into a room. No separate grace timer.)
     # Park / crafting
+    # One 'dig 99999999' holds a shared park still for everybody while it runs,
+    # so there is a number here. Ten thousand takes under a second.
+    "digs_at_once": 10000,              # how many times one 'dig' can dig; 0 = unlimited
     "digs_per_day": 0,                  # how many times you can dig per real day; 0 = unlimited
     "slot_expansion_common_cost": 5,    # common items to add one slot to a room
     # Auto-breeding (Tools menu toggle) checks every this many real seconds.

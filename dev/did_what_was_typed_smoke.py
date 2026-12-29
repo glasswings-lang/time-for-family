@@ -161,6 +161,19 @@ check("nobody called" in r, "train a name nobody has", r)
 say("out")
 r = say("dig 1000")
 check("Dug 1000 times" in r, "dig 1000 digs a thousand", r)
+check("Dug 1000 times" in r and "at once" not in r,
+      "...and says nothing about a limit it didn't meet", r)
+r = say("dig 1,200")
+check("Dug 1200 times" in r, "a comma inside a number is still one number", r)
+r = say("dig 20000")
+check("Dug 10000 times" in r and "digs at once" in r,
+      "past the park's own number, it stops there and says which setting", r)
+say("change digs at once to 5")
+r = say("dig 9")
+check("Dug 5 times" in r, "the setting is the park's to change", r)
+say("change digs at once to 0")
+r = say("dig 12000")
+check("Dug 12000 times" in r and "at once" not in r, "nought means no limit", r)
 
 # --- a mate left behind, autobreed, and breeding one kind ----------------
 
