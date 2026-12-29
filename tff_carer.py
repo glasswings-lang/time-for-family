@@ -14,27 +14,12 @@ top_hint(state)      -> the single best opportunity dict, or None
 
 import time
 
+from tff_aliases import _line as _hint_text
 
-def _hint_text(key, default, **kw):
-    """A keeper hint in the player's own words.
 
-    This module is neither the text layer nor the GUI -- it is read by kins
-    deciding what to do next -- so it goes through announcements the way the
-    GUI does, with the code wording as the fallback. Every line here used to
-    be a plain string, which made the voice that SUGGESTS what a kin does in
-    your park the one voice you couldn't adjust."""
-    try:
-        import tff_announcements as _A
-        out = _A.format_announcement(key, **kw)
-        if out:
-            return out
-    except Exception:
-        pass
-    try:
-        return default.format(**kw)
-    except Exception:
-        return default
-
+# A keeper hint in the player's own words, through announcements like every other
+# line: it was plain strings here once, which made the voice that SUGGESTS what a
+# kin does in your park the one voice you couldn't adjust.
 try:
     import tff_engine as _E
 except Exception:                       # pragma: no cover

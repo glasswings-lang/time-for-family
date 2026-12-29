@@ -28,6 +28,7 @@ import re
 
 import tff_engine
 import tff_vocab
+from tff_species_author import _made
 from tff_engine import ROOM_TYPES_DIR, SPECIES_DIR, ROOM_TYPES, SPECIES_DATA
 
 
@@ -165,44 +166,31 @@ def remove_room_type_from_species(sid, rid):
     species claims, nothing is written and False comes back, so the caller can
     say so rather than stranding every one of them in the village. Same guard
     `room_type_delete_impact` applies from the other direction."""
-    path = SPECIES_DIR / f"{sid}.json"
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            spec = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return False
-    compat = list(spec.get("compatible_room_types") or [])
-    if rid not in compat or len(compat) <= 1:
-        return False
-    compat.remove(rid)
-    spec["compatible_room_types"] = compat
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(spec, f, indent=2)
-    except OSError:
-        return False
-    return True
+    return _change_homes(sid, lambda homes: [
+        r for r in homes if r != rid] or homes)
 
 
 def _add_room_type_to_species(sid, rid):
     """Add room type `rid` to species `sid`'s compatible_room_types on disk (the
     single source of truth for who lives where). Best-effort; returns True on a
     real change, False if already present or on any I/O problem."""
+    return _change_homes(sid, lambda homes: homes + [rid] * (rid not in homes))
+
+
+def _change_homes(sid, change):
+    """Put `change` of where species `sid` can live in its file. False if that's
+    no different, or the file can't be read or written."""
     path = SPECIES_DIR / f"{sid}.json"
     try:
         with open(path, "r", encoding="utf-8") as f:
             spec = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return False
-    compat = list(spec.get("compatible_room_types") or [])
-    if rid in compat:
-        return False
-    compat.append(rid)
-    spec["compatible_room_types"] = compat
-    try:
+        was = list(spec.get("compatible_room_types") or [])
+        spec["compatible_room_types"] = change(was)
+        if spec["compatible_room_types"] == was:
+            return False
         with open(path, "w", encoding="utf-8") as f:
             json.dump(spec, f, indent=2)
-    except OSError:
+    except (OSError, json.JSONDecodeError):
         return False
     return True
 
@@ -288,16 +276,7 @@ def build_and_write_room_type(values):
     # kept truthful so a hand-reader of the JSON sees who lives here).
     spec["compatible_species"] = list(house)
 
-    err = write_room_type_file(spec, house_species=house)
-    if err:
-        return None, err
-
-    # Refresh in-memory definitions so the room is buildable this turn.
-    try:
-        tff_engine.load_types()
-    except Exception:
-        pass
-    return rid, None
+    return _made(rid, write_room_type_file(spec, house_species=house))
 
 
 # What a player can change about a room they already made, mapped to the value
@@ -368,11 +347,4 @@ def update_room_type(rid, values):
                 # should be able to do by omission.
                 remove_room_type_from_species(sid, rid)
 
-    err = write_room_type_file(spec, house_species=house)
-    if err:
-        return None, err
-    try:
-        tff_engine.load_types()
-    except Exception:
-        pass
-    return rid, None
+    return _made(rid, write_room_type_file(spec, house_species=house))

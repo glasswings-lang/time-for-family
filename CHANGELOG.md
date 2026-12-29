@@ -2,6 +2,7 @@
 
 ## 1.0.1 (29 December 2026)
 
+- **On Ubuntu 22.04, Debian 12 and other systems with an older Orca, the park's replies are read out.** Only the boxes and buttons were, before.
 - There's a file for Fedora and openSUSE now, and one for Arch and any other kind of Linux.
 
 ## 1.0.0 (29 December 2026)

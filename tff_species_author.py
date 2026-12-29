@@ -573,17 +573,20 @@ def build_and_write_species(values):
     if "needs" in values:
         text_pools["needs"] = values.get("needs") or []
 
-    err = write_species_files(spec, text_pools)
+    return _made(sid, write_species_files(spec, text_pools))
+
+
+def _made(which, err):
+    """What making or changing an animal or a room ends with: (its id, None), or
+    (None, what went wrong). It's read back in at once, so it can be adopted or
+    built this turn and not only after a reload."""
     if err:
         return None, err
-
-    # Refresh the in-memory definitions so the new species is adoptable this
-    # turn, not only after a reload.
     try:
         tff_engine.load_types()
     except Exception:
         pass
-    return sid, None
+    return which, None
 
 
 # What a player can change about a critter they already made, mapped to the
@@ -773,11 +776,4 @@ def update_species(sid, values):
     if "needs" in values:
         touched.add("needs")
 
-    err = write_species_files(spec, pools, only=touched)
-    if err:
-        return None, err
-    try:
-        tff_engine.load_types()
-    except Exception:
-        pass
-    return sid, None
+    return _made(sid, write_species_files(spec, pools, only=touched))

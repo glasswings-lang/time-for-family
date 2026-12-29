@@ -396,6 +396,7 @@ class ConsoleFrame(wx.Frame):
 
     def on_key(self, evt):
         """Up / Down walk back and forth through command history."""
+        tff_sound.hush()
         code = evt.GetKeyCode()
         if code == wx.WXK_UP and self._history:
             if self._hist_pos is None:

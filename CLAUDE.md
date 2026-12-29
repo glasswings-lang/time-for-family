@@ -260,7 +260,7 @@ steps out of the door everything else watches through.
    it through `_say`.
 
 10. **The machinery may only shrink.** `dev/engine_size_smoke.py` holds the
-    shipped modules at **14664 statements** and it is a hard gate, not advice.
+    shipped modules at **14653 statements** and it is a hard gate, not advice.
     Every step of moving rules into files must be paid for by deleting what it
     replaces, in the same change. **Do not raise the number to make a change
     fit** -- if it cannot be paid for, that is a conversation with the keeper.

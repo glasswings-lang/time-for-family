@@ -11,10 +11,13 @@ the UI toggles it through set_muted()/is_muted().
 import ctypes
 import functools
 import math
+import queue
+import re
 import shutil
 import struct
 import subprocess
 import sys
+import threading
 import wave
 from pathlib import Path
 
@@ -168,7 +171,55 @@ def _orca_sees(window, inside=False):
     return ctypes.c_void_p(_gtk().gtk_widget_get_accessible(widget))
 
 
-def _orca_speak(text):
+# What's waiting to be said on Linux. None: stop talking.
+_TO_ORCA = queue.Queue()
+
+
+@functools.lru_cache(maxsize=None)
+def _orca_speak():
+    """Start seeing to what's put in _TO_ORCA, on a thread of its own: the first
+    of it waits to hear which Orca this is, and a voice can be slow to answer."""
+    threading.Thread(target=_talk_to_orca, daemon=True).start()
+    return _TO_ORCA.put
+
+
+def _talk_to_orca():
+    """An Orca older than 46 does nothing at all with what a program announces.
+    On Ubuntu 22.04 and Debian 12 the park's replies were never read (29 Dec
+    2026). There, they go straight to the voice Orca itself talks through, which
+    comes with it; and only while Orca's running, so nobody else hears it."""
+    try:
+        said = subprocess.run(["orca", "--version"], capture_output=True,
+                              text=True, timeout=30).stdout
+        deaf = int(re.search(r"(\d+)\.\d", said).group(1)) < 46
+    except Exception:                               # there's no Orca
+        deaf = False
+    voice = None
+    while True:
+        text = _TO_ORCA.get()
+        if not deaf:
+            text and wx.CallAfter(_announce, text)
+            continue
+        try:
+            if text is None:
+                voice and voice.cancel()
+            elif subprocess.run(["pgrep", "-x", "orca"],
+                                capture_output=True).returncode == 0:
+                import speechd
+                voice = voice or speechd.SSIPClient("time-for-family")
+                voice.speak(text)
+        except Exception:       # the voice went away: a new one next time
+            voice = None
+
+
+def hush():
+    """A key was pressed. Every screen reader stops talking for that by itself,
+    but not for what's said past it."""
+    if "gtk3" in wx.PlatformInfo:
+        _orca_speak()(None)
+
+
+def _announce(text):
     # 'notification' is since ATK 2.50, and 'announcement' the one before it.
     _gtk().g_signal_emit_by_name(
         _orca_sees(wx.GetApp().GetTopWindow()),
@@ -199,7 +250,7 @@ def name_box(box):
 def nvda_speak(text):
     """Say it through whichever screen reader this kind of computer has."""
     if "gtk3" in wx.PlatformInfo:
-        return _orca_speak(text)
+        return _orca_speak()(text)
     if sys.platform == "darwin":
         return _voiceover_speak(text)
     try:
