@@ -207,7 +207,9 @@ def _talk_to_orca():
                                 capture_output=True).returncode == 0:
                 import speechd
                 voice = voice or speechd.SSIPClient("time-for-family")
-                voice.speak(text)
+                # Ubuntu 22.04's voice crashes on a line that starts with a dot,
+                # and "...and 1 more" lost everything before it as well.
+                voice.speak(re.sub(r"(?m)^\.+", "", text))
         except Exception:       # the voice went away: a new one next time
             voice = None
 
