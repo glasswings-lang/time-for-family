@@ -26,6 +26,7 @@ import re
 # the text layer (family) use the one reader.
 import tff_rules
 import tff_stages
+import tff_vocab
 import shutil
 import time
 import uuid
@@ -2317,13 +2318,7 @@ def _need_line_fields():
     one feature whose whole point is that nothing is locked in code was about
     to ship with its own vocabulary locked in code.
     """
-    try:
-        import tff_vocab
-        typed, _labels = tff_vocab.field_words(TEXT_DIR / "park_words", "need")
-        return typed
-    except Exception:                       # pragma: no cover
-        import tff_vocab
-        return {w: k for k, ws in tff_vocab.NEED_FIELD_WORDS.items() for w in ws}
+    return tff_vocab.field_words(TEXT_DIR / "park_words", "need")[0]
 
 _NEED_NEVER = "never"
 
@@ -2352,12 +2347,7 @@ def past_tense(verb):
     """
     if not verb:
         return verb
-    try:
-        import tff_vocab
-        irregular = tff_vocab.past_tense_words(TEXT_DIR / "park_words")
-    except Exception:                       # pragma: no cover
-        import tff_vocab
-        irregular = dict(tff_vocab.IRREGULAR_PAST)
+    irregular = tff_vocab.past_tense_words(TEXT_DIR / "park_words")
 
     def one_word(w):
         hit = irregular.get(w.lower())
@@ -2880,12 +2870,7 @@ def need_state_word(need, value):
                     "call an empty one": "empty_word"}.get(key, ""))
     if own:
         return own
-    try:
-        import tff_vocab
-        return tff_vocab.need_words(TEXT_DIR / "park_words").get(key, key)
-    except Exception:                       # pragma: no cover
-        import tff_vocab
-        return tff_vocab.NEED_LEVEL_WORDS.get(key, key)
+    return tff_vocab.need_words(TEXT_DIR / "park_words").get(key, key)
 
 
 def need_phrase(need, value):
@@ -5838,12 +5823,7 @@ def time_of_day(now=None):
 
 def time_of_day_words():
     """{key: the word this park uses}, from park_words/times_of_day.txt."""
-    try:
-        import tff_vocab
-        return tff_vocab.time_of_day_words(TEXT_DIR / "park_words")
-    except Exception:                       # pragma: no cover
-        import tff_vocab
-        return dict(tff_vocab.TIME_OF_DAY_WORDS)
+    return tff_vocab.time_of_day_words(TEXT_DIR / "park_words")
 
 
 def time_of_day_word(now=None):
@@ -5916,14 +5896,7 @@ def _moment_line_fields():
     vocab_surfacing_smoke caught it hard-coded on the first run, exactly as it
     once caught the needs file's labels.
     """
-    try:
-        import tff_vocab
-        typed, _labels = tff_vocab.field_words(TEXT_DIR / "park_words", "moment")
-        return typed
-    except Exception:                       # pragma: no cover
-        import tff_vocab
-        return {w: k for k, ws in tff_vocab.MOMENT_FIELD_WORDS.items()
-                for w in ws}
+    return tff_vocab.field_words(TEXT_DIR / "park_words", "moment")[0]
 
 # How many moment lines one check may produce, however many moments are in the
 # file. Not a taste judgement: a hundred lines arriving at once is the NVDA
@@ -6413,13 +6386,7 @@ def _status_line_for(cat):
 def _duration_units():
     """{word: seconds} from park_words/time_words.txt. How long an hour is
     stays a rule; what you CALL it is the player's."""
-    try:
-        import tff_vocab
-        return tff_vocab.time_words(TEXT_DIR / "park_words")
-    except Exception:
-        import tff_vocab
-        return {w: tff_vocab.UNIT_SECONDS[u]
-                for w, u in tff_vocab.TIME_WORDS.items()}
+    return tff_vocab.time_words(TEXT_DIR / "park_words")
 
 
 def _duration_word_numbers():
@@ -6427,12 +6394,7 @@ def _duration_word_numbers():
     from park_words/numbers.txt, so a player who teaches the game 'trois'
     gets the same helpful message for 'trois heures' as for 'three hours',
     instead of a puzzling parse error."""
-    try:
-        import tff_vocab
-        return set(tff_vocab.number_words(TEXT_DIR / "park_words"))
-    except Exception:
-        import tff_vocab
-        return set(tff_vocab.NUMBER_WORDS)
+    return set(tff_vocab.number_words(TEXT_DIR / "park_words"))
 
 
 def parse_duration(text):

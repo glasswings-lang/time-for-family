@@ -25,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import time
 
 import tff_play_core
 from tff_play_core import _join_readable, _say
@@ -122,7 +123,7 @@ def come_in(save_path, password, shared, owner_key="", name=None):
                     "may": set(POWERS) if owner else {
                         p for p, (_s, usual) in POWERS.items()
                         if them.get("may", {}).get(p, usual)}}
-    if not kept["shared"] or not hmac.compare_digest(
+    if not shared or not kept["shared"] or not hmac.compare_digest(
             given.encode("utf-8"), shared.encode("utf-8")):
         return None
     them = kept["people"].get(_named(kept, name), {})
@@ -145,6 +146,37 @@ def owned_by(save_path, name):
                 name.lower(), kept["owner"].lower())},
             **({name: them} if them else {})))
         _save(save_path, kept)
+
+
+def make_owner(save_path, name):
+    """For a park with no launcher window, on a server somewhere: `name` owns
+    it. Their new password, if they haven't one yet, or "" ."""
+    owned_by(save_path, name)
+    kept, password = load(save_path), _new_password()
+    if kept["people"].get(name, {}).get("password"):
+        return ""
+    kept["people"][name] = {"password": _print(password)}
+    _save(save_path, kept)
+    return password
+
+
+# {who's knocking: {a wrong password's fingerprint: when}}. Kept in memory only.
+_WRONG = {}
+_TOO_MANY, _FOR_SECONDS = 10, 600
+
+
+def guessing(address, password=None):
+    """Whether somebody at `address` has tried ten DIFFERENT wrong passwords in
+    ten minutes. The same wrong one over and over is a kin whose password has
+    changed, not a guesser, and mustn't lock out the house it lives in."""
+    now = time.time()
+    for at in list(_WRONG):
+        _WRONG[at] = {p: t for p, t in _WRONG[at].items() if now - t < _FOR_SECONDS}
+        if not _WRONG[at]:
+            del _WRONG[at]
+    if password is not None:
+        _WRONG.setdefault(address, {})[_print(password)] = now
+    return len(_WRONG.get(address, ())) >= _TOO_MANY
 
 
 def _who_said(kept):

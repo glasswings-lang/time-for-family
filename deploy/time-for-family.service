@@ -1,0 +1,14 @@
+# Goes in /etc/systemd/system/time-for-family.service
+[Unit]
+Description=Time for Family
+After=network.target
+
+[Service]
+User=family
+WorkingDirectory=/home/family/tff
+ExecStart=/usr/bin/python3 tff_server.py user_data/server.txt
+Restart=on-failure
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

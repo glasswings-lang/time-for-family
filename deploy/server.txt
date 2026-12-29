@@ -1,0 +1,10 @@
+# How the park runs on a server. A line for each thing. Change one, then restart it.
+
+park = user_data/server_park.json
+
+# Whose park it is. The first time it starts, it makes them a password.
+owner = Owner
+
+# Which port it listens on. If you change this, change it in the web server's
+# file too: that's the only other place it's written.
+port = 8765

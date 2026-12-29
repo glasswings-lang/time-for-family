@@ -23,6 +23,7 @@ body. See dev/server_body_limit_smoke.py for what that prevents.
 import io
 import json
 import os
+import signal
 import sys
 import socket
 import threading
@@ -44,6 +45,7 @@ import tff_announcements as A
 import tff_feed
 import tff_lock
 import tff_people
+import tff_vocab
 import tff_engine as E
 
 
@@ -267,6 +269,11 @@ def make_handler(park, password, owner_key=""):
             return tff_people.come_in(park.save_path, pw, password, owner_key,
                                       name)
 
+    def _turned_away(self, pw):
+        """Nobody by that password: say so, and count it if it was a guess."""
+        tff_people.guessing(self._from(), pw)
+        return self._send(401, {"error": "bad or missing password"})
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 15        # somebody who never finishes asking is let go
 
@@ -281,12 +288,21 @@ def make_handler(park, password, owner_key=""):
             self.end_headers()
             self.wfile.write(body)
 
+        def _from(self):
+            """Who's knocking. Behind a web server on this machine everybody
+            looks like the web server, which says who they really are."""
+            here = self.client_address[0].replace("::ffff:", "")
+            told = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+            return told if told and here in ("127.0.0.1", "::1") else here
+
         def do_GET(self):
+            if tff_people.guessing(self._from()):
+                return self._send(429, {"error": "too many wrong passwords"})
             u = urlparse(self.path)
             q = parse_qs(u.query)
             pw = (q.get("password") or [None])[0]
             if not _who(pw):
-                return self._send(401, {"error": "bad or missing password"})
+                return _turned_away(self, pw)
             if u.path == "/ping":
                 return self._send(200, {"ok": True})
             if u.path == "/feed":
@@ -304,6 +320,9 @@ def make_handler(park, password, owner_key=""):
             return self._send(404, {"error": "no such path"})
 
         def do_POST(self):
+            if tff_people.guessing(self._from()):
+                self.close_connection = True
+                return self._send(429, {"error": "too many wrong passwords"})
             # Everything in this block runs BEFORE the password is checked,
             # because it has to: we cannot read the password out of a body we
             # are refusing to read. So it is all written to be safe from an
@@ -334,7 +353,7 @@ def make_handler(park, password, owner_key=""):
             who = (str(data.get("name") or "")).strip() or "someone"
             them = _who(str(data.get("password") or ""), who)
             if not them:
-                return self._send(401, {"error": "bad or missing password"})
+                return _turned_away(self, str(data.get("password") or ""))
             if urlparse(self.path).path == "/command":
                 who = them["name"]
                 text = data.get("text") or ""
@@ -430,49 +449,54 @@ def build_server(save_path, password, host="127.0.0.1", port=8765,
     return httpd, park, hb
 
 
+def _stop(*_):
+    """Linux stops a service by asking it to; that's the same as Ctrl+C."""
+    raise KeyboardInterrupt
+
+
 def main(argv):
-    if not argv or argv[0].startswith("--"):
-        print("usage: python tff_server.py <park.json> --password SECRET "
-              "[--host H] [--port P]")
+    """`python tff_server.py server.txt` (a line for each: 'port = 8765'), or the
+    park and then the same things as --port 8765. deploy/ has the first kind."""
+    said = {"host": "127.0.0.1", "port": 8765, "password": "", "owner": "",
+            "heartbeat-seconds": 5.0, "timescale": 1.0, "park": ""}
+    if argv and argv[0].endswith(".txt"):
+        said.update(tff_vocab.word_pairs(argv[0]))
+    elif argv and not argv[0].startswith("--"):
+        said.update({a[2:]: b for a, b in zip(argv[1:], argv[2:])
+                     if a.startswith("--")}, park=argv[0])
+    if not said["park"]:
+        print("usage: python tff_server.py server.txt, or: python tff_server.py "
+              "<park.json> --password SECRET [--host H] [--port P] [--owner NAME]")
         return 2
-    save_path = argv[0]
-    host, port, password = "127.0.0.1", 8765, None
-    heartbeat_seconds, timescale = 5.0, 1.0
-    for i, a in enumerate(argv):
-        if a == "--host" and i + 1 < len(argv):
-            host = argv[i + 1]
-        elif a == "--port" and i + 1 < len(argv):
-            port = int(argv[i + 1])
-        elif a == "--password" and i + 1 < len(argv):
-            password = argv[i + 1]
-        elif a == "--heartbeat-seconds" and i + 1 < len(argv):
-            heartbeat_seconds = float(argv[i + 1])
-        elif a == "--timescale" and i + 1 < len(argv):
-            timescale = float(argv[i + 1])
-    if not password:
-        print("refusing to start without --password (the door needs a lock)")
+    if not (said["password"] or said["owner"]):
+        print("refusing to start without --password or --owner (the door needs "
+              "a lock)")
         return 2
-    httpd, park, hb = build_server(save_path, password, host, port,
-                                   heartbeat_seconds, timescale)
+    httpd, park, hb = build_server(
+        said["park"], said["password"], said["host"], int(said["port"]),
+        float(said["heartbeat-seconds"]), float(said["timescale"]))
+    password = said["owner"] and tff_people.make_owner(said["park"], said["owner"])
+    signal.signal(signal.SIGTERM, _stop)
     if hb:
         hb.start()
-    print("Time for Family server on http://%s:%d  (park: %s)" %
-          (host, port, save_path))
-    print("  heartbeat: every %gs, timescale x%g%s" %
-          (heartbeat_seconds, timescale, "" if hb else "  (OFF)"))
+    print("Time for Family is open at %(host)s, port %(port)s. The park: %(park)s"
+          % said, flush=True)
+    if password:
+        print("%s owns this park. Their password: %s\nOnce they're in, they can "
+              "say 'new password for me', so this one isn't in a log."
+              % (said["owner"], password), flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nserver stopped.")
+        print("\nserver stopped.", flush=True)
         if hb:
             hb.stop()
         # A park being LOOKED at holds its bookkeeping in memory for a few
         # seconds rather than writing the whole thing out per look. On the way
-        # down there is no later turn to carry it, so write it now.
-        try:
-            P.flush_park(save_path)
-        except Exception:
-            pass
+        # down there is no later turn to carry it, so write it now, once
+        # whoever is mid-move has finished.
+        with park.lock:
+            _safe(lambda: P.flush_park(park.save_path))
     return 0
 
 

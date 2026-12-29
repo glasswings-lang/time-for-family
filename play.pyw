@@ -252,6 +252,19 @@ def start_host(save_path, password, port, name="", key=""):
     return "http://127.0.0.1:%d" % int(port)
 
 
+def where_to_join(port):
+    """What to tell somebody else in the house to type. Asking which way out this
+    computer would use sends nothing anywhere."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            here = s.getsockname()[0]
+        except OSError:
+            return "Your park is open, on this computer only for now."
+    return ("Your park is open. On this computer, people join at 127.0.0.1:%s. "
+            "Anywhere else in your house, it's %s:%s." % (port, here, port))
+
+
 def main():
     tff_engine.ensure_user_data_dir()
     tff_engine.load_types()
@@ -283,6 +296,8 @@ def main():
                 return 1
         frame = tff_console.ConsoleFrame(None, name=name, server=addr,
                                          password=pw)
+        if mode == MODE_HOST:
+            frame._append("", where_to_join(port))
     frame.Show()
     app.MainLoop()
     return 0
