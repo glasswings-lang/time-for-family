@@ -31,6 +31,6 @@ arch)
         at-spi2-core dbus procps-ng which >/tmp/got.txt 2>&1 || { tail -20 /tmp/got.txt; exit 1; }
     GAME=/opt/time-for-family/time-for-family ;;
 esac
-# As an ordinary person: Orca says nothing for root, and nobody plays as root.
+# As an ordinary person, because nobody plays as root.
 useradd -m player
 exec su player -s /bin/bash -c "GAME=$GAME bash installer/try_it_linux.sh"
