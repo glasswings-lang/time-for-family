@@ -289,8 +289,10 @@ class ConsoleFrame(wx.Frame):
             if who == self.name:
                 continue                       # our own move -- already shown
             text = e.get("text", "")
-            self._append("[%s]" % who, text)
-            spoken.append("%s. %s" % (who, text))
+            news = tff_feed.as_news(who, text)
+            self._append("[%s]" % who, news)
+            spoken.append(news if news.startswith(who)
+                          else "%s. %s" % (who, news))
             if cue is None:
                 try:
                     cue = tff_play.sound_cue_for("", text) or "care"

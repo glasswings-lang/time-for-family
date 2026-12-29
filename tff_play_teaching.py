@@ -433,33 +433,21 @@ def known_targets(save_path):
         state = _load(save_path)
     except Exception:
         return set()
-    names = {"village", "den"}
-    for room in state.get("rooms", []):
-        names.add(room.get("name", "").lower())
-        for c in room.get("creatures", []):
-            names.add(c.get("name", "").lower())
-    for c in state.get("village", []):
-        names.add(c.get("name", "").lower())
-    for c in state.get("den", []):
-        names.add(c.get("name", "").lower())
-    for sid, data in SPECIES_DATA.items():
-        names.add(sid.lower())
-        names.add(((data.get("spec") or {}).get("name", "")).lower())
-    names.update(_effective_aliases().get("species", {}))
-    names.update(_load_everyone_words())
+    rooms = state.get("rooms", [])
+    everybody = [c for room in rooms for c in room.get("creatures", [])
+                 ] + state.get("village", []) + state.get("den", [])
     # The village and the den answer to whatever this park CALLS them, and a
     # park that has renamed them mostly says the new name. Only the built-in
     # words were here, so '*settles Luna into Elders Rest*' named a real place
     # and was read as feeling. Areas are proper nouns for the same reason: a
     # room lives in 'the woodland', and the park prints that.
-    for nm in (_village_name(state), _den_name(state)):
-        if nm:
-            names.add(nm.lower())
-    for room in state.get("rooms", []):
-        area = (room.get("area") or "").strip()
-        if area:
-            names.add(area.lower())
-    return {n for n in names if len(n) >= 2}
+    names = {"village", "den", _village_name(state), _den_name(state),
+             *(thing.get("name") for thing in rooms + everybody),
+             *(room.get("area") for room in rooms),
+             *SPECIES_DATA,
+             *((d.get("spec") or {}).get("name") for d in SPECIES_DATA.values()),
+             *_effective_aliases().get("species", {}), *_load_everyone_words()}
+    return {n.strip().lower() for n in names if n and len(n.strip()) >= 2}
 
 
 def known_command_starts():

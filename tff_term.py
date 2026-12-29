@@ -31,6 +31,8 @@ a park that took 'quit' as a creature name would be a poor joke.
 import sys
 import time
 
+import tff_feed
+
 
 def _leaving_words():
     """The words that mean "I'm done for now", from park_words/leaving.txt.
@@ -131,7 +133,7 @@ def _show_others(back, seen, me=""):
         who = (e.get("who") or "someone").strip()
         if me and who.lower() == me.strip().lower():
             continue
-        text = (e.get("text") or "").strip()
+        text = tff_feed.as_news(who, e.get("text") or "").strip()
         if text:
             print("\n  [%s] %s" % (who, text))
     return count
