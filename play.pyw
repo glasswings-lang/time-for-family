@@ -19,6 +19,7 @@ so the next launch is double-click, Enter. That file is local and gitignored;
 the password is a door-lock for your park, kept in plain text there.
 """
 
+import importlib.machinery
 import json
 import secrets
 import socket
@@ -28,12 +29,17 @@ from pathlib import Path
 
 import wx
 
+# Only Windows' Python counts .pyw as Python, so anywhere else tff_console
+# couldn't be found and the launcher stopped here.
+if ".pyw" not in importlib.machinery.SOURCE_SUFFIXES:
+    importlib.machinery.SOURCE_SUFFIXES.append(".pyw")
+    sys.path_importer_cache.clear()
+
 import tff_engine
 import tff_console
 
-HERE = Path(__file__).resolve().parent
-SETTINGS = HERE / "user_data" / "launcher.json"
-DEFAULT_PARK = HERE / "user_data" / "server_park.json"
+SETTINGS = tff_engine.USER_DATA_DIR / "launcher.json"
+DEFAULT_PARK = tff_engine.USER_DATA_DIR / "server_park.json"
 
 MODE_SOLO, MODE_HOST, MODE_JOIN = "solo", "host", "join"
 
@@ -189,7 +195,7 @@ class LauncherDialog(wx.Dialog):
 
     def _on_browse(self, _evt):
         with wx.FileDialog(self, "Choose a park file",
-                           defaultDir=str(HERE / "user_data"),
+                           defaultDir=str(tff_engine.USER_DATA_DIR),
                            wildcard="Park saves (*.json)|*.json",
                            style=wx.FD_OPEN) as dlg:
             if dlg.ShowModal() == wx.ID_OK:

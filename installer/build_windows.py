@@ -54,9 +54,42 @@ def modules_needed(files):
                 want.update(a.name for a in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 want.add(node.module)
-    # fcntl is the other half of tff_lock's "whichever this computer has".
+    # What only the other kind of computer has: tff_lock and tff_sound each use
+    # whichever is there.
+    elsewhere = ("msvcrt",) if sys.platform == "darwin" else ("fcntl", "AppKit")
     return sorted(m for m in want
-                  if m.split(".")[0] not in ours and m != "fcntl")
+                  if m.split(".")[0] not in ours and m not in elsewhere)
+
+
+def pack(files, more=()):
+    """Python and the window toolkit, made into one program."""
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
+           "--onedir", "--windowed", "--noupx", "--log-level", "WARN",
+           "--name", NAME, "--distpath", str(DIST),
+           "--workpath", str(ROOT / "build"), "--specpath", str(ROOT / "build"),
+           *more]
+    for m in modules_needed(files):
+        cmd += ["--hidden-import", m]
+    # Left to itself it packs a second copy of the game inside the program, and
+    # that one runs instead of the files beside it.
+    for m in sorted(game_modules(files)):
+        cmd += ["--exclude-module", m]
+    subprocess.run(cmd + [str(ROOT / "installer" / "open_game.py")],
+                   check=True, cwd=ROOT / "installer")
+
+
+def licences(to):
+    """Python and wxPython ask that their licences travel with them."""
+    import sysconfig
+    import wx
+    to.mkdir(parents=True)
+    for f in (Path(sys.base_prefix) / "LICENSE.txt",
+              Path(sysconfig.get_path("stdlib")) / "LICENSE.txt"):
+        if f.is_file():
+            shutil.copyfile(f, to / "Python.txt")
+    for f in Path(wx.__file__).parent.parent.glob("wxpython-*.dist-info/**/*"):
+        if f.is_file() and "licen" in str(f.relative_to(f.parents[1])).lower():
+            shutil.copyfile(f, to / ("wxPython-" + f.name))
 
 
 def inno():
@@ -73,30 +106,12 @@ def main():
     files = files_to_ship()
     if OUT.exists():
         shutil.rmtree(OUT)
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-           "--onedir", "--windowed", "--noupx", "--log-level", "WARN",
-           "--name", NAME, "--distpath", str(DIST),
-           "--workpath", str(ROOT / "build"), "--specpath", str(ROOT / "build")]
-    for m in modules_needed(files):
-        cmd += ["--hidden-import", m]
-    # Left to itself it packs a second copy of the game inside the .exe, and
-    # that one runs instead of the files beside it.
-    for m in sorted(game_modules(files)):
-        cmd += ["--exclude-module", m]
-    subprocess.run(cmd + [str(ROOT / "installer" / "open_game.py")],
-                   check=True, cwd=ROOT / "installer")
+    pack(files)
     for f in files:
         to = OUT / "game" / f
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / f, to)
-    # Python and wxPython ask that their licences travel with them.
-    import wx
-    (OUT / "licenses").mkdir()
-    shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt",
-                    OUT / "licenses" / "Python.txt")
-    for f in (Path(wx.__file__).parent.parent).glob("wxpython-*.dist-info/**/*"):
-        if f.is_file() and "licen" in str(f.relative_to(f.parents[1])).lower():
-            shutil.copyfile(f, OUT / "licenses" / ("wxPython-" + f.name))
+    licences(OUT / "licenses")
     print("Ready to open: %s" % OUT)
 
     iscc = inno()

@@ -2,14 +2,17 @@
 Time for Family -- sound generation + NVDA speech (the presentation's voice).
 
 Synthesises the chime .wav files on first run, plays them, and pushes
-announcements to the NVDA screen reader via its controller DLL. Imported by
+announcements to the screen reader: NVDA via its controller DLL, or VoiceOver
+on a Mac. Imported by
 the UI modules. The mute flag lives here with its only reader (play_sound);
 the UI toggles it through set_muted()/is_muted().
 """
 
 import ctypes
+import functools
 import math
 import struct
+import sys
 import wave
 from pathlib import Path
 
@@ -114,13 +117,10 @@ def set_muted(on):
 # push announcements directly to the screen reader, which is much more
 # reliable than relying on status-bar or text-control change events.
 
-_nvda_lib = None
-_nvda_attempted = False
-
-
-def _try_load_nvda():
-    is_64 = struct.calcsize("P") == 8
-    primary = "nvdaControllerClient64.dll" if is_64 else "nvdaControllerClient32.dll"
+@functools.lru_cache(maxsize=None)
+def _nvda():
+    """NVDA's own library, looked for once; None when there isn't one."""
+    primary = "nvdaControllerClient%d.dll" % (struct.calcsize("P") * 8)
     candidates = [
         str(PROJECT_DIR / "lib" / primary),
         str(PROJECT_DIR / primary),
@@ -132,8 +132,6 @@ def _try_load_nvda():
         try:
             lib = ctypes.windll.LoadLibrary(path)
             lib.nvdaController_speakText.argtypes = [ctypes.c_wchar_p]
-            lib.nvdaController_speakText.restype = ctypes.c_int
-            lib.nvdaController_testIfRunning.restype = ctypes.c_int
             return lib
         except (OSError, AttributeError):
             continue
@@ -141,23 +139,35 @@ def _try_load_nvda():
 
 
 def nvda_available():
-    global _nvda_lib, _nvda_attempted
-    if not _nvda_attempted:
-        _nvda_lib = _try_load_nvda()
-        _nvda_attempted = True
-    if _nvda_lib is None:
-        return False
     try:
-        return _nvda_lib.nvdaController_testIfRunning() == 0
+        return bool(_nvda()) and _nvda().nvdaController_testIfRunning() == 0
     except OSError:
         return False
 
 
+def _voiceover_speak(text):
+    """What a Mac program does instead: post an announcement, and VoiceOver reads
+    it if it's on. Nothing happens if it isn't. Needs pyobjc, which the packed
+    Mac copy carries; without it the words are still in the transcript."""
+    try:
+        import AppKit
+    except ImportError:
+        return False
+    AppKit.NSAccessibilityPostNotificationWithUserInfo(
+        AppKit.NSApp.mainWindow() or AppKit.NSApp,
+        AppKit.NSAccessibilityAnnouncementRequestedNotification,
+        {AppKit.NSAccessibilityAnnouncementKey: text,
+         AppKit.NSAccessibilityPriorityKey: AppKit.NSAccessibilityPriorityHigh})
+    return True
+
+
 def nvda_speak(text):
+    if sys.platform == "darwin":
+        return _voiceover_speak(text)
     if not nvda_available():
         return False
     try:
-        _nvda_lib.nvdaController_speakText(text)
+        _nvda().nvdaController_speakText(text)
         return True
     except OSError:
         return False

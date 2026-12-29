@@ -103,8 +103,9 @@ one included.
 | `play.pyw` | The launcher — solo, host, or join. |
 | `tff_console.pyw` | The window you actually play in. |
 | `tff_term.py` | The same game from a plain terminal. |
-| `installer/open_game.py` | What the Windows program does: opens the game in the folder beside it. |
+| `installer/open_game.py` | What the Windows and Mac programs do: open the game packed beside them. |
 | `installer/build_windows.py` | Makes the Windows copy and its installer. |
+| `installer/build_mac.py` | Makes the Mac copy. Run it on a Mac. |
 | `installer/time-for-family.iss` | The installer's recipe. |
 | `installer/try_it.py` | Installs that copy, plays it, hosts, joins and uninstalls, where nobody can see. |
 | `tff_sound.py` | Chimes, and talking to NVDA. |

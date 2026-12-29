@@ -226,7 +226,7 @@ def nvda_speak(text):
     _keys_up()
     nvda_available()
     with open(PROJECT_DIR / "heard.txt", "a", encoding="utf-8") as fh:
-        fh.write("speech %s %d\\n" % (_nvda_lib is not None, len(text)))
+        fh.write("speech %s %d\\n" % (_nvda() is not None, len(text)))
     return True
 '''
 
