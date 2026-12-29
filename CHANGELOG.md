@@ -1,0 +1,13 @@
+# What's changed
+
+## 1.0.0 (29 December 2026)
+
+The first full release, for Windows, Mac and Linux.
+
+- Opening the game takes you straight back to the park you were in. The Change park button gets you the start window again. Hosting always asks first.
+- Your sign-in is kept in your own folder, so a new version still knows you, and nothing is filled in that you didn't say.
+- A park other people share answers about three times faster, and a player's window keeps one connection open.
+- "edit room" asks which room. A name with a dash in it is found whether you type the dash or a space.
+- Making an animal or a room, every question that can have several answers takes one at a time and asks if there's another.
+- "Luna for girls", on its own, is a girl's name.
+- "back" partway through a list starts that list again.

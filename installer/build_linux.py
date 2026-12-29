@@ -71,10 +71,9 @@ def main():
     put(OUT / "usr" / "share" / "applications" / "time-for-family.desktop", MENU)
     put(OUT / "usr" / "share" / "doc" / "time-for-family" / "copyright",
         (ROOT / "LICENSE").read_text(encoding="utf-8"))
-    # The day of the last change, so a newer one always counts as newer.
-    version = subprocess.run(
-        ["git", "log", "-1", "--format=%cd", "--date=format:%Y.%m.%d.%H%M"],
-        cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    # The "1:" is for the copies before 1.0, which were numbered by the day:
+    # without it 1.0 counts as older than 2026, and won't go over them.
+    version = "1:" + (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     put(OUT / "DEBIAN" / "control", CONTROL % version)
     deb = DIST / "time-for-family.deb"
     subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(OUT),

@@ -14,6 +14,7 @@ It isn't signed by a registered developer, so a Mac asks about it the first time
 """
 
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,11 @@ def main():
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / f, to)
     licences(inside / "licenses")
+    facts = APP / "Contents" / "Info.plist"
+    said = plistlib.loads(facts.read_bytes())
+    said["CFBundleShortVersionString"] = said["CFBundleVersion"] = (
+        ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    facts.write_bytes(plistlib.dumps(said))
     # Adding files undoes the seal PyInstaller put on it, and an Apple-chip Mac
     # won't open an app whose seal is broken. "-" is a seal with no name on it.
     subprocess.run(["codesign", "--force", "--deep", "-s", "-", str(APP)],

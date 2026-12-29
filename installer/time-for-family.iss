@@ -7,6 +7,7 @@
 
 ; try_it.py installs under another name and id: under this one, taking its copy
 ; away again would take the Start menu entry of the one really installed.
+#define Version Trim(FileRead(FileOpen("..\VERSION")))
 #ifndef Guid
 #define Guid "7D1B6C1E-52C8-4E0B-9C0E-5B7E3A0F6D21"
 #define Title "Time for Family"
@@ -15,7 +16,7 @@
 [Setup]
 AppId={{{#Guid}}
 AppName={#Title}
-AppVersion=1.0
+AppVersion={#Version}
 AppPublisher=Glasswings
 AppPublisherURL=https://github.com/glasswings-lang/time-for-family
 DefaultDirName={localappdata}\Programs\Time for Family
