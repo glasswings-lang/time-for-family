@@ -66,6 +66,15 @@ joining.Destroy()
 play.SETTINGS.unlink()
 wx.Window.SetFocus = lambda self: None
 
+# One letter, one thing. Alt+P was both the park file and Play, so it landed on
+# the park file and nothing played (29 Dec 2026).
+import re                                              # noqa: E402
+letters = [m.group(1).lower() for c in dlg.panel.GetChildren()
+           if not isinstance(c, wx.TextCtrl)
+           for m in [re.search(r"&(\w)", c.GetLabel())] if m]
+check(len(letters) >= 10 and len(set(letters)) == len(letters),
+      "no two things answer to the same Alt key %s" % sorted(letters))
+
 # What each mode must show, and by omission what it must hide.
 WANT = {
     "solo": {"l_park", "park", "browse", "l_name", "name"},

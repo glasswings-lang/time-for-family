@@ -86,8 +86,7 @@ def play_sound(name):
         return
     sound.Play(wx.adv.SOUND_ASYNC)
     _live_sounds.append(sound)
-    if len(_live_sounds) > 8:
-        _live_sounds.pop(0)
+    del _live_sounds[:-8]
 
 
 def set_muted(on):
@@ -184,6 +183,9 @@ def name_box(box):
     if "gtk3" in wx.PlatformInfo:
         _gtk().atk_object_set_name(_orca_sees(box, box.IsMultiLine()),
                                    box.GetName().encode("utf-8"))
+        # Or Orca reads a tooltip out in full each time you land on the box.
+        _gtk().atk_object_set_description(
+            _orca_sees(box, box.IsMultiLine()), b"")
     elif sys.platform == "darwin":
         import objc
         view = objc.objc_object(c_void_p=box.GetHandle())

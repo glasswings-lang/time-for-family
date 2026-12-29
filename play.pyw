@@ -99,7 +99,7 @@ class LauncherDialog(wx.Dialog):
         # Every label is created BEFORE its field so NVDA pairs them.
         self.fields = wx.BoxSizer(wx.VERTICAL)
 
-        self.l_park = wx.StaticText(panel, label="&Park file:")
+        self.l_park = wx.StaticText(panel, label="Par&k file:")
         self.park = wx.TextCtrl(panel, value=s.get("park") or str(DEFAULT_PARK))
         self.park.SetName("Park file")
         self.browse = wx.Button(panel, label="B&rowse...")
