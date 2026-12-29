@@ -12,6 +12,7 @@ tff_server. The console picks one at startup and uses it everywhere.
 """
 
 import json
+import re
 import urllib.request
 from urllib.parse import quote
 
@@ -84,6 +85,9 @@ def normalize_server_address(raw, default_port=DEFAULT_PARK_PORT):
         127.0.0.1:8765         http://127.0.0.1:8765/
         box:9000               https://box:9000
 
+    A secure address with no port means the secure door, 443, and a name off the
+    internet with nothing else is a secure address: 'park.example.com'.
+
     Scheme optional (http assumed), port optional (the park's usual one),
     trailing slash and stray spaces ignored, an https address left alone, and
     a bracketed IPv6 literal kept in one piece. Empty in, empty out.
@@ -97,13 +101,15 @@ def normalize_server_address(raw, default_port=DEFAULT_PARK_PORT):
     raw = (raw or "").strip().rstrip("/")
     if not raw:
         return ""
-    scheme = "http"
+    # A name off the internet ('park.example.com') and nothing else is the secure
+    # door every website has. A number, a machine at home, or anything that says
+    # which door, is taken at its word.
+    scheme = "https" if re.fullmatch(
+        r"(?!.*\.(local|lan|home)$)([\w-]+\.)+[a-z]{2,}", raw, re.I) else "http"
     if "://" in raw:
         scheme, raw = raw.split("://", 1)
-        raw = raw.rstrip("/")
+    default_port = "443" if scheme.lower() == "https" else default_port
     raw = raw.split("/", 1)[0]                  # drop any path
-    if not raw:
-        return ""
     if raw.startswith("["):                     # [::1]:8765 -- bracketed IPv6
         host, _, rest = raw.partition("]")
         host += "]"

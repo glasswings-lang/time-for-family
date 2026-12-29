@@ -54,6 +54,16 @@ check(norm("http://127.0.0.1:8765/") == FULL, "a trailing slash is ignored")
 check(norm("  127.0.0.1:8765  ") == FULL, "stray spaces are ignored")
 check(norm("http://127.0.0.1:8765/park") == FULL, "a pasted path is dropped")
 
+# The secure door every website has, 29 Dec 2026: this used to knock on 8765.
+check(norm("park.example.com") == "https://park.example.com:443",
+      "a name off the internet is all anybody has to type")
+check(norm("https://park.example.com/") == "https://park.example.com:443",
+      "...or the whole of it, pasted")
+check(norm("park.example.com:9000") == "http://park.example.com:9000"
+      and norm("http://park.example.com") == "http://park.example.com:8765"
+      and norm("mybox.local") == "http://mybox.local:8765",
+      "...and anything that says more, or is at home, is taken at its word")
+
 # https is a CHOICE, not a typo -- assuming http must never overwrite it.
 check(norm("https://box:9000") == "https://box:9000", "https is left alone")
 check(norm("box:9000") == "http://box:9000", "...but a bare host gets http")

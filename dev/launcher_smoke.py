@@ -80,6 +80,9 @@ for mode, want in WANT.items():
     RADIO[mode].SetValue(True)
     dlg._on_mode(None)
     check(dlg.mode() == mode, f"{mode}: the dialog reports its own mode")
+    squashed = [c.GetName() for c in dlg.panel.GetChildren()
+                if c.IsShown() and c.GetSize().height < 15]
+    check(not squashed, f"{mode}: every box is there to land on {squashed}")
     shown = {n for n in ALL if getattr(dlg, n).IsShown()}
     check(shown == want,
           f"{mode}: shows exactly its own fields"

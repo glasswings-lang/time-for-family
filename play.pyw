@@ -72,7 +72,7 @@ class LauncherDialog(wx.Dialog):
     def __init__(self):
         super().__init__(None, title="Time for Family", size=(520, 400))
         s = load_settings()
-        panel = wx.Panel(self)
+        panel = self.panel = wx.Panel(self)
         outer = wx.BoxSizer(wx.VERTICAL)
 
         # Radios, not a RadioBox: NVDA announces only the selected item of a
@@ -180,7 +180,12 @@ class LauncherDialog(wx.Dialog):
             MODE_JOIN: "Play in a park someone else is hosting. You need the "
                        "address, and the password they gave you.",
         }[m])
-        self.Layout()
+        # As tall as this mode's boxes need. The window used to be one size for
+        # all of them, and hosting has the most: the port and your name were
+        # squashed to no height at all, and Tab went straight past them. The
+        # keeper, 29 Dec 2026: "I get 0 choice as to what port is opened".
+        self.SetClientSize((504, self.panel.GetSizer().CalcMin().height))
+        self.panel.Layout()
 
     def _on_browse(self, _evt):
         with wx.FileDialog(self, "Choose a park file",
