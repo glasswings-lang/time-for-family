@@ -61,6 +61,7 @@ say("Moss", "moth / moths")
 say("Moss", ABOUT)
 say("Moss", "dawn grey, letter-brown, candle-yellow")
 said = say("Moss", "arrives when you stop; fits through narrow places")
+said = say("Moss", "that's all")
 check("names they might have" in said, "four answers in", said)
 
 said = say("Moss", "look")

@@ -183,7 +183,7 @@ check(sorted(fields) == sorted(P._critter_field_words()[1]),
       set(P._critter_field_words()[1]) ^ set(fields))
 
 out = play("make a new critter", "puddleduck", "a duck that loves puddles",
-           "yellow", "splashy", "Plop", "you pick", "you pick", "you pick",
+           "yellow", "splashy", "that's all", "Plop", "you pick", "you pick", "you pick",
            "you pick", "you pick",
            "I sit with them", "a bath", "I splash them", "it wears off",
            "6 hours", "dancing", "I splash them")
@@ -198,7 +198,7 @@ check([(n["label"], n["verb_present"], n["decay_seconds"]) for n in made["needs"
       and made["care_action_label"] == "Sit with" and "What" not in out[:4],
       "and on to the next question", (made, out))
 play("cancel", "discard puddleduck", "make a new critter", "newt", "wet", "red",
-     "quick", "Zip", "you pick", "you pick", "you pick", "you pick", "you pick",
+     "quick", "that's all", "Zip", "you pick", "you pick", "you pick", "you pick", "you pick",
      "I pet them")
 play("a song", "look")
 out = say("carry on with newt")

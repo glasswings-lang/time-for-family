@@ -78,6 +78,7 @@ ANSWERS = [
     ("about", "a small bright fox that hums"),
     ("colors", "amber, dusk"),
     ("description", "quick and curious; soft-footed"),
+    ("description", "sleeps in hats, mostly"), ("description", "that's all"),
     ("names", "Ember, Vesper for girls; Rook, Tamsin for boys"),
     ("name_style", "blended names"),
     ("sex_words", "vixen, tod"),
@@ -103,7 +104,10 @@ ANSWERS = [
     ("twins", "12"),
     ("affection_bonus", "2"),
     ("condition_bonus", "1"),
+    # One hello each time you press Enter, as a kin did it (29 Dec 2026): the
+    # second was saved as something they're born with.
     ("reactions", "*hums a low bright note*; *leans into your palm*"),
+    ("reactions", "*blinks, slowly*"), ("reactions", "that's all"),
     ("disabilities", "cloudy eyes"), ("disabilities", "a shorter leg"),
     ("disabilities", "that's all"),
     ("disability_chance", "8"),
@@ -172,6 +176,19 @@ def main():
         check(not wrong,
               f"all {len(EXPECTED)} answers landed"
               + ("" if not wrong else f" -- wrong: {wrong}"))
+
+    def lines(name):
+        path = E.TEXT_DIR / "species" / "glimmerfox" / name
+        return [l for l in path.read_text(encoding="utf-8").splitlines()
+                if l.strip() and not l.startswith("#")]
+    check(lines("pet_responses.txt") == [
+        "*hums a low bright note*", "*leans into your palm*", "*blinks, slowly*"],
+        "every hello is a hello: %r" % lines("pet_responses.txt"))
+    check(lines("disabilities.txt") == ["cloudy eyes", "a shorter leg"],
+          "and none is something to be born with: %r" % lines("disabilities.txt"))
+    check(lines("descriptions.txt") == [
+        "quick and curious", "soft-footed", "sleeps in hats, mostly"],
+        "each thing about them is its own: %r" % lines("descriptions.txt"))
 
     # Needs don't live in the JSON -- they go to the species' own needs.txt,
     # in the block format the keeper chose. So the check goes to the file, and

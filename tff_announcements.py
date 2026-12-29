@@ -1245,9 +1245,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_ask_description":
         "What are they like, and what do they look like? Anything for their "
         "profile -- 'soft and quick, with big dark eyes', 'trails little "
-        "sparks when it runs'. Give me as many as you like, one per line (or "
-        "separated by semicolons); I'll pick a different one each time you "
-        "look at them. (Or say 'you pick'.)",
+        "sparks when it runs'. Tell me one, and I'll ask if there's another. "
+        "Each of them gets one of these. (Or say 'you pick'.)",
     "make_species_ask_room":
         "Where do they live -- indoors, outdoors, an aviary, the water, or a "
         "forest glade?",
@@ -1267,8 +1266,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "What do you call their babies all together -- a litter, a clutch, a "
         "brood? (Or 'you pick' for 'litter'.)",
     "make_species_ask_reactions":
-        "What do they do when you say hello to them? A few, one per line, like "
-        "'*hoots softly and blinks at you*'. (Or 'you pick'.)",
+        "What do they do when you say hello to them? Like '*hoots softly and "
+        "blinks at you*'. Tell me one, and I'll ask if there's another. (Or "
+        "'you pick'.)",
     "make_species_ask_disabilities":
         "This one's optional: are some of them born with something "
         "that makes life a bit different -- cloudy eyes, a wing that doesn't "

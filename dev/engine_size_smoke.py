@@ -63,7 +63,7 @@ _sandbox.install()
 # May only go DOWN. Do not raise it to make a change fit -- that is the one
 # move this file exists to prevent. If a step genuinely cannot be paid for,
 # say so to the keeper and let them decide.
-MAX_MACHINERY = 14671
+MAX_MACHINERY = 14664
 
 _failures = []
 

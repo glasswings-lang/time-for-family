@@ -352,6 +352,10 @@ _SPECIES_QUESTIONS = [
     ("disability_chance", "make_species_ask_disability_chance"),
     ("disability_family", "make_species_ask_disability_family"),
 ]
+# The questions with as many answers as you like, and what each one fills.
+_ASKED_FOR_ANOTHER = {"description": "descriptions",
+                      "reactions": "pet_responses",
+                      "disabilities": "disabilities"}
 # The twelve questions added on 2026-08-09, and the edit-field each one fills.
 # They deliberately reuse `_edit_values_for` -- the parser the `edit <critter>
 # <thing>` flow already uses -- rather than growing a second copy that reads
@@ -2917,18 +2921,6 @@ def _advance_species_session(save_path, session, text, who=""):
     elif key == "colors":
         if not _is_skip(answer) and answer:
             answers["colors"] = answer
-    elif key == "description":
-        if not _is_skip(answer) and answer:
-            # SEVERAL lines, not one. The shipped critters carry 20-odd
-            # profile lines and the pool is drawn from at random, but this
-            # captured exactly one -- so every text-made critter described
-            # itself identically forever, and a player who'd written a real
-            # description had nowhere to put it. Split on newlines and
-            # semicolons ONLY, never commas: 'soft and quick, with big dark
-            # eyes' is one description, not two halves.
-            lines = _as_lines(answer, prose=True)
-            if lines:
-                answers["descriptions"] = lines
     elif key == "room_type":
         if not _is_skip(answer) and answer:
             # Check it actually names somewhere to live before storing it.
@@ -2963,24 +2955,24 @@ def _advance_species_session(save_path, session, text, who=""):
                     # Otherwise: one shared, unisex pool (whimsical critters).
                     answers["names_female"] = names
                     answers["names_male"] = names
-    elif key == "reactions":
-        if not _is_skip(answer) and answer:
-            lines = [ln.strip() for ln in re.split(r"[\n;]|(?<=[.!*])\s*/\s*",
-                                                   answer) if ln.strip()]
-            if lines:
-                answers["pet_responses"] = lines
-    elif key == "disabilities":
-        # One at a time, and never cut at a comma: "wings that never fold, so
-        # they rest open" had become two things to be born with (22 Dec 2026).
+    elif key in _ASKED_FOR_ANOTHER:
+        # One at a time, until they say that's all. Enter sends what you type, so
+        # "a few, one per line" couldn't be done: a kin sent one hello, the park
+        # moved on, and the next three were saved as things lumes are born with
+        # (29 Dec 2026). Never cut at a comma: "wings that never fold, so they
+        # rest open" had become two things to be born with (22 Dec 2026).
         if answer and not (_is_skip(answer) or _plain in (
                 _session_words("none") | _session_words("done")
                 | _deny_words())):
-            answers["disabilities"] = (answers.get("disabilities") or []) + (
-                [] if _plain in _affirm_words()
-                else _as_lines(answer, prose=True))
+            pool = _ASKED_FOR_ANOTHER[key]
+            answers[pool] = (answers.get(pool) or []) + (
+                [] if _plain in _affirm_words() else _as_lines(re.sub(
+                    r"(?<=[.!*])\s*/\s*", "\n", answer), prose=True))
             # A list nobody ever rolls for is just a text file, so it gets a
             # real (small) chance until the next question sets one.
-            answers.setdefault("disability_chance", _DEFAULT_DISABILITY_CHANCE)
+            if pool == "disabilities":
+                answers.setdefault("disability_chance",
+                                   _DEFAULT_DISABILITY_CHANCE)
             session["answers"] = answers
             _set_species_session(save_path, session, who)
             return _say("make_species_more_disabilities",

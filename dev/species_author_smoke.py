@@ -200,6 +200,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     # takes the default on the ones this test isn't about --
     # species_questions_smoke walks every one of them with a real answer.
     r = do("quick and bright-eyed, always watching")
+    check("another one" in r, "description answered -> asks for another", r[:70])
+    r = do("that's all")
     check("name" in r.lower(),
           "description answered -> asks for a couple of names", r[:70])
 
@@ -257,6 +259,8 @@ def _run(tff_engine, author, tff_play, species_dir, text_dir, state_file):
     # walkthrough could not, so a text-only player (or a kin, which has no
     # other way in) got a critter it could never finish. Both are asked now.
     r = do("*chirps and hops closer*")
+    check("another one" in r, "a hello -> asks for another", r[:90])
+    r = do("that's all")
     check("born with" in r.lower() or "disabilit" in r.lower()
           or "different" in r.lower(),
           "reactions answered -> asks about disabilities", r[:90])

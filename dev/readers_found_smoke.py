@@ -186,7 +186,7 @@ check({"onyx"} <= set(E.SPECIES_DATA["cat"]["colors"]) and not
       E.SPECIES_DATA["cat"]["colors"])
 r = play("make a new critter", "water dragon", "a kind of creature that glows", new=False)
 check("colours" in r, "a dragon's name, and what it is, are answers", r)
-r = play("night", "quick", "Ana for girls; Bo for boys", "back", "you pick", "review", new=False)
+r = play("night", "quick", "that's all", "Ana for girls; Bo for boys", "back", "you pick", "review", new=False)
 check("Colours: night" in r and "Bo" not in r and "Ana" not in r, "back forgets all of it", r)
 play("cancel", "discard water dragon", new=False)
 r = play("make a new room", "grotto", "cats and dragonflies", new=False)

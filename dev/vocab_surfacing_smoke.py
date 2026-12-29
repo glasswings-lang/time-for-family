@@ -298,6 +298,7 @@ INTERNAL = {
     # as the walkthrough's own control words. Both are lists of internal keys
     # and group names -- the words a player actually says live in
     # critter_fields.txt and session_words.txt, and are edited there.
+    "tff_play_authoring.py:_ASKED_FOR_ANOTHER": "question -> field map, not words",
     "tff_play_authoring.py:_SPECIES_FINE_DETAIL_FIELDS": "question -> field map, not words",
     "tff_play_authoring.py:_WALKTHROUGH_CONTROL_GROUPS": "names of session_words.txt groups",
     "tff_play_core.py:_NONACTION_STEMS": "matches the game's own refusal replies",
