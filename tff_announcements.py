@@ -6,12 +6,14 @@ or writes to the activity log flows through format_announcement(event_id,
 **kwargs) here. DEFAULT_ANNOUNCEMENTS holds what the park says. A keeper who
 wants a line said differently puts just that line in
 user_data/text/announcements.txt; the game never writes its own lines there.
-No imports, no engine dependency -- load_announcements takes the text directory
+It imports only its own other lines, no engine -- load_announcements takes the text directory
 as an argument so this file stays standalone.
 
 Shared-shelf rule: ANNOUNCEMENTS is the one live dict both the engine and the
 UI read. Refill it IN PLACE (.clear()/.update()), never rebind it.
 """
+
+import tff_lines_program
 
 # ===== Configurable announcement templates =====
 # Every player-visible announcement the game makes (NVDA speech + status
@@ -729,18 +731,6 @@ DEFAULT_ANNOUNCEMENTS = {
         "To lift that: 'change digs at once to 0'.",
     "edit_which_room":
         "Which one? Say 'edit' and its name. Your rooms are: {options}.",
-    "report_ask":
-        "What went wrong? Say it in your own words, or say cancel.",
-    "report_show":
-        "This would go on a public page anybody can read:\n\n{report}\n\nSend "
-        "it? Say yes or no, or type anything else to add it.",
-    "report_sent":
-        "Sent. Thank you, that helps.",
-    "report_kept":
-        "I couldn't get it through just now. I've kept it, and it'll go with "
-        "your next report.",
-    "report_dropped":
-        "All right, nothing was sent.",
     "stage_ask_tucked":
         "In the {name} stage, are they out in the world, or tucked away, "
         "like an egg or a cocoon or a seed?",
@@ -2092,7 +2082,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  Quill can replace the park: that's reset, and bring back. Only you can, until you say so.\n"
         "  turn the shared password off: the one everybody used before. Do this once they all have their own.\n"
         "Only the owner can say these. When you open the park to host it, that's you, and there's nothing to type. To take any of them back, say the same thing with can or can't.",
-    "help_about_park": "settings, change, pause, resume, mute, backups, report, reset.",
+    "help_about_park": "settings, change, pause, resume, mute, backups, report, update, reset.",
     "help_page_park":
         "Running the park\n"
         "  settings: how fast life goes, how often babies come, and more. Say settings all for every one.\n"
@@ -2105,6 +2095,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  backups: copies of your park.\n"
         "  bring back: put a copy back. I'll ask which. The park you have now is kept first.\n"
         "  reset: start over from nothing. I'll check you mean it, and keep a copy.\n"
+        "  update: get the newest version of the game. This is for the window you play in, not for the park.\n"
         "  report: something wrong or odd? Say report and what happened. You hear all of it before anything is sent.\n"
         "  help: this.\n"
         "The park saves itself. If you share it, everyone plays in the same one, and you'll hear what the others do.",
@@ -2453,6 +2444,8 @@ DEFAULT_ANNOUNCEMENTS = {
         "I can only tidy names so far — say 'tidy names' and I'll give anyone "
         "sharing one a name of their own.",
 }
+
+DEFAULT_ANNOUNCEMENTS.update(tff_lines_program.LINES)
 
 # Live copy used at runtime: the lines above, with the keeper's own over them
 # (load_announcements).
@@ -2988,11 +2981,6 @@ _ANNOUNCEMENT_DOCS = {
     "not_yours": "(no placeholders)",
     "dig_most_at_once": "{n} = how many it dug before stopping",
     "edit_which_room": "{options}",
-    "report_ask": "(no placeholders)",
-    "report_show": "{report}",
-    "report_sent": "(no placeholders)",
-    "report_kept": "(no placeholders)",
-    "report_dropped": "(no placeholders)",
     "stage_ask_tucked": "{name}",
     "stage_tucked": "(no placeholders)",
     "tucked_company": "{what}",
@@ -3618,6 +3606,7 @@ _ANNOUNCEMENT_DOCS = {
     "ambient_on": "(no placeholders)",
     "ambient_off": "(no placeholders)",
 }
+_ANNOUNCEMENT_DOCS.update(tff_lines_program.DOCS)
 
 
 def _read_lines_file(path):

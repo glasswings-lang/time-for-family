@@ -73,6 +73,7 @@ from it or a ratchet number here stops matching the code.
 - `dev/ask_for_another_smoke.py` — **every question that can have several answers asks if there's another**, for animals and rooms, typed one at a time (29 Dec 2026). A new question that takes several goes in it.
 - `dev/names_with_dashes_smoke.py` — **a name is found however its dash is typed**, 'edit room' means a room, and nothing is renamed (29 Dec 2026).
 - `dev/shared_park_quick_smoke.py` — **a command reads things once**: counts the files a shared park opens per command, that backups are still looked at, that anyone who leaves is still told of, and that a player keeps one connection (29 Dec 2026).
+- `dev/update_smoke.py` — **a newer version is offered, and only the real one is ever run.** Told once at the end of something else; a yes fetches it; a file whose fingerprint isn't the released one never runs. `installer/try_it.py` does it for real with a second installer (30 Dec 2026).
 - `dev/report_smoke.py` — **"report" arrives.** From a solo game, a joined park and a kin typing into the park; everything is shown before it goes; one that can't get through is kept; the server opens an issue, against a pretend GitHub (30 Dec 2026).
 - `dev/tucked_away_smoke.py` — **an egg is an egg**: laid, tucked away in its nest, not a pet, hatched when there's room; and somebody in a cocoon comes out as themselves (29 Dec 2026).
 - `dev/others_moves_smoke.py` — **somebody else's move is told as theirs.** No typed command, and "you" becomes their name, in both windows (29 Dec 2026).

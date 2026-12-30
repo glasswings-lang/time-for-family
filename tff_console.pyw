@@ -28,6 +28,7 @@ import tff_engine
 import tff_play
 import tff_vocab
 import tff_sound
+import tff_update
 import tff_feed
 import tff_client
 
@@ -156,6 +157,10 @@ class ConsoleFrame(wx.Frame):
             other.Bind(wx.EVT_BUTTON, lambda _evt: change())
             sizer.Add(other, 0, wx.LEFT | wx.BOTTOM, 6)
 
+        newer = wx.Button(panel, label="&Update the game...")
+        newer.Bind(wx.EVT_BUTTON, lambda _evt: self.updates.take("update"))
+        sizer.Add(newer, 0, wx.LEFT | wx.BOTTOM, 6)
+
         panel.SetSizer(sizer)
         self.CreateStatusBar()
 
@@ -168,6 +173,10 @@ class ConsoleFrame(wx.Frame):
             tff_sound.ensure_sounds()
         except Exception:
             pass
+
+        self.updates = tff_update.Updater(
+            lambda said: self._call_after(self._tell, said), self._yes_to,
+            lambda: self._call_after(self.Close))
 
         # --- the worker: the only thread that ever touches self.backend ---
         self._feed_seen = 0
@@ -243,6 +252,26 @@ class ConsoleFrame(wx.Frame):
 
     # ----- results (UI thread) -------------------------------------------
 
+    def _tell(self, said):
+        """Something from the game itself, in answer to what they typed."""
+        self._append("> update", said)
+        tff_sound.nvda_speak(said)
+
+    def _yes_to(self, question):
+        """Asked by the updater, from its own thread, which waits here."""
+        answered, said = threading.Event(), []
+
+        def ask():
+            # With a Cancel, or Escape does nothing in this box.
+            said.append(wx.MessageBox(question, "Time for Family",
+                                      wx.YES_NO | wx.CANCEL, self) == wx.YES)
+            answered.set()
+        self._call_after(ask)
+        while not answered.wait(1):
+            if self._closing:
+                return False
+        return said[0]
+
     def _on_open_done(self, reply, seen, exc):
         if self._closing:
             return
@@ -257,6 +286,7 @@ class ConsoleFrame(wx.Frame):
         # Replace the placeholder rather than appending under it, so the
         # transcript reads the way it always has: one echo, one reply.
         self.transcript.ChangeValue("")
+        reply += self.updates.news()
         self._append("> look", reply)
         tff_sound.nvda_speak(reply)
 
@@ -264,7 +294,7 @@ class ConsoleFrame(wx.Frame):
         if self._closing:
             return
         self._cmd_pending = max(0, self._cmd_pending - 1)
-        self._append("> " + text, reply)
+        self._append("> " + text, reply + self.updates.news())
         self.SetStatusText(reply.split("\n", 1)[0][:120])
         # Play the sound for what this move actually did (welcome / care / pet /
         # breed_success / breed_fail / arrival / ...), the way the desktop GUI
@@ -381,6 +411,8 @@ class ConsoleFrame(wx.Frame):
             return
         self._history.append(text)
         self._hist_pos = None
+        if self.updates.take(text):         # about this window, not the park
+            return
         # The backend runs the command (local or remote) AND records the move
         # to the shared feed for us, so other players see it. Our own move is
         # shown by _on_command_done and filtered out of the feed poll by name,

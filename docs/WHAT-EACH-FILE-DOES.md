@@ -89,6 +89,8 @@ one included.
 | file | what it does |
 |---|---|
 | `tff_people.py` | Who can come into a shared park, with a password each, and what each of them may do. The owner runs it by typing. |
+| `tff_update.py` | finding out there is a newer version of the game, asking, and getting it |
+| `tff_lines_program.py` | the sentences about the game itself: reporting a problem, and updating |
 | `tff_report.py` | saying something is wrong: the questions, and on the server, opening the GitHub issue |
 | `tff_server.py` | One program owns the park, so two people can't overwrite each other. Also runs the heartbeat that keeps the world alive between commands. |
 | `tff_client.py` | Lets the console play a local park or a remote one without caring which. |

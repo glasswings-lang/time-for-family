@@ -1,7 +1,9 @@
 # What's changed
 
-## Not out yet
+## 1.0.2 (30 December 2026)
 
+- **The game can update itself.** It tells you when there's a newer one. Press the Update button or type `update`, say yes, and on Windows it gets it, closes, and opens again. On a Mac or Linux it opens the page to get it from. `update off` stops it looking by itself.
+- **Something wrong? Type `report`.** Say what happened, hear everything that would be sent, and say yes or no. It goes on this project's public issues page, without your name, and you don't need an account.
 - An egg is an egg. A stage of an animal's life can be tucked away, like an egg, a cocoon or a seed: laid, waiting in its nest, and nobody you can pet until it comes out.
 - Twins share an egg, and the park says when somebody has one: it had twins all along and never mentioned it. How many can come at once is up to the animal: say so when you make one, or edit it.
 

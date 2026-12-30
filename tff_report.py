@@ -20,11 +20,11 @@ import threading
 import time
 import urllib.request
 import uuid
-from pathlib import Path
 
 import tff_engine as E
 import tff_vocab
 from tff_announcements import format_announcement as _line
+from tff_update import version
 
 HOME = "https://voicesofdepth.com/park"
 GITHUB = "https://api.github.com"
@@ -75,12 +75,7 @@ def send(text):
 
 def _about():
     """The version of the game and the kind of computer. Nothing about whose."""
-    try:
-        version = (Path(__file__).parent / "VERSION").read_text(
-            encoding="utf-8").strip()
-    except OSError:
-        version = "unknown"
-    return "Time for Family %s on %s %s" % (version, platform.system(),
+    return "Time for Family %s on %s %s" % (version(), platform.system(),
                                             platform.release())
 
 

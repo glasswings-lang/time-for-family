@@ -15,6 +15,7 @@ Not one of the dev/ smokes: it needs a build, and those have to run without one.
 """
 
 import ctypes
+import hashlib
 import json
 import os
 import shutil
@@ -22,9 +23,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes as w
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,7 +103,7 @@ def windows(pid):
     def one(h, _):
         owner = w.DWORD()
         u.GetWindowThreadProcessId(h, ctypes.byref(owner))
-        if owner.value == pid and u.IsWindowVisible(h):
+        if (pid is None or owner.value == pid) and u.IsWindowVisible(h):
             got.append(h)
         return True
     u.EnumDesktopWindows(desk, EACH(one), 0)
@@ -290,13 +293,92 @@ def together(home, guest):
             visitor.kill()
 
 
+def updated(home, top):
+    """The game gets a newer version of itself, and comes back as that one."""
+    # The newer one: this same game, made quiet and calling itself 99.0.0.
+    # Only here, never released: the tag has to match VERSION.
+    from build_windows import OUT, inno
+    new = top / "next"
+    shutil.copytree(OUT, new)
+    (new / "game" / "VERSION").write_text("99.0.0\n", encoding="utf-8")
+    sound = new / "game" / "tff_sound.py"
+    sound.write_text(sound.read_text(encoding="utf-8") + QUIET, encoding="utf-8")
+    subprocess.run([str(inno()), "/Qp", "/DGuid=" + GUID, "/DTitle=" + TITLE,
+                    "/DFrom=" + str(new), "/O" + str(top), "/Fnext-setup",
+                    str(ROOT / "installer" / "time-for-family.iss")], check=True)
+    setup = (top / "next-setup.exe").read_bytes()
+
+    class GitHub(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            said = setup if self.path.endswith(".exe") else json.dumps({
+                "tag_name": "v99.0.0", "assets": [{
+                    "name": "Time-for-Family-Setup.exe",
+                    "digest": "sha256:" + hashlib.sha256(setup).hexdigest(),
+                    "browser_download_url": there + "/setup.exe"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(said)))
+            self.end_headers()
+            self.wfile.write(said)
+
+    hub = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+    threading.Thread(target=hub.serve_forever, daemon=True).start()
+    there = "http://127.0.0.1:%d/release" % hub.server_port
+    # The new one isn't edited after it's installed, so the pretend player's own
+    # folder is said this way.
+    os.environ.update(TFF_RELEASES=there, APPDATA=str(top / "roaming"))
+    sound = home / "game" / "tff_sound.py"
+    sound.write_text(sound.read_text(encoding="utf-8") + QUIET, encoding="utf-8")
+    me, pid = Player(home, "Just me", your_name="Quill"), 0
+    try:
+        me.type("dig 300", "found")
+        me.type("build indoor", "indoor")
+        me.type("adopt cat", "welcom")
+        assert "99.0.0" in me.said(), "it never said there was a newer one"
+        box = min(me.edits(), key=lambda h: len(text(h)))
+        send(box, 0x0C, 0, ctypes.c_wchar_p("update"))
+        u.PostMessageW(box, 0x100, 13, 1)
+        ask = until(lambda: [h for h in windows(me.p.pid) if cls(h) == "#32770"],
+                    30, "it to ask")[0]
+        # The question itself is drawn, not a control: dev/update_smoke.py has it.
+        yes = next(h for h in inside(ask) if text(h) == "&Yes")
+        u.PostMessageW(yes, 0xF5, 0, 0)
+        assert finished(me.p, 90) is not None, "it didn't close for the update"
+        win = until(lambda: [h for h in windows(None) if "Console" in text(h)],
+                    120, "the game to open again")[0]
+        owner = w.DWORD()
+        u.GetWindowThreadProcessId(win, ctypes.byref(owner))
+        pid = owner.value
+        now = (home / "game" / "VERSION").read_text().strip()
+        assert now == "99.0.0", "it opened again as the old one, %s" % now
+        me.win = win
+        me.type("look", "cat")
+        u.PostMessageW(win, 0x10, 0, 0)
+        until(lambda: not windows(pid), 20, "it to close")
+        return "it asked, got the new one, and opened again with the cat still there"
+    finally:
+        me.kill()
+        if pid:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                           capture_output=True)
+        hub.shutdown()
+
+
+GUID = "0F2A7C44-9B1D-4C55-8E0A-TRYINGITOUT1"
+TITLE = "Time for Family (trying it out)"
+
+
 def main():
+    # The other pretend players hear of no newer one, whatever's been released.
+    os.environ["TFF_RELEASES"] = "http://127.0.0.1:1"
     top = Path(tempfile.mkdtemp(prefix="tff-try-"))
     home = top / "installed"
     # The same installer, under another name: see time-for-family.iss.
     from build_windows import inno
-    subprocess.run([str(inno()), "/Qp", "/DGuid=0F2A7C44-9B1D-4C55-8E0A-TRYINGITOUT1",
-                    "/DTitle=Time for Family (trying it out)", "/O" + str(top),
+    subprocess.run([str(inno()), "/Qp", "/DGuid=" + GUID,
+                    "/DTitle=" + TITLE, "/O" + str(top),
                     "/Ftry-setup", str(ROOT / "installer" / "time-for-family.iss")],
                    check=True)
     global SETUP
@@ -357,6 +439,12 @@ def main():
         print("  %s  installing over it leaves the park alone"
               % ("PASS" if ok else "FAIL"))
         ok or failed.append("over")
+        shutil.rmtree(mine.parent)
+        try:
+            print("  PASS  updated: %s" % updated(home, top), flush=True)
+        except Exception as exc:
+            failed.append("updated")
+            print("  FAIL  updated: %s: %s" % (type(exc).__name__, exc))
     finally:
         start('"%s" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
               % (home / "unins000.exe"))

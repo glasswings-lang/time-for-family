@@ -79,7 +79,8 @@ check("public page anybody can read" in said and "Quill" not in said,
 said = solo.command("yes")
 check("kept it" in said and len(waiting()) == 1 and not issues,
       "no way through: it says so and keeps it", said)
-check("cat vanished" not in str(solo.read_new(0)),
+check("> dig 5" in str(solo.read_new(0))
+      and "cat vanished" not in str(solo.read_new(0)),
       "a report is never the park's news", solo.read_new(0))
 said = solo.command("report the den is odd")
 check("Send it?" in said, "all in one line works", said)

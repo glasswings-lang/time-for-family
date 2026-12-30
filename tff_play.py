@@ -319,7 +319,7 @@ def _help_text(topic="", save_path=None, who=""):
                   "about any of these, say help and its name:"),
         "\n".join(rows), _say("help_menu_end",
              "Say help and any word, like help adopt, to hear about just "
-             "that. Say help everything to hear it all, a bit at a time.")) if part.strip())
+             "that. Say help everything to hear it all, a bit at a time. Something wrong? Say report.")) if part.strip())
 
 
 # ----- resolvers (forgiving name matching) ------------------------------ #

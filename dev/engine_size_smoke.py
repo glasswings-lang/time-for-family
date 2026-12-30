@@ -37,7 +37,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAX_FILE_LINES = 1500
 
 TOO_BIG = {
-    "tff_announcements.py": 3670,
+    "tff_announcements.py": 3659,
     "tff_engine.py": 8504,
     "tff_play.py": 2991,
     "tff_play_authoring.py": 3294,

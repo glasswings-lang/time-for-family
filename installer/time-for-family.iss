@@ -8,6 +8,9 @@
 ; try_it.py installs under another name and id: under this one, taking its copy
 ; away again would take the Start menu entry of the one really installed.
 #define Version Trim(FileRead(FileOpen("..\VERSION")))
+#ifndef From
+#define From "..\dist\Time for Family"
+#endif
 #ifndef Guid
 #define Guid "7D1B6C1E-52C8-4E0B-9C0E-5B7E3A0F6D21"
 #define Title "Time for Family"
@@ -38,7 +41,7 @@ RestartApplications=no
 Name: "desktopicon"; Description: "Put Time for Family on the desktop"
 
 [Files]
-Source: "..\dist\Time for Family\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#From}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#Title}"; Filename: "{app}\Time for Family.exe"
@@ -46,3 +49,11 @@ Name: "{autodesktop}\{#Title}"; Filename: "{app}\Time for Family.exe"; Tasks: de
 
 [Run]
 Filename: "{app}\Time for Family.exe"; Description: "Play now"; Flags: nowait postinstall skipifsilent
+; The game updating itself (tff_update.py) asks to be opened again.
+Filename: "{app}\Time for Family.exe"; Flags: nowait skipifnotsilent; Check: Reopen
+
+[Code]
+function Reopen: Boolean;
+begin
+  Result := ExpandConstant('{param:REOPEN|no}') = 'yes';
+end;

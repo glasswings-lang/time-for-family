@@ -28,7 +28,7 @@ Type what you'd like to do, one thing at a time. For more about any of these, sa
   help making: make, edit, unfinished, carry on, discard.
   help words: teach, taught, forget, remember, words, reload.
   help people: who can come in, passwords, what each of them can do.
-  help park: settings, change, pause, resume, mute, backups, report, reset.
+  help park: settings, change, pause, resume, mute, backups, report, update, reset.
   help world: growing up, the village, the den, the wild.
 Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time. Something wrong? Say report.
 
@@ -43,7 +43,7 @@ Type what you'd like to do, one thing at a time. For more about any of these, sa
   help making: make, edit, unfinished, carry on, discard.
   help words: teach, taught, forget, remember, words, reload.
   help people: who can come in, passwords, what each of them can do.
-  help park: settings, change, pause, resume, mute, backups, report, reset.
+  help park: settings, change, pause, resume, mute, backups, report, update, reset.
   help world: growing up, the village, the den, the wild.
 Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time. Something wrong? Say report.
 

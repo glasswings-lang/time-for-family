@@ -60,6 +60,6 @@ If somebody's invited you, choose Join someone else's park, and type the address
 
 ## If you had an earlier copy
 
-Install this one over it. Your parks stay as they are, and opening the game now takes you straight back to the one you were in. The [change list](https://github.com/glasswings-lang/time-for-family/blob/master/CHANGELOG.md) has the rest.
+From 1.0.2 on, press the Update button or type `update`. With an older one, install this one over it. Your parks stay as they are, and opening the game now takes you straight back to the one you were in. The [change list](https://github.com/glasswings-lang/time-for-family/blob/master/CHANGELOG.md) has the rest.
 
-Something not working? [Open an issue](https://github.com/glasswings-lang/time-for-family/issues), and say which computer and screen reader you have.
+Something not working? Type `report` in the game, or [open an issue](https://github.com/glasswings-lang/time-for-family/issues), and say which computer and screen reader you have.

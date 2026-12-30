@@ -41,6 +41,8 @@ else:
 
 
 def _get_ready():
+    # So the game knows it can be updated, and how: see tff_update.py.
+    os.environ["TFF_INSTALLED"] = "mac" if MAC else "linux" if LINUX else "windows"
     if MAC or LINUX:
         os.makedirs(KEEP, exist_ok=True)
         os.environ.setdefault("TFF_USER_DATA", KEEP)

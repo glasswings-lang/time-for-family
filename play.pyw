@@ -360,6 +360,7 @@ def open_park():
         change=None if mode == MODE_HOST else change)
     if mode == MODE_HOST:
         frame._append("", where_to_join(s["port"]))
+    frame.updates.look()
     frame.Show()
     return frame
 
