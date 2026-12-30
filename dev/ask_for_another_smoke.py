@@ -64,6 +64,8 @@ REFUSED = {"nowhere at all": "anywhere called that", "a dragon": "don't know any
 def walk(questions, several, session, start):
     said = say(start)
     for key, _ in questions:
+        if key == "birth_most":         # not asked of one that never has twins
+            continue
         now = session(SAVE, "Quill")
         check(now and questions[now["step"]][0] == key, "it's at '%s'" % key, said)
         if key in several:
