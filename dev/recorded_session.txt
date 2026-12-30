@@ -28,9 +28,9 @@ Type what you'd like to do, one thing at a time. For more about any of these, sa
   help making: make, edit, unfinished, carry on, discard.
   help words: teach, taught, forget, remember, words, reload.
   help people: who can come in, passwords, what each of them can do.
-  help park: settings, change, pause, resume, mute, backups, reset.
+  help park: settings, change, pause, resume, mute, backups, report, reset.
   help world: growing up, the village, the den, the wild.
-Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time.
+Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time. Something wrong? Say report.
 
 > what can i do
 Type what you'd like to do, one thing at a time. For more about any of these, say help and its name:
@@ -43,9 +43,9 @@ Type what you'd like to do, one thing at a time. For more about any of these, sa
   help making: make, edit, unfinished, carry on, discard.
   help words: teach, taught, forget, remember, words, reload.
   help people: who can come in, passwords, what each of them can do.
-  help park: settings, change, pause, resume, mute, backups, reset.
+  help park: settings, change, pause, resume, mute, backups, report, reset.
   help world: growing up, the village, the den, the wild.
-Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time.
+Say help and any word, like help adopt, to hear about just that. Say help everything to hear it all, a bit at a time. Something wrong? Say report.
 
 > dig 200
 Dug 200 times and found: 9 acorns, 1 antique brass button, 1 beeswax candle stub, 3 bells on a string, 6 bottle caps, 1 bundle of letters, 3 ceramic bowls, 1 child's spinning top, 4 cozy baskets, 10 dewdrops, 2 empty seed packets, 6 fabric scraps, 9 feathers, 2 jar of buttons, 8 leaves, 5 moss, 8 mushroom caps, 1 old key, 5 padded cushions, 10 pebbles, 1 pebble with a hole through it, 13 pinecones, 7 ribbons, 1 rope tassel, 3 scratching posts, 1 sea glass marble, 10 small bells, 11 sticks, 5 stones, 3 sun-warmed mats, 1 tarnished silver locket, 1 tarnished teaspoon, 6 toy mice, 10 twigs, 7 twines, 1 weathered postcard, 1 wind-up key, and 1 woven friendship bracelet.

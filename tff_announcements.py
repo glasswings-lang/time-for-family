@@ -1952,7 +1952,7 @@ DEFAULT_ANNOUNCEMENTS = {
     "help_menu_row": "  help {page}: {about}",
     "help_menu_end":
         "Say help and any word, like help adopt, to hear about just that. Say "
-        "help everything to hear it all, a bit at a time.",
+        "help everything to hear it all, a bit at a time. Something wrong? Say report.",
     "help_more": "Say next for more.",
     "help_no_more": "That's all of the help.",
     "help_other_words": "You can also say: {words}.",
@@ -2092,7 +2092,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  Quill can replace the park: that's reset, and bring back. Only you can, until you say so.\n"
         "  turn the shared password off: the one everybody used before. Do this once they all have their own.\n"
         "Only the owner can say these. When you open the park to host it, that's you, and there's nothing to type. To take any of them back, say the same thing with can or can't.",
-    "help_about_park": "settings, change, pause, resume, mute, backups, reset.",
+    "help_about_park": "settings, change, pause, resume, mute, backups, report, reset.",
     "help_page_park":
         "Running the park\n"
         "  settings: how fast life goes, how often babies come, and more. Say settings all for every one.\n"

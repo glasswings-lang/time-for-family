@@ -59,8 +59,6 @@ def check(cond, label, got=""):
 
 
 E.ensure_user_data_dir()
-(E.USER_DATA_DIR / "github.txt").write_text(
-    "token = pretend\nrepo = someone/reports\n", encoding="utf-8")
 save = str(pathlib.Path(tempfile.mkdtemp()) / "park.json")
 solo = tff_client.LocalBackend(save, "Quill")
 
@@ -104,10 +102,15 @@ check("Send it?" in said and "> look" in said, "joined to a park: the same", sai
 said = joined.command("yes")
 check("Sent" in said and not waiting(), "it arrives, and the kept one too", said)
 
-# ---- a kin, who types straight into the park
+# ---- a kin, who types straight into the park. The real server can't reach the
+# internet, its own address included: its helper has to do the delivering.
+(E.USER_DATA_DIR / "github.txt").write_text(
+    "token = pretend\nrepo = someone/reports\n", encoding="utf-8")
+os.environ["TFF_REPORT_TO"] = "http://127.0.0.1:1"
 park.run_command("Tamsin", "report the pond says nothing")
 said = park.run_command("Tamsin", "yes")
 check("Sent" in said, "somebody typing into the park can too", said)
+tff_report.file_them()                                  # what the helper does
 
 until = time.time() + 20
 while len(issues) < 3 and time.time() < until:

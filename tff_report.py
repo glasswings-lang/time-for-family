@@ -58,6 +58,10 @@ def send(text):
     """Send this one, and any still waiting. True if this one got there."""
     home = os.environ.get("TFF_REPORT_TO", HOME) + "/report"
     _keep(_waiting(), text)
+    if (E.USER_DATA_DIR / "github.txt").exists():
+        # This IS the game's own server, with somebody typing straight into its
+        # park. It's shut off from the internet, so its helper picks this up.
+        return True
     left = 0
     for path in sorted(_waiting().glob("*.txt")):
         try:
@@ -147,6 +151,9 @@ def file_them():
         return
     said = dict(tff_vocab.word_pairs(str(keys)))
     with _one_at_a_time:
+        for path in _waiting().glob("*.txt"):       # typed into this very park
+            (E.USER_DATA_DIR / "reports").mkdir(exist_ok=True)
+            path.rename(E.USER_DATA_DIR / "reports" / path.name)
         for path in sorted((E.USER_DATA_DIR / "reports").glob("*.txt")):
             text = path.read_text(encoding="utf-8")
             wrong = text.split("What went wrong:\n", 1)[-1].split("\n")[0]
