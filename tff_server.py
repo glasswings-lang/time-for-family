@@ -45,6 +45,7 @@ import tff_announcements as A
 import tff_feed
 import tff_lock
 import tff_people
+import tff_report
 import tff_vocab
 import tff_engine as E
 
@@ -82,6 +83,7 @@ class Park:
         self.save_path = str(save_path)
         self.store_path = tff_aliases._store_path(save_path)
         self.lock = threading.Lock()
+        self.reports = tff_report.Talk()
         self.feed = []           # list of {"who": ..., "text": ...}
 
     def hint(self):
@@ -107,6 +109,14 @@ class Park:
     def run_command(self, who, text, say=None, owner=False, may=None):
         """`owner` and `may` say who tff_people let in: whether the park is
         theirs, and what they may do in it (None: anything)."""
+        told = self.reports.take(who, text)     # outside the lock: it may wait
+        if told is not None:
+            return told
+        reply = self._run(who, text, say, owner, may)
+        self.reports.heard(who, text, reply)
+        return reply
+
+    def _run(self, who, text, say, owner, may):
         with self.lock:
             told = tff_people.handle(self.save_path, who, owner, text)
             if told is not None:        # theirs alone: never in the feed
@@ -350,6 +360,9 @@ def make_handler(park, password, owner_key=""):
                 return self._send(400, {"error": "bad json"})
             if not isinstance(data, dict):
                 return self._send(400, {"error": "expected a json object"})
+            if urlparse(self.path).path == "/report":
+                return self._send(*tff_report.receive(data.get("report"),
+                                                      self._from()))
             who = (str(data.get("name") or "")).strip() or "someone"
             them = _who(str(data.get("password") or ""), who)
             if not them:
@@ -442,6 +455,7 @@ def build_server(save_path, password, host="127.0.0.1", port=8765,
     heartbeat_seconds <= 0."""
     E.ensure_user_data_dir(); E.load_types(); E.load_text_assets()
     park = Park(save_path)
+    tff_report.file_them()      # any that couldn't be opened last time
     httpd = _make_httpd(host, port, make_handler(park, password, owner_key))
     hb = None
     if heartbeat_seconds and heartbeat_seconds > 0:

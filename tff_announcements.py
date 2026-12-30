@@ -729,6 +729,18 @@ DEFAULT_ANNOUNCEMENTS = {
         "To lift that: 'change digs at once to 0'.",
     "edit_which_room":
         "Which one? Say 'edit' and its name. Your rooms are: {options}.",
+    "report_ask":
+        "What went wrong? Say it in your own words, or say cancel.",
+    "report_show":
+        "This is what would be sent:\n\n{report}\n\nSend it? Say yes or "
+        "no, or type anything else to add it.",
+    "report_sent":
+        "Sent. Thank you, that helps.",
+    "report_kept":
+        "I couldn't get it through just now. I've kept it, and it'll go with "
+        "your next report.",
+    "report_dropped":
+        "All right, nothing was sent.",
     "stage_ask_tucked":
         "In the {name} stage, are they out in the world, or tucked away, "
         "like an egg or a cocoon or a seed?",
@@ -2093,6 +2105,7 @@ DEFAULT_ANNOUNCEMENTS = {
         "  backups: copies of your park.\n"
         "  bring back: put a copy back. I'll ask which. The park you have now is kept first.\n"
         "  reset: start over from nothing. I'll check you mean it, and keep a copy.\n"
+        "  report: something wrong or odd? Say report and what happened. You hear all of it before anything is sent.\n"
         "  help: this.\n"
         "The park saves itself. If you share it, everyone plays in the same one, and you'll hear what the others do.",
     "help_about_world": "growing up, the village, the den, the wild.",
@@ -2975,6 +2988,11 @@ _ANNOUNCEMENT_DOCS = {
     "not_yours": "(no placeholders)",
     "dig_most_at_once": "{n} = how many it dug before stopping",
     "edit_which_room": "{options}",
+    "report_ask": "(no placeholders)",
+    "report_show": "{report}",
+    "report_sent": "(no placeholders)",
+    "report_kept": "(no placeholders)",
+    "report_dropped": "(no placeholders)",
     "stage_ask_tucked": "{name}",
     "stage_tucked": "(no placeholders)",
     "tucked_company": "{what}",

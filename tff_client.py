@@ -23,6 +23,7 @@ import tff_play
 import tff_feed
 import tff_aliases
 import tff_lock
+import tff_report
 
 def _is_look(text):
     """Delegates to the text layer — same answer for every co-op player.
@@ -40,8 +41,17 @@ class LocalBackend:
         self.save_path = str(save_path)
         self.name = name
         self._store = tff_aliases._store_path(save_path)
+        self._report = tff_report.Talk()
 
     def command(self, text, say=None):
+        told = self._report.take(self.name, text)
+        if told is not None:            # before the park, and never in its news
+            return told
+        reply = self._in_the_park(text, say)
+        self._report.heard(self.name, text, reply)
+        return reply
+
+    def _in_the_park(self, text, say):
         remembered = tff_aliases.handle_remember(
             self.save_path, self._store, self.name, text)
         if remembered is not None:
@@ -138,6 +148,7 @@ class ServerBackend:
         self.password = password or ""
         self.name = name
         self._line, self._used = None, 0.0
+        self._report = tff_report.Talk()
 
     def _ask(self, path, payload=None):
         """One question to the park, and its answer.
@@ -170,10 +181,15 @@ class ServerBackend:
         return json.loads(said)
 
     def command(self, text, say=None):
+        told = self._report.take(self.name, text)
+        if told is not None:            # from this computer, to where it's fixed
+            return told
         payload = {"name": self.name, "password": self.password, "text": text}
         if say:
             payload["say"] = say
-        return self._ask("/command", payload)["reply"]
+        reply = self._ask("/command", payload)["reply"]
+        self._report.heard(self.name, text, reply)
+        return reply
 
     def _feed(self, since):
         return self._ask("/feed?since=%d&password=%s" % (

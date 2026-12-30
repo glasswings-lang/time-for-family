@@ -1341,6 +1341,10 @@ STAGE_TUCKED_WORDS = ("tucked", "tucked away", "away", "inside", "hidden", "egg"
                       "asleep", "underground")
 STAGE_BACK_WORDS = frozenset(("back", "again", "round", "around"))
 
+# Sending a report, or not.
+REPORT_YES_WORDS = frozenset(("yes", "y", "send", "send it", "yes please"))
+REPORT_STOP_WORDS = frozenset(("no", "n", "cancel", "stop", "never mind"))
+
 # Changing one thing in a list while editing: how it may be said.
 ONE_EDIT_WORDS = {
     "add": ("add", "also", "put in", "a new one", "new one", "new"),

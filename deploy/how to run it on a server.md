@@ -106,3 +106,12 @@ Nobody who plays has to change anything.
   minutes. It lets them try again ten minutes later, or when you restart it.
 
 Who can come in is all done in the game: `help people`.
+
+## Reports from players
+
+What players send with "report" is kept in `user_data/reports`. To have each one opened as a GitHub issue, make `user_data/github.txt` with two lines:
+
+    repo = yourname/your-private-repo
+    token = a fine-grained token that may only write issues in that repo
+
+Then restart the service.
