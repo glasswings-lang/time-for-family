@@ -174,7 +174,12 @@ class Window:
                  change=None):
         self.__dict__.update(server=server, password=password, name=name,
                              got_in=got_in, change=change, closed=False)
+        self.looked = 0
+        self.updates = self
         opened.append(self)
+
+    def look(self):
+        self.looked += 1
 
     def Show(self):
         pass
@@ -195,6 +200,7 @@ check(play.straight_in(play.load_settings()) and play.SETTINGS.exists(),
       "once you've got in, the next time goes straight there")
 check((opened[-1].server, opened[-1].password, opened[-1].name)
       == ("moss.test/park", "latchkey", "Quill"), "as you, to that park")
+check(opened[-1].looked == 1, "and it looks for a newer version")
 check(not play.straight_in(dict(play.load_settings(), mode="host")),
       "but hosting is never opened by itself")
 
