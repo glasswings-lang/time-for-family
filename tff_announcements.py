@@ -815,7 +815,6 @@ DEFAULT_ANNOUNCEMENTS = {
     "rooms_overview_room_lonely": " - {lonely} feeling lonely",
     "rooms_overview_attention":
         "Could use a hand when you're passing: {where}.",
-    "rooms_overview_room_empty": "empty",
     "rooms_overview_village_one": "  - {place} - 1 resident",
     "rooms_overview_village_many":
         "  - {place} - {count} residents",
@@ -3021,7 +3020,6 @@ _ANNOUNCEMENT_DOCS = {
     "rooms_overview_attention":
         "{where} = the rooms whose meters are running low, busiest first "
         "(at most three, then 'and N more'). Somewhere to go, not a tally.",
-    "rooms_overview_room_empty": "(no placeholders)",
     "rooms_overview_village_one": "{place} = the village's name",
     "rooms_overview_village_many":
         "{place} = the village's name; {count} = villagers (>1; the _one "

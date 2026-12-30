@@ -553,12 +553,10 @@ def _describe_room(state, room, heading=True):
                 lines.append(f"  - {_describe_creature(c, room=room)}")
         else:
             lines.extend("  " + ln for ln in _room_at_a_glance(room))
-    else:
-        lines.append("  " + _say("room_empty", "(empty)"))
     lots = [r for r in tff_engine.tucked_away(state) if r.get("room_id") == room["id"]]
-    if lots:
-        lines.append("  " + _say("room_tucked", "Tucked away: {what}.",
-                                 what=_tucked_words(lots)))
+    lines += ["  " + _say("room_tucked", "Tucked away: {what}.",
+                          what=_tucked_words(lots))] if lots else (
+        [] if creatures else ["  " + _say("room_empty", "(empty)")])
     meters = room.get("meters", {})
     if meters:
         parts = [f"{_meter_label(rtype, k)} {_meter_word(v)}"
@@ -926,14 +924,14 @@ def _rooms_overview(save_path, state, who=""):
     # at the lowest one by PERCENTAGE -- a number the rest of the game
     # deliberately never shows, because a number invites completing it.
     attention_rooms = []   # [(room name, how many)]
-    empty_rows = []        # rendered rows for rooms nobody lives in
     empty_names = []       # ...and just their names, for the one-line summary
     rows = []
     for r in rooms:
         cs = r.get("creatures", [])
         cap = int(r.get("slot_count", len(cs)))
-        residents = _species_roll_call(cs) or _say(
-            "rooms_overview_room_empty", "empty")
+        eggs = [lot for lot in tff_engine.tucked_away(state)
+                if lot.get("room_id") == r["id"]]
+        residents = _species_roll_call(cs) or _tucked_words(eggs)
         line = _say(
             "rooms_overview_room",
             "  - {name} ({type}) - {filled}/{cap}: {residents}",
@@ -953,9 +951,10 @@ def _rooms_overview(save_path, state, who=""):
                          " - {lonely} feeling lonely", lonely=n_lonely)
         if n_attention:
             attention_rooms.append((r.get("name", "a room"), n_attention))
-        if not cs:
+        if cs or eggs:
+            rows.append(line)
+        else:
             empty_names.append(r.get("name", "a room"))
-        (rows if cs else empty_rows).append(line)
     # Empty rooms go last, as ONE line rather than one line each. A park
     # accumulates them -- built ahead, or emptied as animals grow up and move
     # on -- and at 19 of 27 they buried the eight rooms with animals in them

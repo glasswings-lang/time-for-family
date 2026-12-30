@@ -70,6 +70,14 @@ r = say("edit how well kept a room must be to breed")
 check("Which one?" not in r and "kept" in r, "a park setting with 'room' in it "
       "is still a setting", r)
 say("done")
+say("dig 400")
+say("build aviary")
+for line in ("edit bird", "edit birds", "edit the bird", "edit bird colours"):
+    r = say(line)
+    check("your room" not in r and "bird" in r.lower() and P._get_edit_session(
+        SAVE, "Quill").get("sid") == "bird", "%r is the animal, aviary or no aviary" % line, r)
+    say("done")
+check("Aviary 1" in say("edit aviary 1"), "a room by its name is still the room")
 for typed in ("stellar owl", "stellar-owl", "Stellar Owl"):
     check(P._resolve_species(typed) == "stellar_owl", "%r is the stellar-owl" % typed)
 for typed in ("", " ", "-", "_"):

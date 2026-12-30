@@ -1981,6 +1981,13 @@ def _start_edit_session(save_path, rest, who=""):
     # ended up called "Indoor 1". So: if the phrase names a real room, say so,
     # and offer both roads instead of picking one silently.
     state_for_rooms = _load(save_path)
+    # An animal, by its own name, before any room it only reminds you of: 'bird'
+    # is a word for an aviary too, and 'edit bird' talked about Aviary 7.
+    sid, _sr = _resolve_species_in_phrase(text)
+    if sid and not any(
+            _name_in_phrase(r.get("name", ""), _name_key(text)) for r in [
+                *state_for_rooms.get("rooms", []), *ROOM_TYPES.values()]):
+        return _begin_critter_edit(save_path, text, who)
     room_hit = _resolve_room(state_for_rooms, text)
     if room_hit is not None:
         return _say(
@@ -1996,7 +2003,6 @@ def _start_edit_session(save_path, rest, who=""):
                     "name", room_hit.get("type", "room")))
     if low.startswith("type "):
         return _begin_room_edit(save_path, text[5:].strip(), who)
-    sid, _sr = _resolve_species_in_phrase(text)
     rid, _rr = _resolve_room_type_in_phrase(text)
     if sid and rid:
         # The same name is BOTH a critter and a room -- ask, exactly like bare
