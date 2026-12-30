@@ -3,7 +3,8 @@
 A player types "report". They're asked what went wrong, shown everything that
 would be sent, and nothing leaves their computer until they say yes. It goes to
 the game's own server, which keeps it and opens a GitHub issue. No key is in
-the game, and the player needs no account.
+the game, and the player needs no account. Anybody can read the issues, so the
+player is told that first, and their name is left out.
 
 Two halves, both here:
     Talk                 the questions, on the player's side.
@@ -113,7 +114,7 @@ class Talk:
         return _line("report_show", report=self._written(name, state))
 
     def _written(self, name, wrong):
-        return "\n".join([_about(), "From: %s" % name, "", "What went wrong:"]
+        return "\n".join([_about(), "", "What went wrong:"]
                          + wrong + ["", "What happened just before:"]
                          + self.lately.get(name, []))[:MOST_LETTERS]
 

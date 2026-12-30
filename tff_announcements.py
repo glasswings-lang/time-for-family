@@ -732,8 +732,8 @@ DEFAULT_ANNOUNCEMENTS = {
     "report_ask":
         "What went wrong? Say it in your own words, or say cancel.",
     "report_show":
-        "This is what would be sent:\n\n{report}\n\nSend it? Say yes or "
-        "no, or type anything else to add it.",
+        "This would go on a public page anybody can read:\n\n{report}\n\nSend "
+        "it? Say yes or no, or type anything else to add it.",
     "report_sent":
         "Sent. Thank you, that helps.",
     "report_kept":

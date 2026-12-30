@@ -76,6 +76,8 @@ check("What went wrong" in said, "it asks", said)
 said = solo.command("@everyone my cat vanished")
 check("Send it?" in said and "> dig 5" in said and "Time for Family" in said,
       "and shows everything before anything goes", said)
+check("public page anybody can read" in said and "Quill" not in said,
+      "it says who can read it, and leaves the name out", said)
 said = solo.command("yes")
 check("kept it" in said and len(waiting()) == 1 and not issues,
       "no way through: it says so and keeps it", said)

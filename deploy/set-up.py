@@ -198,7 +198,7 @@ def delivery(owner):
     keys = KEEP / "github.txt"
     if keys.exists():
         return
-    repo = input("Players' reports can become GitHub issues. Type the private "
+    repo = input("Players' reports can become GitHub issues. Type the "
                  "repository for them, as name/repository, or press Enter to "
                  "skip: ").strip()
     if not repo:
