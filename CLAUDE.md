@@ -259,13 +259,10 @@ steps out of the door everything else watches through.
 9. **Never hard-code a player-visible word or sentence.** Register a key and say
    it through `_say`.
 
-10. **The machinery may only shrink.** `dev/engine_size_smoke.py` holds the
-    shipped modules at **14807 statements** and it is a hard gate, not advice.
-    Every step of moving rules into files must be paid for by deleting what it
-    replaces, in the same change. **Do not raise the number to make a change
-    fit** -- if it cannot be paid for, that is a conversation with the keeper.
-    Comments and docstrings are free; it counts statements, not lines.
-
+10. **No file too big to read whole.** `dev/engine_size_smoke.py`: 1500 lines a
+    file, and the older long ones may only get shorter. Something new gets its own
+    file with small hook-ins, never tacked onto something unrelated. The keeper,
+    30 Dec 2026: it is so a session never wades through unrelated code.
 11. **Check the server-restart time before diagnosing a bug from a transcript.**
     Multiple "my fix didn't work" scares have been stale in-memory code.
 
@@ -284,4 +281,4 @@ steps out of the door everything else watches through.
 - Don't ship a smoke without verifying it fails on the old code first.
 - Don't run `dev/split_*.py` — those are destructive refactor scripts.
 - Don't diagnose a bug from a transcript without checking the server-restart time first.
-- Don't raise `MAX_MACHINERY` to make a change fit. Pay for it or ask.
+- Don't raise a number in `TOO_BIG` to make a change fit. Move a subject out.
