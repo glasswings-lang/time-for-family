@@ -69,6 +69,7 @@ from tff_play_looking import *       # noqa: F401,F403
 __all__ = [
     "_away_report", "_park_news", "_departure_note", "FOR_THE_FEED",
     "_snapshot_details", "_format_arrivals", "_save_trouble", "_babies_born",
+    "_laid_lines",
     "_need_feed_lines", "_life_feed_lines", "_stage_lines",
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
@@ -625,6 +626,15 @@ def _babies_born(pop):
                  for b in rec.get("babies") or [] if b.get("name")}.values())
 
 
+def _laid_lines(state, pop):
+    """Who's been laid, or planted, since it was last said, and hasn't come out
+    since: news of its own, because nobody has arrived yet."""
+    still = [id(lot) for lot in tff_engine.tucked_away(state)]
+    lots = [lot for lot in pop("_offline_laid") or [] if id(lot) in still]
+    return [_say("tucked_news", "Something new. {what}",
+                 what=_tucked_said(state, lots))] if lots else []
+
+
 def _save_trouble(pop):
     """The park couldn't be read when it was opened: what was opened instead,
     said once, wherever this park says things."""
@@ -657,7 +667,7 @@ def _park_news(state, pop, who=""):
     only when it genuinely recovers -- so an ordinary turn adds nothing at all
     and this stays out of the way of the reply you asked for.
     """
-    lines = _save_trouble(pop)
+    lines = _save_trouble(pop) + _laid_lines(state, pop)
     born = _babies_born(pop)
     if born:
         there = _snapshot_details(state)
@@ -668,40 +678,26 @@ def _park_news(state, pop, who=""):
             names=", ".join(name for name, _, _ in born)))
     lines.extend(_autobreed_feed_lines(
         state, pop("_offline_conceptions"), time.time()))
-    try:
-        lines.extend(_life_feed_lines(pop("_offline_pairs") or [],
-                                      pop("_offline_stages") or [],
-                                      pop("_offline_friends") or [],
-                                      pop("_offline_settled")) or [])
-    except Exception:                       # pragma: no cover
-        pass
-    # The den first among the rest: a young one who is ready to be welcomed
-    # leaves for the wild if nobody does, so of everything here this is the one
-    # line that is worth a turn's attention.
-    try:
-        den = pop("_offline_den_home")
-        if den:                 # who set off is said by _departure_note
-            lines.extend(_den_feed_lines(
-                state, dict(den, young_to_wild=[])) or [])
-    except Exception:                       # pragma: no cover
-        pass
-    try:
-        lines.extend(_meter_feed_lines(state) or [])
-    except Exception:                       # pragma: no cover
-        pass
-    try:
-        lines.extend(_need_feed_lines(state) or [])
-    except Exception:                       # pragma: no cover
-        pass
-    # The keeper's own moments, from moments.txt. Last of the feed lines on
-    # purpose: everything above is the park telling you something you may need
-    # to act on, and a moment is the park being alive at you. Wrapped like its
-    # neighbours so a moments file that somehow breaks costs you a line of
-    # flavour and never a turn.
-    try:
-        lines.extend(tff_engine.moments_pass(state, who) or [])
-    except Exception:                       # pragma: no cover
-        pass
+    # Each on its own: one that somehow breaks costs you its line, and never a
+    # turn. The den first after the park's own life: a young one who is ready to
+    # be welcomed leaves for the wild if nobody does, so of everything here it's
+    # the one line that is worth a turn's attention. (Who set off is said by
+    # _departure_note.) The keeper's own moments, from moments.txt, last:
+    # everything above is the park telling you something you may need to act on,
+    # and a moment is the park being alive at you.
+    for told in (
+            lambda: _life_feed_lines(pop("_offline_pairs") or [],
+                                     pop("_offline_stages") or [],
+                                     pop("_offline_friends") or [],
+                                     pop("_offline_settled")),
+            lambda: _den_feed_lines(state, dict(
+                pop("_offline_den_home") or {}, young_to_wild=[])),
+            lambda: _meter_feed_lines(state), lambda: _need_feed_lines(state),
+            lambda: tff_engine.moments_pass(state, who)):
+        try:
+            lines.extend(told() or [])
+        except Exception:                   # pragma: no cover
+            pass
     # Elder production: computed, and its own docstring says it exists "so
     # the caller can build a single aggregated announcement" -- but no
     # caller ever did, live or hosted (tff_server.py's heartbeat computes
@@ -767,7 +763,7 @@ def _away_report(state, who=""):
         # words, and only one of the two was allowed to speak them.
         return _park_news(state, pop, who)
 
-    lines.extend(_save_trouble(pop))
+    lines.extend(_save_trouble(pop) + _laid_lines(state, pop))
     # New pairs -- (cat_a, cat_b, room_name)
     pairs = pop("_offline_pairs") or []
     if pairs:

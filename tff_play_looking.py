@@ -537,7 +537,7 @@ def _bonds_view(save_path, rest, who=""):
     return _bonds_park(state)
 
 
-def _describe_room(room, heading=True):
+def _describe_room(state, room, heading=True):
     rtype = room.get("type", "indoor")
     creatures = room.get("creatures", [])
     cap = room.get("slot_count", len(creatures))
@@ -556,6 +556,10 @@ def _describe_room(room, heading=True):
             lines.extend("  " + ln for ln in _room_at_a_glance(room))
     else:
         lines.append("  " + _say("room_empty", "(empty)"))
+    lots = [r for r in tff_engine.tucked_away(state) if r.get("room_id") == room["id"]]
+    if lots:
+        lines.append("  " + _say("room_tucked", "Tucked away: {what}.",
+                                 what=_tucked_words(lots)))
     meters = room.get("meters", {})
     if meters:
         parts = [f"{_meter_label(rtype, k)} {_meter_word(v)}"
@@ -770,7 +774,7 @@ def _expecting_view(state, where=""):
     """The pairs the game keeps saying are 'expecting' -- who and where, in one
     room if `where` names it ('expecting here')."""
     only = _resolve_room(state, where) if where else None
-    exp = [r for r in state.get("expecting", [])
+    exp = [r for r in tff_engine.unborn(state)
            if only is None or r.get("room_id") == only["id"]]
     if not exp:
         return _say("no_pairs_expecting",
@@ -998,7 +1002,11 @@ def _rooms_overview(save_path, state, who=""):
             "rooms_overview_attention",
             "Could use a hand when you're passing: {where}.",
             where=_where + (f", and {_more} more" if _more else "")))
-    expecting = state.get("expecting", [])
+    lots = tff_engine.tucked_away(state)
+    if lots:
+        foot.append(_say("room_tucked", "Tucked away: {what}.",
+                         what=_tucked_words(lots)))
+    expecting = tff_engine.unborn(state)
     if expecting:
         _ne = len(expecting)
         # This line is on every single `look`, and "soon" was doing no work on
@@ -1097,7 +1105,7 @@ def list_group(save_path, phrase, who=""):
     if room is not None and _focus_is_the_room(p, room):
         cs = room.get("creatures", [])
         if not cs:
-            return _describe_room(room)         # the '(empty)' + care line is fine
+            return _describe_room(state, room)         # the '(empty)' + care line is fine
         # 'list <room>' is the PAGED full residents view (the narrative
         # 'look at <room>' caps and points here), so every creature stays
         # reachable via 'next'/'all' without ever flooding the synth.
@@ -1115,7 +1123,7 @@ def list_group(save_path, phrase, who=""):
         # used to reach a room still reaches it.
         cs = room.get("creatures", [])
         if not cs:
-            return _describe_room(room)
+            return _describe_room(state, room)
         cap = int(room.get("slot_count", len(cs)))
         return _paginate(save_path, who,
                          f"{room['name']} - {len(cs)} of {cap}",
@@ -1186,7 +1194,7 @@ def _look(save_path, focus="", who=""):
     elif focus and _flow in _looking_words("here"):
         _kind, _place = _here_kind(state, who)
         if _kind == "room":
-            return _describe_room(_place)
+            return _describe_room(state, _place)
         if _kind in ("village", "den"):
             focus = _kind                            # show that place's view
         else:
@@ -1194,7 +1202,7 @@ def _look(save_path, focus="", who=""):
     elif not focus:
         _kind, _place = _here_kind(state, who)
         if _kind == "room":
-            return _describe_room(_place)            # bare look -> your room
+            return _describe_room(state, _place)            # bare look -> your room
         if _kind in ("village", "den"):
             focus = _kind                            # bare look -> your place
         # else fall through: you're in the park, show the whole-park overview
@@ -1314,7 +1322,7 @@ def _look(save_path, focus="", who=""):
         # names ("try group parsing first, it knows the shape"); the room
         # lookup simply sat above it and got there first.
         if room is not None and _focus_is_the_room(focus, room):
-            return _describe_room(room)
+            return _describe_room(state, room)
         # A GROUP phrase FIRST ('look baby hedgehogs', 'look at the elder
         # cats', 'look pairs in bin') -- BEFORE the single-creature lookup.
         # The creature-name substring fallback matches any name buried in the
@@ -1339,7 +1347,7 @@ def _look(save_path, focus="", who=""):
         # before this narrowing. Failing over rather than refusing keeps every
         # phrasing that used to reach a room still reaching it.
         if room is not None:
-            return _describe_room(room)
+            return _describe_room(state, room)
         cat, where = _resolve_creature(state, focus)
         if cat is not None:
             place = (_village_name(state) if where == "village"
@@ -1398,6 +1406,9 @@ def _look(save_path, focus="", who=""):
                      "{options}? Say yes, or name the one you mean.",
                      token=focus, options=_join_readable(near)),
                 miss=focus, options=near)
+        lots = _tucked_called(state, focus)
+        if lots:                            # somebody in a cocoon, by name
+            return _tucked_said(state, lots)
         # A meter-word typo ('look meaters') -> point at the meters view so the
         # corrected 'look meters' just works, rather than a dead end.
         _did_you_mean_meter(state, focus)   # raises _DidYouMean when close

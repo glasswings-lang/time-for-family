@@ -266,6 +266,8 @@ INTERNAL = {
     "tff_vocab.py:NEED_PART_WORDS": "said in full in the question it asks",
     "tff_vocab.py:STAGE_PART_WORDS": "said in full in the question it asks",
     "tff_vocab.py:STAGE_ANSWER_WORDS": "said in full in the question it asks",
+    "tff_vocab.py:STAGE_OUT_WORDS": "said in full in the question it asks",
+    "tff_vocab.py:STAGE_TUCKED_WORDS": "said in full in the question it asks",
     "tff_vocab.py:STAGE_BACK_WORDS": "said in full in the question it asks",
     "tff_play_authoring.py:_LASTS_FIELDS": "spec field names, not words",
     "tff_stages.py:OLD_WAY": "spec field names, not words",

@@ -847,6 +847,11 @@ What each field does:
   - `babies`: whether they can have babies in it.
   - `mother`: whether they still need their mother: `true`, or for the first
     so many seconds of it. A baby who does goes where she goes.
+  - `tucked`: `true` if they aren't out in the world for this one: an egg, a
+    cocoon, a seed. The room says they're there and how long they've got. They
+    can't be petted, moved or given things, though they can have company. They
+    come out when their time's up and there's somewhere for them to live. An egg
+    hasn't got a name yet; somebody in a cocoon keeps theirs.
   - `then`, on the last one only: `"stay"`, `"wild"` (they may leave once its
     `seconds` are up; see "The wild"), or the `key` of an earlier stage to go
     round again. With that, `same` is `false` when it's somebody new.

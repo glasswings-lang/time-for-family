@@ -1,5 +1,9 @@
 # What's changed
 
+## Not out yet
+
+- An egg is an egg. A stage of an animal's life can be tucked away, like an egg, a cocoon or a seed: laid, waiting in its nest, and nobody you can pet until it comes out.
+
 ## 1.0.1 (29 December 2026)
 
 - **On Ubuntu 22.04, Debian 12 and other systems with an older Orca, the park's replies are read out.** Only the boxes and buttons were, before.

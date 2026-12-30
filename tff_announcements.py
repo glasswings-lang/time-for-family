@@ -643,9 +643,9 @@ DEFAULT_ANNOUNCEMENTS = {
         "{next} comes after {name}. You can add another one after {name}, "
         "or take {next} away.",
     "stage_which_part":
-        "For {name}, would you like to change what it's called, how long it"
-        " lasts, whether they have babies then, whether they need their "
-        "mother, or what comes next? Or take it away?",
+        "For {name}, would you like to change what it's called, how long it "
+        "lasts, whether they're tucked away, whether they have babies then, "
+        "whether they need their mother, or what comes next? Or take it away?",
     "word_to":
         " to ",
     "stage_moved":
@@ -729,6 +729,31 @@ DEFAULT_ANNOUNCEMENTS = {
         "To lift that: 'change digs at once to 0'.",
     "edit_which_room":
         "Which one? Say 'edit' and its name. Your rooms are: {options}.",
+    "stage_ask_tucked":
+        "In the {name} stage, are they out in the world, or tucked away, "
+        "like an egg or a cocoon or a seed?",
+    "stage_tucked":
+        " (tucked away)",
+    "tucked_company":
+        "You stay close by for a while. {what}",
+    "room_tucked":
+        "Tucked away: {what}.",
+    "tucked_news":
+        "Something new. {what}",
+    "tucked_named":
+        "{names} in {stage}",
+    "tucked_some":
+        "{n} {kind} {stage}",
+    "tucked_where":
+        "Tucked away in {place}: {what}.",
+    "tucked_when":
+        " (about {time} to go)",
+    "tucked_waiting":
+        " (waiting for somewhere to live)",
+    "tucked_safe":
+        "a safe place",
+    "tucked_soon":
+        "a minute",
     "save_opened_a_copy":
         "I couldn't read your park when I opened it, so I've opened the newest "
         "good copy, from {when}. Anything after that is missing. I kept the "
@@ -2932,6 +2957,18 @@ _ANNOUNCEMENT_DOCS = {
     "not_yours": "(no placeholders)",
     "dig_most_at_once": "{n} = how many it dug before stopping",
     "edit_which_room": "{options}",
+    "stage_ask_tucked": "{name}",
+    "stage_tucked": "(no placeholders)",
+    "tucked_company": "{what}",
+    "room_tucked": "{what}",
+    "tucked_news": "{what}",
+    "tucked_named": "{names}; {stage}",
+    "tucked_some": "{n}; {kind}; {stage}",
+    "tucked_where": "{place}; {what}",
+    "tucked_when": "{time}",
+    "tucked_waiting": "(no placeholders)",
+    "tucked_safe": "(no placeholders)",
+    "tucked_soon": "(no placeholders)",
     "save_opened_a_copy":
         "{when} = when the copy it opened was made; {kept} = the name of the "
         "kept file",

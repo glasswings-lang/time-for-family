@@ -192,11 +192,11 @@ def go(*lines, who="M"):
 
 print("[made by answering small questions]")
 go("invent a flutterby", *["you pick"] * 7)
-said = go("caterpillar", "2 hours", "no", "yes", "chrysalis", "a banana")
+said = go("caterpillar", "2 hours", "out", "no", "yes", "chrysalis", "a banana")
 check("How long" in said, "an answer it can't read is asked again", said)
-said = go("1 hour", "no", "back")
+said = go("1 hour", "out", "no", "back")
 check("babies" in said, "'back' goes back one question, not to the start", said)
-said = go("no", "no", "flutterby", "3 hours", "yes", "back to caterpillar",
+said = go("no", "no", "flutterby", "3 hours", "out", "yes", "back to caterpillar",
           "somebody new")
 check("caterpillar for 2 hours, then chrysalis for 1 hour, then flutterby for 3 "
       "hours (when they can have babies), then somebody new, starting as "
@@ -241,7 +241,7 @@ check("Ivy" in said and "Moss" not in said, "only the caterpillars are munched f
       said)
 
 print("[changed by answering small questions]")
-go("edit cat stages", "add", "big kitten", "after baby", "5 hours")
+go("edit cat stages", "add", "big kitten", "after baby", "5 hours", "out")
 said = go("no")
 check("mother" in said, "'no' answers the question, and doesn't end the edit", said)
 said = go("no")
@@ -295,15 +295,16 @@ for was in ("adult", "elder"):
 E.SPECIES_DATA["dog"]["spec"]["stages_gone"] = {"x": "y", "y": "x"}
 check(E.stage_of(dict(c, stage="x"))["name"], "even going round in circles stops")
 
-edit("add ancient", "after elder", "2 hours", "no", "ghost", "1 hour", "no",
+edit("add ancient", "after elder", "2 hours", "out", "no", "ghost", "1 hour",
+     "out", "no",
      "they leave for the wild", "4 hours")
 now = lives("rabbit")
 check(list(now) == ["baby", "adult", "elder", "ancient", "ghost"]
       and now["elder"]["seconds"] == 4 * HOUR, "two new ones after the last: the "
       "old last is still asked how long", now)
-edit("add teen after baby", "3 hours", "no", "no")
-edit("add old teen", "after teen", "1 hour", "no", "no")
-said = edit("add big one", "after old teen", "1 hour", "no", "no")
+edit("add teen after baby", "3 hours", "out", "no", "no")
+edit("add old teen", "after teen", "1 hour", "out", "no", "no")
+said = edit("add big one", "after old teen", "1 hour", "out", "no", "no")
 check(list(lives("rabbit"))[:5] == ["baby", "teen", "old teen", "big one", "adult"],
       "'add teen after baby', and 'old teen' isn't 'teen'", list(lives("rabbit")))
 said = go("edit rabbit stages", "ghost", "what comes next", "go round again")
@@ -314,7 +315,7 @@ said = edit("remove ghost")
 last = lives("rabbit")["ancient"]
 check(last["then"] == "baby" and last["same"] is False, "taking the last one away "
       "keeps what came after it: somebody new", last)
-edit("add ghost", "after ancient", "1 hour", "no", "back to baby", "the same one")
+edit("add ghost", "after ancient", "1 hour", "out", "no", "back to baby", "the same one")
 last = lives("rabbit")["ghost"]
 check(last["then"] == "baby" and last["same"] is True, "...and a new last one's "
       "own answer wins", last)
@@ -384,7 +385,7 @@ check(all("kind" not in s and "seconds" in s for s in kept["stages"]),
 update_species("chicken", {"needs": [{"key": "warm", "label": "Warmth",
                "verb_present": "Warm", "decay_seconds": 60, "stage": "baby"}]})
 go("make a new kind of chicken", "pullet", *["you pick"] * 7, "chick", "1 hour",
-   "no", "no", "hen", "for the rest of their life", "yes",
+   "out", "no", "no", "hen", "for the rest of their life", "out", "yes",
    *["you pick"] * 15, "no")
 made = {n["key"]: n for n in E.declared_needs("pullet")}
 check("warmth" in made and not made["warmth"].get("stage"), "a need from another "

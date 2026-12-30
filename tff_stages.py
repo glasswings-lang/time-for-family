@@ -13,6 +13,8 @@ One stage is a dict:
     babies   whether they can have babies in it.
     mother   whether they still need their mother: True for all of it, or the
              first so many (real) seconds of it.
+    tucked   they're not out in the world for this one: an egg, a cocoon, a
+             seed. tff_engine keeps them apart until it's over.
     then     only on the last: "stay", "wild", or the key of the stage it goes
              back to.
     same     only when it goes back: False when it's somebody new.
@@ -95,6 +97,13 @@ def ahead(stages, i):
         out.append(stages[j])
         i, j = j, next_index(stages, j)
     return out
+
+
+def comes_out(stages, i):
+    """The first stage from `i` on that they're out in the world for. None if
+    there isn't one, and then nothing is ever tucked away: it'd be for good."""
+    return next((s for s in [stages[i]] + ahead(stages, i)
+                 if not s.get("tucked")), None)
 
 
 def to_keep(stages):

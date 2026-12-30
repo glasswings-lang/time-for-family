@@ -1317,6 +1317,7 @@ NEED_PART_WORDS = {
 STAGE_PART_WORDS = {
     "name": ("called", "name", "call", "rename"),
     "babies": ("babies", "baby", "breed", "breeding"),
+    "tucked": ("tucked", "tuck", "world", "hidden"),
     "mother": ("mother", "mum", "mom"),
     "time": ("long", "time", "last", "lasts"),
     "next": ("next", "after", "comes", "then"),
@@ -1330,6 +1331,12 @@ STAGE_ANSWER_WORDS = {
     "same": ("same", "it is", "them"),
     "start": ("first", "start", "beginning", "before"),
 }
+# "Out in the world, or tucked away?" -- and what people would say an egg is.
+STAGE_OUT_WORDS = frozenset(("out", "in the world", "out in the world", "awake",
+                             "out and about", "they're out", "they are out"))
+STAGE_TUCKED_WORDS = ("tucked", "tucked away", "away", "inside", "hidden", "egg",
+                      "cocoon", "seed", "shell", "nest", "pouch", "in it",
+                      "asleep", "underground")
 STAGE_BACK_WORDS = frozenset(("back", "again", "round", "around"))
 
 # Changing one thing in a list while editing: how it may be said.

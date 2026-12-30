@@ -403,12 +403,17 @@ _SPECIES_FINE_DETAIL_FIELDS = {
     "care_action": "care_action_label", "growth_pace": "growth_pace",
     "litter": "litter_size", "babies_word": "babies_word",
 }
+def _walk_field(session):
+    """The same, inside the questions about a need or a stage. 'Out' leaves a
+    room, and it's what you'd say an animal is when it isn't tucked away."""
+    todo = (session.get("walk") or {}).get("todo")
+    return "tucked" if todo and todo[0][1] == "tucked" else "need_word"
 def _species_step_field(session):
     """Which question the walkthrough is on, as its field key -- so the
     breakout check knows whether a bare verb is an answer here."""
     try:
         if session.get("walk"):
-            return "need_word"
+            return _walk_field(session)
         return _SPECIES_QUESTIONS[int((session or {}).get("step", 0))][0]
     except Exception:
         return None
@@ -1463,7 +1468,9 @@ def _life_words(spec):
             "stage_for", "{name} for {time}", name=s["name"],
             time=tff_engine.format_duration_human(int(s["seconds"])))
         parts.append(part + (_say("stage_babies", " (when they can have babies)")
-                             if s.get("babies") else ""))
+                             if s.get("babies") else _say(
+                                 "stage_tucked", " (tucked away)")
+                             if s.get("tucked") else ""))
     last, back = stages[-1], tff_stages.next_index(stages, len(stages) - 1)
     parts.append(
         _say("stage_end_wild", "they may leave for the wild")
@@ -1497,6 +1504,9 @@ def _ask_stage(walk):
         "time": lambda: _say(
             "stage_ask_time", "How long does the {name} stage last? Like 2 "
             "hours, or 3 days. Or say it's for the rest of their life.", name=name),
+        "tucked": lambda: _say(
+            "stage_ask_tucked", "In the {name} stage, are they out in the world, "
+            "or tucked away, like an egg or a cocoon or a seed?", name=name),
         "babies": lambda: _say(
             "stage_ask_babies", "Can they have babies in the {name} stage? Yes "
             "or no.", name=name),
@@ -1530,8 +1540,9 @@ def _put_stage(walk, name, at):
     waiting = [t for t in walk["todo"][1:] if t[0]]
     before = stages[at - 1] if at else None
     stages.insert(at, {"key": key, "name": name, "seconds": 0, "babies": False})
-    walk["todo"] = [[key, "time"], [key, "babies"]] + (
-        [[key, "mother"]] if not before or before.get("mother") else []) + (
+    walk["todo"] = [[key, "time"], [key, "tucked"], [key, "babies"]] + (
+        [[key, "mother"]] if not before or before.get("mother")
+        or all(s.get("tucked") for s in stages[:at]) else []) + (
         [[key, "next"]] if at == len(stages) - 1 else [])
     # The one that used to be last may never have had a length: it needs one,
     # now there's something to go on to.
@@ -1568,7 +1579,7 @@ def _answer_stage(walk, raw):
     walk["was"] = json.loads(json.dumps(walk))
     (key, part), stages = walk["todo"][0], walk["list"]
     if _is_skip(raw):               # 'you pick', at any of them
-        raw = {"time": "1 day", "babies": "no", "mother": "no", "next": "stay",
+        raw = {"time": "1 day", "babies": "no", "tucked": "no", "mother": "no", "next": "stay",
                "same": "same", "where": "first"}.get(part, raw)
     low = raw.lower().strip(" .,!?")
     at = tff_stages.index_of(stages, key)
@@ -1613,6 +1624,16 @@ def _answer_stage(walk, raw):
             here["seconds"] = seconds
             if is_last and here.get("then") == "stay":
                 walk["todo"].append([key, "next"])
+    elif part == "tucked":
+        away = low not in tff_vocab.STAGE_OUT_WORDS and (
+            yes or re.search(r"\b(%s)\b" % "|".join(tff_vocab.STAGE_TUCKED_WORDS), low))
+        if not (away or no or low in tff_vocab.STAGE_OUT_WORDS):
+            return _ask_stage(walk)
+        here.pop("tucked", None)
+        if away:                    # and then the next two don't arise
+            here.update(tucked=True, babies=False, mother=False)
+            walk["todo"] = [t for t in walk["todo"] if t[0] != key or t[1] not in (
+                "babies", "mother")]
     elif part == "babies":
         if not (yes or no):
             return _ask_stage(walk)
@@ -1717,9 +1738,10 @@ def _edit_stages(session, raw):
             if part is None:
                 return None, _say(
                     "stage_which_part", "For {name}, would you like to change what "
-                    "it's called, how long it lasts, whether they have babies "
-                    "then, whether they need their mother, or what comes next? "
-                    "Or take it away?", name=stages[at]["name"])
+                    "it's called, how long it lasts, whether they're tucked "
+                    "away, whether they have babies then, whether they need "
+                    "their mother, or what comes next? Or take it away?",
+                    name=stages[at]["name"])
             walk["todo"] = [[key, part]]
             return None, _ask_stage(walk)
         raw = rest
@@ -2817,7 +2839,7 @@ def _advance_species_session(save_path, session, text, who=""):
     # through mid-walkthrough: they change nothing, and no one has ever meant
     # a bare 'look' as a description. Everything else is still taken raw, so
     # prose answers are untouched.
-    if _breaks_out_of_walkthrough(_plain, key):
+    if _breaks_out_of_walkthrough(_plain, _species_step_field(session)):
         try:
             aside = look(save_path) if _plain != "help" else _help_text("making", save_path, who)
         except Exception:
@@ -3093,7 +3115,7 @@ def _next_species_question(save_path, session, answers, step, who=""):
 # The explicit ways out -- cancel, stop, the words in session_words.txt -- keep
 # working at these questions. Only the "any bare verb" rule stands down.
 _ANSWER_MAY_BE_A_VERB = frozenset({"care_action", "babies_word", "name",
-                                   "need_word", "needs", "meters"})
+                                   "need_word", "needs", "meters", "tucked"})
 
 
 def _is_a_name_after_all(save_path, text):
@@ -3116,7 +3138,7 @@ def _is_a_name_after_all(save_path, text):
 def _edit_step_field(session):
     """_species_step_field for an edit: 'greet' answers 'what's the care word
     now?' too."""
-    return "need_word" if (session or {}).get("field") else None
+    return _walk_field(session) if (session or {}).get("field") else None
 # The word groups a walkthrough prompt advertises. `leave` is deliberately NOT
 # here -- that one IS the way out.
 _WALKTHROUGH_CONTROL_GROUPS = ("cancel", "back", "skip", "review", "none", "done")
@@ -3136,6 +3158,8 @@ def _breaks_out_of_walkthrough(text, field=None):
     Read from session_words.txt so it sits with its siblings (cancel / back /
     review) instead of being the one walkthrough word list trapped in code."""
     low = re.sub(r"\s+", " ", (text or "").strip().lower()).strip(" .,!?")
+    if field == "tucked" and low in tff_vocab.STAGE_OUT_WORDS:
+        return False
     if low in (_session_words("leave") or _DEFAULT_WALKTHROUGH_BREAKOUT):
         return True
 

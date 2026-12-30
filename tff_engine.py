@@ -4665,7 +4665,7 @@ def auto_breed_offline_catchup(state, elapsed_seconds, now=None):
             room_births.append(birth)
     # Conceptions that matured during the window are already in
     # room_births; only the ones still waiting are news of their own.
-    waiting = [id(rec) for rec in state.get("expecting") or []]
+    waiting = [id(rec) for rec in unborn(state)]
     # Stash on state for the announcer (tff_play_news) to say. Side-effect
     # rather than tuple-extension to avoid touching every caller of
     # auto_breed_offline_catchup; the announcer pops the key.
@@ -4788,8 +4788,20 @@ def process_expecting(state, now=None):
     births = []
     surviving = []
     for record in expecting:
-        if record.get("due_at", 0) > now:
+        out = None
+        while record.get("due_at", 0) <= now:
+            hide, out = _on_from(record)
+            if hide is None:
+                break
+            if not record.get("tucked"):        # laid: she's done
+                state.setdefault("_offline_laid", []).append(record)
+            record.update(tucked=hide["key"], due_at=record.get("due_at", now)
+                          + hide["seconds"] * lifecycle_pace())
+        else:
             surviving.append(record)
+            continue
+        if record.get("known"):
+            _back_out(state, record, out)
             continue
         # Find the mother for dependency stamping. parent_ids on each
         # baby is the canonical link; look up the female parent once
@@ -4815,9 +4827,12 @@ def process_expecting(state, now=None):
         kept_by_room = {}
         spill_full_by_room = {}
         spill_denies_by_room = {}
-        to_den = []
+        to_den, waiting = [], []
         for baby in babies:
             cat = baby_to_cat(baby, now=now)
+            if out:
+                cat.update(stage=out["key"], stage_seconds=0.0)
+                cat["affection"] += record.get("company", 0.0)
             target, reason = find_room_for_species(
                 rooms, baby.get("species", species_id),
                 primary_room_id=primary_room_id, sim_used=sim_used,
@@ -4840,6 +4855,9 @@ def process_expecting(state, now=None):
                         baby.get("species", species_id))
                     target, reason = spare, PLACEMENT_SPILL_PRIMARY_FULL
                     sim_used.setdefault(spare["id"], 0)
+            if target is None and out:      # nobody hatches with nowhere to be
+                waiting.append(baby)
+                continue
             if target is None:
                 # No room has space → the DEN (the overflow nursery). The
                 # young wait there with a keep-cue; the player builds/expands
@@ -4868,9 +4886,13 @@ def process_expecting(state, now=None):
                 spill_denies_by_room.setdefault(target["id"], []).append(baby["name"])
             else:
                 spill_full_by_room.setdefault(target["id"], []).append(baby["name"])
+        if waiting:
+            surviving.append(dict(record, babies=waiting))
+        if len(waiting) == len(babies) and babies:
+            continue
         births.append({
             "from_pair": record.get("from_pair"),
-            "babies": babies,
+            "babies": [b for b in babies if b not in waiting],
             "room_id": primary_room_id,
             "species": species_id,
             "kept_by_room": kept_by_room,
@@ -4884,6 +4906,24 @@ def process_expecting(state, now=None):
         })
     state["expecting"] = surviving
     return births
+
+
+def _back_out(state, record, out):
+    """Somebody with a name, out of their cocoon, and home: where they were if
+    there's still a place for them, or wherever they'd be welcome."""
+    cat, = record["babies"]
+    room, _why = find_room_for_species(state["rooms"], record["species"],
+                                       primary_room_id=record.get("room_id"))
+    if room:
+        for key in ("den_role", "in_den_since", "den_announced"):
+            cat.pop(key, None)
+    (room["creatures"] if room else state.setdefault(
+        "den" if cat.get("den_role") else "village", [])).append(cat)
+    was = stage_of(cat)["name"]
+    if out:
+        cat.update(stage=out["key"], stage_seconds=0.0)
+        state["_offline_stages"] = (state.get("_offline_stages") or []) + [
+            (cat["name"], [was, out["name"]], "")]
 
 
 def release_partner(state, gone):
@@ -5158,8 +5198,9 @@ def baby_to_cat(baby, now=None):
 def begin_life(cat):
     """The very start of their animal's list; "" is the start of a list that
     can't be read just now."""
-    cat.update(stage=tff_stages.stages_of(SPECIES_DATA[cat["species"]]["spec"])[
-        0]["key"] if cat["species"] in SPECIES_DATA else "", stage_seconds=0.0)
+    stages = tff_stages.stages_of(SPECIES_DATA.get(cat["species"], {}).get("spec", {}))
+    cat.update(stage=(tff_stages.comes_out(stages, 0) or stages[0])["key"]
+               if cat["species"] in SPECIES_DATA else "", stage_seconds=0.0)
 
 
 def _legacy_days_to_seconds(days):
@@ -5484,6 +5525,8 @@ def grow_everybody(state, seconds):
     """Everybody gets `seconds` older, wherever they live. Returns who went into
     a new stage: [(name, [from, to, to...], whose life came round or "")]."""
     news = []
+    hiding = {sid for sid, d in SPECIES_DATA.items()
+              if any(s.get("tucked") for s in tff_stages.stages_of(d["spec"]))}
     for cat in list(all_creatures(state)):
         cat["age_seconds"] = cat_age_seconds(cat) + seconds
         cat.pop("age_days", None)
@@ -5492,10 +5535,57 @@ def grow_everybody(state, seconds):
         if somebody_new:
             was = cat.get("name", "?")
             _start_again(state, cat)
+        called = cat["name"]
+        if cat.get("species") in hiding and tuck_away(state, cat, not was) and was:
+            called = stage_of(cat)["name"]          # an egg hasn't got a name yet
         if was or not all(s.get("quiet") for s in entered):
-            news.append((cat["name"], [before] + [s["name"] for s in entered],
-                         was))
+            news.append((called, [before] + [s["name"] for s in entered], was))
     return news
+
+
+def tuck_away(state, cat, known):
+    """Somebody whose stage is spent tucked away leaves the park's company until
+    it's over: into the place unborn babies wait, where nothing can pet them,
+    move them or find them lonely. `known`: they've a name you've used, so they
+    come back as themselves. False if this stage of theirs isn't like that."""
+    stages, at = _life(cat)
+    if not stages[at].get("tucked") or not tff_stages.comes_out(stages, at):
+        return False
+    home = next((r for r in state["rooms"]
+                 if any(c is cat for c in r["creatures"])), None)
+    for there in ([home["creatures"]] if home else [state["village"], state.get(
+            "den", [])]):
+        there[:] = [c for c in there if c is not cat]
+    state.setdefault("expecting", []).append({
+        "id": str(uuid.uuid4())[:8], "from_pair": None, "babies": [cat],
+        "room_id": home and home["id"], "species": cat["species"], "known": known,
+        "tucked": stages[at]["key"], "due_at": time.time() + lifecycle_pace() * (
+            stages[at]["seconds"] - cat.get("stage_seconds", 0.0))})
+    return True
+
+
+def tucked_away(state):
+    """Everybody tucked away just now: the lots of them that share a place."""
+    return [r for r in state.get("expecting") or [] if r.get("tucked")]
+
+
+def unborn(state):
+    """The litters still inside their mothers."""
+    return [r for r in state.get("expecting") or [] if not r.get("tucked")]
+
+
+def _on_from(rec):
+    """What's next for a lot whose time is up: (the tucked-away stage they go
+    into, None), or (None, the stage they come out in). None, None is a litter
+    that's simply born."""
+    stages = tff_stages.stages_of(SPECIES_DATA.get(rec["species"], {}).get("spec", {}))
+    at = tff_stages.index_of(stages, rec.get("tucked"))
+    if at is None and rec.get("tucked"):        # that stage has been taken away
+        return None, tff_stages.comes_out(stages, 0) or stages[0]
+    to = tff_stages.next_index(stages, at) if at is not None else 0
+    if to is None or not stages[to].get("tucked"):
+        return None, stages[to] if to is not None and rec.get("tucked") else None
+    return (stages[to], None) if tff_stages.comes_out(stages, to) else (None, stages[to])
 
 
 def _start_again(state, cat):
@@ -5507,6 +5597,7 @@ def _start_again(state, cat):
     release_partner(state, cat)
     new = new_creature(cat.get("species", "cat"), random.choice("FM"),
                        age_seconds=0.0, avoid=taken_names(state), parents=[cat])
+    new["stage"] = _life(cat)[0][0]["key"]
     den = {k: cat[k] for k in ("den_role", "in_den_since", "den_announced",
                                "moved_to_village_at") if k in cat}
     cat.clear()
@@ -7145,9 +7236,7 @@ def soonest_due_seconds(state):
     """
     now = time.time()
     best = None
-    for rec in state.get("expecting") or []:
-        if not isinstance(rec, dict):
-            continue
+    for rec in unborn(state):
         due = rec.get("due_at")
         if due is None:
             continue

@@ -61,3 +61,15 @@ when the stage is renamed) and since when. The list only says where it goes NEXT
 - On its own branch. The keeper's park doesn't move to it until it says so.
 - The size check is at its limit, so the old questions have to come OUT as this
   goes in, not sit beside it.
+
+## Tucked away, 29 Dec 2026
+
+The keeper, having given the birds an egg: "You can't pet an egg. We don't have a
+post-inside mom, pre-ready for the world state where they can linger." And, of the
+answer: "that'd open the world for plants as well."
+
+So a stage can be tucked away. They wait where unborn babies wait (`expecting`, with
+the stage's key in `tucked`), which is why nothing can pet or move them. An egg gives
+up its place in the queue to nobody: it waits until there's a room. Somebody with a
+name goes in and comes out as themselves (`known`). A stage nobody would ever come
+out of isn't tucked away at all. `dev/tucked_away_smoke.py` plays all of it.

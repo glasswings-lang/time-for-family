@@ -54,6 +54,7 @@ Depends only on `tff_engine`, `tff_play_core`, `tff_play_turn` and
 import difflib
 import itertools
 import re
+import time
 
 import tff_engine
 import tff_vocab
@@ -95,6 +96,7 @@ __all__ = [
     "_resolve_group_location", "_peel_room_name",
     "_group_filter_did_you_mean", "_resolve_group_filters",
     "_several_kinds", "_resolve_collective",
+    "_tucked_called", "_tucked_stage", "_tucked_words", "_tucked_said",
     "_did_you_mean_creature", "_near_rooms", "_did_you_mean_room",
     "_resolve_creature", "_load_meter_words", "_room_meter_aliases",
     "_resolve_meter_target", "_strip_all_scope",
@@ -822,7 +824,7 @@ def _resolve_collective(state, phrase, *, include_village=False):
     _bare_exp = re.sub(r"\s+ones?$", "", _bare_exp).strip()
     if _load_view_words().get(_bare_exp) == "expecting":
         parent_ids = set()
-        for rec in state.get("expecting", []) or []:
+        for rec in tff_engine.unborn(state):
             for baby in rec.get("babies") or []:    # who it is, is on each baby
                 parent_ids.update(baby.get("parent_ids") or [])
         pairs = [(c, r) for r in state.get("rooms", [])
@@ -916,6 +918,10 @@ def _resolve_collective(state, phrase, *, include_village=False):
     if limit is not None:
         pairs = pairs[:limit]
 
+    if not pairs:
+        lots = _tucked_called(state, phrase)
+        if lots:
+            return {"error": _tucked_said(state, lots)}
     if filters:
         label = _group_label(filters, loc_label)
     elif loc_label:
@@ -931,12 +937,78 @@ def _resolve_collective(state, phrase, *, include_village=False):
             "refill_meters": not filters and limit is None}
 
 
+def _tucked_called(state, phrase):
+    """The lots tucked away that this names: by what they are ('the eggs', 'bird
+    eggs in Aviary 1'), or by the name of somebody in a cocoon."""
+    low, _, place = _strip_lead((phrase or "").strip(" .,!?").lower(), (
+        "all", "the", "my", "every", "any", "for", "with", "by")).partition(" in ")
+    room = _resolve_room(state, place) if place else None
+    out = []
+    for lot in tff_engine.tucked_away(state):
+        stage = _tucked_stage(lot)
+        words = {stage, tff_engine.pluralize(stage, 2)}
+        words |= {"%s %s" % (_species_word(lot["species"]), w) for w in words}
+        if lot.get("known"):
+            words.add(lot["babies"][0]["name"].lower())
+        if low in words and (not room or lot.get("room_id") == room["id"]):
+            out.append(lot)
+    return out
+
+
+def _tucked_stage(lot):
+    """What their stage is called: 'egg'."""
+    stages = tff_engine.tff_stages.stages_of(
+        (SPECIES_DATA.get(lot["species"]) or {}).get("spec", {}))
+    return next((s["name"].lower() for s in stages if s["key"] == lot["tucked"]),
+                lot["tucked"])
+
+
+def _tucked_words(lots):
+    """'3 bird eggs (about 2 hours to go), and Pip in a cocoon'. One piece for
+    all of a kind, however many lots they came in: it's read out on every look."""
+    kinds = {}
+    for lot in lots:
+        kinds.setdefault((lot["species"], _tucked_stage(lot), bool(
+            lot.get("known"))), []).append(lot)
+    said = []
+    for (species, stage, known), some in kinds.items():
+        inside = [baby["name"] for lot in some for baby in lot["babies"]]
+        n = len(inside)
+        left = min(lot.get("due_at", 0) for lot in some) - time.time()
+        stages = tff_engine.pluralize(stage, n)
+        what = _say("tucked_named", "{names} in {stage}",
+                    names=_cap_and_tally(inside, "one"),
+                    stage=stages if n > 1 else "%s %s" % (_an(stage), stage)
+                    ) if known else _say(
+            "tucked_some", "{n} {kind} {stage}", n=n, kind=_species_word(species),
+            stage=stages)
+        said.append(what + (_say(
+            "tucked_when", " (about {time} to go)", time=tff_engine.format_age_for_list(
+                left, under_minute_label=_say("tucked_soon", "a minute")))
+            if left > 0 else _say("tucked_waiting", " (waiting for somewhere to live)")))
+    return _cap_and_tally(said, "one")
+
+
+def _tucked_said(state, lots):
+    """Where each of them is, a line for each place."""
+    where = {}
+    for lot in lots:
+        where.setdefault(lot.get("room_id"), []).append(lot)
+    names = {r["id"]: r["name"] for r in state.get("rooms", [])}
+    return "\n".join(_say("tucked_where", "Tucked away in {place}: {what}.",
+                          place=names.get(rid) or _say("tucked_safe", "a safe place"),
+                          what=_tucked_words(some)) for rid, some in where.items())
+
+
 def _did_you_mean_creature(state, phrase):
     """A helpful 'no match' reply instead of a dead end: offer the closest
     interpretations so a near-miss self-corrects next turn. Suggests a group
     form when the phrase looks group-shaped, and the nearest creature names.
     This is the safety net under the parser — most natural phrasings now just
     work (see _bare_group_scope); this catches the genuine misses."""
+    lots = _tucked_called(state, phrase)
+    if lots:
+        return _tucked_said(state, lots)
     p = (phrase or "").strip()
     low = p.lower()
     parts = []

@@ -838,6 +838,15 @@ def care(save_path, room, mode="both", who=""):
                 "room -- 'go to <room>' -- and a plain '{verb}' tends just that "
                 "room. Or 'look park' to see them all.",
                 verb=_care_verb_word(mode))
+    # An egg can't be petted. It can have company, and whoever comes out of it
+    # has a little of that already.
+    lots = [] if mode == "meters" else _tucked_called(state, room)
+    if lots:
+        for lot in lots:
+            lot["company"] = min(0.3, lot.get("company", 0.0) + 0.05)
+        _save(state)
+        return _say("tucked_company", "You stay close by for a while. {what}",
+                    what=_tucked_said(state, lots))
     # ONE meter, EVERY room -- 'fill water everywhere', 'fill all water', 'top
     # up water in all rooms'. Before this there was NO phrasing that worked: a
     # bare 'fill water' asked which room and wouldn't take 'all', 'fill all

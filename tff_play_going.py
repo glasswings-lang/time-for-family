@@ -755,7 +755,7 @@ def go_to_room(save_path, target, who=""):
             return (_say("here_entered_area",
                          "You head over to {area}, and into {room_name}.",
                          area=_area_name, room_name=_room.get("name", "here"))
-                    + "\n\n" + _describe_room(_room))
+                    + "\n\n" + _describe_room(state, _room))
         if _occupied:
             # Answerable: naming one of them re-runs the command. Same shape
             # as every other "which room did you mean".
@@ -799,7 +799,7 @@ def go_to_room(save_path, target, who=""):
                 return (_say("here_entered_with",
                              "You step into {room_name}, where {name} is.",
                              room_name=_loc.get("name", "here"), name=_name)
-                        + "\n\n" + _describe_room(_loc))
+                        + "\n\n" + _describe_room(state, _loc))
             # The village or the den -- same step, that place's own view.
             _set_here(save_path, _loc, who)
             return (_say("here_entered_with",
@@ -821,7 +821,7 @@ def go_to_room(save_path, target, who=""):
     if kind == "room":
         _set_here(save_path, place["id"], who)
         return (_say("here_entered", "You step into {room_name}.",
-                     room_name=place["name"]) + "\n\n" + _describe_room(place))
+                     room_name=place["name"]) + "\n\n" + _describe_room(state, place))
     # The village / den -- step in, then show that place's own view (paginated).
     _set_here(save_path, kind, who)
     label = _here_place_label(state, kind, None)
