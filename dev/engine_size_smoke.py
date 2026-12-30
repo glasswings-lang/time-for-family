@@ -12,7 +12,9 @@ the one to notice. The default instinct is an adapter layer, a compatibility
 shim, the old path kept "just in case", two ways to do everything, and the
 file quietly doubles. So this is a ratchet instead of a promise.
 
-**RATCHET: `MAX_MACHINERY` is 14652, and may only go DOWN.**
+**RATCHET: `MAX_MACHINERY` is 14807, and may only go DOWN.**
+
+(29 Dec 2026: up once, from 14652, on the keeper's yes, for eggs, cocoons, seeds and twins.)
 
 The bargain it enforces is the one `what-a-file-can-say.md` set for this idea
 before any of it was built, and which had already been forgotten once: *the
@@ -63,7 +65,7 @@ _sandbox.install()
 # May only go DOWN. Do not raise it to make a change fit -- that is the one
 # move this file exists to prevent. If a step genuinely cannot be paid for,
 # say so to the keeper and let them decide.
-MAX_MACHINERY = 14652
+MAX_MACHINERY = 14807
 
 _failures = []
 
