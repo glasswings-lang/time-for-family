@@ -344,6 +344,7 @@ _SPECIES_QUESTIONS = [
     ("gestation", "make_species_ask_gestation"),
     ("breed_cooldown", "make_species_ask_breed_cooldown"),
     ("twins", "make_species_ask_twins"),
+    ("birth_most", "make_species_ask_birth_most"),
     ("affection_bonus", "make_species_ask_affection_bonus"),
     ("condition_bonus", "make_species_ask_condition_bonus"),
     # --- themselves ---
@@ -395,6 +396,7 @@ _SPECIES_FINE_DETAIL_FIELDS = {
     "gestation": "gestation_seconds",
     "breed_cooldown": "breed_cooldown_seconds",
     "twins": "twin_chance",
+    "birth_most": "most_at_birth",
     "affection_bonus": "affection_litter_bonus",
     "condition_bonus": "condition_litter_bonus",
     "disability_chance": "disability_chance",
@@ -435,7 +437,8 @@ _SPECIES_ANSWER_KEYS = {
     "needs": "needs",
     "meter_draw": "meter_draw", "stages": "stages",
     "gestation": "gestation_seconds", "breed_cooldown": "breed_cooldown_seconds",
-    "twins": "twin_chance", "affection_bonus": "affection_litter_bonus",
+    "twins": "twin_chance", "birth_most": "most_at_birth",
+    "affection_bonus": "affection_litter_bonus",
     "condition_bonus": "condition_litter_bonus",
     "disability_chance": "disability_chance",
     "disability_family": "disability_family_mult",
@@ -478,6 +481,7 @@ def _species_answers_so_far(answers):
         ("gestation_seconds", "Expecting for"),
         ("breed_cooldown_seconds", "Rest between litters"),
         ("twin_chance", "Chance of twins"),
+        ("most_at_birth", "The most in one birth"),
         ("affection_litter_bonus", "Extra babies from love"),
         ("condition_litter_bonus", "Extra babies from good care"),
         ("disability_chance", "How often that happens"),
@@ -1113,6 +1117,8 @@ def _edit_field_current(sid, field_key):
         return ("%g -- %s than usual" % (n, "hungrier" if n > 1 else "easier"))
     if field_key == "twin_chance":
         return "%g%% chance of twins" % round(spec.get("twin_chance", 0.0) * 100, 2)
+    if field_key == "most_at_birth":
+        return "%d" % spec.get("most_at_birth", 2)
     if field_key == "disability_chance":
         return "%g%%" % round(spec.get("disability_chance", 0.0) * 100, 2)
     if field_key == "disability_family_mult":
@@ -2110,6 +2116,13 @@ def _edit_values_for(field_key, value):
                 "Try a number. 1 is an ordinary appetite, 0.5 is half as "
                 "much, 3 is three times as much.")
         return {"meter_draw": max(0.0, float(m.group()))}, None
+    if field_key == "most_at_birth":
+        words = dict(_number_words(), twin=2, twins=2, triplets=3, quadruplets=4)
+        n = next((int(w) if w.isdigit() else words[w] for w in re.findall(
+            r"[a-z0-9]+", v.lower()) if w.isdigit() or w in words), 0)
+        return ({field_key: n}, None) if n else (None, _say(
+            "edit_hint_birth_most", "Try a number, like 2 for twins or 3 for "
+            "triplets."))
     if field_key == "disability_family_mult":
         m = re.search(r"\d+(\.\d+)?", v)
         if not m:
@@ -2907,6 +2920,7 @@ def _advance_species_session(save_path, session, text, who=""):
         # Partway through a list, it's that list they want again.
         step -= not (key != "needs" and any(
             f in answers for f in _SPECIES_ANSWER_KEYS[key].split()))
+        step -= _doesnt_arise(session, answers, step)
         for filled in _SPECIES_ANSWER_KEYS[_SPECIES_QUESTIONS[step][0]].split():
             answers.pop(filled, None)
         session["answers"], session["step"] = answers, step
@@ -3052,9 +3066,18 @@ def _all_about(sid):
                 needs=[dict(n) for n in tff_engine.declared_needs(sid)])
 
 
+def _doesnt_arise(session, answers, step):
+    """How many can share a birth isn't worth asking of an animal that never
+    has twins."""
+    return step < len(_SPECIES_QUESTIONS) and _SPECIES_QUESTIONS[step][
+        0] == "birth_most" and not dict(_all_about(session.get(
+            "based_on")), **answers).get("twin_chance")
+
+
 def _next_species_question(save_path, session, answers, step, who=""):
     """This question is answered: ask the next, or make the animal."""
     step += 1
+    step += _doesnt_arise(session, answers, step)
     if step < len(_SPECIES_QUESTIONS):
         # Popped, not left in `answers` -- it is a note to the player, not a
         # field of the critter, and the builder should never see it.

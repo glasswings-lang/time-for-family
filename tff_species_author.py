@@ -66,6 +66,7 @@ NEW_SPECIES_DEFAULTS = {
     # water fast -> 3. Per-meter is allowed too, as {"water": 3, "default": 1}.
     "meter_draw": 1.0,
     "twin_chance": 0.0,
+    "most_at_birth": 2,                  # how many can share one birth, or egg
     "disability_chance": 0.0,            # opt-in; needs a filled pool to fire
     "litter_label": "litter",
     "litter_label_plural": "litters",
@@ -275,7 +276,8 @@ def _set_chances(spec, values):
     """Put the chances an answer gave into `spec`, for making an animal and for
     changing one alike. What to say if one can't be read, or ""."""
     for key, most in (("twin_chance", 1.0), ("disability_chance", 1.0),
-                      ("disability_family_mult", 100.0)):
+                      ("disability_family_mult", 100.0),
+                      ("most_at_birth", 100.0)):
         if values.get(key) not in (None, ""):
             try:
                 spec[key] = max(0.0, min(most, float(values[key])))

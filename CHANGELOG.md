@@ -3,6 +3,7 @@
 ## Not out yet
 
 - An egg is an egg. A stage of an animal's life can be tucked away, like an egg, a cocoon or a seed: laid, waiting in its nest, and nobody you can pet until it comes out.
+- Twins share an egg, and the park says when somebody has one: it had twins all along and never mentioned it. How many can come at once is up to the animal: say so when you make one, or edit it.
 
 ## 1.0.1 (29 December 2026)
 

@@ -630,6 +630,7 @@ FAMILY_WORDS = {w: (tier, sex) for tier, sex, words in (
     ("child", None, "baby babies child children kid kids kitten kittens puppy "
                     "puppies pup pups chick chicks litter young"),
     ("child", "F", "daughter daughters"), ("child", "M", "son sons"),
+    ("twin", None, "twin twins triplet triplets"),
     ("sibling", None, "sibling siblings"), ("sibling", "F", "sister sisters"),
     ("sibling", "M", "brother brothers")) for w in words.split()}
 # An animal's own word for its young. 'the kittens' used to be every cat.
@@ -1298,7 +1299,8 @@ EDIT_GROUPS = (
     (("how you look after them", "look after them", "looking after them"),
      ("care_action_label", "needs", "meter_draw")),
     (("their babies", "babies"),
-     ("litter_size", "babies_word", "twin_chance", "gestation_seconds",
+     ("litter_size", "babies_word", "twin_chance", "most_at_birth",
+      "gestation_seconds",
       "breed_cooldown_seconds", "affection_litter_bonus",
       "condition_litter_bonus")),
     (("how they live", "live"),
@@ -1395,6 +1397,8 @@ CRITTER_FIELD_WORDS = {
     "meter_draw": ("how much they use", "appetite", "upkeep", "how much care",
                    "draw"),
     "twin_chance": ("how often they have twins", "twins", "twin chance", "twin"),
+    "most_at_birth": ("the most in one birth", "most in one birth",
+                      "most at once", "triplets", "most in an egg"),
     "disability_chance": ("how many have a disability", "disability chance"),
     "disability_family_mult": ("family chance of a disability",
                                "family disability chance", "family chance"),

@@ -1511,7 +1511,7 @@ def _vocab_grouping_path():
 # existing park cleanly because "call a baby" is a key that file has never
 # seen.
 FAMILY_HANDLES = ("couple", "parents", "grandparents", "friends",
-                  "themselves", "anyone")
+                  "birth", "themselves", "anyone")
 """The handful of ids you can take off a creature, by name.
 
 This is the whole vocabulary of relatedness. Everything the park can say about
@@ -1548,6 +1548,8 @@ def handle_ids(cat, handle):
         return set(cat.get("grandparent_pair_ids") or ()) - {None, ""}
     if handle == "friends":
         return set(cat.get("friends") or ())
+    if handle == "birth":
+        return {tff_engine.one_birth(cat)} - {None, ""}
     if handle == "themselves":
         return {cat.get("id")} - {None, ""}
     return set()
@@ -1563,6 +1565,8 @@ FAMILY_TIERS = (
      "call a parent", "call two or more parents"),
     ("child",        "couple",       "parents",
      "call a child", "call two or more children"),
+    ("twin",         "birth",        "birth",
+     "call a twin", "call two or more twins"),
     ("sibling",      "parents",      "parents",
      "call a sibling", "call two or more siblings"),
     ("close to",     "anyone",       "anyone",
@@ -1628,6 +1632,7 @@ _DEFAULT_LABELS = {
     ("kin_many", "partner"): "partners", ("kin_many", "friend"): "friends",
     ("kin_many", "parent"): "parents", ("kin_many", "child"): "little ones",
     ("kin_many", "sibling"): "siblings",
+    ("kin_many", "twin"): "same-birth siblings",
     ("kin_many", "close to"): "companions",
     ("sex_many", "male"): "males", ("sex_many", "female"): "females",
     ("bond", "paired"): "bonded", ("bond", "single"): "single",

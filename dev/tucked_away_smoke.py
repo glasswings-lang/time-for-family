@@ -204,6 +204,39 @@ state = park()
 check(not state["expecting"] and "Ash" in [c["name"] for c in state["rooms"][0][
     "creatures"]], "and hatches when there's room", state["expecting"])
 
+# ---- twins share an egg
+def twins(state):
+    room = state["rooms"][0]
+    room["creatures"] = room["creatures"][:2]
+    room["slot_count"] = 4
+    state["expecting"] = [{"id": "t", "from_pair": "p1", "room_id": room["id"],
+                           "species": "puddler", "tucked": "egg",
+                           "due_at": time.time() + 3600, "babies": [
+                               dict(id=i, name=n, species="puddler", sex="F",
+                                    parent_ids=["q"], **(
+                                   {"twin_of": t} if t else {})) for i, n, t in (
+                                   ("a", "Ada", ""), ("b", "Bea", ""), ("c", "Cat", "b"),
+                                   ("d", "Dot", "b"))]}]
+
+
+park(twins)
+said = say("look")
+check("2 puddler eggs" in said, "four of them, three being triplets, is two eggs", said)
+later(1.1, life=False)
+said = say("look")
+state = park()
+there = [c["name"] for c in state["rooms"][0]["creatures"]]
+check("Ada" in there and not {"Bea", "Cat", "Dot"} & set(there) and len(
+    state["expecting"][0]["babies"]) == 3 and "1 puddler egg" in said,
+    "with room for two, one hatches, and the triplets wait together", (there, said))
+park(bigger)
+said = say("look")
+check("Bea, Cat, and Dot are triplets" in said, "and it's said that they are", said)
+said = say("look at bea")
+check("same-birth siblings" in said and "Dot" in said and "sibling Ada" in said, "and again when you look at one", said)
+check("Cat" in say("look at bea's twins") or "Cat" in say("list bea's twins"),
+      "you can ask for them", say("list bea's twins"))
+
 # ---- a long time away goes through it all in order
 park(pair)
 later(30)
@@ -222,6 +255,31 @@ park(pets)
 said = say("look")
 check(len(park()["expecting"]) == 1 and "Mab in an egg" in said,
       "an egg that was being petted goes into its nest, name and all", said)
+
+# ---- how many can come at once is the animal's to say
+said = say("edit puddler", "the most in one birth", "five", "done")
+check(E.SPECIES_DATA["puddler"]["spec"].get("most_at_birth") == 5, "'five' is heard",
+      said)
+room = E.load_state()["rooms"][0]
+for most, chance, sizes in ((5, 1.0, {5}), (2, 1.0, {2}), (None, 1.0, {2}), (5, 0.0, {1})):
+    spec = E.SPECIES_DATA["puddler"]["spec"]
+    spec.update(twin_chance=chance, min_babies=1, max_babies=1,
+                affection_litter_bonus=0, condition_litter_bonus=0)
+    spec.pop("most_at_birth", None)
+    if most:
+        spec["most_at_birth"] = most
+    got = set()
+    for _ in range(12):
+        state = E.load_state()
+        two = [dict(id=i, name=i, species="puddler", sex=s, stage="duck", stage_seconds=0,
+                    pair_id="p1", affection=1.0) for i, s in (("m", "M"), ("f", "F"))]
+        state["rooms"][0].update(creatures=two, meters={})
+        state["last_breed_per_pair"] = {}
+        what, lot = E.attempt_breed(state, state["rooms"][0]["id"])
+        if what == "conceived":
+            got.add(len(lot["babies"]))
+    check(got == sizes, "the most is %s, with a chance of %g: %s" % (most, chance, sizes), got)
+E.load_types()
 
 # ---- changing one
 said = say("edit puddler", "when they grow up", "chick", "tucked away")

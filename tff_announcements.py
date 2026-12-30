@@ -754,6 +754,22 @@ DEFAULT_ANNOUNCEMENTS = {
         "a safe place",
     "tucked_soon":
         "a minute",
+    "word_twins":
+        "twins",
+    "word_triplets":
+        "triplets",
+    "word_quadruplets":
+        "quadruplets",
+    "born_together":
+        "{names} are {twins}",
+    "born_together_news":
+        "{who}.",
+    "born_together_more":
+        "; and {n} more like them",
+    "edit_hint_birth_most":
+        "Try a number, like 2 for twins or 3 for triplets.",
+    "word_from_one_birth":
+        "all {n} from one birth",
     "save_opened_a_copy":
         "I couldn't read your park when I opened it, so I've opened the newest "
         "good copy, from {when}. Anything after that is missing. I kept the "
@@ -1327,6 +1343,9 @@ DEFAULT_ANNOUNCEMENTS = {
     "make_species_ask_breed_cooldown":
         "How long do they rest between litters? Like '4 hours'. "
         "(Or 'you pick'.)",
+    "make_species_ask_birth_most":
+        "And what's the most that can come in one birth, or one egg? 2 is twins, "
+        "3 is triplets, and so on. (Or 'you pick' for twins.)",
     "make_species_ask_twins":
         "How often do they have twins? A percent like '10', or 0 for never. "
         "(Or 'you pick'.)",
@@ -2969,6 +2988,14 @@ _ANNOUNCEMENT_DOCS = {
     "tucked_waiting": "(no placeholders)",
     "tucked_safe": "(no placeholders)",
     "tucked_soon": "(no placeholders)",
+    "word_twins": "(no placeholders)",
+    "word_triplets": "(no placeholders)",
+    "word_quadruplets": "(no placeholders)",
+    "born_together": "{names}; {twins}",
+    "born_together_news": "{who}",
+    "born_together_more": "{n}",
+    "edit_hint_birth_most": "(no placeholders)",
+    "word_from_one_birth": "{n}",
     "save_opened_a_copy":
         "{when} = when the copy it opened was made; {kept} = the name of the "
         "kept file",

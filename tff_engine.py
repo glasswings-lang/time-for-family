@@ -4381,9 +4381,13 @@ def attempt_breed(state, room_id, now=None, target_pair=None, _room_ctx=None):
     # Twin roll: each baby has species twin_chance probability of producing a
     # twin (fraternal — fresh sex, name, and description).
     twin_chance = float(species_spec.get("twin_chance", 0.0))
+    # As with people: if one birth in ten is twins, one in ten of THOSE is
+    # triplets, up to the most this animal's file says can share one.
     if twin_chance > 0:
         for original in list(babies):
-            if random.random() < twin_chance:
+            for _ in range(int(species_spec.get("most_at_birth", 2)) - 1):
+                if random.random() >= twin_chance:
+                    break
                 babies.append(_make_baby(random.choice(["F", "M"]), twin_of=original["id"]))
     cooldown_table[pair_id] = now
 
@@ -4828,7 +4832,18 @@ def process_expecting(state, now=None):
         spill_full_by_room = {}
         spill_denies_by_room = {}
         to_den, waiting = [], []
-        for baby in babies:
+        if out:         # an egg hatches whole, or waits whole: no half a twin
+            spare = find_empty_room_of_suitable_type(state, species_id)
+            places = sum(max(0, r.get("slot_count", 0) - len(r["creatures"]))
+                         for r in rooms if r is spare or
+                         room_allows_species(r, species_id))
+            for egg in dict.fromkeys(map(one_birth, babies)):
+                inside = [b for b in babies if one_birth(b) == egg]
+                places -= len(inside)
+                if places < 0:
+                    waiting += inside
+                    places += len(inside)
+        for baby in [b for b in babies if b not in waiting]:
             cat = baby_to_cat(baby, now=now)
             if out:
                 cat.update(stage=out["key"], stage_seconds=0.0)
@@ -4855,9 +4870,6 @@ def process_expecting(state, now=None):
                         baby.get("species", species_id))
                     target, reason = spare, PLACEMENT_SPILL_PRIMARY_FULL
                     sim_used.setdefault(spare["id"], 0)
-            if target is None and out:      # nobody hatches with nowhere to be
-                waiting.append(baby)
-                continue
             if target is None:
                 # No room has space → the DEN (the overflow nursery). The
                 # young wait there with a keep-cue; the player builds/expands
@@ -5567,6 +5579,12 @@ def tuck_away(state, cat, known):
 def tucked_away(state):
     """Everybody tucked away just now: the lots of them that share a place."""
     return [r for r in state.get("expecting") or [] if r.get("tucked")]
+
+
+def one_birth(cat):
+    """What a creature shares with its twin and with nobody else. In an egg,
+    it's the egg."""
+    return cat.get("twin_of") or cat.get("id")
 
 
 def unborn(state):

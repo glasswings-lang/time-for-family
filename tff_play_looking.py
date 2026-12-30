@@ -322,8 +322,7 @@ def _company_summary(cat, room):
     # in code, a second copy of words the file already held.
     labels = describing_labels()
     parts = []
-    for rel in ("partner", "friend", "parent", "child", "sibling",
-                "close to"):
+    for rel in (row[0] for row in family_tiers()):
         names = by_rel.get(rel)
         if not names:
             continue

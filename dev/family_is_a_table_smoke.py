@@ -166,8 +166,8 @@ def main():
         C.FAMILY_TIERS = original
 
     check(tuple(r[0] for r in C.family_tiers()) == ("partner", "friend", "parent", "child",
-                                   "sibling", "close to"),
-          "and the table is back to the shipped six afterwards (control)",
+                                   "twin", "sibling", "close to"),
+          "and the table is back to the shipped seven afterwards (control)",
           tuple(r[0] for r in C.family_tiers()))
 
     print("\nit stays a field compare, however big the room")
@@ -193,8 +193,9 @@ def main():
         tff_play._relation_tier(me, other)
     # Two more fields a side since 28 Dec 2026 (a creature's own id, and its
     # parents' by name), so the number went from under 12 to 18. What this
-    # guards is that it's the SAME number in a crowd of twenty.
-    check(per_pair == reads["n"] / 20 and 0 < per_pair < 20,
+    # guards is that it's the SAME number in a crowd of twenty. Two more again
+    # on 29 Dec for twins: 22.
+    check(per_pair == reads["n"] / 20 and 0 < per_pair < 24,
           f"resolving against 200 companions reads a small fixed number of "
           f"fields per pair ({per_pair:.1f}), not a sweep of the crowd -- and "
           f"it read something, so the counter is live",

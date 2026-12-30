@@ -69,7 +69,7 @@ from tff_play_looking import *       # noqa: F401,F403
 __all__ = [
     "_away_report", "_park_news", "_departure_note", "FOR_THE_FEED",
     "_snapshot_details", "_format_arrivals", "_save_trouble", "_babies_born",
-    "_laid_lines",
+    "_laid_lines", "_twin_lines",
     "_need_feed_lines", "_life_feed_lines", "_stage_lines",
     "_den_feed_lines", "_meter_feed_lines", "_autobreed_feed_lines",
     "_litter_word", "_cap_names", "_join_names",
@@ -626,6 +626,23 @@ def _babies_born(pop):
                  for b in rec.get("babies") or [] if b.get("name")}.values())
 
 
+def _twin_lines(born):
+    """Whoever arrived together. The park has marked twins since it had them and
+    never told anybody (the keeper asked, 29 Dec 2026)."""
+    births = {}
+    for baby in born:
+        births.setdefault(tff_engine.one_birth(baby), []).append(baby["name"])
+    words = {2: _say("word_twins", "twins"), 3: _say("word_triplets", "triplets"),
+             4: _say("word_quadruplets", "quadruplets")}
+    said = [_say("born_together", "{names} are {twins}", names=_join_names(names),
+                 twins=words.get(len(names)) or _say(
+                     "word_from_one_birth", "all {n} from one birth", n=len(names)))
+            for names in births.values() if len(names) > 1]
+    return [_say("born_together_news", "{who}.", who="; ".join(said[:4]) + (
+        _say("born_together_more", "; and {n} more like them", n=len(said) - 4)
+        if len(said) > 4 else ""))] if said else []
+
+
 def _laid_lines(state, pop):
     """Who's been laid, or planted, since it was last said, and hasn't come out
     since: news of its own, because nobody has arrived yet."""
@@ -669,6 +686,7 @@ def _park_news(state, pop, who=""):
     """
     lines = _save_trouble(pop) + _laid_lines(state, pop)
     born = _babies_born(pop)
+    twins = _twin_lines(born)
     if born:
         there = _snapshot_details(state)
         born = [there[b["id"]] for b in born if b.get("id") in there]
@@ -676,6 +694,7 @@ def _park_news(state, pop, who=""):
         lines.append(tff_announcements.format_announcement(
             "world_voice_arrival", arrivals=_format_arrivals(born),
             names=", ".join(name for name, _, _ in born)))
+    lines.extend(twins)
     lines.extend(_autobreed_feed_lines(
         state, pop("_offline_conceptions"), time.time()))
     # Each on its own: one that somehow breaks costs you its line, and never a
@@ -793,6 +812,7 @@ def _away_report(state, who=""):
                                else "babies were"),
             names=_cap_and_tally([b["name"] + born_with(b) for b in born],
                                  "baby")))
+        lines.extend(_twin_lines(born))
     lines.extend(_autobreed_feed_lines(
         state, pop("_offline_conceptions"), time.time()))
 

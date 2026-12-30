@@ -829,6 +829,9 @@ What each field does:
   clutch of producing a fraternal twin (fresh sex, name, and description,
   same parent pair). Birds use `0.10`. Set to `0.0` (or omit) for species
   that don't twin.
+- **`most_at_birth`** *(optional, default 2)* — the most that can share one
+  birth, or one egg. 2 is twins, 3 triplets. The chance is the same each time, so
+  at `0.10`, one birth in ten is twins and one in a hundred triplets.
 - **`litter_label`** *(optional, default "litter")* — singular word for
   one group of newborns from this species, used in birth announcements
   ("A clutch arrived from pair p3…"). Cats / dogs / rabbits use

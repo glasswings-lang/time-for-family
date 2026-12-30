@@ -103,7 +103,7 @@ ANSWERS = [
     ("babies_word", "a shimmer"),
     ("gestation", "40 minutes"),
     ("breed_cooldown", "5 hours"),
-    ("twins", "12"),
+    ("twins", "12"), ("birth_most", "up to five"),
     ("affection_bonus", "2"),
     ("condition_bonus", "1"),
     # One hello each time you press Enter, as a kin did it (29 Dec 2026): the
@@ -123,7 +123,7 @@ EXPECTED = {
     "meter_draw": 0.5,
     "gestation_seconds": 40 * 60,
     "breed_cooldown_seconds": 5 * 3600,
-    "twin_chance": 0.12,
+    "twin_chance": 0.12, "most_at_birth": 5,
     "affection_litter_bonus": 2,
     "condition_litter_bonus": 1,
     "disability_chance": 0.08,

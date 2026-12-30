@@ -973,7 +973,8 @@ def _tucked_words(lots):
     said = []
     for (species, stage, known), some in kinds.items():
         inside = [baby["name"] for lot in some for baby in lot["babies"]]
-        n = len(inside)
+        # Twins share an egg, and nobody knows until it hatches.
+        n = len({tff_engine.one_birth(b) for lot in some for b in lot["babies"]})
         left = min(lot.get("due_at", 0) for lot in some) - time.time()
         stages = tff_engine.pluralize(stage, n)
         what = _say("tucked_named", "{names} in {stage}",
