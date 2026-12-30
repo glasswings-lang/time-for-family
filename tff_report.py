@@ -157,6 +157,7 @@ def file_them():
                     "body": "```\n%s\n```" % text.replace("```", "'''")},
                     {"Authorization": "Bearer " + said["token"],
                      "Accept": "application/vnd.github+json"})
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError) as why:
+                print("A report is waiting; GitHub didn't take it: %s" % why)
                 return
             path.rename(path.with_suffix(".filed"))

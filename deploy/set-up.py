@@ -20,6 +20,7 @@ What it does, all of it safe to do twice:
   5. knocks on the real address, and says in plain words whether it worked.
 """
 
+import getpass
 import os
 import pwd
 import re
@@ -36,6 +37,45 @@ KEEP = ROOT / "user_data"
 SERVICE = Path("/etc/systemd/system/time-for-family.service")
 SNIPPET = Path("/etc/nginx/snippets/time-for-family.conf")
 LINE = "\tinclude %s;\n" % SNIPPET
+# The game is shut off from the internet (below), so reports are delivered by a
+# small helper of their own that runs every few minutes and does nothing else.
+DELIVER = SERVICE.with_name("time-for-family-reports.service")
+CLOCK = SERVICE.with_name("time-for-family-reports.timer")
+
+DELIVER_UNIT = """\
+# Made by {root}/deploy/set-up.py
+[Unit]
+Description=Time for Family, delivering players' reports
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={user}
+WorkingDirectory={root}
+ExecStart=/usr/bin/python3 -c "import tff_report; tff_report.file_them()"
+ProtectHome=tmpfs
+BindPaths={root}
+ProtectSystem=strict
+ReadWritePaths={root}
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+"""
+
+CLOCK_UNIT = """\
+# Made by {root}/deploy/set-up.py
+[Unit]
+Description=Time for Family, delivering players' reports
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+"""
 
 UNIT = """\
 # Made by {root}/deploy/set-up.py
@@ -153,6 +193,23 @@ def settings(owner):
             re.search(r"(?m)^owner = (.*)$", words).group(1).strip())
 
 
+def delivery(owner):
+    """Where reports go. Asked once; Enter at the first question for nowhere."""
+    keys = KEEP / "github.txt"
+    if keys.exists():
+        return
+    repo = input("Players' reports can become GitHub issues. Type the private "
+                 "repository for them, as name/repository, or press Enter to "
+                 "skip: ").strip()
+    if not repo:
+        return
+    token = getpass.getpass("Paste the GitHub key and press Enter. Nothing is "
+                            "shown or read out as you paste: ").strip()
+    keys.write_text("repo = %s\ntoken = %s\n" % (repo, token), encoding="utf-8")
+    keys.chmod(0o600)
+    os.chown(keys, owner.pw_uid, owner.pw_gid)
+
+
 def put(files):
     """Write each file, or take it away if there's nothing to go in it."""
     for path, words in files.items():
@@ -190,7 +247,9 @@ def put_back(before):
 def remove(site, words):
     change_website({site: words.replace(LINE, ""), SNIPPET: None})
     run("systemctl", "disable", "--now", "time-for-family")
-    SERVICE.unlink(missing_ok=True)
+    run("systemctl", "disable", "--now", CLOCK.name)
+    for unit in (SERVICE, DELIVER, CLOCK):
+        unit.unlink(missing_ok=True)
     run("systemctl", "daemon-reload")
     print("Done. The park is off the website and has stopped.\n"
           "The park itself is still in %s." % KEEP)
@@ -217,6 +276,8 @@ def main():
     home_before = answer("https://%s/" % host)
     port, whose = settings(owner)
 
+    delivery(owner)
+
     began = time.time()
     SERVICE.write_text(UNIT.format(root=ROOT, user=owner.pw_name))
     run("systemctl", "daemon-reload")
@@ -232,6 +293,10 @@ def main():
         run("systemctl", "disable", "--now", "time-for-family")
         stop("the park didn't start. The website wasn't touched.\n%s" % why)
     print("The park is running.")
+    DELIVER.write_text(DELIVER_UNIT.format(root=ROOT, user=owner.pw_name))
+    CLOCK.write_text(CLOCK_UNIT.format(root=ROOT))
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", CLOCK.name)
 
     page = folder / name / "index.html"
     if not page.exists():
